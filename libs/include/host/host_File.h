@@ -39,9 +39,9 @@ public:
     int64_t GetSize() const;
     Error Resize(uint64_t size);
     Error Flush();
-    /// An exclusive lock, without waiting, until the file closes. False: another process holds one. True too
-    /// where the file system has no locks
-    bool TryLock();
+    /// An exclusive lock, without waiting, until the file closes. NotSupported: the file system has no locks
+    enum class Lock : uint8_t { Taken, Held, NotSupported };
+    Lock TryLock();
     /// Reads will be scattered: no read-ahead
     void ExpectRandomReads();
     /// The whole file, read-only, for the process's life; it outlives the File. Empty when the file is, or on failure
@@ -71,8 +71,11 @@ Error MakeFolder(const char* pPath);
 Error RemoveFolder(const char* pPath);
 Error RemoveFile(const char* pPath);
 enum class Replace : bool { No, Yes };
+/// (Windows: a target that is read-only is replaced too, and one that another program holds is waited for, some seconds)
 Error Rename(const char* pFrom, const char* pTo, Replace replace);
 Error ChangeFolder(const char* pPath);
+/// The path without links and "." parts, of something that is there
+Error GetRealPath(const char* pPath, char* pOut, size_t capacity);
 /// What was made, renamed and removed in the folder outlasts a power cut (Windows: a rename waits for that itself)
 Error FlushFolder(const char* pPath);
 

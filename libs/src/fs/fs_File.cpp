@@ -115,7 +115,11 @@ u64 ReadAt(FileHandle handle, s64 offset, void* pBuffer, u64 size) {
     s64 count = 0;
     const auto readAll = [&] {
         count = file.file.ReadAt(std::span(static_cast<std::byte*>(pBuffer), size), static_cast<u64>(offset));
-        return count < 0 ? static_cast<host::Error>(count) : host::Error::None;
+        if (count < 0 || !file.pJournal) return count < 0 ? static_cast<host::Error>(count) : host::Error::None;
+        // (a disk's error in the middle gives what was read before it: less than there is)
+        const s64 fileSize = file.file.GetSize();
+        if (fileSize < 0) return static_cast<host::Error>(fileSize);
+        return count < std::min(static_cast<s64>(size), fileSize - offset) ? host::Error::Failed : host::Error::None;
     };
     if (file.pJournal) ReadSave(file.path, readAll);
     else if (const host::Error error = readAll(); error != host::Error::None) host::Log("fs: %s cannot be read: %s", file.path, host::GetErrorText(error));
@@ -189,15 +193,23 @@ u32 WriteFile(FileHandle handle, s64 offset, const void* pBuffer, u64 size, cons
         if (offset < 0) return kResultBadOffset;
         if (!file.isForWriting) return kResultNotForWriting;
         if (const host::Error error = file.Stage(~u64{0}); error != host::Error::None) return ToResult(error, file.path, *file.pJournal);
+        const detail::SaveWork work;
         const s64 count = file.file.WriteAt(std::span(static_cast<const std::byte*>(pBuffer), size), static_cast<u64>(offset));
-        if (count < 0) return ToResult(static_cast<host::Error>(count), file.path, *file.pJournal);
-        file.pJournal->NoteWrite();
+        const host::Error error = count < 0 ? static_cast<host::Error>(count) : host::Error::None;
+        file.pJournal->NoteWrite(file.rest, static_cast<u64>(offset), size, error);
+        if (error != host::Error::None) return ToResult(error, file.path, *file.pJournal);
     }
     return (option.flags & WriteOptionFlag_Flush) != 0 ? FlushFile(handle) : 0;
 }
 u32 FlushFile(FileHandle handle) {
     OpenedFile& file = s_Files.Get(handle.value);
-    return file.isStaged ? ToResult(file.file.Flush(), file.path, *file.pJournal) : 0;
+    if (!file.isStaged) return 0;
+    const host::Error error = [&] {
+        const detail::SaveWork work;
+        return file.file.Flush();
+    }();
+    if (error != host::Error::None) file.pJournal->NoteFailedFlush(file.rest);
+    return ToResult(error, file.path, *file.pJournal);
 }
 u32 GetFileSize(s64* pOutSize, FileHandle handle) {
     OpenedFile& file = s_Files.Get(handle.value);
@@ -216,8 +228,9 @@ u32 SetFileSize(FileHandle handle, s64 size) {
     if (IsLogging()) host::Log("fs: SetFileSize(%s): %lld bytes", file.path, static_cast<long long>(size));
     if (size < 0 || !file.isForWriting) return kResultOutOfRange;
     if (const host::Error error = file.Stage(static_cast<u64>(size)); error != host::Error::None) return ToResult(error, file.path, *file.pJournal);
-    file.pJournal->NoteWrite();
-    return ToResult(file.file.Resize(static_cast<u64>(size)), file.path, *file.pJournal);
+    const host::Error error = file.file.Resize(static_cast<u64>(size));
+    file.pJournal->NoteResize(file.rest, static_cast<u64>(size), error);
+    return ToResult(error, file.path, *file.pJournal);
 }
 
 u32 CreateFile(const char* pPath, s64 size) {

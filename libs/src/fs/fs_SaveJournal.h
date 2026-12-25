@@ -3,6 +3,7 @@
 #include <atomic>
 #include <functional>
 #include <map>
+#include <set>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -18,21 +19,28 @@ namespace nn::fs::detail {
 ///
 /// <folder>.staging/<n>/ is one process's, which holds a lock on its `lock` as long as it runs:
 /// - files/<path>: the files as they will be
-/// - `commit`: what is to be done, complete and on the disk once the file has this name. First the removals; then it is renamed
-///   to `moves`, and the new files are moved over the old ones. Either part can be done again from its start
+/// - `commit`: what is to be done, complete and on the disk once the file has this name. It says of each path what was there and
+///   what will be, so it can be done again from its start, and a save folder that something else changed since is seen
 ///
-/// Open does what is left of a commit and drops what was never committed. `moves.lock` is held by who moves files.
+/// Recover does what is left of a commit and drops what was never committed. A commit whose save folder is neither as it was nor
+/// as it will be is not done: <folder>.staging/superseded.<k>/ keeps it. `moves.lock` is held by who moves files; it holds the
+/// number of the last commit.
 class SaveJournal {
 public:
-    /// The folder is there. isPlayers: the player's save, not the temporary storage
+    /// The folder is there, its path without links. isPlayers: the player's save, not the temporary storage
     SaveJournal(std::string folder, bool isPlayers) : m_Folder(std::move(folder)), m_Staging(m_Folder + ".staging"), m_IsPlayers(isPlayers) {}
     /// Drops what was not committed
     ~SaveJournal();
     SaveJournal(const SaveJournal&) = delete;
     SaveJournal& operator=(const SaveJournal&) = delete;
 
-    /// An error: the staging folder cannot be made, or an unfinished save not be finished
+    /// The commits that ended processes left. An error, NotFound too: the save folder may be half way between two saves
+    host::Error Recover();
+    /// This process's place for changes; made by the first change if not before
     host::Error Open();
+    /// What the last error of Recover and Open was about, a sentence
+    std::string GetProblem();
+
     const std::string& GetFolder() const { return m_Folder; }
     const std::string& GetStagingFolder() const { return m_Staging; }
     bool IsPlayers() const { return m_IsPlayers; }
@@ -54,15 +62,18 @@ public:
     /// The folder and all in it
     host::Error DeleteFolder(std::string_view path);
 
-    /// The files that are open for writing: the SDK refuses a commit then
-    void AddOpenFiles(int count) { m_OpenCount.fetch_add(count, std::memory_order_acq_rel); }
-    bool HasOpenFiles() const { return m_OpenCount.load(std::memory_order_acquire) != 0; }
-    /// All changes since the last one. After an error it is to be called again: the old files are whole, or the rest is still to
-    /// be moved
-    host::Error Commit();
+    // What was done to a file of ChangeFile's. One that a write failed for blocks the commit until that part is written, or cut off
+    void NoteWrite(std::string_view path, u64 offset, u64 size, host::Error error);
+    void NoteResize(std::string_view path, u64 size, host::Error error);
+    /// Linux tells of a failed flush once, and the next one succeeds without the data: the commit writes the file anew
+    void NoteFailedFlush(std::string_view path);
 
-    /// A write to a file of ChangeFile's
-    void NoteWrite() { m_ChangedNs.store(GetNow(), std::memory_order_release); }
+    /// The files that are open for writing: the SDK refuses a commit then
+    void AddOpenFiles(int count);
+    /// All changes since the last one. `*pHasOpenFiles`: refused for them. After an error it is to be called again: the old files
+    /// are whole, or the rest is still to be moved
+    host::Error Commit(bool* pHasOpenFiles);
+
     /// How often the PC refused a change since the last commit that succeeded, with this one
     int CountRefusal() { return m_RefusalCount.fetch_add(1, std::memory_order_acq_rel) + 1; }
     /// That, and from 0 again
@@ -74,41 +85,78 @@ private:
     enum class Kind : u8 { File, Folder, Removed };
     struct Change {
         Kind kind;
-        bool isReplacing;   ///< the folder's own entry of the name goes first, with all below it
+        bool isReplacing;            ///< the folder's own entry of the name goes first, with all below it
+        bool isFlushLost = false;    ///< to be written anew before the commit
     };
-    enum class Step : u8 { Removals, Moves };
     using Changes = std::map<std::string, Change, std::less<>>;
+    /// A part of a file that was not written
+    struct Hole {
+        host::Error error;
+        u64 start, end;
+    };
 
-    static s64 GetNow();
-    static bool Parse(const std::string& path, Changes* pOut);
-    static host::Error Apply(const std::string& folder, const std::string& slot, const Changes& changes, Step step);
-    static host::Error FinishSlot(const std::string& folder, const std::string& slot);
+    /// What is at a path
+    struct Digest {
+        enum class Kind : u8 { None, File, Folder, Link };   ///< (a link to a folder; one to a file is the file)
+        Kind kind = Kind::None;
+        u64 size = 0, hash = 0;
 
-    host::Error OpenSlot();
+        bool operator==(const Digest&) const = default;
+    };
+    struct Marker {
+        struct Entry {
+            std::string path;
+            Digest before, after;
+        };
+        u64 number = 0;
+        std::vector<std::string> removals;   ///< in this order: a folder after what is in it. Each is an entry too
+        std::map<std::string, Entry> entries;
+
+        std::string ToText() const;
+        /// False: it is damaged
+        bool Parse(const std::string& text);
+    };
+
+    static host::Error ReadDigest(const std::string& path, Digest* pOut);
+
+    // With the lock of the moves held
     host::Error FinishOthers();
+    host::Error DoMarker(const std::string& slot, const Marker& marker);
+    host::Error Verify(const std::string& slot, const Marker& marker, bool* pIsCurrent);
+    host::Error SetAside(const std::string& slot, const char* pWhy);
+    host::Error DropUncommitted(const std::string& slot);
+    host::Result<host::File> LockMoves();
+    u64 TakeNumber(host::File& moves);
+
+    host::Error OpenLocked();
+    host::Error FinishMarked();
+    host::Error CommitLocked();
+    host::Error FlushStaged();
+    host::Error MakeMarker(Marker* pOut);
+    host::Error AddRemovals(const std::string& path, Marker* pOut);
+    host::Error Fail(host::Error error, std::string problem);
+
     std::string GetStaged(std::string_view path) const { return m_Slot + "/files/" + std::string(path); }
     std::string GetOwn(std::string_view path) const { return path.empty() ? m_Folder : m_Folder + "/" + std::string(path); }
     bool IsHidden(std::string_view path) const;
     host::PathKind::Type FindLocked(std::string_view path, std::string* pOut, host::Error* pError);
     host::Error Stage(std::string_view path);
     void Mark(std::string_view path, Kind kind);
-    host::Error Write();
-    host::Error FinishMarked();
-    host::Error CommitLocked();
+    void Touch();
     void Clear();
 
     const std::string m_Folder, m_Staging;
     const bool m_IsPlayers;
     host::Mutex m_Mutex;   ///< all below
     std::string m_Slot;    ///< <staging>/<n>; empty: not open
-    host::File m_Lock;
+    std::string m_Problem;
+    host::File m_Lock, m_OtherLock;
     Changes m_Changes;
-    bool m_IsMarked = false;   ///< the marker is on the disk: only what it says is left to do
+    std::map<std::string, Hole, std::less<>> m_Holes;
+    Marker m_Marker;
+    bool m_IsMarked = false;   ///< m_Marker is on the disk: only what it says is left to do
     std::atomic<int> m_OpenCount{0}, m_RefusalCount{0};
     std::atomic<s64> m_ChangedNs{0};
 };
-
-/// The whole of a folder, a link in it without what it points to: the first error, if something stays
-host::Error DeleteTree(const char* pFolder);
 
 }  // namespace nn::fs::detail

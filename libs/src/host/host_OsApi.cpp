@@ -229,7 +229,7 @@ int64_t os_file_size(os_file* f) { return ToHost(f)->GetSize(); }
 int os_file_resize(os_file* f, uint64_t size) { return ToC(ToHost(f)->Resize(size)); }
 int os_file_flush(os_file* f) { return ToC(ToHost(f)->Flush()); }
 void os_file_close(os_file* f) { delete ToHost(f); }
-bool os_file_trylock(os_file* f) { return ToHost(f)->TryLock(); }
+bool os_file_trylock(os_file* f) { return ToHost(f)->TryLock() != host::File::Lock::Held; }
 void os_file_random(os_file* f) { ToHost(f)->ExpectRandomReads(); }
 const void* os_file_map_read(os_file* f, size_t* size) {
     const std::span<const std::byte> bytes = ToHost(f)->MapForever();

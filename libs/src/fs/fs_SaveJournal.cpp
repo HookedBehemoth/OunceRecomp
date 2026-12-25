@@ -1,14 +1,17 @@
 #include "fs_SaveJournal.h"
 
 #include <algorithm>
+#include <cinttypes>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
-#include <set>
 #include <span>
 #include <utility>
 
 #include "host/host_Clock.h"
 #include "host/host_Log.h"
+#include "host/host_Notice.h"
+#include "host/host_Process.h"
 
 namespace nn::fs::detail {
 
@@ -19,9 +22,11 @@ using host::OpenMode;
 using host::PathKind;
 using host::Replace;
 using Type = host::PathKind::Type;
+using Lock = host::File::Lock;
 
-constexpr char kHead[] = "ounce save commit 1\n";
-constexpr int kMostSlots = 16;   // (processes at once on one save folder)
+constexpr char kHead[] = "ounce save commit 2\n";
+constexpr char kNew[] = ".ounce-new";   // (a copy beside the file that it will replace)
+constexpr int kMostSlots = 16;          // (processes at once on one save folder)
 
 std::string GetParent(std::string_view path) {
     const size_t slash = path.rfind('/');
@@ -31,26 +36,39 @@ bool IsBelow(std::string_view path, std::string_view folder) {
     return folder.empty() || (path.size() > folder.size() && path.starts_with(folder) && path[folder.size()] == '/');
 }
 
-/// The folders of `path` below `root`, those that are missing
-Error MakeFolders(const std::string& root, std::string_view path) {
-    for (size_t slash = 0; slash != path.npos && !path.empty();) {
-        slash = path.find('/', slash != 0 ? slash + 1 : 0);
-        const Error error = host::MakeFolder((root + "/" + std::string(path.substr(0, slash))).c_str());
-        if (error != Error::None && error != Error::Exists) return error;
-    }
-    return Error::None;
-}
+Error IgnoreMissing(Error error) { return error == Error::NotFound ? Error::None : error; }
 Error MakeIfMissing(const std::string& path) {
     const Error error = host::MakeFolder(path.c_str());
     return error == Error::Exists ? Error::None : error;
 }
-Error IgnoreMissing(Error error) { return error == Error::NotFound ? Error::None : error; }
+/// The folders of `path` below `root`, those that are missing
+Error MakeFolders(const std::string& root, std::string_view path) {
+    for (size_t slash = 0; slash != path.npos && !path.empty();) {
+        slash = path.find('/', slash != 0 ? slash + 1 : 0);
+        if (const Error error = MakeIfMissing(root + "/" + std::string(path.substr(0, slash))); error != Error::None) return error;
+    }
+    return Error::None;
+}
 
+Error DeleteAny(const std::string& path);
+/// The whole of a folder: the first error, if something stays
+Error DeleteTree(const std::string& path) {
+    Error first = Error::None;
+    if (host::Result<host::Folder> folder = host::Folder::Open(path.c_str())) {
+        for (host::FolderEntry entry; folder->Next(&entry);) {
+            const Error error = DeleteAny(path + "/" + entry.name);
+            if (first == Error::None) first = error;
+        }
+    }
+    const Error error = IgnoreMissing(host::RemoveFolder(path.c_str()));
+    return first != Error::None ? first : error;
+}
+/// Whatever is there; a link itself, not what it points to
 Error DeleteAny(const std::string& path) {
     const PathKind kind = host::GetPathKind(path.c_str());
-    if (kind.type == Type::Folder && !kind.isLink) return DeleteTree(path.c_str());
-    const Error error = host::RemoveFile(path.c_str());
-    return error == Error::None || error == Error::NotFound ? Error::None : IgnoreMissing(host::RemoveFolder(path.c_str()));   // (Windows: a link to a folder is one)
+    if (kind.type == Type::Folder && !kind.isLink) return DeleteTree(path);
+    const Error error = IgnoreMissing(host::RemoveFile(path.c_str()));
+    return error != Error::None && kind.type == Type::Folder ? IgnoreMissing(host::RemoveFolder(path.c_str())) : error;   // (Windows: a link to a folder is one)
 }
 
 Error ReadAll(const std::string& path, std::string* pOut) {
@@ -73,196 +91,340 @@ Error FlushFile(const std::string& path) {
     host::Result<host::File> file = host::File::Open(path.c_str(), OpenMode::Read | OpenMode::Write);
     return file ? file->Flush() : file.GetError();
 }
+/// A new file of that content, whole and on the disk, in place of what is there
+Error Replaced(const std::string& path, std::string_view content) {
+    const std::string copy = path + kNew;
+    Error error = WriteAll(copy, content);
+    if (error == Error::None) error = FlushFile(copy);
+    if (error == Error::None) error = host::Rename(copy.c_str(), path.c_str(), Replace::Yes);
+    if (error != Error::None) host::RemoveFile(copy.c_str());
+    return error;
+}
 
-/// Moves a staged file over the one in the save folder, which is a link to another disk at times: a copy there first then
-Error MoveFile(const std::string& from, const std::string& to) {
-    Error error = host::Rename(from.c_str(), to.c_str(), Replace::Yes);
+/// Moves a staged file over the one in the save folder. A link to a file stays one (a program that keeps saves in step has made
+/// it), and a folder that is a link may be on another disk: a copy beside the real file first then. `*pFolder`: which one changed
+Error MoveFile(const std::string& from, const std::string& to, std::string* pFolder) {
+    std::string target = to;
+    Error looked;
+    const PathKind kind = host::GetPathKind(to.c_str(), &looked);
+    if (IgnoreMissing(looked) != Error::None) return looked;
+    if (kind.isLink && kind.type == Type::File) {
+        char path[4096];
+        if (const Error error = host::GetRealPath(to.c_str(), path, sizeof(path)); error != Error::None) return error;
+        target = path;
+    }
+    *pFolder = GetParent(target);
+    Error error = target == to ? host::Rename(from.c_str(), to.c_str(), Replace::Yes) : Error::Failed;
     if (error != Error::Failed) return error;
-    const std::string copy = to + ".new";
     std::string content;
     if ((error = ReadAll(from, &content)) != Error::None) return error;
-    error = WriteAll(copy, content);
-    if (error == Error::None) error = FlushFile(copy);
-    if (error == Error::None) error = host::Rename(copy.c_str(), to.c_str(), Replace::Yes);
-    if (error != Error::None) host::RemoveFile(copy.c_str());
-    return error != Error::None ? error : host::RemoveFile(from.c_str());
+    return Replaced(target, content);
 }
 
-std::string GetChecksum(std::string_view text) {
+u64 GetHash(std::string_view text) {
     u64 hash = 0xCBF29CE484222325;
     for (const char c : text) hash = (hash ^ static_cast<u8>(c)) * 0x100000001B3;
-    char line[32];
-    std::snprintf(line, sizeof(line), "end %016llx\n", static_cast<unsigned long long>(hash));
-    return line;
+    return hash;
 }
-
-/// One process at a time moves files into a save folder. Empty: not within 10 s
-host::File LockMoves(const std::string& staging) {
-    constexpr int kTries = 1000;
-    constexpr s64 kPauseNs = 10000000;
-    const std::string path = staging + "/moves.lock";
-    for (int i = 0; i < kTries; ++i) {
-        host::Result<host::File> file = host::File::Open(path.c_str(), OpenMode::Read | OpenMode::Write | OpenMode::Create);
-        if (file && file->TryLock()) return std::move(*file);
-        host::SleepNs(kPauseNs);
-    }
-    return {};
+std::string ToHex(u64 value) {
+    char text[20];
+    std::snprintf(text, sizeof(text), "%016" PRIx64, value);
+    return text;
 }
 
 }  // namespace
 
-s64 SaveJournal::GetNow() { return host::NowNs(); }
-
-Error DeleteTree(const char* pFolder) {
-    Error first = Error::None;
-    if (host::Result<host::Folder> folder = host::Folder::Open(pFolder)) {
-        for (host::FolderEntry entry; folder->Next(&entry);) {
-            const Error error = DeleteAny(std::string(pFolder) + "/" + entry.name);
-            if (first == Error::None) first = error;
-        }
-    }
-    const Error error = host::RemoveFolder(pFolder);
-    return first != Error::None ? first : error;
-}
-
 // ---- the marker ----
 
-/// "remove <path>" for what goes first, "folder <path>" and "file <path>" for what comes, and the checksum of it all
-Error SaveJournal::Write() {
-    std::string text = kHead;
-    for (const auto& [path, change] : m_Changes) {
-        if (change.kind == Kind::Removed || change.isReplacing) text += "remove " + path + "\n";
+/// "number <n>", then for each path "<what> <before> <after> <path>", `what` "remove" or "put"; before and after: "none",
+/// "folder", "link", or "<size>:<hash>" of a file. Then the hash of it all
+std::string SaveJournal::Marker::ToText() const {
+    const auto say = [](const Digest& digest) -> std::string {
+        switch (digest.kind) {
+        case Digest::Kind::None: return "none";
+        case Digest::Kind::Folder: return "folder";
+        case Digest::Kind::Link: return "link";
+        default: return std::to_string(digest.size) + ":" + ToHex(digest.hash);
+        }
+    };
+    std::string text = std::string(kHead) + "number " + std::to_string(number) + "\n";
+    const auto add = [&](const char* pWhat, const Entry& entry) { text += std::string(pWhat) + " " + say(entry.before) + " " + say(entry.after) + " " + entry.path + "\n"; };
+    for (const std::string& path : removals) add("remove", entries.at(path));
+    for (const auto& [path, entry] : entries) {
+        if (entry.after.kind != Digest::Kind::None) add("put", entry);
     }
-    for (const auto& [path, change] : m_Changes) {
-        if (change.kind != Kind::Removed) text += (change.kind == Kind::Folder ? "folder " : "file ") + path + "\n";
-    }
-    text += GetChecksum(text);
-    const std::string written = m_Slot + "/commit.new";
-    Error error = WriteAll(written, text);
-    if (error == Error::None) error = FlushFile(written);
-    if (error == Error::None) error = host::Rename(written.c_str(), (m_Slot + "/commit").c_str(), Replace::Yes);
-    if (error != Error::None) host::RemoveFile(written.c_str());
-    return error;
+    return text + "end " + ToHex(GetHash(text)) + "\n";
 }
 
-bool SaveJournal::Parse(const std::string& text, Changes* pOut) {
-    const size_t end = text.rfind("end ");
-    if (!text.starts_with(kHead) || end == text.npos || std::string_view(text).substr(end) != GetChecksum(std::string_view(text).substr(0, end))) return false;
-    for (size_t start = sizeof(kHead) - 1; start < end;) {
-        const size_t lineEnd = text.find('\n', start);
-        const std::string_view line = std::string_view(text).substr(start, lineEnd - start);
-        const size_t space = line.find(' ');
-        const std::string_view what = line.substr(0, space);
-        const std::string path(line.substr(space + 1));
-        if (what == "remove") pOut->insert({path, {Kind::Removed, true}});
-        else pOut->insert_or_assign(path, Change{what == "folder" ? Kind::Folder : Kind::File, pOut->contains(path)});
-        start = lineEnd + 1;
+bool SaveJournal::Marker::Parse(const std::string& text) {
+    constexpr size_t kEndLength = 4 + 16 + 1;
+    if (!text.starts_with(kHead) || text.size() < sizeof(kHead) + kEndLength) return false;
+    const std::string_view body = std::string_view(text).substr(0, text.size() - kEndLength);
+    if (std::string_view(text).substr(body.size()) != "end " + ToHex(GetHash(body)) + "\n") return false;
+    const auto read = [](std::string_view word) -> Digest {
+        if (word == "none") return {};
+        if (word == "folder") return {Digest::Kind::Folder};
+        if (word == "link") return {Digest::Kind::Link};
+        const std::string copy(word);
+        char* pEnd;
+        const u64 size = std::strtoull(copy.c_str(), &pEnd, 10);
+        return {Digest::Kind::File, size, *pEnd == ':' ? std::strtoull(pEnd + 1, nullptr, 16) : 0};
+    };
+    for (size_t start = sizeof(kHead) - 1; start < body.size();) {
+        const size_t end = body.find('\n', start);
+        std::string_view line = body.substr(start, end - start);
+        const auto take = [&] {
+            const size_t space = line.find(' ');
+            const std::string_view word = line.substr(0, space);
+            line.remove_prefix(space == line.npos ? line.size() : space + 1);
+            return word;
+        };
+        const std::string_view what = take();
+        if (what == "number") {
+            number = std::strtoull(std::string(line).c_str(), nullptr, 10);
+        } else {
+            const Digest before = read(take()), after = read(take());
+            const std::string path(line);
+            if (what == "remove") removals.push_back(path);
+            entries.insert_or_assign(path, Entry{path, before, after});
+        }
+        start = end + 1;
     }
     return true;
 }
 
-/// Each step may have been done before, in part or as a whole
-Error SaveJournal::Apply(const std::string& folder, const std::string& slot, const Changes& changes, Step step) {
-    std::set<std::string> touched;   // (the folders whose entries change)
-    const auto flush = [&] {
-        for (const std::string& path : touched) {
-            if (const Error error = IgnoreMissing(host::FlushFolder((path.empty() ? folder : folder + "/" + path).c_str())); error != Error::None) return error;
-        }
-        touched.clear();
+Error SaveJournal::ReadDigest(const std::string& path, Digest* pOut) {
+    *pOut = {};
+    Error error;
+    const PathKind kind = host::GetPathKind(path.c_str(), &error);
+    if (kind.type == Type::None) return IgnoreMissing(error);
+    if (kind.type == Type::Folder) {
+        pOut->kind = kind.isLink ? Digest::Kind::Link : Digest::Kind::Folder;
         return Error::None;
-    };
-    if (step == Step::Removals) {
-        for (const auto& [path, change] : changes) {
-            if (change.kind != Kind::Removed && !change.isReplacing) continue;
-            if (const Error error = DeleteAny(folder + "/" + path); error != Error::None) return error;
-            touched.insert(GetParent(path));
-        }
-        if (!touched.empty()) {
-            if (const Error error = flush(); error != Error::None) return error;
-            if (const Error error = host::Rename((slot + "/commit").c_str(), (slot + "/moves").c_str(), Replace::Yes); error != Error::None) return error;
-            if (const Error error = host::FlushFolder(slot.c_str()); error != Error::None) return error;
-        }
     }
-    for (const auto& [path, change] : changes) {
-        if (change.kind == Kind::Removed) continue;
-        const std::string parent = change.kind == Kind::Folder ? path : GetParent(path);
-        if (const Error error = MakeFolders(folder, parent); error != Error::None) return error;
-        for (std::string above = parent;; above = GetParent(above)) {
-            touched.insert(above);
-            if (above.empty()) break;
-        }
-        if (change.kind == Kind::Folder) continue;
-        const Error error = MoveFile(slot + "/files/" + path, folder + "/" + path);
-        // (moved already, by the try before)
-        if (error == Error::NotFound && host::GetPathKind((folder + "/" + path).c_str()).type == Type::File) continue;
-        if (error != Error::None) return error;
-    }
-    if (const Error error = flush(); error != Error::None) return error;
-    for (const char* pMarker : {"/commit", "/moves"}) {
-        if (const Error error = IgnoreMissing(host::RemoveFile((slot + pMarker).c_str())); error != Error::None) return error;
-    }
-    return host::FlushFolder(slot.c_str());
+    std::string content;
+    if ((error = ReadAll(path, &content)) != Error::None) return error;
+    *pOut = {Digest::Kind::File, content.size(), GetHash(content)};
+    return Error::None;
 }
 
-/// What a process that ended has left there. Its lock and the moves' are held
-Error SaveJournal::FinishSlot(const std::string& folder, const std::string& slot) {
-    for (const Step step : {Step::Moves, Step::Removals}) {
-        std::string text;
-        const Error error = ReadAll(slot + (step == Step::Moves ? "/moves" : "/commit"), &text);
-        if (error == Error::NotFound) continue;
-        if (error != Error::None) return error;
-        Changes changes;
-        if (!Parse(text, &changes)) {   // (it has its name only once it was whole on the disk)
-            host::Log("fs: the unfinished save in %s is damaged: kept there as damaged.*, and the older one is used", slot.c_str());
-            for (const char* pKept : {"/damaged.files", "/damaged.commit"}) DeleteAny(slot + pKept);
-            host::Rename((slot + "/files").c_str(), (slot + "/damaged.files").c_str(), Replace::Yes);
-            return host::Rename((slot + (step == Step::Moves ? "/moves" : "/commit")).c_str(), (slot + "/damaged.commit").c_str(), Replace::Yes);
+/// Whether each path is as it was before the commit, or as it will be after it: nothing else has changed the save since
+Error SaveJournal::Verify(const std::string& slot, const Marker& marker, bool* pIsCurrent) {
+    *pIsCurrent = false;
+    for (const auto& [path, entry] : marker.entries) {
+        Digest now, staged;
+        if (const Error error = ReadDigest(m_Folder + "/" + path, &now); error != Error::None) return error;
+        // (what goes and what comes in its place are two steps: nothing is there between them)
+        const bool isBetween = now.kind == Digest::Kind::None && std::ranges::find(marker.removals, path) != marker.removals.end();
+        if (now != entry.before && now != entry.after && !isBetween) return Error::None;
+        if (entry.before.kind == Digest::Kind::Folder && now.kind == Digest::Kind::Folder) {   // (one that goes, with all that was in it)
+            host::Result<host::Folder> folder = host::Folder::Open((m_Folder + "/" + path).c_str());
+            if (!folder) return folder.GetError();
+            for (host::FolderEntry in; folder->Next(&in);) {
+                if (!marker.entries.contains(path + "/" + in.name) && !std::string_view(in.name).ends_with(kNew)) return Error::None;
+            }
+            if (folder->GetError() != Error::None) return folder->GetError();
         }
-        host::Log("fs: finishing a save of %d changes in %s", static_cast<int>(changes.size()), folder.c_str());
-        if (const Error applied = Apply(folder, slot, changes, step); applied != Error::None) return applied;
+        if (now == entry.after || entry.after.kind != Digest::Kind::File) continue;
+        if (const Error error = ReadDigest(slot + "/files/" + path, &staged); error != Error::None) return error;
+        if (staged != entry.after) return Error::None;
     }
-    host::RemoveFile((slot + "/commit.new").c_str());
-    return DeleteAny(slot + "/files");
+    *pIsCurrent = true;
+    return Error::None;
+}
+
+/// From its start, however often a part of it was done before
+Error SaveJournal::DoMarker(const std::string& slot, const Marker& marker) {
+    // (the marker's name, before anything that it is needed for)
+    if (const Error error = host::FlushFolder(slot.c_str()); error != Error::None) return error;
+    std::set<std::string> touched;   // (the folders whose entries change)
+    for (const std::string& path : marker.removals) {
+        const Marker::Entry& entry = marker.entries.at(path);
+        const std::string own = m_Folder + "/" + path;
+        touched.insert(GetParent(own));
+        // (what comes in its place is there already)
+        if (entry.after.kind != Digest::Kind::None) {
+            Digest now;
+            if (const Error error = ReadDigest(own, &now); error != Error::None) return error;
+            if (now == entry.after) continue;
+        }
+        const Error error = entry.before.kind == Digest::Kind::Folder ? IgnoreMissing(host::RemoveFolder(own.c_str())) : DeleteAny(own);
+        if (error != Error::None) return error;
+    }
+    for (const auto& [path, entry] : marker.entries) {
+        if (entry.after.kind == Digest::Kind::None) continue;
+        const std::string own = m_Folder + "/" + path;
+        const std::string folder = entry.after.kind == Digest::Kind::Folder ? path : GetParent(path);
+        if (const Error error = MakeFolders(m_Folder, folder); error != Error::None) return error;
+        for (std::string above = folder;; above = GetParent(above)) {
+            touched.insert(above.empty() ? m_Folder : m_Folder + "/" + above);
+            if (above.empty()) break;
+        }
+        if (entry.after.kind == Digest::Kind::Folder) continue;
+        std::string changed;
+        Error error = MoveFile(slot + "/files/" + path, own, &changed);
+        if (error == Error::NotFound) {   // (moved already, by the try before)
+            Digest now;
+            if ((error = ReadDigest(own, &now)) == Error::None && now != entry.after) error = Error::Failed;
+        }
+        if (error != Error::None) return error;
+        touched.insert(changed.empty() ? GetParent(own) : changed);
+    }
+    for (const std::string& folder : touched) {
+        if (const Error error = IgnoreMissing(host::FlushFolder(folder.c_str())); error != Error::None) return error;
+    }
+    // (the save is whole now. If the marker comes back with a power cut, there is nothing left to do for it)
+    return IgnoreMissing(host::RemoveFile((slot + "/commit").c_str()));
 }
 
 // ---- the staging folder ----
 
-Error SaveJournal::OpenSlot() {
-    if (!m_Slot.empty()) return Error::None;
-    Error error = MakeIfMissing(m_Staging);
-    for (int i = 1; i <= kMostSlots && error == Error::None; ++i) {
-        const std::string slot = m_Staging + "/" + std::to_string(i);
-        if ((error = MakeIfMissing(slot)) != Error::None) return error;
-        host::Result<host::File> lock = host::File::Open((slot + "/lock").c_str(), OpenMode::Read | OpenMode::Write | OpenMode::Create);
-        if (!lock) return lock.GetError();
-        if (!lock->TryLock()) continue;   // (another process's)
-        const host::File moves = LockMoves(m_Staging);
-        if (!moves) return Error::TimedOut;
-        if ((error = FinishSlot(m_Folder, slot)) != Error::None) return error;   // (the older save is not to be taken for the last)
-        m_Lock = std::move(*lock);
-        m_Slot = slot;
-        return Error::None;
-    }
-    return error != Error::None ? error : Error::Failed;
+Error SaveJournal::Fail(Error error, std::string problem) {
+    m_Problem = std::move(problem) + ": " + host::GetErrorText(error);
+    return error;
+}
+std::string SaveJournal::GetProblem() {
+    const host::ScopedLock lock(m_Mutex);
+    return m_Problem;
 }
 
-/// The unfinished commits of processes that ended: this one's comes after them
+/// One process at a time moves files into a save folder
+host::Result<host::File> SaveJournal::LockMoves() {
+    constexpr int kTries = 100;
+    constexpr s64 kPauseNs = 10000000;
+    const std::string path = m_Staging + "/moves.lock";
+    for (int i = 0; i < kTries; ++i) {
+        if (i != 0) host::SleepNs(kPauseNs);
+        host::Result<host::File> file = host::File::Open(path.c_str(), OpenMode::Read | OpenMode::Write | OpenMode::Create);
+        if (!file) return Fail(file.GetError(), path + " cannot be opened");
+        if (file->TryLock() != Lock::Held) return file;
+    }
+    return Fail(Error::TimedOut, "another program holds " + path);
+}
+u64 SaveJournal::TakeNumber(host::File& moves) {
+    char text[24] = {};
+    moves.ReadAt(std::as_writable_bytes(std::span(text, sizeof(text) - 1)), 0);
+    const u64 number = std::strtoull(text, nullptr, 10) + 1;
+    const std::string next = std::to_string(number);
+    moves.WriteAt(std::as_bytes(std::span(next)), 0);
+    return number;
+}
+
+/// Keeps a commit that is not done
+Error SaveJournal::SetAside(const std::string& slot, const char* pWhy) {
+    constexpr s64 kShownNs = 30000000000;
+    std::string kept;
+    Error error;
+    int number = 1;
+    do {
+        kept = m_Staging + "/superseded." + std::to_string(number++);
+        error = host::MakeFolder(kept.c_str());
+    } while (error == Error::Exists);
+    // (the marker last: until then the whole is where it was)
+    if (error == Error::None) error = IgnoreMissing(host::Rename((slot + "/files").c_str(), (kept + "/files").c_str(), Replace::No));
+    if (error == Error::None) error = host::Rename((slot + "/commit").c_str(), (kept + "/commit").c_str(), Replace::No);
+    if (error != Error::None) return Fail(error, "the unfinished save in " + slot + " cannot be moved to " + kept);
+    host::Log("fs: an unfinished save is not used: %s. It is kept in %s", pWhy, kept.c_str());
+    if (m_IsPlayers) host::SetNotice(("An unfinished save was not used: " + std::string(pWhy) + ". It is kept in " + kept).c_str(), kShownNs);
+    return Error::None;
+}
+
+/// What an ended process changed and never committed. Its lock is held
+Error SaveJournal::DropUncommitted(const std::string& slot) {
+    if (host::GetPathKind((slot + "/files").c_str())) host::Log("fs: changes in %s/files were never committed: dropped", slot.c_str());
+    host::RemoveFile((slot + "/commit.new").c_str());
+    if (const Error error = DeleteAny(slot + "/files"); error != Error::None) return Fail(error, slot + "/files cannot be removed");
+    return Error::None;
+}
+
+/// The commits that other processes left, the oldest first. There is none after a success
 Error SaveJournal::FinishOthers() {
+    struct Left {
+        std::string slot;
+        host::File lock;
+        Marker marker;
+    };
+    std::map<u64, Left> left;
     for (int i = 1; i <= kMostSlots; ++i) {
-        const std::string slot = m_Staging + "/" + std::to_string(i);
-        if (slot == m_Slot || (!host::GetPathKind((slot + "/commit").c_str()) && !host::GetPathKind((slot + "/moves").c_str()))) continue;
+        const std::string slot = m_Staging + "/" + std::to_string(i), path = slot + "/commit";
+        Error error;
+        if (slot == m_Slot || (!host::GetPathKind(path.c_str(), &error) && error == Error::NotFound)) continue;
+        if (error != Error::None) return Fail(error, path + " cannot be read");
         host::Result<host::File> lock = host::File::Open((slot + "/lock").c_str(), OpenMode::Read | OpenMode::Write | OpenMode::Create);
-        if (!lock || !lock->TryLock()) continue;
-        if (const Error error = FinishSlot(m_Folder, slot); error != Error::None) return error;
+        if (!lock) return Fail(lock.GetError(), slot + "/lock cannot be opened");
+        if (lock->TryLock() == Lock::Held) return Fail(Error::TimedOut, "another program that uses the save folder has not finished its save in " + slot);
+        std::string text;
+        if ((error = ReadAll(path, &text)) != Error::None) return Fail(error, path + " cannot be read");
+        Marker marker;
+        if (!marker.Parse(text)) {   // (it has its name only once it was whole on the disk)
+            if ((error = SetAside(slot, "it is damaged, and the save folder may hold a part of it")) != Error::None) return error;
+            continue;
+        }
+        u64 number = marker.number;
+        while (left.contains(number)) ++number;
+        left.insert({number, Left{slot, std::move(*lock), std::move(marker)}});
+    }
+    for (auto& [number, one] : left) {
+        bool isCurrent;
+        Error error = Verify(one.slot, one.marker, &isCurrent);
+        if (error == Error::None && !isCurrent) {
+            if ((error = SetAside(one.slot, "the save folder was changed after it")) != Error::None) return error;
+            continue;
+        }
+        if (error == Error::None) {
+            host::Log("fs: finishing save %llu, %d changes, in %s", static_cast<unsigned long long>(one.marker.number), static_cast<int>(one.marker.entries.size()), m_Folder.c_str());
+            error = DoMarker(one.slot, one.marker);
+        }
+        if (error != Error::None) return Fail(error, "the unfinished save in " + one.slot + " cannot be finished");
+        DeleteAny(one.slot + "/files");
     }
     return Error::None;
 }
 
+Error SaveJournal::Recover() {
+    const host::ScopedLock lock(m_Mutex);
+    Error error;
+    if (!host::GetPathKind(m_Staging.c_str(), &error)) return error == Error::NotFound ? Error::None : Fail(error, m_Staging + " cannot be looked at");
+    const host::Result<host::File> moves = LockMoves();
+    return moves ? FinishOthers() : moves.GetError();
+}
+
 Error SaveJournal::Open() {
     const host::ScopedLock lock(m_Mutex);
-    if (const Error error = OpenSlot(); error != Error::None) return error;
-    const host::File moves = LockMoves(m_Staging);
-    return moves ? FinishOthers() : Error::TimedOut;
+    return OpenLocked();
+}
+Error SaveJournal::OpenLocked() {
+    if (!m_Slot.empty()) return Error::None;
+    Error error = MakeIfMissing(m_Staging);
+    if (error == Error::None) error = host::FlushFolder(GetParent(m_Staging).c_str());
+    if (error != Error::None) return Fail(error, "a save is written to " + m_Staging + " first, beside the save folder, and that folder cannot be made");
+    const host::Result<host::File> moves = LockMoves();
+    if (!moves) return moves.GetError();
+    if ((error = FinishOthers()) != Error::None) return error;
+    for (int i = 1; i <= kMostSlots; ++i) {
+        const std::string slot = m_Staging + "/" + std::to_string(i);
+        error = MakeIfMissing(slot);
+        if (error == Error::None) error = host::FlushFolder(m_Staging.c_str());
+        if (error != Error::None) return Fail(error, slot + " cannot be made");
+        host::Result<host::File> lock = host::File::Open((slot + "/lock").c_str(), OpenMode::Read | OpenMode::Write | OpenMode::Create);
+        if (!lock) return Fail(lock.GetError(), slot + "/lock cannot be opened");
+        const Lock state = lock->TryLock();
+        if (state == Lock::Held) continue;   // (another process's)
+        if (state == Lock::NotSupported) {   // (then one process at a time, by a lock elsewhere)
+            char folder[1024];
+            if (!host::GetTemporaryFolder(folder, sizeof(folder))) return Fail(Error::Failed, "the save folder's file system has no locks, and there is no other place for one");
+            const std::string path = std::string(folder) + "/ounce-save-" + ToHex(GetHash(m_Folder)) + ".lock";
+            host::Result<host::File> other = host::File::Open(path.c_str(), OpenMode::Read | OpenMode::Write | OpenMode::Create);
+            if (!other) return Fail(other.GetError(), "the save folder's file system has no locks, and " + path + " cannot be opened");
+            if (other->TryLock() == Lock::Held) return Fail(Error::TimedOut, "OunceRecomp runs already with this save folder, whose file system has no locks: only one can");
+            m_OtherLock = std::move(*other);
+        }
+        if ((error = DropUncommitted(slot)) != Error::None) return error;
+        m_Lock = std::move(*lock);
+        m_Slot = slot;
+        return Error::None;
+    }
+    return Fail(Error::Failed, "too many programs use the save folder");
 }
 
 SaveJournal::~SaveJournal() {
@@ -274,6 +436,8 @@ SaveJournal::~SaveJournal() {
 
 void SaveJournal::Clear() {
     m_Changes.clear();
+    m_Holes.clear();
+    m_Marker = {};
     m_IsMarked = false;
     m_ChangedNs.store(0, std::memory_order_release);
     DeleteAny(m_Slot + "/files");
@@ -301,7 +465,11 @@ Type SaveJournal::FindLocked(std::string_view path, std::string* pOut, Error* pE
         if (!m_IsMarked || host::GetPathKind(staged.c_str())) *pOut = staged;
         return Type::File;
     }
-    return IsHidden(path) ? Type::None : host::GetPathKind(pOut->c_str(), pError).type;
+    if (IsHidden(path)) return Type::None;
+    const Type type = host::GetPathKind(pOut->c_str(), pError).type;
+    // (a disk or a share that is gone is not an empty save)
+    if (type == Type::None && *pError == Error::NotFound && host::GetPathKind(m_Folder.c_str()).type != Type::Folder) *pError = Error::Failed;
+    return type;
 }
 Type SaveJournal::Find(std::string_view path, std::string* pOut, Error* pError) {
     const host::ScopedLock lock(m_Mutex);
@@ -344,12 +512,41 @@ void SaveJournal::Mark(std::string_view path, Kind kind) {
     const auto old = m_Changes.find(path);
     const bool wasRemoved = old != m_Changes.end() && (old->second.kind == Kind::Removed || old->second.isReplacing);
     m_Changes.insert_or_assign(std::string(path), Change{kind, wasRemoved});
-    m_ChangedNs.store(GetNow(), std::memory_order_release);
+    m_Holes.erase(std::string(path));
+    Touch();
+}
+void SaveJournal::Touch() { m_ChangedNs.store(host::NowNs(), std::memory_order_release); }
+
+void SaveJournal::NoteWrite(std::string_view path, u64 offset, u64 size, Error error) {
+    const host::ScopedLock lock(m_Mutex);
+    Touch();
+    const auto hole = m_Holes.find(path);
+    if (error != Error::None) {
+        if (hole == m_Holes.end()) m_Holes.insert({std::string(path), {error, offset, offset + size}});
+        else hole->second = {error, std::min(hole->second.start, offset), std::max(hole->second.end, offset + size)};
+    } else if (hole != m_Holes.end() && offset <= hole->second.start && offset + size >= hole->second.end) {
+        m_Holes.erase(hole);
+    }
+}
+void SaveJournal::NoteResize(std::string_view path, u64 size, Error error) {
+    const host::ScopedLock lock(m_Mutex);
+    Touch();
+    const auto hole = m_Holes.find(path);
+    if (error != Error::None) m_Holes.insert_or_assign(std::string(path), Hole{error, 0, ~u64{0}});
+    else if (hole != m_Holes.end() && size <= hole->second.start) m_Holes.erase(hole);
+}
+void SaveJournal::NoteFailedFlush(std::string_view path) {
+    const host::ScopedLock lock(m_Mutex);
+    if (const auto change = m_Changes.find(path); change != m_Changes.end()) change->second.isFlushLost = true;
+}
+void SaveJournal::AddOpenFiles(int count) {
+    const host::ScopedLock lock(m_Mutex);
+    m_OpenCount.fetch_add(count, std::memory_order_acq_rel);
 }
 
 /// The place for a new file, and the folders above it, which the game sees too
 Error SaveJournal::Stage(std::string_view path) {
-    if (const Error error = OpenSlot(); error != Error::None) return error;
+    if (const Error error = OpenLocked(); error != Error::None) return error;
     const std::string parent = GetParent(path);
     if (const Error error = MakeIfMissing(m_Slot + "/files"); error != Error::None) return error;
     if (const Error error = MakeFolders(m_Slot + "/files", parent); error != Error::None) return error;
@@ -398,6 +595,7 @@ host::Result<host::File> SaveJournal::ChangeFile(std::string_view path, u64 kept
         if (error == Error::None) error = WriteAll(staged, std::string_view(content).substr(0, keptSize));
         if (error != Error::None) {
             host::RemoveFile(staged.c_str());
+            m_Holes.insert_or_assign(std::string(path), Hole{error, 0, 0});   // (any write that succeeds closes it)
             return error;
         }
         Mark(path, Kind::File);
@@ -438,8 +636,11 @@ Error SaveJournal::RenameFile(std::string_view path, std::string_view newPath) {
         if (error != Error::None) host::RemoveFile(staged.c_str());
     }
     if (error != Error::None) return error;
+    const auto hole = m_Holes.find(path);
+    const Hole moved = hole != m_Holes.end() ? hole->second : Hole{};
     Mark(newPath, Kind::File);
     Mark(path, Kind::Removed);
+    if (moved.error != Error::None) m_Holes.insert_or_assign(std::string(newPath), moved);
     return Error::None;
 }
 
@@ -465,42 +666,128 @@ Error SaveJournal::DeleteFolder(std::string_view path) {
     if ((error = Stage(path)) != Error::None) return error;
     if ((error = DeleteAny(GetStaged(path))) != Error::None) return error;
     std::erase_if(m_Changes, [&](const auto& change) { return IsBelow(change.first, path); });
+    std::erase_if(m_Holes, [&](const auto& hole) { return IsBelow(hole.first, path); });
     Mark(path, Kind::Removed);
     return Error::None;
 }
 
 // ---- the commit ----
 
-/// The rest of a commit that failed half way comes before any other change
-Error SaveJournal::FinishMarked() { return m_IsMarked ? CommitLocked() : Error::None; }
+/// What of the save folder's own is at the path and below it, and will not be: a folder after what is in it
+Error SaveJournal::AddRemovals(const std::string& path, Marker* pOut) {
+    const std::string own = GetOwn(path);
+    Digest before;
+    if (const Error error = ReadDigest(own, &before); error != Error::None) return error;
+    if (before.kind == Digest::Kind::Folder) {
+        host::Result<host::Folder> folder = host::Folder::Open(own.c_str());
+        if (!folder) return folder.GetError();
+        for (host::FolderEntry entry; folder->Next(&entry);) {
+            if (const Error error = AddRemovals(path + "/" + entry.name, pOut); error != Error::None) return error;
+        }
+        if (folder->GetError() != Error::None) return folder->GetError();
+    }
+    // (a file gives way to a file by the rename, and a folder that comes back stays)
+    const auto change = m_Changes.find(path);
+    const Digest::Kind after = change == m_Changes.end() || change->second.kind == Kind::Removed ? Digest::Kind::None
+                             : change->second.kind == Kind::Folder                              ? Digest::Kind::Folder
+                                                                                                : Digest::Kind::File;
+    if (before.kind == after) return Error::None;
+    if (before.kind == Digest::Kind::None && !host::GetPathKind(own.c_str()).isLink) return Error::None;
+    pOut->removals.push_back(path);
+    pOut->entries.insert({path, {path, before, {}}});
+    return Error::None;
+}
 
-Error SaveJournal::Commit() {
+Error SaveJournal::MakeMarker(Marker* pOut) {
+    for (const auto& [path, change] : m_Changes) {
+        if (change.kind != Kind::Removed && !change.isReplacing) continue;
+        if (const Error error = AddRemovals(path, pOut); error != Error::None) return error;
+    }
+    for (const auto& [path, change] : m_Changes) {
+        if (change.kind == Kind::Removed) continue;
+        const auto [entry, isNew] = pOut->entries.insert({path, {path, {}, {}}});
+        if (isNew) {
+            if (const Error error = ReadDigest(GetOwn(path), &entry->second.before); error != Error::None) return error;
+        }
+        if (change.kind == Kind::Folder) entry->second.after.kind = Digest::Kind::Folder;
+        else if (const Error error = ReadDigest(GetStaged(path), &entry->second.after); error != Error::None) return error;
+        if (change.kind == Kind::File && entry->second.after.kind != Digest::Kind::File) return Error::Failed;
+    }
+    return Error::None;
+}
+
+Error SaveJournal::FlushStaged() {
+    std::set<std::string> folders{m_Slot + "/files"};
+    for (auto& [path, change] : m_Changes) {
+        if (change.kind != Kind::File) continue;
+        const std::string staged = GetStaged(path);
+        if (std::exchange(change.isFlushLost, false)) {
+            std::string content;
+            Error error = ReadAll(staged, &content);
+            if (error == Error::None) error = Replaced(staged, content);
+            if (error != Error::None) {
+                change.isFlushLost = true;
+                return error;
+            }
+        } else if (const Error error = FlushFile(staged); error != Error::None) {
+            change.isFlushLost = true;
+            return error;
+        }
+        for (std::string above = GetParent(path); !above.empty(); above = GetParent(above)) folders.insert(GetStaged(above));
+    }
+    for (const std::string& folder : folders) {
+        const Error error = IgnoreMissing(host::FlushFolder(folder.c_str()));
+        if (error == Error::None) continue;
+        for (auto& [path, change] : m_Changes) change.isFlushLost = change.kind == Kind::File;   // (their names anew too)
+        return error;
+    }
+    return Error::None;
+}
+
+/// The rest of a commit that failed half way comes before any other change
+Error SaveJournal::FinishMarked() {
+    if (!m_IsMarked) return Error::None;
+    const host::Result<host::File> moves = LockMoves();
+    if (!moves) return moves.GetError();
+    bool isCurrent;
+    if (const Error error = Verify(m_Slot, m_Marker, &isCurrent); error != Error::None) return error;
+    if (!isCurrent) {
+        if (const Error error = SetAside(m_Slot, "the save folder was changed after it"); error != Error::None) return error;
+        Clear();
+        return Error::None;   // (the game has nothing to try again with: the player was told)
+    }
+    if (const Error error = DoMarker(m_Slot, m_Marker); error != Error::None) return error;
+    Clear();
+    return Error::None;
+}
+
+Error SaveJournal::Commit(bool* pHasOpenFiles) {
     const host::ScopedLock lock(m_Mutex);
-    return CommitLocked();
+    *pHasOpenFiles = m_OpenCount.load(std::memory_order_acquire) != 0;
+    return *pHasOpenFiles ? Error::None : CommitLocked();
 }
 Error SaveJournal::CommitLocked() {
+    if (m_IsMarked) return FinishMarked();
+    if (!m_Holes.empty()) return m_Holes.begin()->second.error;
     if (m_Changes.empty()) return Error::None;
-    if (!m_IsMarked) {
-        std::set<std::string> folders{m_Slot + "/files", m_Slot};
-        for (const auto& [path, change] : m_Changes) {
-            if (change.kind != Kind::File) continue;
-            if (const Error error = FlushFile(GetStaged(path)); error != Error::None) return error;
-            for (std::string above = GetParent(path); !above.empty(); above = GetParent(above)) folders.insert(GetStaged(above));
-        }
-        for (const std::string& folder : folders) {
-            if (const Error error = IgnoreMissing(host::FlushFolder(folder.c_str())); error != Error::None) return error;
-        }
+    if (const Error error = FlushStaged(); error != Error::None) return error;
+    host::Result<host::File> moves = LockMoves();
+    if (!moves) return moves.GetError();
+    if (const Error error = FinishOthers(); error != Error::None) return error;
+    Marker marker;
+    if (const Error error = MakeMarker(&marker); error != Error::None) return error;
+    marker.number = TakeNumber(*moves);
+    const std::string written = m_Slot + "/commit.new";
+    Error error = WriteAll(written, marker.ToText());
+    if (error == Error::None) error = FlushFile(written);
+    if (error == Error::None) error = host::Rename(written.c_str(), (m_Slot + "/commit").c_str(), Replace::Yes);
+    if (error != Error::None) {
+        host::RemoveFile(written.c_str());
+        return error;
     }
-    const host::File moves = LockMoves(m_Staging);
-    if (!moves) return Error::TimedOut;
-    if (!m_IsMarked) {
-        if (const Error error = FinishOthers(); error != Error::None) return error;
-        if (const Error error = Write(); error != Error::None) return error;
-        m_IsMarked = true;
-        if (const Error error = host::FlushFolder(m_Slot.c_str()); error != Error::None) return error;
-    }
-    const bool isMoving = static_cast<bool>(host::GetPathKind((m_Slot + "/moves").c_str()));
-    if (const Error error = Apply(m_Folder, m_Slot, m_Changes, isMoving ? Step::Moves : Step::Removals); error != Error::None) return error;
+    m_Marker = std::move(marker);
+    m_IsMarked = true;
+    if ((error = DoMarker(m_Slot, m_Marker)) != Error::None) return error;
     Clear();
     return Error::None;
 }

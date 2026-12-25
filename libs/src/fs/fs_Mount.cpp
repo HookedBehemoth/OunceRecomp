@@ -27,10 +27,14 @@ using detail::HostPath;
 using detail::SaveJournal;
 
 /// The path's own entry outlasts a power cut
-void FlushParent(const char* pPath) {
+host::Error FlushParent(const char* pPath) {
     HostPath parent;
     std::snprintf(parent.text, sizeof(parent.text), "%s", pPath);
-    if (char* pSlash = std::strrchr(parent.text, '/'); pSlash && pSlash != parent.text) *pSlash = 0, host::FlushFolder(parent.text);
+    char* pSlash = std::strrchr(parent.text, '/');
+    if (!pSlash || pSlash == parent.text) return host::Error::None;
+    *pSlash = 0;
+    const host::Error error = host::FlushFolder(parent.text);
+    return error == host::Error::Access ? host::Error::None : error;   // (one that cannot be read: nothing of ours is new in it)
 }
 /// Every folder above the path
 host::Error MakeParents(const char* pPath) {
@@ -40,7 +44,9 @@ host::Error MakeParents(const char* pPath) {
     for (char* pAt = parent.text + 1; (pAt = std::strchr(pAt, '/')) != nullptr; *pAt++ = '/') {
         *pAt = 0;
         const host::Error error = host::MakeFolder(parent.text);
-        if (error == host::Error::None) FlushParent(parent.text);
+        if (error == host::Error::None) {
+            if (const host::Error flushed = FlushParent(parent.text); flushed != host::Error::None) return flushed;
+        }
         // (one above that cannot be made or read may be there all the same)
         else if (error != host::Error::Exists && !host::GetPathKind(parent.text)) return error;
     }
@@ -168,16 +174,23 @@ constinit std::atomic<u32> s_Refusals{0};   ///< all of them
 
 /// The process ends while a save is under way: until its commit, or until the PC refuses it (again)
 void WaitForSave() {
-    constexpr s64 kMostNs = 5000000000, kQuietNs = 1000000000, kPauseNs = 5000000;
+    constexpr s64 kMostWorkNs = 60000000000, kMostNs = 5000000000, kQuietNs = 1000000000, kPauseNs = 5000000;
     const s64 start = host::NowNs();
     s_IsEnding.store(true, std::memory_order_release);
     const u32 refusals = s_Refusals.load(std::memory_order_acquire);
-    for (s64 changed; (changed = GetMounts().GetChangedNs()) != 0; host::SleepNs(kPauseNs)) {
-        const s64 now = host::NowNs();
-        const bool isRefused = s_Refusals.load(std::memory_order_acquire) != refusals;
-        if (!isRefused && now - changed < kQuietNs && now - start < kMostNs) continue;
-        host::Log("fs: the last changes of a save are not committed (%s): the program ends without them",
-                  isRefused ? "the PC refuses them" : now - changed < kQuietNs ? "the game still writes after 5 s" : "the game has done nothing for a second");
+    const char* pWhy;
+    s64 quietSince = start;   // (what the game does next has a second, from its last change or the end of our work for it)
+    for (;; host::SleepNs(kPauseNs)) {
+        const bool isWorking = detail::SaveWork::IsGoingOn();
+        const s64 changed = GetMounts().GetChangedNs(), now = host::NowNs();
+        if (changed == 0 && !isWorking) return;
+        quietSince = isWorking ? now : std::max(quietSince, changed);
+        if (s_Refusals.load(std::memory_order_acquire) != refusals) pWhy = "the PC refuses them";
+        else if (isWorking && now - start >= kMostWorkNs) pWhy = "the disk has not taken them for a minute";
+        else if (!isWorking && now - start >= kMostNs) pWhy = "the game still writes after 5 s";
+        else if (!isWorking && now - quietSince >= kQuietNs) pWhy = "the game has done nothing for a second";
+        else continue;
+        host::Log("fs: the last changes of a save are not committed (%s): the program ends without them", pWhy);
         return;
     }
 }
@@ -189,11 +202,13 @@ void PauseAfterRefusal() {
     for (int i = 0; i < kSteps && !s_IsEnding.load(std::memory_order_acquire); ++i) host::SleepNs(kStepNs);
 }
 
+constexpr char kSavingFailed[] = "Saving failed";
+
 /// The player learns of a full disk at once, and of anything else when it lasts
 void TellPlayer(host::Error error, SaveJournal& journal) {
     if (const int count = journal.CountRefusal(); !journal.IsPlayers() || (count < 2 && error != host::Error::NoSpace)) return;
     char text[1200];
-    std::snprintf(text, sizeof(text), "Saving failed: %s (%s). Your last save is kept.", host::GetErrorText(error), journal.GetFolder().c_str());
+    std::snprintf(text, sizeof(text), "%s: %s (%s). Your last save is kept.", kSavingFailed, host::GetErrorText(error), journal.GetFolder().c_str());
     host::SetNotice(text);
 }
 
@@ -206,24 +221,36 @@ bool IsNewRefusal(const char* pPath) {
 }
 
 u32 MountUserFolder(const char* pName, const char* pSubfolder, bool isPlayers) {
-    HostPath folder;
+    HostPath folder, real;
     if (!folder.Set(hos_user_dir, pSubfolder)) host::Fatal("fs: the path of the save folder is too long: %s/%s", hos_user_dir, pSubfolder);
-    // (the game would wait for its first save for ever)
-    host::Error error = MakeParents(folder.text);
-    if (error == host::Error::None) error = host::MakeFolder(folder.text);
-    if (error == host::Error::None) FlushParent(folder.text);
-    if (error == host::Error::Exists && host::GetPathKind(folder.text).type == host::PathKind::Type::Folder) error = host::Error::None;
-    if (error != host::Error::None) host::Fatal("fs: the save folder %s cannot be made: %s", folder.text, host::GetErrorText(error));
-    error = TryFolder(folder.text);
-    if (error == host::Error::Access) host::Fatal("fs: the save folder %s cannot be written: %s", folder.text, host::GetErrorText(error));
-    if (error != host::Error::None) host::Log("fs: %s: nothing can be saved now (%s)", folder.text, host::GetErrorText(error));
-
+    // What will not change ends the program, as the game would wait for its first save for ever. Anything else is tried again
+    const auto check = [&](host::Error error, const char* pWhat) {
+        if (error == host::Error::Access) host::Fatal("fs: the save folder %s cannot be %s: %s", folder.text, pWhat, host::GetErrorText(error));
+        if (error != host::Error::None) host::Log("fs: the save folder %s cannot be %s: %s", folder.text, pWhat, host::GetErrorText(error));
+        return error;
+    };
     GetMounts().Remove(pName ? pName : "");   // (its lock goes first)
-    auto pJournal = std::make_shared<SaveJournal>(folder.text, isPlayers);
-    // (without room there is nothing to finish either, unless there is a staging folder)
-    if (error == host::Error::None || host::GetPathKind(pJournal->GetStagingFolder().c_str())) {
-        detail::ReadSave(pJournal->GetStagingFolder().c_str(), [&] { return pJournal->Open(); });
-    }
+    std::shared_ptr<SaveJournal> pJournal;
+    detail::ReadSave(folder.text, [&] {
+        host::Error error = MakeParents(folder.text);
+        if (error == host::Error::None) error = host::MakeFolder(folder.text);
+        if (error == host::Error::Exists && host::GetPathKind(folder.text, &error).type == host::PathKind::Type::File) error = host::Error::Access;
+        // (its own entry is flushed with the staging folder's, which is beside it)
+        if (check(error, "made") != host::Error::None) return error;
+        error = TryFolder(folder.text);
+        if (check(error, "written") != host::Error::None && error != host::Error::NoSpace) return error;
+        // (the staging folder is beside the folder itself, on its disk: not beside a link to it)
+        if (check(error = host::GetRealPath(folder.text, real.text, sizeof(real.text)), "found") != host::Error::None) return error;
+        pJournal = std::make_shared<SaveJournal>(real.text, isPlayers);
+        if ((error = pJournal->Recover()) != host::Error::None) {
+            host::Log("fs: %s", pJournal->GetProblem().c_str());
+            return error;
+        }
+        if ((error = pJournal->Open()) == host::Error::None) return error;
+        if (error == host::Error::Access) host::Fatal("fs: %s", pJournal->GetProblem().c_str());
+        host::Log("fs: %s", pJournal->GetProblem().c_str());
+        return error == host::Error::NoSpace ? host::Error::None : error;   // (the game starts, and its saves fail until there is room)
+    }, true);
     host::SetBeforeExit(WaitForSave);
     return Mount(pName, folder.text, std::move(pJournal));
 }
@@ -307,19 +334,18 @@ u32 Commit(const char* pName) {
     if (detail::IsLogging()) host::Log("fs: Commit(%s)%s", pMountName, !pJournal ? ": nothing to commit" : pJournal->GetChangedNs() == 0 ? ": no changes" : "");
     if (!isMounted) return detail::kResultNotMounted;
     if (!pJournal) return 0;
-    if (pJournal->HasOpenFiles()) return kResultWriteModeFileNotClosed;
-    const host::Error error = pJournal->Commit();
+    bool hasOpenFiles;
+    const host::Error error = [&] {
+        const detail::SaveWork work;
+        return pJournal->Commit(&hasOpenFiles);
+    }();
+    if (hasOpenFiles) return kResultWriteModeFileNotClosed;
     if (error == host::Error::None && pJournal->TakeRefusals() != 0 && pJournal->IsPlayers()) {
-        host::SetNotice("");
+        // (not a later one, of a save that was set aside)
+        if (char text[1200]; host::GetNotice(text, sizeof(text)) && std::strncmp(text, kSavingFailed, std::strlen(kSavingFailed)) == 0) host::SetNotice("");
         host::Log("fs: %s: saved again", pMountName);
     }
     return detail::ToResult(error, pMountName, *pJournal);
 }
 
 }  // namespace nn::fs
-
-/// (hos_main.c) Whether saves can be kept in the folder, which is there
-extern "C" int hos_folder_takes_files(const char* pFolder) {
-    const host::Error error = nn::fs::TryFolder(pFolder);
-    return error == host::Error::None || error == host::Error::NoSpace;
-}

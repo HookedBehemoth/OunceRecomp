@@ -349,7 +349,7 @@ void TestFile() {
     {
         Result<File> file = File::Open(b, OpenMode::Read);
         Result<File> other = File::Open(b, OpenMode::Read);
-        CHECK(file && other && file->TryLock() && !other->TryLock());
+        CHECK(file && other && file->TryLock() == host::File::Lock::Taken && other->TryLock() == host::File::Lock::Held);
         CHECK(file->MapForever().size() == 3);
     }
     {

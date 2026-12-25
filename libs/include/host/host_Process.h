@@ -9,7 +9,7 @@ namespace host {
 [[noreturn]] void ExitProcess(int code);
 /// The same without what SetBeforeExit named: after an error
 [[noreturn]] void AbandonProcess(int code);
-/// Called once, on the thread that ends the process, while the others go on
+/// Called once, on the thread that ends the process, while the others go on; another that ends it too waits for that
 void SetBeforeExit(void (*callback)());
 uint32_t GetProcessId();
 /// The same without a flush, for when a lock of stdio's or the loader's may never be free. The text goes to stderr as it is
@@ -20,6 +20,8 @@ char** GetArguments(int* pCount, char** ppArguments);
 /// The process without address randomization, before any thread starts. Linux: it executes itself again once with the
 /// arguments. True when it runs so; never on Windows
 bool DisableAddressRandomization(char** ppArguments);
+/// The folder of this PC for files that nobody keeps; false: none
+bool GetTemporaryFolder(char* pOut, size_t capacity);
 /// The user's own folder for programs' data, made if missing: its length, 0 when there is none
 int GetDataHome(char* pOut, size_t capacity);
 /// stderr goes where a person sees it: a terminal, a file or a pipe

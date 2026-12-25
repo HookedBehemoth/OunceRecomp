@@ -12,7 +12,6 @@ Error ToError(unsigned long systemError) {
         case ERROR_FILE_NOT_FOUND:
         case ERROR_PATH_NOT_FOUND:
         case ERROR_INVALID_NAME:
-        case ERROR_BAD_NETPATH:
         case ERROR_DIRECTORY: return Error::NotFound;
         case ERROR_ALREADY_EXISTS:
         case ERROR_FILE_EXISTS: return Error::Exists;

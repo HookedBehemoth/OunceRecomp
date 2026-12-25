@@ -3,6 +3,7 @@
 #include <cerrno>
 #include <climits>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <dirent.h>
 #include <fcntl.h>
@@ -94,7 +95,10 @@ Error File::Flush() {
     return fdatasync(ToDescriptor(m_Handle)) != 0 && errno != EINVAL ? GetLastSystemError() : Error::None;
 }
 
-bool File::TryLock() { return flock(ToDescriptor(m_Handle), LOCK_EX | LOCK_NB) == 0 || errno != EWOULDBLOCK; }
+File::Lock File::TryLock() {
+    if (flock(ToDescriptor(m_Handle), LOCK_EX | LOCK_NB) == 0) return Lock::Taken;
+    return errno == EWOULDBLOCK ? Lock::Held : Lock::NotSupported;
+}
 
 void File::ExpectRandomReads() { posix_fadvise(ToDescriptor(m_Handle), 0, 0, POSIX_FADV_RANDOM); }
 
@@ -121,6 +125,11 @@ Error Rename(const char* pFrom, const char* pTo, Replace replace) {
     return Check(replace == Replace::Yes ? rename(pFrom, pTo) : renameat2(AT_FDCWD, pFrom, AT_FDCWD, pTo, RENAME_NOREPLACE));
 }
 Error ChangeFolder(const char* pPath) { return Check(chdir(pPath)); }
+Error GetRealPath(const char* pPath, char* pOut, size_t capacity) {
+    char path[PATH_MAX];
+    if (!realpath(pPath, path)) return GetLastSystemError();
+    return std::snprintf(pOut, capacity, "%s", path) < static_cast<int>(capacity) ? Error::None : Error::Invalid;
+}
 Error FlushFolder(const char* pPath) {
     const int descriptor = open(pPath, O_RDONLY | O_DIRECTORY | O_CLOEXEC);
     if (descriptor < 0) return GetLastSystemError();

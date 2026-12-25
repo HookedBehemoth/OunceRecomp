@@ -36,6 +36,11 @@ bool DisableAddressRandomization(char** ppArguments) {
     return false;
 }
 
+bool GetTemporaryFolder(char* pOut, size_t capacity) {
+    const char* pFolder = std::getenv("TMPDIR");
+    return std::snprintf(pOut, capacity, "%s", pFolder && pFolder[0] == '/' ? pFolder : "/tmp") < static_cast<int>(capacity);
+}
+
 int GetDataHome(char* pOut, size_t capacity) {
     if (capacity == 0) return 0;
     pOut[0] = 0;
