@@ -6,6 +6,7 @@
 #include <limits>
 
 #include "host/host_Clock.h"
+#include "host/host_Log.h"
 #include "host/host_Mutex.h"
 #include "os_ObjectState.h"
 #include "os_WatchedObjects.h"
@@ -107,7 +108,11 @@ void InitializeMultiWaitHolder(MultiWaitHolderType* pHolder, TimerEventType* pEv
 void InitializeMultiWaitHolder(MultiWaitHolderType* pHolder, ThreadType* pThread) { Initialize(pHolder, Holder::Kind::Thread, pThread); }
 void InitializeMultiWaitHolder(MultiWaitHolderType* pHolder, SemaphoreType* pSemaphore) { Initialize(pHolder, Holder::Kind::Semaphore, pSemaphore); }
 void InitializeMultiWaitHolder(MultiWaitHolderType* pHolder, MessageQueueType* pQueue, MessageQueueWaitType waitType) {
-    Initialize(pHolder, waitType == MessageQueueWaitType_ForNotFull ? Holder::Kind::QueueNotFull : Holder::Kind::QueueNotEmpty, pQueue);
+    switch (waitType) {
+    case MessageQueueWaitType_ForNotFull: return Initialize(pHolder, Holder::Kind::QueueNotFull, pQueue);
+    case MessageQueueWaitType_ForNotEmpty: return Initialize(pHolder, Holder::Kind::QueueNotEmpty, pQueue);
+    }
+    host::Fatal("nn::os::InitializeMultiWaitHolder: no wait type %d of a message queue", static_cast<int>(waitType));
 }
 void InitializeMultiWaitHolder(MultiWaitHolderType* pHolder, u32) { Initialize(pHolder, Holder::Kind::NativeHandle, static_cast<EventType*>(nullptr)); }
 void FinalizeMultiWaitHolder(MultiWaitHolderType* pHolder) { *pHolder = {}; }

@@ -36,8 +36,8 @@ struct MultiWaitHolderType {
 };
 
 enum MessageQueueWaitType {
-    MessageQueueWaitType_ForNotFull = 0,   // (assumed)
-    MessageQueueWaitType_ForNotEmpty = 1,
+    MessageQueueWaitType_ForNotFull = 1,
+    MessageQueueWaitType_ForNotEmpty = 2,
 };
 
 GUEST_REPLACE_SDK() void InitializeMultiWait(MultiWaitType* pMultiWait);
