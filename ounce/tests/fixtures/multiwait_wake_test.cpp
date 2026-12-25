@@ -28,7 +28,7 @@ static void os_mutex_unlock(os_mutex *l) { lock_depth--; if ((void *)l == mw_loc
 static void os_cond_broadcast(os_cond *cv) { (void)cv; wakes++; }
 static int64_t hos_now_ns(void) { static int64_t t = 1000; return t += 100000; }   /* (0.1 ms a call: timed waits end) */
 static void (*on_sleep)(void);
-static int hos_cv_sleep(void *cv, void *lk, int64_t ns) {
+static int os_cond_wait(void *cv, void *lk, int64_t ns) {
     (void)cv; (void)ns;
     if (lock_depth > 1) { puts("FAIL: a sleep holding another lock beside mw_lock"); exit(1); }
     if (mw_held && lk != mw_lock_at) { puts("FAIL: a sleep with mw_lock held that does not let mw_lock go"); exit(1); }

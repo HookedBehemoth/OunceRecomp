@@ -165,7 +165,7 @@ fn lookup_graph_unsafe(text: &str) -> Vec<String> {
         (Some(s), Some(e)) if s < e => &wa[s..e],
         _ => return vec!["wait_any (its mw_lock region was not found)".into()],
     };
-    let rest = Regex::new(r"\bhos_cv_sleep\s*\(\s*&mw_cv\s*,\s*&mw_lock\s*,").unwrap().replacen(region, 1, "SLEEP_LETS_MW_LOCK_GO(");
+    let rest = Regex::new(r"\bos_cond_wait\s*\(\s*&mw_cv\s*,\s*&mw_lock\s*,").unwrap().replacen(region, 1, "SLEEP_LETS_MW_LOCK_GO(");
     let indirect = Regex::new(r"\(\s*\*[^()]*\)\s*\(|(->|\.)\s*\w+\s*\(|\]\s*\(").unwrap();
     let (mut bad, mut seen) = (BTreeSet::new(), BTreeSet::new());
     let mut todo: Vec<(String, Option<String>)> =
@@ -200,7 +200,7 @@ fn lookup_graph_unsafe(text: &str) -> Vec<String> {
 }
 
 /// the functions of this file that, holding mw_lock, wait for a virtual core or block (a libs wait, lock or acquire)
-/// themselves or through what of this file they call (hos_cv_sleep is fine: it lets the lock go before taking a core
+/// themselves or through what of this file they call (os_cond_wait is fine: it lets the lock go before taking a core
 /// back)
 fn locked_regions_unsafe(text: &str) -> Vec<String> {
     let core_wait = Regex::new(
@@ -314,7 +314,7 @@ fn multiwait_scan_has_no_scheduling_point() {
         ("a periodic checkpoint in WaitAny's holder loop", "for (int i = 0; i < mw->nlinks && !found; i++) {".into(),
          "for (int i = 0; i < mw->nlinks && !found; i++) { if (i && (i & 63) == 0) hos_vcore_checkpoint();".into()),
         ("a second sleep in WaitAny's mw_lock region", "        if (found) break;".into(),
-         "        if (found) break;\n        hos_cv_sleep(&mw_cv, &mw_lock, 0);".into()),
+         "        if (found) break;\n        os_cond_wait(&mw_cv, &mw_lock, 0);".into()),
     ];
     for (what, old, new) in &controls {
         assert!(source.contains(old.as_str()), "the check's control '{what}' lost its anchor {:?}: update the test", &old[..old.len().min(60)]);
