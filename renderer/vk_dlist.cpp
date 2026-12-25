@@ -220,22 +220,13 @@ void each_record(const List* l, F&& f, int depth) {
         }
     }
 }
-/// The uniform blocks a captured list binds, in the order the writer reads them: f(addr, size, ubo); a deferred storage
-/// bind's ranges come as (0, 0, false), one each, so the writer's count stays in step
+/// The uniform blocks a captured list binds, in the order the writer reads them: f(addr, size)
 template <class F>
 void each_ubo(const List* l, F&& f, int depth) {
     each_record(l, [&](uint32_t kind, const uint8_t* p) {
         if (kind == CMD_BIND_UNIFORM_BUFFER) {
             const auto r = pkt_get<PBindBuf>(p);
-            f(r.addr, r.size, true);
-        } else if (kind == CMD_BIND_BUFFERS_DEFERRED) {
-            const auto r = pkt_get<PBindBufsDef>(p);
-            for (int k = 0; k < std::clamp(r.n, 0, 16); k++) {
-                NVNbufferRange rg;
-                std::memcpy(&rg, p + sizeof r + sizeof rg * k, sizeof rg);
-                if (r.ssbo) f(0, 0, false);
-                else f(rg.address, rg.size, true);
-            }
+            f(r.addr, r.size);
         }
     }, depth);
 }
@@ -281,7 +272,7 @@ static_assert(offsetof(PCopyBT, region) == 32 && offsetof(PCopyTT, sr) == 48 && 
 static_assert(offsetof(PSetRT, color) == 8 && offsetof(PSetRT, cview) == 72 && offsetof(PSetRT, has_cview) == 200 && offsetof(PSetRT, depth) == 208 &&
               offsetof(PSetRT, dview) == 216 && offsetof(PSetRT, has_dview) == 232 && sizeof(nvn_view) == 16 && offsetof(nvn_view, min_layer) == 4);
 static_assert(offsetof(PBindProg, serial) == 8 && offsetof(PBindProg, stages) == 16);
-static_assert(sizeof(PBindBufsDef) == 24 && sizeof(PBindHandles) == 24 && offsetof(PBindHandles, src) == 16 && sizeof(PPushConst) == 12 &&
+static_assert(sizeof(PBindHandles) == 24 && offsetof(PBindHandles, src) == 16 && sizeof(PPushConst) == 12 &&
               sizeof(PUpdateUb) == 16 && sizeof(PViewports) == 8 && sizeof(PSlice) == 8 && sizeof(NVNbufferRange) == 16);
 static_assert(offsetof(PDrawElements, ibuf) == 24 && offsetof(PDrawIndirect, ibuf) == 24 && offsetof(PDrawMesh, indirect) == 24 && sizeof(DlPacket) == 16 &&
               offsetof(PCond, addr) == 8 && offsetof(PEvent, value) == 12);
@@ -328,21 +319,7 @@ struct Writer {
             ubo(r.addr, r.size);
             break;
         }
-        case CMD_BIND_BUFFERS_DEFERRED: {
-            const auto r = pkt_get<PBindBufsDef>(p);
-            for (int k = 0; k < std::clamp(r.n, 0, 16); k++) {
-                if (r.ssbo) {
-                    next_blob();
-                    continue;
-                }
-                NVNbufferRange rg;
-                std::memcpy(&rg, p + sizeof r + sizeof rg * k, sizeof rg);
-                ubo(rg.address, rg.size);
-            }
-            break;
-        }
         case CMD_BIND_TEXTURES:
-        case CMD_BIND_SAMPLERS:
         case CMD_BIND_IMAGES: {
             const auto r = pkt_get<PBindHandles>(p);
             const int n = std::clamp(r.n, 0, 32);
@@ -353,9 +330,8 @@ struct Writer {
             } else {
                 std::memcpy(hs, p + sizeof r, 8 * (size_t)n);
             }
-            if (kind != CMD_BIND_SAMPLERS)
-                for (int k = 0; k < n; k++)
-                    if (hs[k]) ids.push_back((uint32_t)hs[k] & 0xFFFFF);
+            for (int k = 0; k < n; k++)
+                if (hs[k]) ids.push_back((uint32_t)hs[k] & 0xFFFFF);
             break;
         }
         case CMD_BIND_PROGRAM: {
@@ -611,12 +587,10 @@ void read_ubos(Frame& f) {
         std::vector<uint32_t>& h = f.ubo_hashes.emplace_back();
         std::vector<uint32_t>& ix = f.ubo_blobs.emplace_back();
         for (const List* l : sub.second)
-            each_ubo(l, [&](uint64_t addr, uint64_t size, bool ubo) {
+            each_ubo(l, [&](uint64_t addr, uint64_t size) {
                 const uint64_t at = addr ^ size * 0x9E3779B97F4A7C15ull;
-                if (ubo) {
-                    if (auto it = read.find(at); it != read.end()) return void(h.push_back(it->second.first)), void(ix.push_back(it->second.second));
-                }
-                if (!ubo || !ubo_read(addr, size, b)) return void(h.push_back(0)), void(ix.push_back(UINT32_MAX));
+                if (auto it = read.find(at); it != read.end()) return void(h.push_back(it->second.first)), void(ix.push_back(it->second.second));
+                if (!ubo_read(addr, size, b)) return void(h.push_back(0)), void(ix.push_back(UINT32_MAX));
                 h.push_back(fnv_bytes(b.data(), b.size()));
                 // (each block's bytes kept once a frame: the same block is bound by many draws)
                 uint64_t key = 14695981039346656037ull;
@@ -641,7 +615,7 @@ void dlist_submit(gpu_queue* queue, const std::vector<List*>& lists) {
     std::vector<uint64_t>& hs = f.handles.emplace_back();
     for (const List* l : lists)
         each_record(l, [&](uint32_t kind, const uint8_t* p) {
-            if (kind != CMD_BIND_TEXTURES && kind != CMD_BIND_SAMPLERS && kind != CMD_BIND_IMAGES) return;
+            if (kind != CMD_BIND_TEXTURES && kind != CMD_BIND_IMAGES) return;
             const auto r = pkt_get<PBindHandles>(p);
             if (!r.src) return;
             uint64_t v[32];
@@ -688,7 +662,7 @@ const std::vector<uint8_t>* dlist_records(const List* l) { return l->dl ? &l->dl
 void dlist_ubo_hashes(const std::vector<List*>& lists, std::vector<uint32_t>& out) {
     std::vector<uint8_t> b;
     for (const List* l : lists)
-        each_ubo(l, [&](uint64_t addr, uint64_t size, bool ubo) { out.push_back(ubo && ubo_read(addr, size, b) ? fnv_bytes(b.data(), b.size()) : 0); }, 0);
+        each_ubo(l, [&](uint64_t addr, uint64_t size) { out.push_back(ubo_read(addr, size, b) ? fnv_bytes(b.data(), b.size()) : 0); }, 0);
 }
 
 bool dlist_issuer(uint32_t id, DlIssuer& out) {

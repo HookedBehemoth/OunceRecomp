@@ -638,7 +638,6 @@ bool bank_copy(List* l, ListDraw& x, int stage, int bank, uint32_t bytes, VkDevi
         for (uint32_t i = 0; i < 128; i++) {
             if (i < 32) note(0x20 + 8 * i, x.s.tex_src[stage][i]);
             note(0x168 + 8 * i, x.s.tex_src[stage][i]);
-            note(0x568 + 8 * i, x.s.samp_src[stage][i]);
             if (i < 9) note(0x120 + 8 * i, x.s.img_src[stage][i]);
         }
     }
