@@ -19,6 +19,7 @@
 #include "guest/guest_Thread.h"
 #include "guest_FixedAddresses.h"
 #include "guest_Lifted.h"
+#include "guest_ThreadStart.h"
 #include "host/host_Clock.h"
 #include "host/host_Settings.h"
 #include "nn/os/os_MultiWait.h"
@@ -445,7 +446,7 @@ void TestFibers() {
     a64_fpcr_write(&context, 0);
 }
 
-/// A thread that names itself at once: its name is the system's thread's too
+/// A thread that names itself at once, while its starter has not got the PC's thread yet: it is named too
 void TestThreadsThatNameThemselves() {
     int named = 0;
     auto run = [&named] {
@@ -454,11 +455,13 @@ void TestThreadsThatNameThemselves() {
         host::Thread::Current().CopyName(name, sizeof(name));
         named += std::strcmp(name, "Renamed") == 0;
     };
-    for (int i = 0; i < 200; ++i) {
+    detail::g_pOnHostThreadMade = [] { host::SleepNs(20000000); };
+    for (int i = 0; i < 3; ++i) {
         GuestThread thread(&run, 30);
         thread->Join();
     }
-    NN_TEST_CHECK(named == 200);
+    detail::g_pOnHostThreadMade = nullptr;
+    NN_TEST_CHECK(named == 3);
 }
 
 /// A thread's end is told on the thread, after its function
