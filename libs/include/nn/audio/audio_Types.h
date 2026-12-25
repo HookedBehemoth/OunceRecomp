@@ -13,7 +13,7 @@ struct ObjectHandle {
     u32 index;
     u32 tag;   ///< an ObjectTag; anything else: the object was not acquired
 };
-enum class ObjectTag : u32 { Voice = 0x41554401, Mix, Splitter, MemoryPool, I3dl2Reverb, InputStream };
+enum class ObjectTag : u32 { Voice = 0x41554401, Mix, Splitter, MemoryPool, I3dl2Reverb, InputStream, Aux, BiquadFilter, Reverb, Delay };
 }  // namespace detail
 
 enum class SampleFormat : int { Invalid, PcmInt8, PcmInt16, PcmInt24, PcmInt32, PcmFloat, Adpcm };

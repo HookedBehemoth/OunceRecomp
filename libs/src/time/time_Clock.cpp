@@ -15,8 +15,8 @@ namespace {
 constexpr s64 kSecondNs = 1000000000;
 
 PosixTime GetNow() {
-    static const s64 s_Fixed = host::GetSettings().Get(ounce::setting::FIXED_TIME);
-    return {s_Fixed != 0 ? s_Fixed + host::NowNs() / kSecondNs : std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count()};
+    static const s64 s_Fixed = host::GetSettings().Get(ounce::setting::FIXED_TIME), s_StartNs = host::NowNs();
+    return {s_Fixed != 0 ? s_Fixed + (host::NowNs() - s_StartNs) / kSecondNs : std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count()};
 }
 
 }  // namespace

@@ -5,7 +5,7 @@ addresses_use	g3d	2
 addresses_use	gfx	1
 addresses_use	gsys	14
 answer	account	5
-answer	audio	121
+answer	audio	65
 answer	codec	5
 answer	diag	1
 answer	gs	3
@@ -86,7 +86,7 @@ replace	tera	17
 replace	ui2d	13
 replace	vfx	20
 sdk	account	7
-sdk	audio	110
+sdk	audio	166
 sdk	codec	47
 sdk	diag	3
 sdk	fs	27

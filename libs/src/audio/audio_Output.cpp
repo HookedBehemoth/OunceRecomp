@@ -114,7 +114,13 @@ void Output::Open() {
         host::Log("audio: the device took no 5.1: stereo instead");
         isOpen = OpenDevice(2);
     }
-    if (!isOpen) return;
+    if (!isOpen) {
+        constexpr s64 kFirstWaitNs = 3000000000, kLongestWaitNs = 60000000000;
+        m_RetryWaitNs = m_RetryWaitNs == 0 ? kFirstWaitNs : std::min(m_RetryWaitNs * 2, kLongestWaitNs);
+        m_RetryNs = host::NowNs() + m_RetryWaitNs;
+        return;
+    }
+    m_RetryWaitNs = 0;
     m_OpenedNs = host::NowNs(), m_StalledNs = 0;
     m_FilledCount = m_Peak = 0;
     m_IsReported = false;
@@ -145,7 +151,10 @@ void Output::WriteDump(std::span<const s16> frame) {
 
 void Output::Play(std::span<const s16> frame) {
     WriteDump(frame);
-    if (!m_pDevice) return;   // (only this thread sets it)
+    if (!m_pDevice) {   // (only this thread sets it)
+        if (m_RetryWaitNs != 0 && host::NowNs() >= m_RetryNs) Open();
+        return;
+    }
     for (const s16 sample : frame) m_Peak = std::max(m_Peak, std::abs(int{sample}));
     const s64 now = host::NowNs();
     if (!m_IsReported && now - m_OpenedNs > 10000000000) {

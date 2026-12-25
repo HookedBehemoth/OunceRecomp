@@ -6,11 +6,11 @@
 #include <type_traits>
 #include <vector>
 
+#include "audio_BiquadFilter.h"
 #include "audio_Frame.h"
-#include "audio_Reverb.h"
+#include "audio_MixEffect.h"
 #include "audio_VoiceSource.h"
 #include "host/host_Mutex.h"
-#include "nn/audio/audio_I3dl2Reverb.h"
 #include "nn/audio/audio_Types.h"
 #include "nn/audio/audio_Voice.h"
 
@@ -52,11 +52,7 @@ struct Voice : Slot {
     f64 position = 0;
     f32 last[kMostChannels] = {}, next[kMostChannels] = {};
 
-    struct Filter {
-        bool isEnabled = false;
-        f32 numerator[3] = {}, denominator[2] = {};
-        f32 state[kMostChannels][2] = {};
-    } filters[2];
+    SwitchedFilter filters[2];
 
     void SetState(VoiceType::PlayState newState);
     /// The frame's samples of its channels
@@ -75,6 +71,7 @@ struct Splitter : Slot {
     struct Branch {
         int mix = -1;
         MixVolumes volumes;
+        SwitchedFilter filters[2];
     };
     std::vector<Branch> branches;
 };
@@ -96,7 +93,7 @@ struct Limiter {
 /// not find the last one a buffer short of the first
 class Mixer {
 public:
-    static constexpr int kVoices = 512, kMixes = 96, kSplitters = 128, kReverbs = 16;
+    static constexpr int kVoices = 512, kMixes = 96, kSplitters = 128, kEffects = 256;
 
     Mixer() : m_Voices(kVoices), m_Mixes(kMixes), m_Splitters(kSplitters) {}
 
@@ -110,11 +107,8 @@ public:
     Mix& GetMix(int index) { return m_Mixes[static_cast<size_t>(index)]; }
     Splitter& GetSplitter(int index) { return m_Splitters[static_cast<size_t>(index)]; }
 
-    /// A sink on it ends too
-    void EndMix(int index) {
-        GetMix(index).isUsed = false;
-        if (m_SinkMix == index) m_SinkMix = -1;
-    }
+    /// A sink on it ends too, and its effects are on none
+    void EndMix(int index);
 
     /// The one that the game's object names, unless it was released: -1
     int Find(const VoiceType* pVoice) const { return FindIn(m_Voices, pVoice, ObjectTag::Voice); }
@@ -122,9 +116,14 @@ public:
     int Find(const FinalMixType* pMix) const { return FindIn(m_Mixes, pMix, ObjectTag::Mix); }
     int Find(const SplitterType* pSplitter) const { return FindIn(m_Splitters, pSplitter, ObjectTag::Splitter); }
 
-    int AddReverb(int mix, int channelCount);
-    void RemoveReverb(int index) { m_pReverbs[index].reset(); }
-    Reverb* FindReverb(const I3dl2ReverbType* pReverb) const;
+    /// Behind those that its mix has already, at once; false: there are too many
+    bool AddEffect(ObjectHandle* pOut, std::unique_ptr<MixEffect> pEffect);
+    void RemoveEffect(ObjectHandle* pHandle);
+    /// nullptr: there is none, or it is another kind
+    template <typename Effect>
+    Effect* FindEffect(const ObjectHandle& handle) const {
+        return static_cast<Effect*>(FindEffect(handle, Effect::kTag));
+    }
 
     /// change(mixer) with the next update; at once with audio.immediate
     template <typename F>
@@ -173,6 +172,7 @@ private:
     }
     static bool IsImmediate();
 
+    MixEffect* FindEffect(const ObjectHandle& handle, ObjectTag tag) const;
     void RenderVoice(Voice& voice);
     void RenderEffects(int mix);
     /// How many mixes are between this one and the end
@@ -182,7 +182,8 @@ private:
     std::vector<Voice> m_Voices;
     std::vector<Mix> m_Mixes;
     std::vector<Splitter> m_Splitters;
-    std::unique_ptr<Reverb> m_pReverbs[kReverbs];
+    std::unique_ptr<MixEffect> m_pEffects[kEffects];
+    std::vector<MixEffect*> m_EffectOrder;   ///< as they were added
     int m_SinkMix = -1, m_SinkCount = 0;
     s8 m_SinkInputs[kMostChannels] = {};
     Limiter m_Limiter;

@@ -60,6 +60,11 @@ GUEST_REPLACE_SDK() void SetSplitterDestination(AudioRendererConfig* pConfig, Sp
 GUEST_REPLACE_SDK() void SetSplitterDestination(AudioRendererConfig* pConfig, SplitterType* pSplitter, s32 destination, FinalMixType* pMix);
 GUEST_REPLACE_SDK() void SetSplitterMixVolume(SplitterType* pSplitter, s32 destination, SubMixType* pMix, f32 volume, s32 channel, s32 buffer);
 GUEST_REPLACE_SDK() void SetSplitterMixVolume(SplitterType* pSplitter, s32 destination, FinalMixType* pMix, f32 volume, s32 channel, s32 buffer);
+/// One of the two filters on the way to a destination, of all channels
+GUEST_REPLACE_SDK()
+void SetSplitterBiquadFilterParameter(SplitterType* pSplitter, s32 destination, FinalMixType* pMix, s32 filter, const TBiquadFilterParameter<f32>& parameter);
+GUEST_REPLACE_SDK()
+void SetSplitterBiquadFilterParameter(SplitterType* pSplitter, s32 destination, SubMixType* pMix, s32 filter, const TBiquadFilterParameter<f32>& parameter);
 
 /// The buffers of the final mix that go to the speakers: front left, right, centre, low, rear left, right
 GUEST_REPLACE_SDK() u32 AddDeviceSink(AudioRendererConfig* pConfig, DeviceSinkType* pSink, FinalMixType* pMix, const s8* pInputs, s32 inputCount, const char* pDeviceName);

@@ -10,7 +10,7 @@ namespace nn::audio::detail {
 /// A voice's sound: the wave buffers that wait, decoded one sample of all channels after another
 class VoiceSource {
 public:
-    static constexpr int kMostWaiting = 32;
+    static constexpr int kMostWaiting = 4;   ///< the SDK's
 
     /// At rest, without a buffer
     void Reset(SampleFormat format, int channelCount, const AdpcmParameter* pParameter);

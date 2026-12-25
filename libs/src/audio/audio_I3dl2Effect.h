@@ -1,17 +1,20 @@
 #pragma once
 
+#include <algorithm>
+#include <iterator>
 #include <memory>
 #include <span>
 
-#include "audio_Frame.h"
+#include "audio_MixEffect.h"
 
 namespace nn::audio::detail {
 
 /// The I3DL2 reverb's processing, a small feedback delay network: a line of delay before feeds taps, the early reflections, and then
 /// four late lines (Hadamard feedback, damped by the high frequencies' decay ratio). wet = room gain x (reflections + late), out = dry
 /// gain x in + wet. The SDK's is another: only the parameters are its
-class Reverb {
+class I3dl2ReverbEffect final : public MixEffect {
 public:
+    static constexpr ObjectTag kTag = ObjectTag::I3dl2Reverb;
     struct Parameters {
         f32 room = -1000, roomHf = -100, reflections = -2602, reverb = 200;   ///< mB
         f32 hfDecayRatio = 0.83f;
@@ -21,18 +24,18 @@ public:
         s64 decayNs = 1490000000, reflectionDelayNs = 7000000, lateDelayNs = 11000000;
     };
 
-    explicit Reverb(int mix, int channelCount);
+    I3dl2ReverbEffect(int mix, int channelCount) : MixEffect(kTag, mix, channelCount) {}
 
-    /// The mix's buffers, changed in place
-    void Process(std::span<Frame> buffers);
-
-    int mix;
-    bool isEnabled = false;
     Parameters parameters;
-    int channelCount;
-    s8 inputs[kMostChannels], outputs[kMostChannels];   ///< of the mix's buffers
 
 private:
+    void Apply(std::span<Frame> buffers) override;
+    void OnEnabled(bool isNowEnabled) override {
+        if (isNowEnabled) Start();
+    }
+    void OnInputOutput() override { Start(); }
+    void Start() { *m_pLines = {}, std::fill(std::begin(m_Damped), std::end(m_Damped), 0.0f); }
+
     static constexpr int kDelaySamples = kSampleRate / 2;
     static constexpr int kLineSamples = 4096;
     struct Lines {

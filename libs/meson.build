@@ -53,14 +53,19 @@ nn_sources = files(
     'src/gs/gs_NativeSync.cpp',
     'src/gs/gs_VideoFences.cpp',
     'src/account/account_User.cpp',
+    'src/audio/audio_AuxEffect.cpp',
+    'src/audio/audio_BiquadFilter.cpp',
+    'src/audio/audio_DelayEffect.cpp',
     'src/audio/audio_Device.cpp',
     'src/audio/audio_Effect.cpp',
     'src/audio/audio_Graph.cpp',
+    'src/audio/audio_I3dl2Effect.cpp',
     'src/audio/audio_InputStream.cpp',
+    'src/audio/audio_MixEffect.cpp',
     'src/audio/audio_Mixer.cpp',
     'src/audio/audio_Output.cpp',
     'src/audio/audio_Renderer.cpp',
-    'src/audio/audio_Reverb.cpp',
+    'src/audio/audio_ReverbEffect.cpp',
     'src/audio/audio_Voice.cpp',
     'src/audio/audio_VoiceSource.cpp',
     'src/hid/hid_Npad.cpp',
@@ -639,7 +644,7 @@ if is_variable('ounce_prog')
               '--root', meson.current_source_dir() / '..'])
 endif
 
-foreach t : ['util', 'gfx', 'g3d', 'vfx', 'sead', 'agl', 'gsys', 'tera', 'water', 'cull', 'foliage', 'foundation', 'texres', 'resource', 'job', 'decomp', 'os', 'fs', 'save', 'hid', 'audio', 'system', 'run', 'frames']
+foreach t : ['util', 'gfx', 'g3d', 'vfx', 'sead', 'agl', 'gsys', 'tera', 'water', 'cull', 'foliage', 'foundation', 'texres', 'resource', 'job', 'decomp', 'os', 'fs', 'save', 'hid', 'audio', 'effects', 'system', 'run', 'frames']
   test('test_' + t,
     executable('libs_test_' + t, ['tests/test_' + t + '.cpp', 'tests/engine_stubs.cpp', 'tests/gpu_recorder.cpp', 'src/vk/vk_Buffer.cpp', 'src/vk/vk_Texture.cpp', 'src/vk/vk_TextureView.cpp',
        'src/vk/vk_TextureLayout.cpp', libs_boundary_stubs],

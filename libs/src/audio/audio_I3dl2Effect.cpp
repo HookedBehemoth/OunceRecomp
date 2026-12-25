@@ -1,4 +1,4 @@
-#include "audio_Reverb.h"
+#include "audio_I3dl2Effect.h"
 
 #include <algorithm>
 #include <cmath>
@@ -12,14 +12,9 @@ f32 ToGain(f32 millibels) { return millibels > kSilentGain ? std::pow(10.0f, mil
 
 }  // namespace
 
-Reverb::Reverb(int onMix, int channels) : mix(onMix), channelCount(std::clamp(channels, 0, kMostChannels)) {
-    for (int i = 0; i < kMostChannels; ++i) inputs[i] = outputs[i] = static_cast<s8>(i);
-}
-
-void Reverb::Process(std::span<Frame> buffers) {
-    if (!isEnabled || channelCount == 0) return;
-    const auto find = [&](s8 index) { return index >= 0 && static_cast<size_t>(index) < buffers.size() ? buffers[static_cast<size_t>(index)].samples : nullptr; };
-
+void I3dl2ReverbEffect::Apply(std::span<Frame> buffers) {
+    const int channelCount = GetChannelCount();
+    if (channelCount == 0) return;
     constexpr int kLateLengths[4] = {1559, 1617, 1491, 1422};
     const f32 density = parameters.density > 0 ? parameters.density / 100.0f : 1.0f;
     for (int i = 0; i < 4; ++i) {
@@ -48,7 +43,7 @@ void Reverb::Process(std::span<Frame> buffers) {
     for (int at = 0; at < kFrameSamples; ++at) {
         f32 in = 0;
         for (int channel = 0; channel < channelCount; ++channel) {
-            if (const f32* pIn = find(inputs[channel])) in += pIn[at];
+            if (const Frame* pIn = GetInput(buffers, channel)) in += pIn->samples[at];
         }
         in /= static_cast<f32>(channelCount);
         if (!std::isfinite(in)) in = 0;   // (it would stay in the feedback for good)
@@ -70,12 +65,12 @@ void Reverb::Process(std::span<Frame> buffers) {
             m_LateAt[i] = (m_LateAt[i] + 1) % m_LateLength[i];
         }
         for (int channel = 0; channel < channelCount; ++channel) {
-            const f32* pIn = find(inputs[channel]);
-            f32* pOut = find(outputs[channel]);
+            const Frame* pIn = GetInput(buffers, channel);
+            Frame* pOut = GetOutput(buffers, channel);
             if (!pOut) continue;
-            const f32 dry = pIn ? pIn[at] : 0.0f, sign = (channel & 1) != 0 ? -1.0f : 1.0f;
+            const f32 dry = pIn ? pIn->samples[at] : 0.0f, sign = (channel & 1) != 0 ? -1.0f : 1.0f;
             const f32 tail = sign * o[channel % 4] + o[(channel + 1) % 4] * 0.5f;
-            pOut[at] = parameters.dry * dry + room * (reflections * early * sign + late * tail * 0.7f);
+            pOut->samples[at] = parameters.dry * dry + room * (reflections * early * sign + late * tail * 0.7f);
         }
     }
 }

@@ -33,6 +33,13 @@ void AddTo(std::span<Frame> buffers, std::span<const Frame> channels, const MixV
     }
 }
 
+/// Those that are on, one after the other
+void Filter(std::span<Frame> channels, std::span<SwitchedFilter> filters) {
+    for (SwitchedFilter& filter : filters) {
+        for (size_t channel = 0; filter.isEnabled && channel < channels.size(); ++channel) filter.Process(static_cast<int>(channel), channels[channel], channels[channel]);
+    }
+}
+
 void Reach(MixVolumes& volumes) { std::copy(&volumes.wanted[0][0], &volumes.wanted[0][0] + kMostChannels * kMostBuffers, &volumes.reached[0][0]); }
 
 }  // namespace
@@ -66,24 +73,7 @@ void Voice::Render(std::span<Frame> out) {
     }
     reachedVolume = volume;
 
-    // The filters, transposed direct form II as the console's
-    for (Filter& filter : filters) {
-        if (!filter.isEnabled) continue;
-        for (size_t channel = 0; channel < out.size(); ++channel) {
-            f32 first = filter.state[channel][0], second = filter.state[channel][1];
-            for (f32& sample : out[channel].samples) {
-                const f32 in = sample, value = filter.numerator[0] * in + first;
-                first = filter.numerator[1] * in + filter.denominator[0] * value + second;
-                second = filter.numerator[2] * in + filter.denominator[1] * value;
-                sample = value;
-            }
-            if (!std::isfinite(first) || !std::isfinite(second)) {   // (blown up: silence and anew, rather than a burst at full scale)
-                first = second = 0;
-                std::fill(std::begin(out[channel].samples), std::end(out[channel].samples), 0.0f);
-            }
-            filter.state[channel][0] = first, filter.state[channel][1] = second;
-        }
-    }
+    Filter(out, filters);
 }
 
 // ---- the changes ----
@@ -116,18 +106,37 @@ void Mixer::SetSink(int mix, std::span<const s8> inputs) {
     std::copy_n(inputs.begin(), m_SinkCount, m_SinkInputs);
 }
 
-int Mixer::AddReverb(int mix, int channelCount) {
-    for (int i = 0; i < kReverbs; ++i) {
-        if (m_pReverbs[i]) continue;
-        m_pReverbs[i] = std::make_unique<Reverb>(mix, channelCount);
-        return i;
+void Mixer::EndMix(int index) {
+    GetMix(index).isUsed = false;
+    if (m_SinkMix == index) m_SinkMix = -1;
+    for (MixEffect* pEffect : m_EffectOrder) {
+        if (pEffect->mix == index) pEffect->mix = -1;
     }
-    return -1;
 }
 
-Reverb* Mixer::FindReverb(const I3dl2ReverbType* pReverb) const {
-    if (!pReverb || pReverb->handle.tag != static_cast<u32>(ObjectTag::I3dl2Reverb) || pReverb->handle.index >= kReverbs) return nullptr;
-    return m_pReverbs[pReverb->handle.index].get();
+bool Mixer::AddEffect(ObjectHandle* pOut, std::unique_ptr<MixEffect> pEffect) {
+    for (u32 i = 0; i < kEffects; ++i) {
+        if (m_pEffects[i]) continue;
+        *pOut = {i, static_cast<u32>(pEffect->tag)};
+        m_EffectOrder.push_back(pEffect.get());
+        m_pEffects[i] = std::move(pEffect);
+        return true;
+    }
+    return false;
+}
+
+void Mixer::RemoveEffect(ObjectHandle* pHandle) {
+    if (const MixEffect* pEffect = FindEffect(*pHandle, static_cast<ObjectTag>(pHandle->tag))) {
+        std::erase(m_EffectOrder, pEffect);
+        m_pEffects[pHandle->index].reset();
+    }
+    *pHandle = {};
+}
+
+MixEffect* Mixer::FindEffect(const ObjectHandle& handle, ObjectTag tag) const {
+    if (handle.tag != static_cast<u32>(tag) || handle.index >= kEffects) return nullptr;
+    MixEffect* pEffect = m_pEffects[handle.index].get();
+    return pEffect && pEffect->tag == tag ? pEffect : nullptr;
 }
 
 // ---- a frame ----
@@ -151,8 +160,13 @@ void Mixer::RenderVoice(Voice& voice) {
     if (voice.destination.kind == Destination::Kind::Mix) {
         if (Mix& mix = GetMix(voice.destination.index); mix.isUsed) AddTo(mix.buffers, channels, voice.volumes);
     } else if (pSplitter) {
-        for (const Splitter::Branch& branch : pSplitter->branches) {
-            if (branch.mix >= 0 && GetMix(branch.mix).isUsed) AddTo(GetMix(branch.mix).buffers, channels, branch.volumes);
+        for (Splitter::Branch& branch : pSplitter->branches) {
+            if (branch.mix < 0 || !GetMix(branch.mix).isUsed) continue;
+            Frame filtered[kMostChannels];
+            const bool isFiltered = branch.filters[0].isEnabled || branch.filters[1].isEnabled;
+            const std::span<Frame> sent = isFiltered ? std::span(filtered).first(channels.size()) : channels;
+            if (isFiltered) std::copy(channels.begin(), channels.end(), sent.begin()), Filter(sent, branch.filters);
+            AddTo(GetMix(branch.mix).buffers, sent, branch.volumes);
         }
     }
     Reach(voice.volumes);
@@ -160,9 +174,9 @@ void Mixer::RenderVoice(Voice& voice) {
 
 void Mixer::RenderEffects(int mix) {
     static const bool s_IsDry = host::GetSettings().Get(setting::AUDIO_NO_REVERB);
-    if (s_IsDry) return;
-    for (const std::unique_ptr<Reverb>& pReverb : m_pReverbs) {
-        if (pReverb && pReverb->mix == mix) pReverb->Process(GetMix(mix).buffers);
+    for (MixEffect* pEffect : m_EffectOrder) {
+        if (pEffect->mix != mix || (s_IsDry && (pEffect->tag == ObjectTag::Reverb || pEffect->tag == ObjectTag::I3dl2Reverb))) continue;
+        pEffect->Process(GetMix(mix).buffers);
     }
 }
 
@@ -253,6 +267,17 @@ void Mixer::Render(std::span<s16> out, int channelCount) {
     }
 }
 
+static const char* GetName(ObjectTag tag) {
+    switch (tag) {
+        case ObjectTag::Aux: return "aux";
+        case ObjectTag::BiquadFilter: return "filter";
+        case ObjectTag::Delay: return "delay";
+        case ObjectTag::Reverb: return "reverb";
+        case ObjectTag::I3dl2Reverb: return "I3DL2 reverb";
+        default: return "?";
+    }
+}
+
 void Mixer::LogStats() const {
     int started = 0, fed = 0;
     std::string voices, mixes;
@@ -282,6 +307,9 @@ void Mixer::LogStats() const {
     }
     host::Log("audio: %d voices started, %d with buffers; mixes:%s", started, fed, mixes.c_str());
     host::Log("audio:   voices:%s", voices.c_str());
+    std::string effects;
+    for (const MixEffect* pEffect : m_EffectOrder) add(effects, " %s(mix %d%s%s)", GetName(pEffect->tag), pEffect->mix, pEffect->IsEnabled() ? "" : ", off", pEffect->GetStats().c_str());
+    host::Log("audio:   effects:%s", effects.c_str());
 }
 
 }  // namespace nn::audio::detail

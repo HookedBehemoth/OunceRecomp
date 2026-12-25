@@ -213,10 +213,10 @@ void TestReleasedBuffers() {
         for (int i = 0; i < 3; ++i) NN_TEST_CHECK(GetReleasedWaveBuffer(&voice) == &buffer);
         NN_TEST_CHECK(!GetReleasedWaveBuffer(&voice));
     }
-    // No more than 32 wait
+    // No more than 4 wait, as the SDK has it
     int count = 1;
     while (AppendWaveBuffer(&voices[0], &buffer)) ++count;
-    NN_TEST_CHECK(count == 32 && GetWaveBufferCount(&voices[0]) == 32);
+    NN_TEST_CHECK(count == 4 && GetWaveBufferCount(&voices[0]) == 4);
     for (VoiceType& voice : voices) EndVoice(voice);
     // Without a destination it plays too
     VoiceType voice = MakeVoice();
@@ -356,6 +356,13 @@ void TestMixes() {
     Update();
     Render();
     NN_TEST_CHECK(Heard(0, 100, 0.25f) && Heard(1, 100, 0.0625f) && Heard(2, 100, 0));
+    // A filter on the way to the one mix, and not to the other
+    SetSplitterBiquadFilterParameter(&splitter, 0, &first, 1, {true, {0.5f, 0, 0}, {0, 0}});
+    SetSplitterBiquadFilterParameter(&splitter, 0, &first, 2, {true, {0, 0, 0}, {0, 0}}), SetSplitterBiquadFilterParameter(&splitter, 2, &first, 0, {true, {0, 0, 0}, {0, 0}});
+    Update();
+    Clear();
+    Render();
+    NN_TEST_CHECK(Heard(0, 100, 0.125f) && Heard(1, 100, 0.0625f));
     // The final mix's volume, and two speakers: the centre is in both, the rear left in the left
     SetVoiceDestination(nullptr, &voice, &g_Final);
     SetVoiceMixVolume(&voice, &g_Final, 0, 0, 0), SetVoiceMixVolume(&voice, &g_Final, 1, 0, 2);
@@ -397,6 +404,58 @@ void TestMixes() {
     EndVoice(voice);
 }
 
+/// Two effects on a mix one after the other, through the functions that the game calls
+void TestEffects() {
+    AudioRendererParameter parameter;
+    InitializeAudioRendererParameter(&parameter);
+    const u64 size = GetRequiredBufferSizeForAuxSendReturnBuffer(&parameter, 2, 1);
+    NN_TEST_CHECK(size == 480 * 4 + 0x80 && GetRequiredBufferSizeForAuxSendReturnBuffer(&parameter, 5, 6) == 7200 * 4 + 0x80);
+    const std::vector<f32> tone(4800, 0.5f);
+    const WaveBuffer buffer = MakeBuffer(tone);
+    VoiceType voice = MakeVoice();
+    AppendWaveBuffer(&voice, &buffer);
+    BiquadFilterType filter{};
+    AuxType aux{};
+    const s8 channel = 0;
+    NN_TEST_CHECK(AddBiquadFilter(nullptr, &filter, &g_Final) == 0 && AddAux(nullptr, &aux, &g_Final, nullptr, nullptr, size) == 0 && GetAuxSampleCount(&aux) == 480);
+    SetBiquadFilterInputOutput(&filter, &channel, &channel, 1), SetAuxInputOutput(&aux, &channel, &channel, 1);
+    SetBiquadFilterParameter(&filter, {true, {0.5f, 0, 0}, {0, 0}});
+    Update();
+    s32 samples[480];
+    Render();   // (the filter was there first: the aux has the filtered)
+    NN_TEST_CHECK(ReadAuxSendBuffer(&aux, samples, 480) == 240 && samples[100] == 8192 && Heard(0, 100, 0));
+    for (s32& sample : samples) sample = 4096;
+    NN_TEST_CHECK(WriteAuxReturnBuffer(&aux, samples, 240) == 240);
+    Render(2);
+    NN_TEST_CHECK(Heard(0, 300, 0) && Heard(0, 500, 0.125f));
+    NN_TEST_CHECK(!IsAuxRemovable(&aux) && !IsBiquadFilterRemovable(&filter) && IsBiquadFilterEnabled(&filter));
+    SetAuxEnabled(&aux, false), SetBiquadFilterEnabled(&filter, false);
+    NN_TEST_CHECK(IsAuxRemovable(&aux) && IsBiquadFilterRemovable(&filter));
+    Clear();
+    Render();
+    NN_TEST_CHECK(Heard(0, 100, 0.5f));
+    RemoveAux(nullptr, &aux, &g_Final), RemoveBiquadFilter(nullptr, &filter, &g_Final);
+    NN_TEST_CHECK(!IsAuxRemovable(&aux) && GetAuxSampleCount(&aux) == 0 && ReadAuxSendBuffer(&aux, samples, 1) == 0);
+
+    // The delay's and the reverb's values as the game gives them
+    DelayType delay{};
+    ReverbType reverb{};
+    NN_TEST_CHECK(AddDelay(nullptr, &delay, nullptr, 0, &g_Final, 100000000, 1) == 0 && AddReverb(nullptr, &reverb, nullptr, 0, &g_Final, 1) == 0);
+    SetDelayTime(&delay, 5000000), SetDelayInGain(&delay, 0.5f), SetDelayDryGain(&delay, 0);
+    SetReverbDryGain(&reverb, 0.5f), SetReverbOutGain(&reverb, 1), SetReverbReverbGain(&reverb, 1);
+    NN_TEST_CHECK(GetDelayTime(&delay) == 5000000 && IsReverbEnabled(&reverb));
+    s8 in = 5, out = 5;
+    s32 count = 0;
+    GetReverbInputOutput(&reverb, &in, &out, &count, 1);
+    NN_TEST_CHECK(count == 1 && in == 0 && out == 0);
+    Clear();
+    Render(2);
+    NN_TEST_CHECK(Heard(0, 100, 0) && Heard(0, 300, 0.125f));
+    NN_TEST_CHECK(RunInChild([&] { SetReverbEarlyMode(&reverb, static_cast<ReverbType::EarlyMode>(5)); }).HasSaid("a reverb's mode 5"));
+    RemoveDelay(nullptr, &delay, &g_Final), RemoveReverb(nullptr, &reverb, &g_Final);
+    EndVoice(voice);
+}
+
 void TestReverb() {
     SubMixType mix{};
     NN_TEST_CHECK(AcquireSubMix(nullptr, &mix, 48000, 2));
@@ -408,15 +467,15 @@ void TestReverb() {
     VoiceType voice = MakeVoice();
     SetVoiceDestination(nullptr, &voice, &mix);
     AppendWaveBuffer(&voice, &buffer);
-    I3dl2ReverbType reverbs[17];
-    std::memset(reverbs, 0, sizeof(reverbs));
-    // 16 of them; one that is removed makes room
-    for (int i = 0; i < 16; ++i) NN_TEST_CHECK(AddI3dl2Reverb(nullptr, &reverbs[i], nullptr, 0, &mix, 2) == 0);
-    NN_TEST_CHECK(AddI3dl2Reverb(nullptr, &reverbs[16], nullptr, 0, &mix, 2) != 0 && !IsI3dl2ReverbEnabled(&reverbs[16]));
-    for (int i = 1; i < 16; ++i) RemoveI3dl2Reverb(nullptr, &reverbs[i], &mix);
-    NN_TEST_CHECK(AddI3dl2Reverb(nullptr, &reverbs[16], nullptr, 0, &mix, 2) == 0);
-    RemoveI3dl2Reverb(nullptr, &reverbs[16], &mix);
-    I3dl2ReverbType& reverb = reverbs[0];
+    // On from the start; one that was removed is none
+    I3dl2ReverbType reverb{}, other{};
+    NN_TEST_CHECK(!IsI3dl2ReverbRemovable(&reverb) && AddI3dl2Reverb(nullptr, &reverb, nullptr, 0, &mix, 2) == 0 && IsI3dl2ReverbEnabled(&reverb));
+    NN_TEST_CHECK(AddI3dl2Reverb(nullptr, &other, nullptr, 0, &mix, 2) == 0 && !IsI3dl2ReverbRemovable(&other));
+    SetI3dl2ReverbEnabled(&other, false);
+    NN_TEST_CHECK(IsI3dl2ReverbRemovable(&other));
+    RemoveI3dl2Reverb(nullptr, &other, &mix);
+    SubMixType none{};
+    NN_TEST_CHECK(!IsI3dl2ReverbRemovable(&other) && AddI3dl2Reverb(nullptr, &other, nullptr, 0, &none, 2) != 0);
     NN_TEST_CHECK(GetI3dl2ReverbRoomGain(&reverb) == -1000 && GetI3dl2ReverbLateReverbDecayTime(&reverb) == 1490000000);
     SetI3dl2ReverbRoomGain(&reverb, 0), SetI3dl2ReverbReflectionsGain(&reverb, 0), SetI3dl2ReverbDryGain(&reverb, 0.5f);
     SetI3dl2ReverbReflectionDelayTime(&reverb, 0), SetI3dl2ReverbEnabled(&reverb, true);
@@ -542,6 +601,19 @@ void TestOutput(const std::string& folder) {
         player.Play(400);
         NN_TEST_CHECK(g_Devices.empty());
     }, "the default device did not open as stereo (no device)");
+    run([](Player& player) {   // One that comes later is tried after 3 s, then after 6
+        test_clock::SleepMs(3100);
+        player.Play(1);
+        g_DeviceChannels = 2;
+        test_clock::SleepMs(5900);
+        player.Play(1);
+        NN_TEST_CHECK(g_Devices.empty());
+        test_clock::SleepMs(200);
+        player.Play(1);
+        NN_TEST_CHECK(g_Devices.size() == 1);
+        player.Play(2);
+        NN_TEST_CHECK(!IsSilent(Take(g_Devices[0], 480)));
+    }, "audio: output on the default device, stereo");
     g_DeviceChannels = 6;
     run([](Player& player) {
         player.Play(4);
@@ -689,6 +761,7 @@ int main() {
     TestAdpcm();
     TestFilters();
     TestMixes();
+    TestEffects();
     TestReverb();
     TestOutput(folder);
     TestDeadline();

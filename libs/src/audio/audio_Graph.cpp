@@ -90,6 +90,11 @@ void SetBranchVolume(const SplitterType* pSplitter, s32 destination, int to, f32
     });
 }
 
+void SetBranchFilter(const SplitterType* pSplitter, s32 destination, s32 filter, const TBiquadFilterParameter<f32>& parameter) {
+    if (filter < 0 || filter > 1) return;
+    ChangeBranch(pSplitter, destination, [filter, parameter](Mixer&, Splitter::Branch& branch) { branch.filters[filter].Set(parameter); });
+}
+
 /// What the game says that a pool is, given back to it
 class MemoryPools {
 public:
@@ -174,6 +179,13 @@ void SetSplitterMixVolume(SplitterType* pSplitter, s32 destination, SubMixType* 
 }
 void SetSplitterMixVolume(SplitterType* pSplitter, s32 destination, FinalMixType* pMix, f32 volume, s32 channel, s32 buffer) {
     SetBranchVolume(pSplitter, destination, FindMix(pMix), volume, channel, buffer);
+}
+
+void SetSplitterBiquadFilterParameter(SplitterType* pSplitter, s32 destination, SubMixType*, s32 filter, const TBiquadFilterParameter<f32>& parameter) {
+    SetBranchFilter(pSplitter, destination, filter, parameter);
+}
+void SetSplitterBiquadFilterParameter(SplitterType* pSplitter, s32 destination, FinalMixType*, s32 filter, const TBiquadFilterParameter<f32>& parameter) {
+    SetBranchFilter(pSplitter, destination, filter, parameter);
 }
 
 u32 AddDeviceSink(AudioRendererConfig*, DeviceSinkType*, FinalMixType* pMix, const s8* pInputs, s32 inputCount, const char*) {

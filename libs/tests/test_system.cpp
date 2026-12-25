@@ -66,7 +66,7 @@ void TestCalendar() {
     test_clock::SleepMs(3000);
     s64 span = 0;
     NN_TEST_CHECK(StandardNetworkSystemClock::GetCurrentTime(&later) == 0 && ClockSnapshot::CreateWithStandardSystemClock(&second) == 0);
-    NN_TEST_CHECK(now.seconds >= 1000000 && later.seconds == now.seconds + 3 && StandardSteadyClock::GetNow() == steady + 3);
+    NN_TEST_CHECK(now.seconds == 1000000 && later.seconds == now.seconds + 3 && StandardSteadyClock::GetNow() == steady + 3);
     NN_TEST_CHECK(CalculateSpanBetween(&span, first, second) == 0 && span == 3000000000 && CalculateSpanBetween(&span, second, first) == 0 && span == -3000000000);
 }
 

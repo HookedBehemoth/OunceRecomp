@@ -11,14 +11,14 @@ struct I3dl2ReverbType {
 };
 
 GUEST_ANSWER_SDK(0x10000, "a buffer the host does not use") u64 GetRequiredBufferSizeForI3dl2Reverb(s32 sampleRate, s32 channelCount);
-/// An error: 16 are there, or the mix is none
+/// On from the start. An error: there are too many effects, or the mix is none
 GUEST_REPLACE_SDK(_ZN2nn5audio14AddI3dl2ReverbEPNS0_19AudioRendererConfigEPNS0_15I3dl2ReverbTypeEPvmPNS0_10SubMixTypeEi)
 u32 AddI3dl2Reverb(AudioRendererConfig* pConfig, I3dl2ReverbType* pReverb, u8* pBuffer, u64 size, SubMixType* pMix, s32 channelCount);
 GUEST_REPLACE_SDK(_ZN2nn5audio14AddI3dl2ReverbEPNS0_19AudioRendererConfigEPNS0_15I3dl2ReverbTypeEPvmPNS0_12FinalMixTypeEi)
 u32 AddI3dl2Reverb(AudioRendererConfig* pConfig, I3dl2ReverbType* pReverb, u8* pBuffer, u64 size, FinalMixType* pMix, s32 channelCount);
 GUEST_REPLACE_SDK() void RemoveI3dl2Reverb(AudioRendererConfig* pConfig, I3dl2ReverbType* pReverb, SubMixType* pMix);
 GUEST_REPLACE_SDK() void RemoveI3dl2Reverb(AudioRendererConfig* pConfig, I3dl2ReverbType* pReverb, FinalMixType* pMix);
-GUEST_ANSWER_SDK(1, "true: nothing to wait for") bool IsI3dl2ReverbRemovable(const I3dl2ReverbType* pReverb);
+GUEST_REPLACE_SDK() bool IsI3dl2ReverbRemovable(const I3dl2ReverbType* pReverb);
 GUEST_REPLACE_SDK() void SetI3dl2ReverbEnabled(I3dl2ReverbType* pReverb, bool isEnabled);
 GUEST_REPLACE_SDK() bool IsI3dl2ReverbEnabled(const I3dl2ReverbType* pReverb);
 /// The mix's buffers that it reads and writes, a pair a channel

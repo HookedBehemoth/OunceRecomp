@@ -116,13 +116,7 @@ void SetVoicePitch(VoiceType* pVoice, f32 pitch) {
 }
 void SetVoiceBiquadFilterParameter(VoiceType* pVoice, s32 filter, const TBiquadFilterParameter<f32>& parameter) {
     if (filter < 0 || filter > 1) return;
-    ChangeVoice(pVoice, [filter, parameter](Mixer&, Voice& voice) {
-        Voice::Filter& changed = voice.filters[filter];
-        if (parameter.isEnabled && !changed.isEnabled) changed = {};
-        changed.isEnabled = parameter.isEnabled;
-        std::copy(std::begin(parameter.numerator), std::end(parameter.numerator), changed.numerator);
-        std::copy(std::begin(parameter.denominator), std::end(parameter.denominator), changed.denominator);
-    });
+    ChangeVoice(pVoice, [filter, parameter](Mixer&, Voice& voice) { voice.filters[filter].Set(parameter); });
 }
 void SetVoicePlayState(VoiceType* pVoice, VoiceType::PlayState state) {
     ChangeVoice(pVoice, [state](Mixer&, Voice& voice) { voice.SetState(state); });
@@ -134,7 +128,7 @@ bool AppendWaveBuffer(VoiceType* pVoice, const WaveBuffer* pBuffer) {
     const int index = mixer.Find(pVoice);
     if (index < 0) return false;
     Voice& voice = mixer.GetVoice(index);
-    if (voice.source.GetWaitingCount() + voice.appendedCount >= detail::VoiceSource::kMostWaiting) return false;
+    if (voice.source.GetCount() + voice.appendedCount >= detail::VoiceSource::kMostWaiting) return false;
     DumpBuffer(index, voice.format, voice.sampleRate, *pBuffer);
     ++voice.appendedCount;
     mixer.Submit([index, pBuffer, buffer = *pBuffer](Mixer& later) {

@@ -66,6 +66,7 @@ private:
 
     s64 m_OpenedNs = 0, m_StalledNs = 0;   ///< (0: it takes the blocks)
     int m_Reopenings = 0, m_Errors = 0;
+    s64 m_RetryNs = 0, m_RetryWaitNs = 0;   ///< (0: it was opened, or there is to be none) the next try, after twice as long each time up to a minute
     int m_FilledCount = 0, m_Peak = 0;
     bool m_IsReported = false;
 
