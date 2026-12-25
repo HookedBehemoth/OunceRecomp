@@ -472,13 +472,13 @@ void OpaqueXluStep::DrawPreDeferred() {
     DrawSsOcclusion(holder, view, config, shadow);
     TellListener(kPoint_PreDeferredAo);
     BindPreDeferred(*GetDeferred(), holder, view, pipeline.probeCapture);
-    BindShadingSet(pipeline.pShading, holder, viewIndex);
+    pipeline.pShading->Bind(holder, static_cast<u32>(viewIndex));
     WriteTextures(kTextures_PreDeferredB);
     CallJobs(kPass_PreDeferredB);
     agl::record::PopTarget(holder);
     DrawPreDeferredXlu();
     DrawPreDeferredDepth();
-    BindClearedShadingSet(pipeline.pShading, holder, viewIndex);
+    pipeline.pShading->Bind(holder, static_cast<u32>(viewIndex));
     WriteTextures(kTextures_PreDeferredC);
     CallJobs(kPass_PreDeferredC);
     agl::record::PopTarget(holder);

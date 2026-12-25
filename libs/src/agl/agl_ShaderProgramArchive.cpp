@@ -305,6 +305,27 @@ bool ResBinaryShaderArchive::SetUpInRole(bool resolvePointers) {
     return true;
 }
 
+__attribute__((weak)) extern const unsigned char s_ShaderProgramArchiveVirtuals[];
+
+// shader_archive_construct
+void ShaderProgramArchive::Construct() {
+    constexpr s32 kHoldingHeapForNull = 0;
+    auto* const pDisposer = reinterpret_cast<sead::IDisposer*>(disposer);
+    sead::ConstructDisposer(pDisposer, nullptr, kHoldingHeapForNull);
+    *reinterpret_cast<const void**>(pDisposer) = s_ShaderProgramArchiveVirtuals;
+    binary.pData = nullptr;
+    pSource = nullptr;
+    programCount = 0;
+    pPrograms = nullptr;
+    variationCount = 0;
+    reserved44 = 0;
+    flags = 0;
+    sourcePrograms.setBuffer(0, nullptr);
+    sourceRecords.setBuffer(0, nullptr);
+    sourceList68.setBuffer(0, nullptr);
+    sourceList78.setBuffer(0, nullptr);
+}
+
 // sharcb_programs_build
 void ShaderProgramArchive::CreateWithOption(ResBinaryShaderArchiveData* pBinary, void*, u32 createFlags,
                                             sead::Heap* pHeap) {
@@ -422,7 +443,7 @@ void ShaderProgramArchive::Destroy() {
         backend.MemoryPoolFinalize(&binary.pData->nvnMemoryPool);
         binary.pData = nullptr;
     }
-    unk44 = 0;
+    reserved44 = 0;
 }
 
 s32 ShaderProgramArchive::FindProgram(const char* const* ppName) const {

@@ -145,7 +145,7 @@ void RenderTargetFormat::DrawMaterialIdDepth(agl::DrawHolder& holder, s32 setInd
     agl::record::SetUpTargets(buffer, holder, set.viewport, cleared, cleared, values);
 
     // the variation of the kind and the kind's channel
-    const agl::ShaderProgramVariations& programs = *s_pSystemPrograms->pList->pMaterialIdDepth;
+    const agl::ShaderProgramVariations& programs = GetSystemProgramVariations(SystemProgram::MaterialIdDepth);
     const MergeColor& config = mergeColors[kindIndex];
     u32 variation = kindIndex * programs.GetOptionStride(MaterialIdOption_Kind);
     if (config.enabled != 0xff) variation += programs.GetOptionStride(MaterialIdOption_Enabled);
@@ -251,6 +251,14 @@ void BindPreDeferred(RenderPipelineDeferred& deferred, agl::DrawHolder& holder, 
     format.DrawMaterialIdDepth(holder, kMergedSet, MaterialIdDepth::PreOpa);
     agl::RenderTargetDepth& target = GetPipelineOfDeferred(deferred).pShading->GetRecord(viewSlot).materialIdTarget;
     target.Show(*format.pMaterialIdTexture, target.level, target.layer);
+}
+
+// shading_set_bind. (shading_set_bind_cleared, which the game calls after the pre-deferred depth, is the same: it makes five
+// names, "Diffuse(BeforeXlu)" and the like, that nothing reads)
+void ShadingSet::Bind(agl::DrawHolder& holder, u32 viewSlot) const {
+    agl::RenderBuffer& target = GetRecord(viewSlot).target;
+    agl::record::BeginTargets(target, holder, nullptr, 0);
+    agl::record::SetViewport(agl::record::MakeViewport(target), holder, target);
 }
 
 void ShadingSet::FreeTexture(u32 viewSlot, u32 index, bool atEnd) {

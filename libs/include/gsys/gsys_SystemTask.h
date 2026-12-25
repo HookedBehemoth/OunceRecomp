@@ -223,8 +223,8 @@ void InitializePictureSettings(PictureSettings* pSettings, const PictureSettings
 /// The render pipelines' manager (s_pPipelineManager)
 GUEST_CALL(gsys_pipeline_manager_create) void CreatePipelineManager(sead::Heap* pHeap);
 void InitializePipelineManager(RenderPipelineManager* pManager, const SetupAllocContext* pContext);
-/// gsys's system programs (hr_pSystemPrograms)
-GUEST_CALL(gsys_system_programs_create) void CreateSystemPrograms(sead::Heap* pHeap);
+/// gsys's system programs (s_pSystemPrograms)
+void CreateSystemPrograms(sead::Heap* pHeap);
 /// The layer system (agl::lyr::s_pLayerSystem)
 void CreateLayerSystem(sead::Heap* pHeap);
 /// s_pPreviewModel (gsys_switch_set_create)

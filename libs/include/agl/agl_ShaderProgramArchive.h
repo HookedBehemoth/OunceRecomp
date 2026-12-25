@@ -67,6 +67,8 @@ public:
     static constexpr u32 CreateFlag_Bit2 = 1u << 2;   // m_Flags bit 0
     static constexpr u32 CreateFlag_Bit3 = 1u << 3;   // m_Flags bit 2
 
+    /// Its constructor (shader_archive_construct): in the disposers of the heap that holds it, with no archive and no program
+    GUEST_REPLACE(shader_archive_construct) void Construct();
     /// sharcb_programs_build: the binary archive set up, its programs made from the heap (null: the thread's current
     /// heap), each program's variations built and given their kind, stage records and code address; then every program and
     /// variation marked to be made and resolved. The game sets the source archive up too when agl's source compile is on
@@ -84,14 +86,14 @@ public:
         return index >= 0 && static_cast<u32>(index) < programCount ? &pPrograms[index] : nullptr;
     }
 
-    u8 reserved00[0x20];
+    u8 disposer[0x20];               // +0x00: its sead::IDisposer, of its own table
     ResBinaryShaderArchive binary;   // +0x20
     void* pSource;                   // +0x28: the source archive: none (no-shader-source-compile), its lists empty
     u32 programCount;                // +0x30
     u8 reserved34[4];
     ShaderProgram* pPrograms;        // +0x38: programCount, 0x170 each
     u32 variationCount;              // +0x40: the programs' own and their variations', added up
-    u16 unk44;                       // +0x44
+    u16 reserved44;                  // +0x44: cleared with the rest; none of the archive's functions reads it
     u16 flags;                       // +0x46
     sead::Buffer<u8> sourcePrograms;   // +0x48: the source archive's 0x340-byte objects
     sead::Buffer<u8> sourceRecords;    // +0x58: its 0x58-byte objects

@@ -127,7 +127,7 @@ LayerSystem* s_pLayerSystem = nullptr;
 }
 static RenderManager s_StubRenderManager{};
 RenderManager* s_pRenderManager = &s_StubRenderManager;
-const SystemPrograms* const s_pSystemPrograms = nullptr;
+SystemPrograms* s_pSystemPrograms = nullptr;
 PrimitiveTextures* s_pPrimitiveTextures = nullptr;
 record::SystemConstants* record::s_pSystemConstants = nullptr;
 
@@ -181,7 +181,7 @@ const FoliageEnvValues* const s_pFoliageEnvValues = nullptr;
 const u8 s_OwnerlessDistanceRule = 0;
 QueryPool* s_pQueryPool = nullptr;
 const FrameTimer* const s_pFrameTimer = nullptr;
-const SystemPrograms* const s_pSystemPrograms = nullptr;
+SystemPrograms* s_pSystemPrograms = nullptr;
 ArenaSlot* s_pArenaSlots = nullptr;
 
 }  // namespace gsys

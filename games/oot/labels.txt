@@ -1057,6 +1057,7 @@
 806986e0 color_copy_draw  # named by its place in libs (gsys_ColorCopy.cpp)
 80698e20 agl_quad_texture_draw_p50         # libs/include/agl/agl_TextureDraw.h agl::record::DrawTextureWithValues (GUEST_REPLACE): (holder, sampler, viewport, &c5, &c7, scale, position, s0) agl's program 50, TextureTexcoord ([[agl::s_pSystemPrograms]+0x10]+0x190) with constants 5 and 7 (8 bytes each) and 6 (s0), then agl_quad_texture_draw
 8069b6a0 job_thread_ctor                  # libs/include/engine/engine_Job.h JobThread (not ported): (thread 0x120, description) sead thread constructed, table 0x84c37be8 (calc +0x70 thread_general_format_calc), +0xd4 6, +0xe0 yield 3; the ARes Compose threads (f_836d8ad0)
+8069d7a0 shader_archive_construct         # libs/src/agl/agl_ShaderProgramArchive.cpp (ShaderProgramArchive::Construct, GUEST_REPLACE): agl's shader program archive's constructor
 8069db80 sead_delegate_thread_construct   # libs/src/agl/agl_TexResInit.cpp CreateRetryThread: thread_sead_construct, then its table g_84c188d0 and its member call at +0xd8
 8069dbe0 thread_sead_construct            # a sead thread object
 806a7890 shape_item_destruct              # libs/include/gsys/gsys_ModelUnit.h gsys::SetupShapeItem::Destruct (GUEST_REPLACE): the shape items' destructor (table 0x84c2a130 slot 0; the instanced and delegate items' end in it): its binding entries, view lists and occlusion query
@@ -1580,7 +1581,7 @@
 80c49f70 agl_system_constants_create      # libs/include/agl/agl_SystemInit.h: the system constants' (agl::detail::DynamicUniformBlock) createInstance (agl::record::s_pSystemConstants)
 80c4a010 agl_graphics_settings_create     # libs/include/agl/agl_SystemInit.h: agl::GraphicsSettings's createInstance (0x48 bytes, agl::s_pGraphicsSettings)
 80c4a0b0 agl_primitive_vertex_arrays_create # libs/include/agl/agl_SystemInit.h: the primitive shapes' vertex arrays' createInstance (agl::s_pPrimitiveVertexArrays)
-80c4a140 agl_programs_create              # libs/include/agl/agl_SystemInit.h: the agl shader manager's createInstance (agl::s_pSystemPrograms)
+80c4a140 agl_programs_create              # libs/src/agl/agl_SystemCreate.cpp (CreateSystemPrograms): the agl shader manager's createInstance (agl::s_pSystemPrograms)
 80c4a1c0 dta_create                       # work/assets/native/rt-alloc.md, games/oot/patches/oot_probes.c: -> DTA::initialize
 80c4a780 agl_setup_nop                    # an empty function dta_create calls after the render manager's set-up
 80c4a7a0 agl_memory_pool_heap_mgr_init    # libs/include/agl/agl_SystemInit.h: (mgr, heap, debug heap) f_8005e700 on +0x28 (0x2000 from the heap), then +0x28 cleared
@@ -1898,7 +1899,7 @@
 80fb2500 gsys_gpu_times_create            # libs/include/gsys/gsys_SystemTask.h: the GPU's timer's createInstance (engine::pGpuTimes)
 80fb25c0 agl_layer_profiler_create        # libs/include/gsys/gsys_SystemTask.h: the layer profiler's createInstance (hr_pProfiler)
 80fb2920 gsys_arenas_create               # libs/include/gsys/gsys_SystemTask.h: the arenas' createInstance (gsys::s_pArenaSlots, 0xd0 bytes)
-80fb2ae0 gsys_system_programs_create      # libs/include/gsys/gsys_SystemTask.h: gsys's system programs' createInstance (hr_pSystemPrograms)
+80fb2ae0 gsys_system_programs_create      # libs/src/gsys/gsys_SystemCreate.cpp (CreateSystemPrograms): gsys's system programs' createInstance (gsys::s_pSystemPrograms)
 80fb2c00 gsys_singleton_38_create         # libs/include/gsys/gsys_SystemTask.h: createInstance of a 0x38-byte singleton (class unknown; 0x84ea2660)
 80fb31f0 gsys_singleton_28_create         # libs/include/gsys/gsys_SystemTask.h: createInstance of a 0x28-byte singleton of only its table and disposer (class unknown; 0x84ea2830)
 80fb3270 agl_layer_system_create          # libs/include/gsys/gsys_SystemTask.h: the layer system's createInstance (agl::lyr::s_pLayerSystem)

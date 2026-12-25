@@ -12,6 +12,7 @@
 #include "agl/agl_DynamicTextureAllocator.h"
 #include "agl/agl_LayerList.h"
 #include "agl/agl_OcclusionQuery.h"
+#include "agl/agl_SystemPrograms.h"
 #include "agl/agl_TextureSampling.h"
 #include "agl/agl_TextureTexels.h"
 #include "agl/agl_UniformRing.h"
@@ -36,6 +37,7 @@ SEAD_SINGLETON_IMAGE(PrimitiveVertexArrays);
 SEAD_SINGLETON_IMAGE(PrimitiveTextures);
 SEAD_SINGLETON_IMAGE(SystemConstants);
 SEAD_SINGLETON_IMAGE(ScratchHeap);
+SEAD_SINGLETON_IMAGE(SystemPrograms);
 
 // GPU memory blocks' tables, a class for each use
 __attribute__((weak)) extern const unsigned char s_RecordMemoryVirtuals[];
@@ -315,6 +317,12 @@ void ScratchHeap::Initialize(sead::Heap* pParent, sead::Heap* pNewDebugHeap, u64
     AllocGPUMemBlockOfKind(mouseCursorMemory, desc, 1);
 }
 
+void SystemPrograms::Construct() {
+    pVirtuals = s_SystemProgramsVirtuals;
+    programs.setBuffer(ProgramCount, programPlaces);
+    for (ShaderProgramArchive& archive : archives) archive.Construct();
+}
+
 namespace detail {
 
 SEAD_SINGLETON_IMAGE(MemoryPoolHeapMgr);
@@ -388,6 +396,15 @@ FrameCounter* CreateFrameCounter(sead::Heap* pHeap) {
     pCounter->eventValues = 0;
     s_pFrameCounter = pCounter;
     return pCounter;
+}
+
+SystemPrograms* CreateSystemPrograms(sead::Heap* pHeap) {
+    if (s_pSystemPrograms != nullptr) return s_pSystemPrograms;
+    auto* const pPrograms = static_cast<SystemPrograms*>(
+        sead::NewSingleton(pHeap, sizeof(SystemPrograms), s_SystemProgramsDisposerVirtuals, s_pSystemProgramsDisposer));
+    pPrograms->Construct();
+    s_pSystemPrograms = pPrograms;
+    return pPrograms;
 }
 
 DrawFilter* CreateDrawFilter(sead::Heap* pHeap) {

@@ -18,6 +18,7 @@
 #include "gsys/gsys_ModelResource.h"
 #include "gsys/gsys_ModelUnit.h"
 #include "gsys/gsys_RenderPipeline.h"
+#include "gsys/gsys_SystemPrograms.h"
 #include "gsys/gsys_ViewCreate.h"
 #include "sead/sead_Heap.h"
 #include "sead/sead_Singleton.h"
@@ -31,6 +32,7 @@ namespace gsys {
 
 SEAD_SINGLETON_IMAGE(GpuTimes);
 SEAD_SINGLETON_IMAGE(EmptySystem);
+SEAD_SINGLETON_IMAGE(SystemPrograms);
 SEAD_SINGLETON_IMAGE(ResourcePrograms);
 SEAD_SINGLETON_IMAGE(Arenas);
 SEAD_SINGLETON_IMAGE(SceneViewLayout);
@@ -212,6 +214,15 @@ void CreateEmptySystem(sead::Heap* pHeap) {
         sead::NewSingleton(pHeap, sizeof(EmptySystem), s_EmptySystemDisposerVirtuals, s_pEmptySystemDisposer));
     pSystem->pVirtuals = s_EmptySystemVirtuals;
     s_pEmptySystem = pSystem;
+}
+
+void CreateSystemPrograms(sead::Heap* pHeap) {
+    if (s_pSystemPrograms != nullptr) return;
+    auto* const pPrograms = static_cast<SystemPrograms*>(
+        sead::NewSingleton(pHeap, sizeof(SystemPrograms), s_SystemProgramsDisposerVirtuals, s_pSystemProgramsDisposer));
+    pPrograms->pVirtuals = s_SystemProgramsVirtuals;
+    pPrograms->archive.Construct();
+    s_pSystemPrograms = pPrograms;
 }
 
 void CreateResourcePrograms(sead::Heap* pHeap) {

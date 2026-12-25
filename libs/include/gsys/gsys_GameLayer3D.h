@@ -22,8 +22,6 @@ GUEST_CALL(pass_view_items) void DrawViewItems(void* pItemRenderer, agl::DrawHol
 GUEST_CALL(pass_view_items_light) void DrawViewItemsLight(void* pItemRenderer, agl::DrawHolder& holder, s32 view, void* pConfig, void* pReceiver, void* pLight);
 GUEST_CALL(vfx_compute_after) void DispatchVfxAfter(void* pVfx, agl::DrawHolder& holder, void* pView, void* pConfig, u32 point);
 GUEST_CALL(pass_pre_deferred_begin) bool BeginPreDeferred(void* pDeferred, agl::DrawHolder& holder, void* pView, void* pProbeCapture);
-GUEST_CALL(shading_set_bind) void BindShadingSet(void* pShading, agl::DrawHolder& holder, s32 view);
-GUEST_CALL(shading_set_bind_cleared) void BindClearedShadingSet(void* pShading, agl::DrawHolder& holder, s32 view);
 GUEST_CALL(pass_before_xlu) void DrawBeforeXlu(void* pDeferred, agl::DrawHolder& holder, void* pView);
 GUEST_CALL(shadow_target_debug_draw) void DrawShadowTargetDebug(void* pTarget, agl::DrawHolder& holder, u32 cascade, const void* pMatrix, const void* pCamera, const void* pProjection);
 

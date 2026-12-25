@@ -778,7 +778,9 @@ struct ShadingRecord {
     ShadingRecordTexture flags0 = ShadingRecordTexture::None;  // +0x000
     ShadingRecordFlag flags = ShadingRecordFlag::None;  // +0x001
     u8 channels[10] = {};                         // +0x002: the pre-deferred keys' channel bytes
-    u8 reserved00c[0x180 - 0xc] = {};
+    u8 reserved00c[4] = {};
+    agl::RenderBuffer target;                     // +0x010: what the shading is drawn into
+    u8 reservedTarget[0x180 - 0x10 - sizeof(agl::RenderBuffer)] = {};
     agl::RenderTargetDepth materialIdTarget;      // +0x180: shows the material ID depth (BindPreDeferred)
     LightPrePass* pLightPrePass = nullptr;        // +0x288: its view ended with texture 0 (null: none)
     u8 lightPrePassSlot = 0;                      // +0x290: the view slot of it
@@ -789,6 +791,7 @@ struct ShadingRecord {
                                                     // models' target)
 };
 static_assert(NN_OFFSETOF(ShadingRecord, channels) == 0x2);
+static_assert(NN_OFFSETOF(ShadingRecord, target) == 0x10);
 static_assert(NN_OFFSETOF(ShadingRecord, materialIdTarget) == 0x180);
 static_assert(NN_OFFSETOF(ShadingRecord, queueWord) == 0x294);
 static_assert(NN_OFFSETOF(ShadingRecord, pLightPrePass) == 0x288);
@@ -824,6 +827,8 @@ struct ShadingSet {
 
     ShadingRecord& GetRecord(u32 viewSlot) const { return pRecords[viewSlot < recordCount ? viewSlot : 0]; }
     bool IsPreDeferred() const { return NN_UTIL_HAS_ANY(flags, ShadingSetFlag::PreDeferred); }   // (pass_shading_set_flag)
+    /// The view's record's target begun, with its whole area as the viewport
+    void Bind(agl::DrawHolder& holder, u32 viewSlot) const;
     /// The record's texture is given back (texture 0: the light pre-pass's view ended too), its nibble of the queue
     /// word cleared (atEnd: only a texture given back at the shading end)
     void FreeTexture(u32 viewSlot, u32 index, bool atEnd);

@@ -25,7 +25,7 @@ libs/include/agl/agl_PassWord.h	6	0	0
 libs/include/agl/agl_RecordSampler.h	0	1	0
 libs/include/agl/agl_RecordTexture.h	0	3	0
 libs/include/agl/agl_RenderTarget.h	1	2	5
-libs/include/agl/agl_ShaderProgramArchive.h	1	1	2
+libs/include/agl/agl_ShaderProgramArchive.h	0	1	2
 libs/include/agl/agl_TexResMgr.h	0	2	5
 libs/include/agl/agl_TextureData.h	5	12	0
 libs/include/agl/agl_TextureDataInitializer.h	0	1	0
@@ -80,7 +80,7 @@ libs/include/gsys/gsys_Foliage.h	67	3	4
 libs/include/gsys/gsys_FoliageRes.h	1	5	1
 libs/include/gsys/gsys_FrameRecording.h	0	0	1
 libs/include/gsys/gsys_FrameTimer.h	4	0	1
-libs/include/gsys/gsys_GameLayer3D.h	1	40	0
+libs/include/gsys/gsys_GameLayer3D.h	1	38	0
 libs/include/gsys/gsys_GameScene.h	1	27	0
 libs/include/gsys/gsys_HeightMap.h	1	0	1
 libs/include/gsys/gsys_JobRecord.h	19	0	0
@@ -244,7 +244,7 @@ libs/src/agl/agl_PrimitiveDraw.cpp	0	0	2
 libs/src/agl/agl_RecordSampler.cpp	0	1	0
 libs/src/agl/agl_RecordTexture.cpp	0	1	0
 libs/src/agl/agl_RenderTarget.cpp	0	0	1
-libs/src/agl/agl_ShaderProgramArchive.cpp	3	1	0
+libs/src/agl/agl_ShaderProgramArchive.cpp	2	1	0
 libs/src/agl/agl_TexResInit.cpp	0	1	0
 libs/src/agl/agl_TextureData.cpp	16	5	0
 libs/src/agl/agl_TextureDataInitializer.cpp	1	1	0
