@@ -16,14 +16,14 @@ constexpr uint64_t AlignUp(uint64_t value, uint64_t alignment) { return (value +
 
 }  // namespace
 
-int FixedAddresses::FindNameIndex(const Thread* pOwner, uint64_t name) {
+int FixedAddresses::FindNameIndex(uint64_t owner, uint64_t name) {
     int index = 0;
     for (int i = 0; i < m_NameCount; ++i) {
         if (m_Names[i].name != name) continue;
-        if (m_Names[i].pOwner == pOwner) return m_Names[i].index;
+        if (m_Names[i].owner == owner) return m_Names[i].index;
         ++index;
     }
-    if (m_NameCount < kNames) m_Names[m_NameCount++] = {pOwner, name, index};
+    if (m_NameCount < kNames) m_Names[m_NameCount++] = {owner, name, index};
     return index;
 }
 
@@ -41,18 +41,18 @@ uint32_t FixedAddresses::ClaimWindow(uint64_t hash, const char* pName, uint64_t 
     return window;
 }
 
-FixedAddresses::Key& FixedAddresses::FindKey(const Thread* pOwner, const char* pName, uint64_t size) {
+FixedAddresses::Key& FixedAddresses::FindKey(uint64_t owner, const char* pName, uint64_t size) {
     const uint64_t name = HashName(pName);
     for (int i = 0; i < m_KeyCount; ++i) {
         Key& key = m_Keys[i];
-        if (key.pOwner == pOwner && key.name == name && key.size == size) return key;
+        if (key.owner == owner && key.name == name && key.size == size) return key;
     }
     if (m_KeyCount == kKeys) host::Fatal("mem: more than %d fixed address windows asked for", kKeys);
-    const uint64_t index = static_cast<uint64_t>(FindNameIndex(pOwner, name));
+    const uint64_t index = static_cast<uint64_t>(FindNameIndex(owner, name));
     const uint64_t hash = (name ^ index * 0x9e3779b97f4a7c15u ^ size * 0xc2b2ae3d27d4eb4fu) * 0xff51afd7ed558ccdu;
     const uint32_t window = ClaimWindow(hash, pName, size);
     Key& key = m_Keys[m_KeyCount++];
-    key = {pOwner, name, size, window, GetWindowBase(window)};
+    key = {owner, name, size, window, GetWindowBase(window)};
     return key;
 }
 
@@ -71,8 +71,8 @@ void FixedAddresses::MoveOn(Key& key, uint64_t size, uint64_t alignment) {
     key.next = GetWindowBase(window);
 }
 
-uint64_t FixedAddresses::Take(const Thread* pOwner, const char* pName, uint64_t size, uint64_t alignment) {
-    Key& key = FindKey(pOwner, pName, size);
+uint64_t FixedAddresses::Take(uint64_t owner, const char* pName, uint64_t size, uint64_t alignment) {
+    Key& key = FindKey(owner, pName, size);
     if (AlignUp(key.next, alignment) + size > GetWindowBase(uint64_t{key.window} + 1)) MoveOn(key, size, alignment);
     const uint64_t address = AlignUp(key.next, alignment);
     key.next = address + size;

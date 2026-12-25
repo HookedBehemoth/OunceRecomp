@@ -247,7 +247,7 @@ void TestMemory() {
 void TestFixedAddresses() {
     static FixedAddresses s_Addresses;
     const auto take = [](uint64_t owner, const char* pName, uint64_t size, uint64_t alignment) {
-        return s_Addresses.Take(reinterpret_cast<const Thread*>(owner), pName, size, alignment);
+        return s_Addresses.Take(owner, pName, size, alignment);
     };
     // (the addresses of the runs so far, which the saved states of a run under mem.fixed hold)
     NN_TEST_CHECK(take(1, "MainThread", 0x10000, 0x10000) == 0x335700000000 && take(1, "MainThread", 0x10000, 0x10000) == 0x335700010000);
@@ -405,6 +405,22 @@ void TestFibers() {
     NN_TEST_CHECK((g_Steps == std::vector{1, 3, 4}) && g_FiberMxcsr[1] == 0x7F80 && (_mm_getcsr() & ~kMxcsrFlags) == 0x5F80);
     pFirst->Finalize();
     a64_fpcr_write(&context, 0);
+}
+
+/// Two threads of one name, the second made when the first is gone and its memory free again: each has windows of its own
+void TestRegionsOfRemadeThreads() {
+    static uint64_t s_Regions[2][2];
+    static int s_Run = 0;
+    auto run = [] {
+        for (uint64_t& region : s_Regions[s_Run]) region = GetMemory().AllocateRegion(0x10000, 0x10000);
+    };
+    for (s_Run = 0; s_Run < 2; ++s_Run) GuestThread(&run, 44, "Remade");
+    constexpr uint64_t kWindowSize = uint64_t{1} << 29;
+    NN_TEST_CHECK(s_Regions[0][1] == s_Regions[0][0] + 0x10000 && s_Regions[1][1] == s_Regions[1][0] + 0x10000);
+    NN_TEST_CHECK(s_Regions[0][0] / kWindowSize != s_Regions[1][0] / kWindowSize);
+    for (const auto& regions : s_Regions) {
+        for (const uint64_t region : regions) GetMemory().FreeRegion(region);
+    }
 }
 
 // ---- the kernel's waits ----
@@ -597,6 +613,7 @@ int main() {
     TestMemory();
     Thread::BecomeMain(kStackSize);
     TestThreads();
+    TestRegionsOfRemadeThreads();
     TestCalls();
     TestFibers();
     TestArbitration();

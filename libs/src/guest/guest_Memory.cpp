@@ -216,7 +216,7 @@ uint64_t Memory::AllocateRegion(uint64_t size, uint64_t alignment) {
     if (m_pFixed) {
         const Thread* pSelf = Thread::Current();
         const host::ScopedLock lock(m_Mutex);
-        fixedAddress = m_pFixed->Take(pSelf, pSelf ? pSelf->GetName() : "(host)", size, alignment);
+        fixedAddress = m_pFixed->Take(pSelf ? pSelf->GetId() : 0, pSelf ? pSelf->GetName() : "(host)", size, alignment);
     }
     host::Mapping mapping = Reserve(fixedAddress, size, alignment, "an address region");
     if (mapping.Commit(0, mapping.GetSize()) != host::Error::None) {
