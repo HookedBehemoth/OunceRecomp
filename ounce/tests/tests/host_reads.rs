@@ -370,6 +370,7 @@ fn sources() -> Vec<PathBuf> {
         }
     };
     add(&path("runtime"));
+    add(&path("libs/src/guest"));
     add(&path("games/oot/patches"));   // (the game scan() reads; another game's files of the same names would race for the .ll)
     out.sort();
     out
@@ -576,7 +577,7 @@ fn hle() {
 #[test]
 fn svc_inputs() {
     let h = host();
-    let src = read("runtime/hos_svc.c");
+    let src = read("libs/src/guest/hos_svc.c");
     let decls: Vec<(String, String, usize)> = re(r"(?m)^SVC\((0x[0-9A-F]{2}), (\w+), (\d+), (\d+)\)")
         .captures_iter(&src)
         .map(|c| (c[1].to_string(), c[2].to_string(), c[3].parse().unwrap()))

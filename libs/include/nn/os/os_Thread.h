@@ -7,7 +7,7 @@ namespace nn::os {
 
 /// A thread the game made (its SDK object, the runtime's)
 struct ThreadType;
-/// That thread's ideal core (-1: kept) and the cores it may run on (the import's stub: runtime/hos_thread.c)
+/// That thread's ideal core (-1: kept) and the cores it may run on (the import's stub: libs/src/guest/hos_thread.c)
 GUEST_CALL(sys_os_set_thread_core_mask) void SetThreadCoreMask(ThreadType* pThread, s32 idealCore, u64 affinityMask);
 /// That thread's id (the import's stub)
 GUEST_CALL(sys_os_get_thread_id) u64 GetThreadIdOfGame(const ThreadType* pThread);

@@ -11,7 +11,7 @@
 #include <vector>
 
 #include "engine/engine_Calls.h"
-#include "spine_calls.h"
+#include "guest/guest_CallCounts.h"
 
 namespace {
 constexpr int64_t k_first_present = 600, k_last_present = 800, k_every = 600;   // (and again each k_every presents)

@@ -40,7 +40,7 @@ fn libhost() -> &'static str {
 /// for the side that runs again (a new fiber inherits the FPCR).
 #[test]
 fn hos_fp_thread_syncs() {
-    let s = read("runtime/hos_thread.c");
+    let s = read("libs/src/guest/hos_thread.c");
     let main = between(&s, "static void thread_main(void *p)", "\n}\n");
     assert!(main[..find(main, "f(c);")].contains("a64_fpcr_sync(c);"), "thread_main: MXCSR before guest code");
     let fm = between(&s, "static void fiber_main(void *p)", "\n}\n");
@@ -64,7 +64,7 @@ fn hos_fp() {
     ];
     let refs: Vec<&str> = tail.iter().map(|s| s.as_str()).collect();
     let exe = build(&t, &cc(), "t.c", &fixture("hos_fp_test.c"),
-                    &["-O1", "-w", "-D_GNU_SOURCE", &inc("runtime"), &inc("libs/include/host")],
+                    &["-O1", "-w", "-D_GNU_SOURCE", &inc("libs/src/guest"), &inc("runtime"), &inc("libs/include/host")],
                     &refs);
     run(&mut clean(&exe));
 }
@@ -78,7 +78,7 @@ fn sj_call_at(opt: &str) {
     let t = Tmp::new("sj-call");
     // (the stand-in hos.h beside hos_setjmp.c: its #include "hos.h" looks in its own folder first)
     t.write("hos.h", &fixture("hos_sj_call_hos.h"));
-    t.write("hos_setjmp.c", &read("runtime/hos_setjmp.c"));
+    t.write("hos_setjmp.c", &read("libs/src/guest/hos_setjmp.c"));
     let dir = format!("-I{}", t.path().display());
     let exe = build(&t, &cc(), "t.c", &fixture("hos_sj_call_test.c"), &[opt, "-w", &dir, &inc("libs/include/host")], &[]);
     let out = run(&mut clean(&exe));
@@ -159,7 +159,7 @@ fn record_saves() {
 /// six cores.
 #[test]
 fn core_number() {
-    let src = read("runtime/hos_thread.c");
+    let src = read("libs/src/guest/hos_thread.c");
     let code = fixture("core_number_test.c")
         .replace("@CORES@", block(&src, "int hos_cores(void) {"))
         .replace("@CORE@", block(&src, "int hos_thread_core(HosThread *t) {"));
@@ -176,7 +176,7 @@ fn core_number() {
 /// fastest kind.
 #[test]
 fn reserved_core() {
-    let helper = block(&read("runtime/hos_thread.c"), "static uint64_t pick_reserved_core(").to_string();
+    let helper = block(&read("libs/src/guest/hos_thread.c"), "static uint64_t pick_reserved_core(").to_string();
     let t = Tmp::new("reserved-core");
     let exe = build(&t, &cxx(), "fixture.cpp", &fixture("reserved_core_test.cpp").replace("@HELPER@", &helper),
                     &["-std=c++20", "-Wall", "-Wextra", "-Werror"], &[]);

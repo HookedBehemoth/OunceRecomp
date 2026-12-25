@@ -486,6 +486,6 @@ SVC(0x29, GetInfo, 4, 2) {   /* (-, id0, handle, id1) -> (result, value) */
 /* An svc no SVC declares: the lifter stops there (it is the end of the code after it, as a noreturn call) */
 void hos_svc_stop(uint32_t imm, uint64_t pc) __attribute__((noreturn));
 void hos_svc_stop(uint32_t imm, uint64_t pc) {
-    hos_fatal_lr(pc, "svc %#x is not implemented (no SVC declaration in runtime/hos_svc.c) at %#llx", imm,
+    hos_fatal_lr(pc, "svc %#x is not implemented (no SVC declaration in libs/src/guest/hos_svc.c) at %#llx", imm,
                  (unsigned long long)pc);
 }

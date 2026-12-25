@@ -2,7 +2,7 @@
 
 Which game functions libs can still call while it draws, and what each one does. The list itself is the inventory
 `work/oot/boundary.tsv` (the build writes it); libs declares each with `GUEST_CALL` and the build writes its call into the game
-([the typed boundary](../../boundary.md)). `hrhost/spine_calls.cpp` logs how often each one ran (`frame spine: call back`
+([the typed boundary](../../boundary.md)). `libs/src/guest/guest_CallCounts.cpp` logs how often each one ran (`frame spine: call back`
 lines, presents 600 to 800). Porting one moves its definition into libs and removes its inventory row.
 
 The tables below hold the draw-related ones. Their counts a frame are from older logs: Hyrule Field (walking) and the Deku

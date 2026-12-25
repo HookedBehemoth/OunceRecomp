@@ -1,7 +1,7 @@
 #pragma once
-/* A call of a lifted game function from host code (runtime/hos_hostcall.c): the registers the caller sets and the
+/* A call of a lifted game function from host code (libs/src/guest/hos_hostcall.c): the registers the caller sets and the
    callee's results. The typed stubs of runtime/patch.h (GUEST_FN, GUEST_FN_PTR) and the bodies of the
-   GUEST_CALL declarations (hrhost/guest_call.h, docs/boundary.md) make them. C and C++ */
+   GUEST_CALL declarations (libs/include/guest/guest_BoundaryCode.h, docs/boundary.md) make them. C and C++ */
 #include <stdint.h>
 
 #ifdef __cplusplus
@@ -9,7 +9,7 @@ extern "C" {
 #endif
 
 struct GuestContext;
-/* (the context's registers as a patch's entry reads and writes them (hrhost/guest_call.h PatchEntry): x0-x31 from
+/* (the context's registers as a patch's entry reads and writes them (libs/include/guest/guest_BoundaryCode.h PatchEntry): x0-x31 from
    HOS_CTX_X, eight bytes each; v0-v31 from HOS_CTX_V, sixteen each. hos_hostcall.c asserts them against a64.h) */
 #define HOS_CTX_X 0
 #define HOS_CTX_V 0x110
@@ -30,7 +30,7 @@ void hos_guest_call(const char *who, uint64_t fn, const HosGuestArgs *a, const v
 int hos_call_stacks(uint64_t (*out)[2], int cap);
 
 /* The issuers of a display-list capture (debug.dlist, docs/dlist.md): while one records (hos_issuer_armed), each patch's
-   entry (GUEST_REPLACE, GUEST_HOOK, GUEST_WRAP: hrhost/guest_call.h Issued) pushes its label on the thread's stack
+   entry (GUEST_REPLACE, GUEST_HOOK, GUEST_WRAP: libs/include/guest/guest_BoundaryCode.h Issued) pushes its label on the thread's stack
    and pops it as it returns. Off, an entry reads one global and pushes nothing. hos_issuer_pop takes the depth its push returned (a longjmp past a pop is mended by the
    next one out) */
 extern volatile int32_t hos_issuer_armed;

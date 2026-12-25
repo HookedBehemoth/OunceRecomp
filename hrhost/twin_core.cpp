@@ -21,7 +21,7 @@
 #include <sys/wait.h>
 #include <unistd.h>
 
-#include "hos_guest.h"
+#include "guest/hos_guest.h"
 
 namespace hrhost::twin {
 namespace {

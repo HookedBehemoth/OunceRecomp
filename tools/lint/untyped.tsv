@@ -143,6 +143,8 @@ libs/include/gsys/gsys_Water.h	13	1	5
 libs/include/gsys/gsys_WetMask.h	3	0	1
 libs/include/gsys/gsys_WhiteBalance.h	0	0	2
 libs/include/gsys/gsys_WorldEnv.h	9	6	2
+libs/include/guest/guest_BoundaryCode.h	0	2	0
+libs/include/guest/hos_guest.h	0	1	0
 libs/include/host/host_Fault.h	0	2	0
 libs/include/host/host_Fiber.h	0	2	0
 libs/include/host/host_Memory.h	0	4	0

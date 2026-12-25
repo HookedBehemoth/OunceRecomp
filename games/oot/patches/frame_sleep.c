@@ -1,5 +1,5 @@
 /* The game's frame loop and the clock: its present's event poll and its calc jobs' waits slept the host's way, and its
-   frame-end clock read, which names the graphics module (runtime/hos_thread.c's sleeps and ticks). */
+   frame-end clock read, which names the graphics module (libs/src/guest/hos_thread.c's sleeps and ticks). */
 #include "hos.h"
 #include "os.h"
 #include <stdlib.h>

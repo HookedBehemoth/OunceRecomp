@@ -10,7 +10,7 @@
 //! `ounce tool boundary` reads every such declaration with clang's libraries in this process
 //! (src/boundary_shim.cpp), with the flags the build compiles hrhost with, and writes
 //! - the bodies (--cpp): each sets the registers and stack words AAPCS64 gives its arguments, calls the game's function
-//!   f_<label> through hrhost::GuestCall (hrhost/guest_call.h), and reads the result where AAPCS64 returns it;
+//!   f_<label> through hrhost::GuestCall (libs/include/guest/guest_BoundaryCode.h), and reads the result where AAPCS64 returns it;
 //! - the entries of the patches (GUEST_REPLACE, GUEST_HOOK, GUEST_WRAP, the same files): hos_replace_<label>,
 //!   hos_hook_<label> and hos_wrap_<label>, which the lifted f_<label> tail-calls with the call's context: each reads the
 //!   arguments where AAPCS64 puts them, calls the libs function and writes its result where AAPCS64 returns it
@@ -1339,7 +1339,7 @@ pub fn cpp(decls: &[Decl], stubs: bool, twin: bool) -> String {
     fns.sort();
     fns.dedup();
     let mut s = String::from(
-        "// Written by ounce tool boundary (ounce/builder/src/boundary.rs) from the GUEST_CALL, GUEST_REPLACE, GUEST_HOOK and\n// GUEST_WRAP declarations: do not edit\n#include \"guest_call.h\"\n\n#include <type_traits>\n\n",
+        "// Written by ounce tool boundary (ounce/builder/src/boundary.rs) from the GUEST_CALL, GUEST_REPLACE, GUEST_HOOK and\n// GUEST_WRAP declarations: do not edit\n#include \"guest/guest_BoundaryCode.h\"\n\n#include <type_traits>\n\n",
     );
     if twin {
         s.push_str("// (a twin build's: docs/twin.md)\n#include \"twin.h\"\n\n");

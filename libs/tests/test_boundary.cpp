@@ -5,8 +5,8 @@
 #include <cstring>
 
 #include "boundary_fixture.h"
-#include "hos_guest.h"
-#include "spine_calls.h"
+#include "guest/hos_guest.h"
+#include "guest/guest_CallCounts.h"
 #include "test_harness.h"
 
 using namespace boundary_test;
@@ -56,7 +56,7 @@ void CountCall(CallKind, const char*, uint64_t) {}
 }  // namespace hrhost
 
 extern "C" {
-// (debug.dlist's issuers, runtime/hos_hostcall.c: the generated patch entries' hrhost::Issued; never armed here)
+// (debug.dlist's issuers, libs/src/guest/hos_hostcall.c: the generated patch entries' hrhost::Issued; never armed here)
 volatile int32_t hos_issuer_armed;
 int hos_issuer_push(const char*) { return 0; }
 void hos_issuer_pop(int) {}

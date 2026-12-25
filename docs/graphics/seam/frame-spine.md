@@ -115,7 +115,7 @@ replaced functions (add a line for a newly replaced one), `s_called_by_hand` the
 
 ## Calls back into the game
 
-`hrhost/spine_calls.cpp` counts them over presents 600 to 800 and logs them once a run (`frame spine: call back: ...`).
+`libs/src/guest/guest_CallCounts.cpp` counts them over presents 600 to 800 and logs them once a run (`frame spine: call back: ...`).
 The codes of the virtual calls are host addresses: the game's program has the symbols, less `hos_image_mem` of the
 log's `boot: image` line. The count sees only calls that start in translated code; what the game's scheduler runs on its
 own is not in it. A function that our code called through the game counts as inside.

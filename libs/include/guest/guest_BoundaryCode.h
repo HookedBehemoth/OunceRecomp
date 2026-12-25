@@ -14,8 +14,8 @@
 #include <type_traits>
 #include <utility>
 
-#include "hos_guest.h"
-#include "spine_calls.h"
+#include "guest/hos_guest.h"
+#include "guest/guest_CallCounts.h"
 
 namespace hrhost {
 

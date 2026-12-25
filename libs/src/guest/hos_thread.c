@@ -181,7 +181,7 @@ void hos_thread_dump(void) {
 }
 
 /* log.fp (debugging, nn_vi.c at presents 1, 60 and 600): the presenting thread's guest FPCR and the host's MXCSR,
-   which runtime/hos_fp.c keeps equal to it (FZ: 0x9FC0 plus sticky bits) */
+   which libs/src/guest/hos_fp.c keeps equal to it (FZ: 0x9FC0 plus sticky bits) */
 extern void (*hos_fp_log_hook)(unsigned long long fpcr, unsigned from, unsigned to);
 static void fp_mode_log(unsigned long long fpcr, unsigned from, unsigned to) {
     static volatile int32_t n;

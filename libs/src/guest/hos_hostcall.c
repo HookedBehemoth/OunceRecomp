@@ -45,7 +45,7 @@ int hos_proc_counted(HosProc *p, Ctx *c) {
    zeroed at run time: OoT's UpdateTextBoxTextureThread reaches its text release trampoline with a null function pointer
    at the same cutscene point every session. 0 is never a real function; the call is skipped, and the tail call is a
    plain return. chrispository, PR 55. Any other code pointer is called as it is: one that is no host function faults
-   there (runtime/hos_process.c names it) */
+   there (libs/src/guest/hos_process.c names it) */
 static void null_call(Ctx *c, uint64_t site, const char *what) {
     static volatile int32_t logged;
     if (os_atomic_inc(&logged) <= 8)
@@ -127,7 +127,7 @@ void hos_guest_fn(const char *who, int own_sp, uint64_t sp, uint64_t fn, const H
     guest_run(who, own_sp, sp, fn, a, NULL, 0, r);
 }
 
-/* A call of a GUEST_CALL declaration (hrhost/guest_call.h): stack_size bytes of stack arguments, a multiple of 16 */
+/* A call of a GUEST_CALL declaration (libs/include/guest/guest_BoundaryCode.h): stack_size bytes of stack arguments, a multiple of 16 */
 /* (the registers a patch's entry in hrhost reads and writes, hos_guest.h) */
 _Static_assert(offsetof(Ctx, x) == HOS_CTX_X && offsetof(Ctx, vreg) == HOS_CTX_V, "hos_guest.h: HOS_CTX_X / HOS_CTX_V");
 _Static_assert(sizeof(Ctx) == HOS_CTX_SIZE, "hos_guest.h: HOS_CTX_SIZE");

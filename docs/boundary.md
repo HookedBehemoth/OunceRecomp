@@ -96,8 +96,8 @@ struct Module {
   header in it: a header that gains an annotation must compile beside the others.
 
 The generator writes each patch's entry into the same files as the calls' bodies: `hos_replace_<label>`,
-`hos_hook_<label>` or `hos_wrap_<label>`, a C function of the call's context (`hrhost::PatchEntry`, `hrhost/guest_call.h`; the context's
-layout is `HOS_CTX_X` and `HOS_CTX_V` of `runtime/hos_guest.h`, which the runtime asserts). The inventory lists it as a
+`hos_hook_<label>` or `hos_wrap_<label>`, a C function of the call's context (`hrhost::PatchEntry`, `libs/include/guest/guest_BoundaryCode.h`; the context's
+layout is `HOS_CTX_X` and `HOS_CTX_V` of `libs/include/guest/hos_guest.h`, which the runtime asserts). The inventory lists it as a
 `replace`, `hook` or `wrap` row. The lift reads the row as a `PATCH_FUNC` without `word(...)` and `body(...)` (the game's
 build, `game.toml`'s `[identity]`, pins what a label names): the lifted `f_<label>` tail-calls the entry, a hook's and a
 wrap's with `orig` (the game's body, `hos_orig_<label>`, which a hook's entry calls on `Continue` and a wrap's
@@ -255,7 +255,7 @@ and may only fall.
 ### Banned
 
 The untyped calls these forms replaced (`CallVirtual<`, `CallCode<`, `GetVirtual(`, the slot constants) are gone.
-`RunCode(` is `hrhost::GuestCall`'s own (`hrhost/guest_call.h`, which the generated bodies call) and banned elsewhere in
+`RunCode(` is `hrhost::GuestCall`'s own (`libs/include/guest/guest_BoundaryCode.h`, which the generated bodies call) and banned elsewhere in
 `libs/` and `hrhost/`: `ounce lint` reports each use as an error,
 `[banned] <mechanism> in <file>:<line>`, whatever `counts.tsv` says. Declare the call instead: `GUEST_VIRTUAL` on the
 class's member, `GUEST_CODE` for a code pointer.
@@ -319,7 +319,7 @@ writes stops the test with the function's name. The stubs are weak, so a test fa
 ## The calling convention
 
 The bodies put each argument where AAPCS64 puts it, run the lifted function on the guest's context
-(`hrhost/guest_call.h`, `hos_guest_call` in `runtime/hos_hostcall.c`), and read the result where AAPCS64 returns it.
+(`libs/include/guest/guest_BoundaryCode.h`, `hos_guest_call` in `libs/src/guest/hos_hostcall.c`), and read the result where AAPCS64 returns it.
 
 - Whole numbers, enums, `bool`, pointers and references go in `x0`-`x7`. A type of 4 bytes or less is zero-extended
   from 32 bits, as the inventory's `w` registers say. A `bool` result is its lowest bit.

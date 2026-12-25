@@ -53,7 +53,7 @@ char g_NvnPath[4096];
 char g_NvnPartPath[4096 + 8];
 
 int CountNvnCall(HosProc* pProc, GuestContext* pContext) {
-    // (the context's x30: HOS_CTX_X 0, eight bytes a register, runtime/hos_guest.h)
+    // (the context's x30: HOS_CTX_X 0, eight bytes a register, libs/include/guest/hos_guest.h)
     const uint64_t lr = reinterpret_cast<const uint64_t*>(pContext)[30];
     const uint64_t key = lr ^ reinterpret_cast<uintptr_t>(pProc);
     uint32_t k = static_cast<uint32_t>((key * 0x9e3779b97f4a7c15ull) >> 48) & (kNvnSites - 1);

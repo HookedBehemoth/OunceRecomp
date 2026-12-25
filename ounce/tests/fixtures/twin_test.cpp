@@ -5,7 +5,7 @@
 #include <sys/mman.h>
 #include <unistd.h>
 
-#include "hos_guest.h"
+#include "guest/hos_guest.h"
 #include "twin_core.h"
 
 namespace {

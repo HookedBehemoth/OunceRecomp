@@ -537,7 +537,7 @@ define internal i64 @lift2_ldxp_lo(ptr %ctx, i64 %a, i32 %n) alwaysinline {
   %v = load i64, ptr %lo
   ret i64 %v
 }";
-/// a BLR: a call of the code pointer, a host function (the null pointer skipped, runtime/hos_hostcall.c); any other
+/// a BLR: a call of the code pointer, a host function (the null pointer skipped, libs/src/guest/hos_hostcall.c); any other
 /// value faults where the host jumps to it
 const ICALL: &str = "define internal void @lift2_icall(ptr %ctx, i64 %t, i64 %site) alwaysinline {
   %z = icmp eq i64 %t, 0

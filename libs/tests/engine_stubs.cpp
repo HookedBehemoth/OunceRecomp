@@ -40,7 +40,7 @@
 #include "nvn/nvn_ProcList.h"
 #include "tera/tera_GroundDraw.h"
 
-/// the program's ticks (runtime/hos_process.c in the game): 31.25 MHz from the first call
+/// the program's ticks (libs/src/guest/hos_process.c in the game): 31.25 MHz from the first call
 extern "C" uint64_t hos_ticks(void) {
     static const uint64_t s_Base = [] {
         timespec ts{};

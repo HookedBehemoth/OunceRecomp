@@ -15,7 +15,7 @@ constexpr s64 kNsPerSecond = 1000000000;
 
 }  // namespace
 
-/// The game's count (the program's: runtime/hos_process.c, from its first tick), the one the game's GetSystemTick
+/// The game's count (the program's: libs/src/guest/hos_process.c, from its first tick), the one the game's GetSystemTick
 /// returns: libs and the game keep ticks in the same objects and subtract one's from the other's
 Tick GetSystemTick() {
     return static_cast<Tick>(hos_ticks());

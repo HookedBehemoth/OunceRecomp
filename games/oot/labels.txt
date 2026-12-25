@@ -151,7 +151,7 @@
 80099050 depth_grid_frame_begin            # the deleted claims-era patches/depth_grid.c: DepthBufferEx's frame start (calc job): keeps the view matrices at +0x37cc.., flips the constants copy and the slot index (+0x14 = old +0x13, +0x13 = 1 - it)
 80099350 scene_population_sort           # docs/graphics/injection.md "What makes a model draw": (L+0x31f8) heap-sorts [L+0x3258] by w[g+0x20] when +8 bit 3
 800995a0 cull_population_worker          # docs/graphics/injection.md "What makes a model draw": a copy of job_calc_runner's node test (node+0x1e bits 3/5, [mu+8] & V+0x3b2c, [[mu+0x38]+0x31] & V+0x3b39), then cull_cpu_shapes
-800998a0 job_calc_runner                  # work/assets/native/engine-jobs.md, docs/direct/frame-loop.md: calc jobs runner on main and ModuleSystemWorker1-5: sub-stages claimed by bit masks, polled with SleepThread(20 us) (runtime/hos_thread.c calc_poll_nap: the three calls replaced by At rows, hos_oot_calc_sleep): the grid occluder, then the shape culler f_8009bb80 over ~290 items # ? work/assets/native/engine-layers.md says the model scene job
+800998a0 job_calc_runner                  # work/assets/native/engine-jobs.md, docs/direct/frame-loop.md: calc jobs runner on main and ModuleSystemWorker1-5: sub-stages claimed by bit masks, polled with SleepThread(20 us) (libs/src/guest/hos_thread.c calc_poll_nap: the three calls replaced by At rows, hos_oot_calc_sleep): the grid occluder, then the shape culler f_8009bb80 over ~290 items # ? work/assets/native/engine-layers.md says the model scene job
 8009b7b0 ubo_material_copy_write          # docs/graphics/memory.md: writes copy w1 of a material's per-copy NVNbuffers (+0x40 + 0x48 x copy, mapped by f_800a8df0): the parameters dirty in that copy's mask (+0x18) or the shared one, through ubo_param_dirty_write, then clears that copy's mask
 8009b8a0 shape_world_write_billboard      # hr/port/shape_block.h: (model, view, V, copy) per view, shapes with b[item+0xd]: the bone world, or shape_billboard_matrix (parent bone: times the bone world)
 8009ba60 shape_world_write_units          # libs/src/gsys/gsys_ModelUnit.cpp CalculateModelShapes: (model, copy) shape_world_block_write for every shape with b[item+0xd] == 0, m = the bone world [skel+0x20] + 0x40 h[res+0x54]; f_814e7dc0 when item w8 bits 2|3
@@ -2257,8 +2257,8 @@
 8156b670 ui_view_vertex_block             # docs/graphics/ui.md: the view object's 0x90-byte vertex block reference (+0x98)
 8156ca60 font_plot_caller_a               # docs/direct/terrain-texels.md: reaches the glyph writer
 8156fdc0 font_plot_caller_b               # docs/direct/terrain-texels.md
-81681670 sys_setjmp_wrapper               # runtime/hos_setjmp.c: returns setjmp's result
-81681690 ui_text_box_texture_thread       # runtime/hos_setjmp.c: UpdateTextBoxTextureThread (setjmp)
+81681670 sys_setjmp_wrapper               # libs/src/guest/hos_setjmp.c: returns setjmp's result
+81681690 ui_text_box_texture_thread       # libs/src/guest/hos_setjmp.c: UpdateTextBoxTextureThread (setjmp)
 8170a4e0 phys_vertices_aabb_b             # docs/direct/havok.md: the same loop shape as phys_vertices_aabb (role)
 81730760 phys_hknp_np_convex_kernel       # docs/direct/havok.md: the largest narrowphase kernel under phys_hknp_collide_body_pairs (role)
 81738700 phys_gsk_driver                  # docs/direct/havok.md: Common/Base geometry: calls the GSK steps under phys_hknp_np_convex_kernel (role)
