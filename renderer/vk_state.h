@@ -31,10 +31,10 @@ struct DState {
     bool has_prog = false;   // (it has a stage)
     BufBind ubo[kStages][16]{}, ssbo[kStages][16]{};
     // (the handles' low words, which the banks hold: the graphics stages')
-    uint32_t tex[kBankStages][128]{}, samp[kBankStages][128]{}, img[kBankStages][32]{};
+    uint32_t tex[kBankStages][128]{}, img[kBankStages][32]{};
     // (a deferred bind's source: the guest address of the slot's handle in the game's array, read at the guest's submit; 0:
     // immediate. Kept for the stages whose banks a draw makes)
-    uint64_t tex_src[kBankStages][128]{}, samp_src[kBankStages][128]{}, img_src[kBankStages][32]{};
+    uint64_t tex_src[kBankStages][128]{}, img_src[kBankStages][32]{};
     uint32_t deferred[kBankStages]{};   // (slots of the stage bound deferred now)
     uint8_t push[kBankStages][kPushBytes]{};   // (the graphics stages' push constants: their root tables)
     uint32_t pushed = 0;                       // (the stages the list pushed constants for, by bit)
@@ -82,8 +82,8 @@ void state_bind_vertex_streams(DState& s, int first, int n, const nn::gfx::Verte
 void state_bind_vertex_buffers(DState& s, int first, int n, const NVNbufferRange* ranges);
 void state_bind_uniform_buffer(DState& s, int stage, int slot, uint64_t addr, uint64_t size);
 void state_bind_storage_buffer(DState& s, int stage, int slot, uint64_t addr, uint64_t size);
-void state_bind_buffers_deferred(DState& s, bool ssbo, int stage, int first, int n, uint64_t src, const NVNbufferRange* ranges);
-void state_bind_handles(DState& s, int kind, int stage, int first, int n, uint64_t src, const uint64_t* handles);
+void state_bind_textures(DState& s, int stage, int first, int n, uint64_t src, const uint64_t* handles);
+void state_bind_images(DState& s, int stage, int first, int n, uint64_t src, const uint64_t* handles);
 void state_push_constants(DState& s, uint32_t stage, uint32_t offset, uint32_t size, const void* data);
 void state_set_stencil(DState& s, int face, int which, int value);
 void state_set_polygon_offset(DState& s, float factor, float units, float clamp);

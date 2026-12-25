@@ -24,8 +24,8 @@ namespace hsd {
 void compute_bind_program(List* l, vk::Program* prog, int stages);
 void compute_bind_uniform_buffer(List* l, int slot, uint64_t addr, uint64_t size);
 void compute_bind_storage_buffer(List* l, int slot, uint64_t addr, uint64_t size);
-void compute_bind_buffers_deferred(List* l, bool ssbo, int first, int n, const NVNbufferRange* ranges);
-void compute_bind_handles(List* l, int kind, int first, int n, uint64_t src, const uint64_t* handles);
+void compute_bind_textures(List* l, int first, int n, uint64_t src, const uint64_t* handles);
+void compute_bind_images(List* l, int first, int n, uint64_t src, const uint64_t* handles);
 void compute_push_constants(List* l, uint32_t offset, uint32_t size, const void* data);
 void compute_update_uniform_buffer(List* l, uint64_t dst, uint64_t size);
 /// The list's command buffer, what waits recorded first (vk_pass.cpp)
@@ -34,7 +34,6 @@ using CmdOf = VkCommandBuffer (*)(List*);
 void compute_dispatch(List* l, int x, int y, int z, CmdOf cmd);
 void compute_dispatch_indirect(List* l, uint64_t addr, CmdOf cmd);
 /// CopyBufferToBuffer / ClearBuffer in a list that records, its rendering ended
-void compute_copy_buffer(List* l, uint64_t src, uint64_t dst, uint64_t size, CmdOf cmd);
 void compute_clear_buffer(List* l, uint64_t dst, uint64_t size, uint32_t value, CmdOf cmd);
 void compute_list_free(List* l);
 /// Another compute program was bound in the list's command buffer (vk_query.cpp's resolve step)

@@ -62,8 +62,8 @@ void state_bind_vertex_streams(DState&, int, int, const nn::gfx::VertexStreamSta
 void state_bind_vertex_buffers(DState&, int, int, const NVNbufferRange*) {}
 void state_bind_uniform_buffer(DState& s, int st, int sl, uint64_t a, uint64_t sz) { s.ubo[st][sl] = {a, sz}; }
 void state_bind_storage_buffer(DState& s, int st, int sl, uint64_t a, uint64_t sz) { s.ssbo[st][sl] = {a, sz}; }
-void state_bind_buffers_deferred(DState&, bool, int, int, int, uint64_t, const NVNbufferRange*) {}
-void state_bind_handles(DState&, int, int, int, int, uint64_t, const uint64_t*) {}
+void state_bind_textures(DState&, int, int, int, uint64_t, const uint64_t*) {}
+void state_bind_images(DState&, int, int, int, uint64_t, const uint64_t*) {}
 void state_push_constants(DState&, uint32_t, uint32_t, uint32_t, const void*) {}
 void state_set_stencil(DState&, int, int, int) {}
 void state_set_polygon_offset(DState&, float, float, float) {}
@@ -77,8 +77,8 @@ void state_set_render_enable_conditional(DState& s) { s.conditional = true; }
 void compute_bind_program(List*, vk::Program*, int) {}
 void compute_bind_uniform_buffer(List*, int, uint64_t, uint64_t) {}
 void compute_bind_storage_buffer(List*, int, uint64_t, uint64_t) {}
-void compute_bind_buffers_deferred(List*, bool, int, int, const NVNbufferRange*) {}
-void compute_bind_handles(List*, int, int, int, uint64_t, const uint64_t*) {}
+void compute_bind_textures(List*, int, int, uint64_t, const uint64_t*) {}
+void compute_bind_images(List*, int, int, uint64_t, const uint64_t*) {}
 void compute_push_constants(List*, uint32_t, uint32_t, const void*) {}
 void compute_update_uniform_buffer(List*, uint64_t, uint64_t) {}
 
@@ -97,7 +97,6 @@ void pass_copy_texture_to_texture(List*, const nvn_tex* src, const nvn_view*, co
 void pass_draw(List*, const DrawCmd& dc) { g_draws++, g_last_prim = dc.prim, g_last_count = dc.count, g_last_ibuf = dc.ibuf; }
 void pass_dispatch(List*, int, int, int) { g_dispatches++; }
 void pass_dispatch_indirect(List*, uint64_t) { g_dispatches++; }
-void pass_copy_buffer_to_buffer(List*, uint64_t, uint64_t, uint64_t) {}
 void pass_clear_buffer(List*, uint64_t, uint64_t, uint32_t) { g_buf_clears++; }
 void pass_report_counter(List*, uint64_t, uint64_t) {}
 void pass_reset_counter(List*, uint64_t) {}
@@ -105,7 +104,6 @@ void pass_set_render_enable(List*, bool) {}
 void pass_set_render_enable_conditional(List*, int, uint64_t) {}
 void pass_set_scissor(List*, int, int, int, int) {}
 void pass_set_viewports(List*, int, int, const float (*)[4]) {}
-void pass_set_copy_row_stride(List*, int64_t) {}
 
 }  // namespace hsd
 

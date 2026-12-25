@@ -87,14 +87,12 @@ namespace parts = shader_parts;
 
 PFN_vkCmdDispatch pDispatch = nullptr;
 PFN_vkCmdDispatchIndirect pDispatchIndirect = nullptr;
-PFN_vkCmdCopyBuffer pCopyBuffer = nullptr;
 PFN_vkCmdFillBuffer pFillBuffer = nullptr;
 void load_functions() {
     static std::once_flag once;
     std::call_once(once, [] {
         pDispatch = (PFN_vkCmdDispatch)vkGetDeviceProcAddr(dev.device, "vkCmdDispatch");
         pDispatchIndirect = (PFN_vkCmdDispatchIndirect)vkGetDeviceProcAddr(dev.device, "vkCmdDispatchIndirect");
-        pCopyBuffer = (PFN_vkCmdCopyBuffer)vkGetDeviceProcAddr(dev.device, "vkCmdCopyBuffer");
         pFillBuffer = (PFN_vkCmdFillBuffer)vkGetDeviceProcAddr(dev.device, "vkCmdFillBuffer");
         // (no cooperative matrices on this card (RDNA2): the networks' matrix multiplies in a shader function on subgroup
         // shuffles)
@@ -137,7 +135,6 @@ struct ListComp {
     uint64_t tex_src[128]{}, img_src[32]{};   // (deferred binds: the game's array's slot, read at the submit)
     uint8_t push[0x400]{};
     uint32_t push_n = 0;
-    uint32_t samp_binds = 0;   // (separate samplers bound for compute: counted)
     std::vector<std::pair<uint64_t, uint64_t>> updates;   // (UPDATE_UB ranges in the list: a compute uniform buffer among them is counted)
     struct Fixup {
         uint8_t* dst;
@@ -214,7 +211,7 @@ int64_t take_buf(int i) {
     return n;
 }
 std::atomic<int64_t> st_codes{0}, st_translated{0}, st_failed{0}, st_from_disk{0}, st_cs_objects{0}, st_object_failed{0}, st_translate_ns{0},
-    st_object_ns{0}, st_slots{0}, st_fixups{0}, st_misses{0}, st_variants{0}, st_samp_binds{0};
+    st_object_ns{0}, st_slots{0}, st_fixups{0}, st_misses{0}, st_variants{0};
 std::atomic<double> last_miss_s{0};
 std::atomic<int64_t> st_waited{0}, st_prefetched{0}, st_bumped{0}, st_read_here{0};
 std::atomic<int64_t> st_from_binary{0}, st_binary_failed{0};
@@ -973,30 +970,23 @@ void compute_bind_storage_buffer(List* l, int slot, uint64_t addr, uint64_t size
     ctx(l).ssbo[slot] = {addr, size};
 }
 
-void compute_bind_buffers_deferred(List* l, bool ssbo, int first, int n, const NVNbufferRange* ranges) {
-    if (!ranges) return;
-    ListComp& c = ctx(l);
-    for (int i = 0; i < n && i < 16; i++) {
-        const int index = first + i;
-        if (index < 0 || index >= 16) continue;
-        (ssbo ? c.ssbo : c.ubo)[index] = {ranges[i].address, ranges[i].size};
+namespace {
+void bind_handles(uint32_t* to, uint64_t* source, int slots, int first, int n_in, uint64_t src, const uint64_t* handles) {
+    if (first < 0) return;
+    const int n = std::clamp(std::min(n_in, slots - first), 0, 32);
+    for (int k = 0; k < n; k++) {
+        if (handles) to[first + k] = (uint32_t)handles[k];
+        source[first + k] = src ? src + 8ull * k : 0;
     }
 }
-
-void compute_bind_handles(List* l, int kind, int first, int n_in, uint64_t src, const uint64_t* handles) {
-    if (first < 0) return;
+}  // namespace
+void compute_bind_textures(List* l, int first, int n, uint64_t src, const uint64_t* handles) {
     ListComp& c = ctx(l);
-    if (kind == 1) {
-        c.samp_binds++, st_samp_binds.fetch_add(1, std::memory_order_relaxed);
-        return;
-    }
-    const bool tex = kind == 0;
-    const int lim = tex ? 128 : 32;
-    const int n = std::clamp(std::min(n_in, lim - first), 0, 32);
-    for (int k = 0; k < n; k++) {
-        if (handles) (tex ? c.tex : c.img)[first + k] = (uint32_t)handles[k];
-        (tex ? c.tex_src : c.img_src)[first + k] = src ? src + 8ull * k : 0;
-    }
+    bind_handles(c.tex, c.tex_src, 128, first, n, src, handles);
+}
+void compute_bind_images(List* l, int first, int n, uint64_t src, const uint64_t* handles) {
+    ListComp& c = ctx(l);
+    bind_handles(c.img, c.img_src, 32, first, n, src, handles);
 }
 
 void compute_push_constants(List* l, uint32_t offset, uint32_t size, const void* data) {
@@ -1212,31 +1202,6 @@ void dispatch_impl(List* l, bool indirect, int gx, int gy, int gz, uint64_t args
 void compute_dispatch(List* l, int x, int y, int z, CmdOf cmd) { dispatch_impl(l, false, x, y, z, 0, cmd); }
 void compute_dispatch_indirect(List* l, uint64_t addr, CmdOf cmd) { dispatch_impl(l, true, 0, 0, 0, addr, cmd); }
 
-void compute_copy_buffer(List* l, uint64_t src, uint64_t dst, uint64_t size, CmdOf cmd) {
-    load_functions();
-    VkBuffer sb, db;
-    VkDeviceSize so, dof;
-    for (const uint64_t at : writer_watch())   // (debug.writer=<hex>,...: buffer copies over one)
-        if (dst <= at && at < dst + size)
-            logf("direct: writer: present %llu, copy %#llx -> %#llx (%#llx bytes) in a list of kind %u",
-                 (unsigned long long)present_count(), (unsigned long long)src, (unsigned long long)dst, (unsigned long long)size,
-                 l->info.kind);
-    if (!size || !memory_span(l, MU_COPY_SRC, src, size, sb, so) || !memory_span(l, MU_COPY_DST, dst, size, db, dof)) {
-        if (size) {
-            strict_event("buffer copies skipped (not in a region)", "copy %#llx -> %#llx (%#llx bytes), list kind %u",
-                         (unsigned long long)src, (unsigned long long)dst, (unsigned long long)size, l->info.kind);
-            if (l->dl) dlist_skip(l, "a buffer copy not in a region");
-        }
-        return bump(me().buf_ops[1]);
-    }
-    VkCommandBuffer cb = cmd(l);
-    const VkBufferCopy r{so, dof, size};
-    pCopyBuffer(cb, sb, db, 1, &r);
-    l->wait |= kAfterTransfer;
-    l->dirty |= List::DIRTY_XFER;
-    bump(me().buf_ops[0]);
-}
-
 void compute_clear_buffer(List* l, uint64_t dst, uint64_t size, uint32_t value, CmdOf cmd) {
     load_functions();
     VkBuffer db;
@@ -1412,11 +1377,11 @@ void compute_log(double frames) {
     const size_t queued = work::queued();
     logf("direct: compute programs (since the start): %lld slots, %lld codes, %lld variants (%lld translated in %.1f s, %lld from the cache, "
          "%lld failed), shader objects %lld (%.1f s, %lld failed; %lld from their binaries, %lld binaries refused), %lld with matrix multiplies, %lld reading the grid otherwise; bound textures that contradict the translation %lld; misses %.1f "
-         "a frame, %zu jobs waiting, the last %.2f s after the device; deferred words copied %.1f a frame; separate compute samplers bound %lld; dispatches that waited for their variant %lld; made when set %lld; moved ahead of the load's work %lld; programs read at their first dispatch %lld",
+         "a frame, %zu jobs waiting, the last %.2f s after the device; deferred words copied %.1f a frame; dispatches that waited for their variant %lld; made when set %lld; moved ahead of the load's work %lld; programs read at their first dispatch %lld",
          (long long)st_slots.load(), (long long)st_codes.load(), (long long)st_variants.load(), (long long)st_translated.load(),
          st_translate_ns.load() / 1e9, (long long)st_from_disk.load(), (long long)st_failed.load(), (long long)st_cs_objects.load(),
          st_object_ns.load() / 1e9, (long long)st_object_failed.load(), (long long)st_from_binary.load(), (long long)st_binary_failed.load(), (long long)st_coopmat.load(), (long long)st_grid_left.load(), (long long)st_contradicted.load(),
-         st_misses.exchange(0) / frames, queued, last_miss_s.load(), st_fixups.exchange(0) / frames, (long long)st_samp_binds.load(), (long long)st_waited.load(), (long long)st_prefetched.load(),
+         st_misses.exchange(0) / frames, queued, last_miss_s.load(), st_fixups.exchange(0) / frames, (long long)st_waited.load(), (long long)st_prefetched.load(),
          (long long)st_bumped.load(), (long long)st_read_here.load());
 }
 

@@ -23,8 +23,8 @@ enum CmdKind : uint8_t {
     CMD_CALL = 0,
     CMD_SIGNAL_EVENT, CMD_WAIT_EVENT, CMD_BARRIER,
     CMD_REPORT_COUNTER, CMD_RESET_COUNTER, CMD_SET_RENDER_ENABLE, CMD_SET_RENDER_ENABLE_CONDITIONAL,
-    CMD_COPY_BUFFER_TO_BUFFER, CMD_CLEAR_BUFFER, CMD_UPDATE_UNIFORM_BUFFER, CMD_SET_COPY_ROW_STRIDE,
-    CMD_COPY_BUFFER_TO_TEXTURE, CMD_COPY_TEXTURE_TO_BUFFER, CMD_COPY_TEXTURE_TO_TEXTURE,
+    CMD_CLEAR_BUFFER = 9, CMD_UPDATE_UNIFORM_BUFFER,
+    CMD_COPY_BUFFER_TO_TEXTURE = 12, CMD_COPY_TEXTURE_TO_BUFFER, CMD_COPY_TEXTURE_TO_TEXTURE,
     CMD_CLEAR_COLOR, CMD_CLEAR_DEPTH_STENCIL, CMD_CLEAR_TEXTURE,
     CMD_SET_RENDER_TARGETS, CMD_SET_VIEWPORTS, CMD_SET_SCISSOR, CMD_SET_DEPTH_RANGE,
     CMD_BIND_PROGRAM, CMD_BIND_BLEND_STATE, CMD_BIND_COLOR_STATE, CMD_BIND_CHANNEL_MASK_STATE,
@@ -32,9 +32,9 @@ enum CmdKind : uint8_t {
     CMD_SET_BLEND_COLOR, CMD_SET_STENCIL, CMD_SET_POLYGON_OFFSET_CLAMP,
     CMD_SET_DEPTH_CLAMP, CMD_SET_RASTERIZER_DISCARD, CMD_SET_PRIMITIVE_RESTART,
     CMD_BIND_VERTEX_ATTRIBS, CMD_BIND_VERTEX_STREAMS, CMD_BIND_VERTEX_BUFFERS,
-    CMD_BIND_UNIFORM_BUFFER, CMD_BIND_STORAGE_BUFFER, CMD_BIND_BUFFERS_DEFERRED,
-    CMD_BIND_TEXTURES, CMD_BIND_SAMPLERS, CMD_BIND_IMAGES,
-    CMD_PUSH_CONSTANTS = 46,   // (44 and 45 are of older capture files)
+    CMD_BIND_UNIFORM_BUFFER, CMD_BIND_STORAGE_BUFFER,
+    CMD_BIND_TEXTURES = 41, CMD_BIND_IMAGES = 43,
+    CMD_PUSH_CONSTANTS = 46,   // (8, 11, 40, 42, 44 and 45 are of older capture files)
     CMD_DRAW_ARRAYS, CMD_DRAW_ELEMENTS, CMD_DRAW_INDIRECT, CMD_DRAW_MESH,
     CMD_DISPATCH_COMPUTE, CMD_DISPATCH_COMPUTE_INDIRECT,
     CMD_COUNT_
@@ -121,7 +121,6 @@ struct PassRec {
     float viewport[4]{};   // (viewport 0, kept as the scissor is: a pass with no target is drawn over its area)
     bool bare = false;     // (SetRenderTargets set no target: a rendering with no attachments, the viewport's area, as NVN draws it)
     bool render_enabled = true;
-    int64_t copy_stride = 0;
     uint64_t set_rt_at = 0;   // (its SET_RT's number in the list, for the dump's names)
     uint32_t drawn_at = 0;    // (passtime: the list's draws when its rendering began; the jobs executed in it, their draws, the first one's key)
     uint32_t jobs = 0, job_draws = 0;

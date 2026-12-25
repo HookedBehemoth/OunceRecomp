@@ -72,7 +72,7 @@ bool is_action(uint32_t k) {
     case CMD_DRAW_ARRAYS: case CMD_DRAW_ELEMENTS: case CMD_DRAW_INDIRECT: case CMD_DRAW_MESH:
     case CMD_DISPATCH_COMPUTE: case CMD_DISPATCH_COMPUTE_INDIRECT:
     case CMD_CLEAR_COLOR: case CMD_CLEAR_DEPTH_STENCIL: case CMD_CLEAR_TEXTURE: case CMD_CLEAR_BUFFER:
-    case CMD_COPY_BUFFER_TO_BUFFER: case CMD_COPY_BUFFER_TO_TEXTURE: case CMD_COPY_TEXTURE_TO_BUFFER: case CMD_COPY_TEXTURE_TO_TEXTURE:
+    case CMD_COPY_BUFFER_TO_TEXTURE: case CMD_COPY_TEXTURE_TO_BUFFER: case CMD_COPY_TEXTURE_TO_TEXTURE:
     case CMD_UPDATE_UNIFORM_BUFFER: return true;
     default: return false;
     }
@@ -233,18 +233,8 @@ void keep_writes(const DlFrame& f) {
             else if (h.kind == CMD_BIND_STORAGE_BUFFER) {
                 const auto b = pkt_get<PBindBuf>(p);
                 if (b.addr && b.size) r.emplace_back(b.addr, b.addr + b.size);
-            } else if (h.kind == CMD_BIND_BUFFERS_DEFERRED) {
-                const auto b = pkt_get<PBindBufsDef>(p);
-                for (int k = 0; b.ssbo && k < std::clamp(b.n, 0, 16); k++) {
-                    NVNbufferRange rg;
-                    std::memcpy(&rg, p + sizeof b + sizeof rg * k, sizeof rg);
-                    if (rg.address && rg.size) r.emplace_back(rg.address, rg.address + rg.size);
-                }
             } else if (h.kind == CMD_CLEAR_BUFFER) {
                 const auto b = pkt_get<PClearBuf>(p);
-                if (b.dst && b.size) r.emplace_back(b.dst, b.dst + b.size);
-            } else if (h.kind == CMD_COPY_BUFFER_TO_BUFFER) {
-                const auto b = pkt_get<PCopyBB>(p);
                 if (b.dst && b.size) r.emplace_back(b.dst, b.dst + b.size);
             }
         });
@@ -710,8 +700,7 @@ struct Builder {
             case CMD_DISPATCH_COMPUTE: { const auto r = pkt_get<PDispatch>(p); std::snprintf(b, sizeof b, "#%lld disp %d,%d,%d", (long long)num, r.x, r.y, r.z); break; }
             default:
                 op = h.kind == CMD_DISPATCH_COMPUTE_INDIRECT ? "dispind" : h.kind == CMD_CLEAR_COLOR ? "clr" : h.kind == CMD_CLEAR_DEPTH_STENCIL ? "clrds"
-                   : h.kind == CMD_CLEAR_TEXTURE ? "clrt" : h.kind == CMD_CLEAR_BUFFER ? "clrb" : h.kind == CMD_COPY_BUFFER_TO_BUFFER ? "cpbb"
-                   : h.kind == CMD_COPY_BUFFER_TO_TEXTURE ? "cpbt" : h.kind == CMD_COPY_TEXTURE_TO_BUFFER ? "cptb" : h.kind == CMD_COPY_TEXTURE_TO_TEXTURE ? "cptt" : "uub";
+                   : h.kind == CMD_CLEAR_TEXTURE ? "clrt" : h.kind == CMD_CLEAR_BUFFER ? "clrb" : h.kind == CMD_COPY_BUFFER_TO_TEXTURE ? "cpbt" : h.kind == CMD_COPY_TEXTURE_TO_BUFFER ? "cptb" : h.kind == CMD_COPY_TEXTURE_TO_TEXTURE ? "cptt" : "uub";
                 std::snprintf(b, sizeof b, "#%lld %s", (long long)num, op);
                 break;
             }

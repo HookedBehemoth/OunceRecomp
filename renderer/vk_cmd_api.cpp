@@ -53,10 +53,6 @@ void exec_set_render_enable_conditional(List* l, int mode, uint64_t addr) {
     pass_set_render_enable_conditional(l, mode, addr);
 }
 
-void exec_copy_buffer_to_buffer(List* l, uint64_t src, uint64_t dst, uint64_t size) {
-    draw_log_buffer_op(l, false, src, dst, size);
-    pass_copy_buffer_to_buffer(l, src, dst, size);
-}
 void exec_clear_buffer(List* l, uint64_t dst, uint64_t size, uint32_t value) {
     draw_log_buffer_op(l, true, dst, size, value);
     pass_clear_buffer(l, dst, size, value);
@@ -65,7 +61,6 @@ void exec_update_uniform_buffer(List* l, uint64_t dst, uint64_t size, const void
     draw_update_uniform_buffer(l, dst, size, data);
     compute_update_uniform_buffer(l, dst, size);
 }
-void exec_set_copy_row_stride(List* l, int64_t stride) { pass_set_copy_row_stride(l, stride); }
 void exec_copy_buffer_to_texture(List* l, uint64_t buf, const nvn_tex* tex, const nvn_view* view, const NVNcopyRegion* region, int flags) {
     pass_copy_buffer_to_texture(l, buf, tex, view, region, flags);
 }
@@ -137,21 +132,13 @@ void exec_bind_storage_buffer(List* l, int stage, int slot, uint64_t addr, uint6
     state_bind_storage_buffer(draw_state_mut(l), stage, slot, addr, size);
     if (stage == 5) compute_bind_storage_buffer(l, slot, addr, size);
 }
-void exec_bind_buffers_deferred(List* l, int ssbo, int stage, int first, int n, uint64_t src, const NVNbufferRange* ranges) {
-    state_bind_buffers_deferred(draw_state_mut(l), ssbo != 0, stage, first, n, src, ranges);
-    if (stage == 5) compute_bind_buffers_deferred(l, ssbo != 0, first, n, ranges);
-}
 void exec_bind_textures(List* l, int stage, int first, int n, uint64_t src, const uint64_t* handles) {
-    state_bind_handles(draw_state_mut(l), 0, stage, first, n, src, handles);
-    if (stage == 5) compute_bind_handles(l, 0, first, n, src, handles);
-}
-void exec_bind_samplers(List* l, int stage, int first, int n, uint64_t src, const uint64_t* handles) {
-    state_bind_handles(draw_state_mut(l), 1, stage, first, n, src, handles);
-    if (stage == 5) compute_bind_handles(l, 1, first, n, src, handles);
+    state_bind_textures(draw_state_mut(l), stage, first, n, src, handles);
+    if (stage == 5) compute_bind_textures(l, first, n, src, handles);
 }
 void exec_bind_images(List* l, int stage, int first, int n, uint64_t src, const uint64_t* handles) {
-    state_bind_handles(draw_state_mut(l), 2, stage, first, n, src, handles);
-    if (stage == 5) compute_bind_handles(l, 2, first, n, src, handles);
+    state_bind_images(draw_state_mut(l), stage, first, n, src, handles);
+    if (stage == 5) compute_bind_images(l, first, n, src, handles);
 }
 void exec_push_constants(List* l, uint32_t stage, uint32_t offset, uint32_t size, const void* data) {
     if (stage == 5) compute_push_constants(l, offset, size, data);
@@ -742,14 +729,12 @@ void cmd_replay_packet(List* l, const uint8_t* data, size_t size) {
         case CMD_RESET_COUNTER: exec_reset_counter(l, pkt_get<uint64_t>(p)); break;
         case CMD_SET_RENDER_ENABLE: exec_set_render_enable(l, pkt_get<int>(p)); break;
         case CMD_SET_RENDER_ENABLE_CONDITIONAL: { const auto r = pkt_get<PCond>(p); exec_set_render_enable_conditional(l, r.mode, r.addr); break; }
-        case CMD_COPY_BUFFER_TO_BUFFER: { const auto r = pkt_get<PCopyBB>(p); exec_copy_buffer_to_buffer(l, r.src, r.dst, r.size); break; }
         case CMD_CLEAR_BUFFER: { const auto r = pkt_get<PClearBuf>(p); exec_clear_buffer(l, r.dst, r.size, r.value); break; }
         case CMD_UPDATE_UNIFORM_BUFFER: {
             const auto r = pkt_get<PUpdateUb>(p);
             exec_update_uniform_buffer(l, r.dst, r.size, p + sizeof r);
             break;
         }
-        case CMD_SET_COPY_ROW_STRIDE: exec_set_copy_row_stride(l, pkt_get<int64_t>(p)); break;
         case CMD_COPY_BUFFER_TO_TEXTURE: {
             const auto r = pkt_get<PCopyBT>(p);
             exec_copy_buffer_to_texture(l, r.buf, r.tex, r.has_view ? &r.view : nullptr, &r.region, r.flags);
@@ -841,28 +826,12 @@ void cmd_replay_packet(List* l, const uint8_t* data, size_t size) {
         }
         case CMD_BIND_UNIFORM_BUFFER: { const auto r = pkt_get<PBindBuf>(p); exec_bind_uniform_buffer(l, r.stage, r.slot, r.addr, r.size); break; }
         case CMD_BIND_STORAGE_BUFFER: { const auto r = pkt_get<PBindBuf>(p); exec_bind_storage_buffer(l, r.stage, r.slot, r.addr, r.size); break; }
-        case CMD_BIND_BUFFERS_DEFERRED: {
-            const auto r = pkt_get<PBindBufsDef>(p);
-            NVNbufferRange rg[16];
-            const int cnt = std::clamp(r.n, 0, 16);
-            if (cnt) std::memcpy(rg, p + sizeof r, (size_t)cnt * sizeof(NVNbufferRange));
-            exec_bind_buffers_deferred(l, r.ssbo, r.stage, r.first, cnt, r.src, cnt ? rg : nullptr);
-            break;
-        }
         case CMD_BIND_TEXTURES: {
             const auto r = pkt_get<PBindHandles>(p);
             uint64_t hs[32];
             const int cnt = std::clamp(r.n, 0, 32);
             if (cnt) std::memcpy(hs, p + sizeof r, (size_t)cnt * sizeof(uint64_t));
             exec_bind_textures(l, r.stage, r.first, cnt, r.src, cnt ? hs : nullptr);
-            break;
-        }
-        case CMD_BIND_SAMPLERS: {
-            const auto r = pkt_get<PBindHandles>(p);
-            uint64_t hs[32];
-            const int cnt = std::clamp(r.n, 0, 32);
-            if (cnt) std::memcpy(hs, p + sizeof r, (size_t)cnt * sizeof(uint64_t));
-            exec_bind_samplers(l, r.stage, r.first, cnt, r.src, cnt ? hs : nullptr);
             break;
         }
         case CMD_BIND_IMAGES: {

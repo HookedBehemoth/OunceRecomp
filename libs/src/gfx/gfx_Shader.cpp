@@ -247,7 +247,10 @@ struct ShaderBuilder {
     static s32 Initialize(Shader* pShader, const Device* pDevice, const ResShaderProgram* pProgram) {
         ResourceBackend& backend = GetResourceBackend();
         pShader->m_pProgram = &pShader->m_Program;
-        StoreWord(pShader, 0x00, 0);   // (no program until one is made: a set-up that fails is finalized all the same)
+        // (no program until one is made: a set-up that fails is finalized all the same. What the room holds is not a program:
+        // the game sets a shader up when its file is loaded, or once when it is first used, and g3d_shader_archive_setup, which
+        // tries a file's first program, ends it at once, before the file's programs are marked for that)
+        StoreWord(pShader, 0x00, 0);
         pShader->m_Flags = pProgram->flags;
         if (pProgram->codeType != ResShaderProgram::CodeType_Binary) {
             if (pProgram->codeType != ResShaderProgram::CodeType_Source) return 1;
@@ -530,6 +533,8 @@ void FinalizeShader(Shader* pShader, const Device*) {
     if (pShader->m_StageBits != Shader::StageBits_ShaderData) {
         if (pShader->m_pProgram != nullptr) const_cast<Program*>(pShader->m_pProgram)->Destroy();
         pShader->m_pProgram = nullptr;
+    } else {
+        ShaderBuilder::StoreWord(pShader, 0x00, 0);   // (the shader data's code address: no program for a second finalize)
     }
     OnlineCompiledShader* pCompiled = pShader->m_pOnlineCompiled;
     pShader->m_StageBits = 0;

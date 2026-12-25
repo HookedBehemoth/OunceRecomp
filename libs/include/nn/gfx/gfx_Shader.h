@@ -52,8 +52,8 @@ public:
     static constexpr u32 StageBits_ShaderData = 0x100;
 
     bool IsInitialized() const { return m_State != 0; }
-    /// (its shader data is not one: CommandBuffer::BindProgram takes the stage bits with it)
-    const Program* GetProgram() const { return m_pProgram; }
+    /// Null when shader data stands in its place, whatever stages it is asked for
+    const Program* GetProgram() const { return m_StageBits != StageBits_ShaderData ? m_pProgram : nullptr; }
     u32 GetStageBits() const { return m_StageBits; }
     bool IsSeparationEnabled() const { return (m_Flags & Flag_Separation) != 0; }
 
