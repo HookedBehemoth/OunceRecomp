@@ -27,8 +27,6 @@ void ResTextureFile::Finalize() {
     container.pCurrentMemoryPool = nullptr;
 }
 
-void ResTexture::Initialize(const Device* pDevice) { Initialize(pDevice, {}); }
-
 void ResTexture::Initialize(const Device* pDevice, const vk::TextureContent& content) {
     pTexture->Initialize(pDevice, info, pContainer->pCurrentMemoryPool, GetMemoryPoolOffset(), content);
     TextureViewInfoData viewInfo = TextureViewInfoData::MakeDefault();

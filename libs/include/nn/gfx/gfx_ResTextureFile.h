@@ -53,7 +53,6 @@ struct ResTexture {
         return pContainer->memoryPoolOffsetBase + (ppMips[0] - reinterpret_cast<const u8*>(pContainer->pTextureData + 1));
     }
     /// The texture and the view of all its levels and layers, over the container's current pool
-    void Initialize(const Device* pDevice);
     void Initialize(const Device* pDevice, const vk::TextureContent& content);
     void Finalize(const Device* pDevice);
 };
