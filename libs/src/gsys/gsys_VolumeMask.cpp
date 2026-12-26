@@ -59,7 +59,7 @@ constexpr u32 Depth = 1u << 8;
 constexpr f32 kWholeScale[2] = {1.0f, 1.0f};
 constexpr f32 kOrigin[2] = {0.0f, 0.0f};
 
-/// The view's buffer begun with its viewport (draw_targets_begin, draw_viewport_scissor)
+/// The view's buffer begun with its viewport (agl::record::BeginTargets, agl::record::SetViewport)
 void BeginStep(VolumeMaskView& view, agl::DrawHolder& holder, u32 flags) {
     const agl::Viewport viewport = agl::record::MakeViewport(view.buffer);
     agl::record::BeginTargets(view.buffer, holder, &viewport, flags);

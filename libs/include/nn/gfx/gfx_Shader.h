@@ -20,13 +20,13 @@ class Device;
 class MemoryPool;
 struct ResShaderProgram;
 
-/// What gfx_shader_initialize keeps of a shader compiled from source (0x190 bytes, the game's heap): the code's own pool
+/// What nn::gfx::InitializeShader keeps of a shader compiled from source (0x190 bytes, the game's heap): the code's own pool
 /// and memory, the compiler's output, and each stage's code
 struct OnlineCompiledShader {
     vk::MemoryPool nativePool;   // +0x000: the NVNmemoryPool of the code
-    void* pMemory;                   // +0x100: the code's memory (heap_malloc)
+    void* pMemory;                   // +0x100: the code's memory (engine::heap_malloc)
     void* pAlignedMemory;            // +0x108: its first page
-    void* pOutput;                   // +0x110: the compiler's output, copied (heap_malloc)
+    void* pOutput;                   // +0x110: the compiler's output, copied (engine::heap_malloc)
     ShaderStageCode stages[6];         // +0x118: each stage's code address and control section
     s32 stageCount;                  // +0x178
     u8 reserved17c[4];
@@ -40,11 +40,11 @@ static_assert(NN_OFFSETOF(OnlineCompiledShader, stageCount) == 0x178);
 static_assert(NN_OFFSETOF(OnlineCompiledShader, pReflectionSection) == 0x188);
 static_assert(sizeof(OnlineCompiledShader) == 0x190);
 
-/// gfx_shader_initialize: the shader's program (or, with a stage-6 code, its shader data) of its binary code, or
+/// the shader's program (or, with a stage-6 code, its shader data) of its binary code, or
 /// of its source through GLSLC. 0 made, 1 a code type it cannot make (intermediate), 3 NVN or the compiler refused it
-GUEST_REPLACE(gfx_shader_initialize) s32 InitializeShader(Shader* pShader, const Device* pDevice, const ResShaderProgram* pProgram);
-/// gfx_shader_finalize: the program and what a compile kept, ended
-GUEST_REPLACE(gfx_shader_finalize) void FinalizeShader(Shader* pShader, const Device* pDevice);
+GUEST_REPLACE() s32 InitializeShader(Shader* pShader, const Device* pDevice, const ResShaderProgram* pProgram);
+/// the program and what a compile kept, ended
+GUEST_REPLACE() void FinalizeShader(Shader* pShader, const Device* pDevice);
 
 /// nn::gfx's NVN shader (0xe0 bytes, in a shader file's program, ResShaderProgram::pShader)
 class Shader {
@@ -79,14 +79,14 @@ private:
 
     friend struct ShaderLayoutAssert;
     friend s32 InitializeShader(Shader* pShader, const Device* pDevice, const ResShaderProgram* pProgram);
-    friend struct ShaderBuilder;   // (gfx_shader_initialize's steps)
+    friend struct ShaderBuilder;   // (nn::gfx::InitializeShader's steps)
     friend void FinalizeShader(Shader* pShader, const Device* pDevice);
 };
 static_assert(sizeof(Shader) == 0xe0);
 
 /// A stage's code in a shader file (a source program's: +0x00 the source's length as a word, +0x08 the source)
 struct ResShaderCode {
-    u64 codeAddress = 0;                // +0x00: the code's GPU address (gfx_shader_binary_pool_init sets it)
+    u64 codeAddress = 0;                // +0x00: the code's GPU address (nn::gfx::ResShaderContainer::Initialize sets it)
     const void* pControl = nullptr;     // +0x08: the control section
     const u8* pCode = nullptr;          // +0x10: the code in the file
     u32 codeSize = 0;                   // +0x18
@@ -100,7 +100,7 @@ static_assert(NN_OFFSETOF(ResShaderCode, codeSize) == 0x18);
 static_assert(NN_OFFSETOF(ResShaderCode, scratchMemoryRecommended) == 0x28);
 static_assert(NN_OFFSETOF(ResShaderCode, unk30) == 0x30);
 
-/// A stage code's control section in parts (ResShaderCode::pDecomposed): gfx_shader_initialize copies them together
+/// A stage code's control section in parts (ResShaderCode::pDecomposed): nn::gfx::InitializeShader copies them together
 /// into the control section, each at its offset in the header part's words
 struct ResShaderDecomposedCode {
     const u8* pHeader = nullptr;   // +0x00: copied first, its word +0x14 bytes
@@ -154,9 +154,9 @@ struct ResShaderContainer : nn::util::BinaryBlockHeader {
     ResShaderVariation* pVariations = nullptr;
     ResShaderMemoryPoolData* pMemoryPoolData = nullptr;   // +0x28
 
-    /// gfx_shader_binary_pool_init: the code's pool, the file's own (flags 0x64, a host pool) without one given, and each
+    /// the code's pool, the file's own (flags 0x64, a host pool) without one given, and each
     /// binary program's stages' code addresses in it (offset: where the container lies in the given pool)
-    GUEST_REPLACE(gfx_shader_binary_pool_init) void Initialize(const Device* pDevice, MemoryPool* pMemoryPool,
+    GUEST_REPLACE() void Initialize(const Device* pDevice, MemoryPool* pMemoryPool,
                                                                std::ptrdiff_t offset, std::size_t size);
     void Initialize(const Device* pDevice) { Initialize(pDevice, nullptr, 0, 0); }
     /// f_812c4040: the file's own pool ended if the code is in it
@@ -191,7 +191,7 @@ struct ShaderLayoutAssert {
 
 namespace detail {
 
-// GLSLC, NVN's online shader compiler, as gfx_shader_initialize drives it for a program of source code. The game takes
+// GLSLC, NVN's online shader compiler, as nn::gfx::InitializeShader drives it for a program of source code. The game takes
 // its procs from the executable's imports, which the retail executable leaves null (its GOT words are 0 in the image)
 
 /// GLSLC's version (its getVersion's result)
@@ -204,7 +204,7 @@ struct GlslcVersion {
 };
 static_assert(sizeof(GlslcVersion) == 0x34);
 
-/// GLSLC's options (its getDefaultOptions' result), as far as gfx_shader_initialize writes them
+/// GLSLC's options (its getDefaultOptions' result), as far as nn::gfx::InitializeShader writes them
 struct GlslcOptions {
     u64 unk00;                       // cleared after the defaults
     u64 flags;                       // +0x08
@@ -237,7 +237,7 @@ struct GlslcInput {
 static_assert(NN_OFFSETOF(GlslcInput, pStage6Kind) == 0x30);
 static_assert(sizeof(GlslcInput) == 0x60);
 
-/// A compile's status (only the bytes gfx_shader_initialize reads)
+/// A compile's status (only the bytes nn::gfx::InitializeShader reads)
 struct GlslcCompilationStatus {
     u8 reserved00[0xc];
     u8 success;                      // +0x0c
@@ -264,7 +264,7 @@ static_assert(NN_OFFSETOF(GlslcSection, controlOffset) == 0x30);
 static_assert(NN_OFFSETOF(GlslcSection, scratchMemory) == 0x40);
 static_assert(sizeof(GlslcSection) == 0x98);
 
-/// GLSLC's output (only the words gfx_shader_initialize reads): its size, its sections
+/// GLSLC's output (only the words nn::gfx::InitializeShader reads): its size, its sections
 struct GlslcOutput {
     u8 reserved00[0x5c];
     u32 size;                        // +0x5c: of the whole output
@@ -298,7 +298,7 @@ static_assert(NN_OFFSETOF(GlslcCompileObject, input) == 0xc8);
 static_assert(NN_OFFSETOF(GlslcCompileObject, initStatus) == 0x128);
 static_assert(sizeof(GlslcCompileObject) == 0x150);
 
-/// nn::gfx's table of GLSLC's procs (gfx_glslc_procs_get's guarded static)
+/// nn::gfx's table of GLSLC's procs (nn::gfx::detail::GetGlslcProcs's guarded static)
 struct GlslcProcs {
     engine::GuestCode unk00;            // (the table counts as loaded when it is set)
     engine::GuestCode unk08;
@@ -323,17 +323,17 @@ struct GameString {
 };
 static_assert(sizeof(GameString) == 0x18);
 
-GUEST_CALL(gfx_glslc_procs_get) GlslcProcs* GetGlslcProcs();
+GUEST_CALL() GlslcProcs* GetGlslcProcs();
 /// The table's procs from the executable's imports: whether all are set
-GUEST_CALL(gfx_glslc_procs_load) bool LoadGlslcProcs(GlslcProcs* pProcs);
+GUEST_CALL() bool LoadGlslcProcs(GlslcProcs* pProcs);
 GUEST_CODE() u8 CallGlslc(engine::GuestCode code, GlslcCompileObject* pObject);
 GUEST_CODE() void CallGlslcFinalize(engine::GuestCode code, GlslcCompileObject* pObject);
 GUEST_CODE() GlslcVersion CallGlslcGetVersion(engine::GuestCode code);
 GUEST_CODE() GlslcOptions CallGlslcGetDefaultOptions(engine::GuestCode code);
-GUEST_CALL(std_string_assign) GameString* AssignString(GameString* pString, const char* pText, u64 length);
+GUEST_CALL() GameString* AssignString(GameString* pString, const char* pText, u64 length);
 
-/// The compile's lock (a static nn::os::Mutex of gfx_shader_initialize's) and its guard; the first lock registers its
-/// destructor (engine::addresses.pShaderCompileMutexFinalize, nn::os::FinalizeMutex's) with std_cxa_atexit
+/// The compile's lock (a static nn::os::Mutex of nn::gfx::InitializeShader's) and its guard; the first lock registers its
+/// destructor (engine::addresses.pShaderCompileMutexFinalize, nn::os::FinalizeMutex's) with engine::cxa_atexit
 __attribute__((weak)) extern os::MutexType s_ShaderCompileMutex;
 __attribute__((weak)) extern u64 s_ShaderCompileMutexGuard;
 

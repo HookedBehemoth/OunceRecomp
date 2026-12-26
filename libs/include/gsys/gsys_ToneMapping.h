@@ -45,8 +45,7 @@ struct ToneMapping {
     static_assert(NN_OFFSETOF(Input, pBuffer) == 0x28);
     static_assert(NN_OFFSETOF(Input, pBloom) == 0x38);
 
-    /// (pass_copy_aa)
-    GUEST_REPLACE(pass_copy_aa) void Draw(agl::DrawHolder& holder, const Input& input) const;
+    GUEST_REPLACE() void Draw(agl::DrawHolder& holder, const Input& input) const;
 };
 static_assert(NN_OFFSETOF(ToneMapping, curve) == 0x08);
 static_assert(NN_OFFSETOF(ToneMapping, hasViewBlock) == 0x38);

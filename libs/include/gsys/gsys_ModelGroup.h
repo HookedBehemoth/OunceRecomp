@@ -22,7 +22,7 @@ public:
 
 /// A group node's flags (+0x1e)
 enum class ModelGroupNodeFlag : u8 {
-    Setup = 1u << 1,        // a model of the group's resource (model_group_setup; AddNode's fromSetup)
+    Setup = 1u << 1,        // a model of the group's resource (gsys::SetUpModelGroup; AddNode's fromSetup)
     Listed = 1u << 2,
     Skip = 1u << 3,         // the whole chain of this head
     Added = 1u << 4,        // set by every add, with Enabled
@@ -76,11 +76,11 @@ enum class ModelGroupCalc : u8 {
 };
 NN_UTIL_ENUM_FLAGS(ModelGroupCalc)
 
-/// The group's flags, most of them its creation's settings (model_group_create)
+/// The group's flags, most of them its creation's settings (gsys::CreateModelGroup)
 enum class ModelGroupFlag : u8 {
     Made = 1u << 0,                 // set by every creation
     Unk1 = 1u << 1,                 // ModelGroupCreateArg::unk09: carried to its units' ModelInitRecord (+0x19, which
-                                    // model_unit_init does not read); actor model groups set it, the pipeline's does not
+                                    // gsys::InitModelUnit does not read); actor model groups set it, the pipeline's does not
     ViewLists = 1u << 2,            // its models' items take per-view lists (ModelGroupCreateArg::viewLists)
     Off = 1u << 3,
     SharesGroupId = 1u << 4,        // its models' materials have one group id (ModelGroupCreateArg::hasModelBit)
@@ -123,7 +123,7 @@ struct ModelGroup {
     const RenderPipeline* pPipeline = nullptr;  // +0x060
     u8 reserved068[0x10] = {};
     u64 unk78 = 0;                              // +0x078: ModelGroupCreateArg::unk10 (libs' makers pass 0)
-    u8 reserved080[0x10] = {};                  // (+0x88: the shared record model_group_share_record gives it)
+    u8 reserved080[0x10] = {};                  // (+0x88: the shared record gsys::ShareGroupRecordOfGame gives it)
     sead::FixedSafeString<NameSize> name;       // +0x090 (to +0x1a0 with its padding)
     sead::OffsetList<void> attachments{};       // +0x1a0: objects of the group's (their node at +0x18, the group at +0x10),
                                                 // each destroyed with it
@@ -154,7 +154,7 @@ struct ModelGroup {
     ModelGroupNode* LinkVisible(s32 head, u32 viewMask, u8 layerMask, u32& order);
 
     /// A new head of the unit (the game's); returns the unit
-    GUEST_CALL(cull_group_node_add) ModelUnit* AddNode(ModelUnit& unit, bool fromSetup, const SetupAllocContext* pContext);
+    GUEST_CALL() ModelUnit* AddNode(ModelUnit& unit, bool fromSetup, const SetupAllocContext* pContext);
     /// Takes every model out (each told, ModelUnit::OnRemoved)
     void Clear();
     /// model_group_scene_set: the old scene left, the models told of the new one
@@ -178,7 +178,7 @@ static_assert(sizeof(ModelGroup) == 0x258);
 /// A bone's world matrix as most models give it: the skeleton's, moved by the model's offset
 nn::util::MatrixRowMajor4x3f CalcUnitBoneMatrix(const ModelUnit& unit, s32 bone);
 
-/// The group's settings at its making (model_group_create's x1)
+/// The group's settings at its making (gsys::CreateModelGroup's x1)
 struct ModelGroupCreateArg {
     u32 nodeCapacity = 0;    // +0x00: its nodes' and heads' room
     s32 viewCount = 0;       // +0x04: the pipeline's
@@ -194,7 +194,7 @@ struct ModelGroupCreateArg {
 };
 static_assert(NN_OFFSETOF(ModelGroupCreateArg, queueSet13) == 0x19);
 
-/// A name and its length (model_group_setup's and model_resource_find's x2)
+/// A name and its length (gsys::SetUpModelGroup's and gsys::FindModelResource's x2)
 struct ResourceNameArg {
     const char* pName = nullptr;
     u32 length = 0;
@@ -205,26 +205,26 @@ struct ModelResource;
 /// A unit of the resource's model of the name (none: of no model) made in the group and added as a head: its record
 /// from the group's settings, its materials' group id the group's when it shares one, the heads' order of their
 /// prepared points by their depth, the pipeline manager's listener told; the unit
-GUEST_REPLACE(model_group_setup) ModelUnit* SetUpModelGroup(ModelGroup* pGroup, const ModelResource* pResource,
+GUEST_REPLACE() ModelUnit* SetUpModelGroup(ModelGroup* pGroup, const ModelResource* pResource,
                                                             const ResourceNameArg* pName, SetupAllocContext* pContext);
 
 struct RenderPipelineManager;
 /// The pipeline manager's shared record given the group (the first other group's made with it when there is none)
-GUEST_CALL(model_group_share_record) void ShareGroupRecordOfGame(RenderPipelineManager* pManager, ModelGroup* pGroup);
+GUEST_CALL() void ShareGroupRecordOfGame(RenderPipelineManager* pManager, ModelGroup* pGroup);
 
 /// A group made (0x258 bytes) of its name and settings: its nodes' and heads' room, its flags, its serial, put in the
 /// pipeline manager's groups (the manager's shared record given it when the settings ask), the manager's listener told
-GUEST_REPLACE(model_group_create) ModelGroup* CreateModelGroup(const char* const* ppName, const ModelGroupCreateArg* pArg,
+GUEST_REPLACE() ModelGroup* CreateModelGroup(const char* const* ppName, const ModelGroupCreateArg* pArg,
                                                             const SetupAllocContext* pContext);
 /// The group out of the scene's list, the scene's listeners told
-GUEST_CALL(render_pipeline_group_remove) void RemoveSceneGroup(const RenderPipeline& scene, ModelGroup& group);
+GUEST_CALL() void RemoveSceneGroup(const RenderPipeline& scene, ModelGroup& group);
 /// The group's models told of its scene (or of none)
-GUEST_CALL(model_group_scene_notify) void OnGroupSceneSet(ModelGroup& group);
+GUEST_CALL() void OnGroupSceneSet(ModelGroup& group);
 nn::util::MatrixRowMajor4x3f GetUnitBoneMatrix(const ModelUnit& unit, s32 bone);   // the model's virtual +0x78
 ModelUnit* CastModelUnit(ModelUnit* pUnit);                // null: another kind of model
 void ApplyGroupAnimation(ModelGroup& group);               // group_anim_apply_job
 void UpdateGroupListener(ModelGroup& group, ModelGroupListener* pListener);
 /// The unit's shapes' world spheres and their union, when its own sphere is out of date (UpdateShapeSpheres)
-GUEST_REPLACE(model_unit_spheres_prepare) void PrepareUnitPoints(ModelUnit& unit);
+GUEST_REPLACE() void PrepareUnitPoints(ModelUnit& unit);
 
 }  // namespace gsys

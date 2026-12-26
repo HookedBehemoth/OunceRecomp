@@ -14,8 +14,8 @@
 #include "nn/util/util_Memory.h"
 #include "sead/sead_Heap.h"
 
-// The render manager's making (agl_driver_mgr_dl): its blocks, storage classes, texture and sampler objects, the lists'
-// command memory and the uses' records
+// The render manager's making (agl::RenderManager::Initialize): its blocks, storage classes, texture and sampler
+// objects, the lists' command memory and the uses' records
 
 namespace agl {
 

@@ -30,9 +30,9 @@ f32 SunShadowScale();   // the player's setting
 f32 GlobalStep(f32 base, f32 quotient);   // the frame's global step: base / the rate (the quotient), base x the frame's seconds, or 0 frozen
 s64 FrameEndTick(void* pGraphicsModule);   // the frame body's tick before its end wait (the host's clock read)
 // (the SDK's waits for a value, which the game's threads wait with too: its functions, through the boundary)
-GUEST_CALL(std_libcpp_atomic_monitor) u64 AtomicMonitor(const void* pValue);   // a wait's state, read before the value
-GUEST_CALL(std_libcpp_atomic_wait) void AtomicWait(const void* pValue, u64 monitor);
-GUEST_CALL(std_cxx_atomic_notify_all) void AtomicNotifyAll(const void* pValue);
+GUEST_CALL() u64 AtomicMonitor(const void* pValue);   // a wait's state, read before the value
+GUEST_CALL() void AtomicWait(const void* pValue, u64 monitor);
+GUEST_CALL() void AtomicNotifyAll(const void* pValue);
 u32 WorkerIndex();
 void*ThreadValue(u32 slot);   // what the calling thread keeps in the slot
 u32 WholeFrames(const void* pCounter, f32 frames);   // whole ones; a counter keeps what is left over

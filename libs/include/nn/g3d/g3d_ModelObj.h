@@ -68,18 +68,18 @@ public:
         void SetLodCountMaxFromShapes();
         /// The memory of the skeleton (unless another's), shapes, materials, visibility bits, sphere and material
         /// addresses, and their places in it
-        GUEST_REPLACE(g3d_model_obj_memory_calc) void CalculateMemorySize();
+        GUEST_REPLACE() void CalculateMemorySize();
     };
 
     /// Makes the model in the memory; false when the memory is too small or its size was not calculated
-    GUEST_REPLACE(g3d_model_obj_init) bool Initialize(const InitializeArgument& arg, void* pMemory, usize memorySize);
+    GUEST_REPLACE() bool Initialize(const InitializeArgument& arg, void* pMemory, usize memorySize);
 
     /// The bytes of the skeleton's, shapes' and materials' blocks not yet made, each part at its alignment
-    GUEST_REPLACE(g3d_model_obj_block_buffer_size) usize CalculateBlockBufferSize(const nn::gfx::Device* pDevice) const;
+    GUEST_REPLACE() usize CalculateBlockBufferSize(const nn::gfx::Device* pDevice) const;
     /// The largest alignment of those parts (at least 1)
-    GUEST_REPLACE(g3d_model_obj_block_buffer_alignment) usize GetBlockBufferAlignment(const nn::gfx::Device* pDevice) const;
+    GUEST_REPLACE() usize GetBlockBufferAlignment(const nn::gfx::Device* pDevice) const;
     /// Those blocks made in the pool from the offset, when they fit in memorySize bytes: whether every part was made
-    GUEST_REPLACE(g3d_model_obj_block_buffer_setup) bool SetupBlockBuffer(const nn::gfx::Device* pDevice, nn::gfx::MemoryPool* pPool,
+    GUEST_REPLACE() bool SetupBlockBuffer(const nn::gfx::Device* pDevice, nn::gfx::MemoryPool* pPool,
                                                                           s64 offset, usize memorySize);
 
     /// Every bone and material as visible as the file says; what changes is told to the callbacks

@@ -153,8 +153,8 @@ static_assert(sizeof(ZstdDecompJob) == 0xc8);
 /// The zstd decompressor (0x690 bytes; the first 0x70 sead::Decompressor's: its disposer and name)
 struct ZstdDecompressor : DecompressorStatus {
     /// Decompressor::tryDecompFromDevice: the file read and decoded into the argument's buffer, else one allocated
-    /// (with the resource's alignment); null when it fails, the status in the argument's (fs_ares_load_zstd)
-    GUEST_REPLACE(fs_ares_load_zstd) u8* TryDecompFromDevice(const ResourceLoadArg& arg, engine::res::Resource* pResource, u32* pOutSize, u32* pOutAllocSize,
+    /// (with the resource's alignment); null when it fails, the status in the argument's
+    GUEST_REPLACE() u8* TryDecompFromDevice(const ResourceLoadArg& arg, engine::res::Resource* pResource, u32* pOutSize, u32* pOutAllocSize,
                             bool* pOutAllocated);
 
     u8 reserved000[0x70];
@@ -223,7 +223,7 @@ struct SzsDecompressor : DecompressorStatus {
     /// Decompressor::tryDecompFromDevice: the Yaz0 file read and decoded into the argument's buffer, else one allocated
     /// (with the file's alignment, the argument's or the resource's); null when it fails, the status in the
     /// argument's (f_836de2b0)
-    GUEST_REPLACE(sead_szs_decomp_from_device) u8* TryDecompFromDevice(const ResourceLoadArg& arg, engine::res::Resource* pResource, u32* pOutSize, u32* pOutAllocSize,
+    GUEST_REPLACE() u8* TryDecompFromDevice(const ResourceLoadArg& arg, engine::res::Resource* pResource, u32* pOutSize, u32* pOutAllocSize,
                             bool* pOutAllocated);
     /// SZSDecompressor::decomp: the whole file decoded; its size, -1 not Yaz0, -2 the output too small
     /// (f_836de0b0)
@@ -249,15 +249,15 @@ static_assert(NN_OFFSETOF(SzsDecompressor, jobSender) == 0x128);
 // ---- engine calls (zstd and the decoding threads are the game's) ----
 
 /// ZSTD_getFrameHeader_advanced: 0, else the bytes it needs or an error code
-GUEST_CALL(zstd_get_frame_header) usize GetZstdFrameHeader(ZstdFrameHeader* pHeader, const void* pSource, usize size, s32 format);
-/// The decompressor's dictionary of the ID (zstd_ddict_lookup; the ID must be there)
-GUEST_CALL(zstd_ddict_lookup) const void* FindZstdDictionary(ZstdDecompressor* pDecompressor, u32 dictID);
+GUEST_CALL() usize GetZstdFrameHeader(ZstdFrameHeader* pHeader, const void* pSource, usize size, s32 format);
+/// The decompressor's dictionary of the ID (sead::FindZstdDictionary; the ID must be there)
+GUEST_CALL() const void* FindZstdDictionary(ZstdDecompressor* pDecompressor, u32 dictID);
 /// ZSTD_decompressMultiFrame: the decoded size or an error code
-GUEST_CALL(zstd_decompress_multi_frame) usize DecompressZstdFrames(void* pDCtx, void* pDestination, usize capacity, const void* pSource, usize size,
+GUEST_CALL() usize DecompressZstdFrames(void* pDCtx, void* pDestination, usize capacity, const void* pSource, usize size,
                            const void* pDict, usize dictSize, const void* pDDict);
 /// zstd's context made in the workspace (ZSTD_initStaticDCtx, inlined in the game)
 void InitZstdDCtx(void* pWorkspace);
 /// ZSTD_getErrorCode
-GUEST_CALL(zstd_get_error_code) s32 GetZstdErrorCode(usize result);
+GUEST_CALL() s32 GetZstdErrorCode(usize result);
 
 }  // namespace sead

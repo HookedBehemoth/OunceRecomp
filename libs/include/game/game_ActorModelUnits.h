@@ -1,5 +1,5 @@
 #pragma once
-// The actor model units' step of the frame (model_prev_transform_write): a job's threads take the units from its
+// The actor model units' step of the frame (game::UpdateActorModelUnits): a job's threads take the units from its
 // stack, each unit's root (the units its link leads up to), its shown state from its bodies' motion, its bounds against
 // the views (the LOD class and the visibility class), its LOD and its attachments' LOD periods, its occlusion query,
 // and the nearest units of each rank category; then the job's lists and ranks take the units
@@ -58,8 +58,8 @@ static_assert(NN_OFFSETOF(ActorBody, previous) == 0xb0);
 static_assert(NN_OFFSETOF(ActorBody, motionKind) == 0x258);
 
 /// A body's velocity (linear, angular) of the step
-GUEST_CALL(phys_body_linear_velocity) void GetBodyLinearVelocity(const ActorBody* pBody, nn::util::Float3* pVelocity, bool isWorld);
-GUEST_CALL(phys_body_angular_velocity) void GetBodyAngularVelocity(const ActorBody* pBody, nn::util::Float3* pVelocity, bool isWorld);
+GUEST_CALL() void GetBodyLinearVelocity(const ActorBody* pBody, nn::util::Float3* pVelocity, bool isWorld);
+GUEST_CALL() void GetBodyAngularVelocity(const ActorBody* pBody, nn::util::Float3* pVelocity, bool isWorld);
 /// Whether each element of the two matrices differs by at most eps
 /// No element further apart than eps (math_matrix34_nearly_equal)
 bool IsMatrixNearlyEqual(f32 eps, const nn::util::MatrixRowMajor4x3f& a, const nn::util::MatrixRowMajor4x3f& b);
@@ -196,7 +196,7 @@ struct ActorLodRequests {
     u32 flags;                                          // +0x48: bit 6: no ranking
 };
 static_assert(NN_OFFSETOF(ActorLodRequests, flags) == 0x48);
-GUEST_CALL(actor_lod_request_add) void AddLodRequest(ActorLodRequests* pRequests, const ActorLodRequest* pHash);
+GUEST_CALL() void AddLodRequest(ActorLodRequests* pRequests, const ActorLodRequest* pHash);
 
 /// The unit's occlusion query (+0xa0): its report block and the stages of the block's three rows
 enum class ActorQueryFlag : u8 {
@@ -360,7 +360,7 @@ static_assert(NN_OFFSETOF(ActorModelUnitJob, pFilter) == 0x950);
 static_assert(NN_OFFSETOF(ActorModelUnitJob, mode) == 0x9f0);
 
 /// The step of the job's units (each thread of the job runs it)
-GUEST_REPLACE(model_prev_transform_write) void UpdateActorModelUnits(ActorModelUnitJob& job);
+GUEST_REPLACE() void UpdateActorModelUnits(ActorModelUnitJob& job);
 
 // The run-time cast's type objects (their guarded statics) and their tables
 __attribute__((weak)) extern const void* pActorModelLinkType;

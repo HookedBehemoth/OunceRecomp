@@ -58,8 +58,8 @@ struct MainScreen {
     u8 reserved0e0[0xac8 - 0xe0] = {};
     const ColorVisionFilter* pColorVision = nullptr;   // +0xac8
 
-    /// The buffer it was drawn into, null when the frame is not drawn (pass_draw_main_screen)
-    GUEST_REPLACE(pass_draw_main_screen) RenderBuffer* Draw(DrawHolder& holder) const;
+    /// The buffer it was drawn into, null when the frame is not drawn
+    GUEST_REPLACE() RenderBuffer* Draw(DrawHolder& holder) const;
 };
 static_assert(NN_OFFSETOF(MainScreen::Framework, pOwner) == 0x20);
 static_assert(NN_OFFSETOF(MainScreen, pFramework) == 0xa8);

@@ -418,8 +418,7 @@ struct EnvFluid {
 
     void Update(RmModelScene* pModelScene, EnvView* pView);   // fluid_update
     /// The area in the place of its priority, its textures ready to be read; the simulation starts anew
-    /// (fluid_area_register)
-    GUEST_REPLACE(fluid_area_register) void RegisterArea(const FluidArea& area);
+    GUEST_REPLACE() void RegisterArea(const FluidArea& area);
 };
 static_assert(NN_OFFSETOF(EnvFluid, flags) == 0x8);
 static_assert(NN_OFFSETOF(EnvFluid, areaMutex) == 0x10);
@@ -468,7 +467,7 @@ struct EnvC10 {
     u32 entryCount = 0;              // +0x38
     u8 pad3c[4] = {};
 
-    GUEST_REPLACE(env_c10_view_update) void Update(u32 viewIndex);   // (phase 4)
+    GUEST_REPLACE() void Update(u32 viewIndex);   // (phase 4)
 };
 static_assert(NN_OFFSETOF(EnvC10, modeNot1) == 0x20);
 static_assert(NN_OFFSETOF(EnvC10, flags) == 0x24);
@@ -574,7 +573,7 @@ public:
     /// The frame's step (f_80356530)
     void UpdateFrame(const EnvBe8& actors, s32 time);
     /// The local shadows' lights into the element block (f_803521d0)
-    GUEST_REPLACE(blocks_local_shadow_lights) void WriteLights(u32 viewIndex, LocalShadowManager& localShadow);
+    GUEST_REPLACE() void WriteLights(u32 viewIndex, LocalShadowManager& localShadow);
 
 private:
     void WriteLight(LocalShadowLight& light, const LocalShadowManager& manager);
@@ -675,7 +674,7 @@ enum class EnvVolumeFogFlag : u32 {
 };
 NN_UTIL_ENUM_FLAGS(EnvVolumeFogFlag)
 
-/// The volume fog ([scene+0xc50], volume_fog_update).
+/// The volume fog ([scene+0xc50], gsys::UpdateVolumeFog).
 struct EnvVolumeFog {
     static constexpr s32 AreaCountMax = 32;
     static constexpr s32 ImageCount = 2;                // of a volume: the frame's and the last one's
@@ -755,9 +754,9 @@ struct EnvVolumeFog {
     nn::util::Float4 probeLightScales{};       // +0x128c
     u8 reserved129c[0x64] = {};
 
-    void Update(RmModelScene* pModelScene, EnvView* pView);   // volume_fog_update
-    /// The fog laid over the view's colour with the shown volumes, its inputs by the composite (volume_fog_draw)
-    GUEST_REPLACE(volume_fog_draw) void Draw(agl::DrawHolder& holder, RmViewRecord& view, VolumeFogComposite composite);
+    void Update(RmModelScene* pModelScene, EnvView* pView);   // gsys::UpdateVolumeFog
+    /// The fog laid over the view's colour with the shown volumes, its inputs by the composite
+    GUEST_REPLACE() void Draw(agl::DrawHolder& holder, RmViewRecord& view, VolumeFogComposite composite);
 };
 static_assert(NN_OFFSETOF(EnvVolumeFog, fogSets) == 0xe30);
 static_assert(NN_OFFSETOF(EnvVolumeFog, enabled) == 0x18);
@@ -1586,25 +1585,25 @@ struct RmViewRecord {
     }
 
     /// Makes the view of the slot (gsys_ViewCreate.cpp)
-    GUEST_REPLACE(view_record_create) void Create(u32 slot, const ViewSetup& setup, const ViewHeaps& heaps);
+    GUEST_REPLACE() void Create(u32 slot, const ViewSetup& setup, const ViewHeaps& heaps);
     /// The view's frame start (gsys_ViewFrame.cpp; nothing but its flags without a caster record)
     void BeginFrame(bool draw, s32 copy);
-    /// The game's (view_frame_blocks_write), which Create calls while BeginFrame is not connected (x2 not read)
-    GUEST_CALL(view_frame_blocks_write) void BeginFrameOfGame(bool draw, u32 unused, s32 copy);
+    /// The game's, which Create calls while BeginFrame is not connected (x2 not read)
+    GUEST_CALL() void BeginFrameOfGame(bool draw, u32 unused, s32 copy);
 
     /// The view's textures, environment blocks, cameras and texture tables reset for the frame; the cameras' and
     /// environment blocks move to the copy, with default values in the cameras' (NoCopy: no block is touched)
     /// (gsys_ViewBlocksWrite.cpp, with the next two)
     static constexpr s32 NoCopy = -1;
-    GUEST_REPLACE(ubo_model_scene_view_write) void WriteSceneView(s32 copy);
-    /// Writes environment block `index` (gsys_EnvBlockWrite.cpp; ubo_env_block_write)
-    GUEST_REPLACE(ubo_env_block_write) void WriteEnvBlock(s32 index);
+    GUEST_REPLACE() void WriteSceneView(s32 copy);
+    /// Writes environment block `index` (gsys_EnvBlockWrite.cpp; gsys::RmViewRecord::WriteEnvBlock)
+    GUEST_REPLACE() void WriteEnvBlock(s32 index);
     /// The started cameras' view blocks. cameraCut: no motion, the previous matrices are this frame's.
     /// rangeFlagSet: the graphics system's depth mode is not 0
     void WriteCameras(bool cameraCut, bool rangeFlagSet);
-    /// One camera's, with the matrices and depth range given (ubo_view_pool_write; hr's agl::env::CubeViewArray is a view
-    /// of this). always: though the camera is not started.
-    GUEST_REPLACE(ubo_view_pool_write) void WriteViewPool(u32 index, const nn::util::MatrixRowMajor4x3f& view,
+    /// One camera's, with the matrices and depth range given (gsys::RmViewRecord::WriteViewPool; hr's
+    /// agl::env::CubeViewArray is a view of this). always: though the camera is not started.
+    GUEST_REPLACE() void WriteViewPool(u32 index, const nn::util::MatrixRowMajor4x3f& view,
                        const nn::util::MatrixRowMajor4x4f& projection, const sead::Frustum& depthFrustum, bool always,
                        bool cameraCut);
     /// The first camera's setup member
@@ -2798,7 +2797,7 @@ void UpdateSceneEf8(EnvEf8* pEf8, RmModelScene* pModelScene, EnvView* pView);
 void UpdateShadowBoxes(RmShadowBoxList* pShadowBoxes, RmModelScene* pModelScene, EnvView* pView);
 /// f_80493d90 ([scene+0xba0], the view, the item's +0x8, +0x10): phase 4
 void UpdateBa0(EnvBa0* pBa0, EnvView* pView, const sead::LookAtCamera* pLightAnchor, const void* pUnk10);
-/// env_light_gather ([scene+0xba0], 0), view 0 only
+/// gsys::EnvLightScene::Gather ([scene+0xba0], 0), view 0 only
 void GatherEnvLights(EnvBa0* pBa0);   // EnvLightScene::Gather is its port
 /// scene_env_height_map_params: the item's height map words at height y
 void CalcHeightMapParams(f32 y, nn::util::Float4* pParam0, nn::util::Float4* pParam1, const void* pHeightMapParam,

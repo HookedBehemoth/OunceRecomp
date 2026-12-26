@@ -51,7 +51,7 @@ struct Picture {
     MaskBlock mask;                                // +0x18
     MaskBlock ownDrawMask;                         // +0x70
 
-    GUEST_REPLACE(ui_picture_masks) void WriteMasks(ConstantRing& ring);
+    GUEST_REPLACE() void WriteMasks(ConstantRing& ring);
     const Mask* GetMask() const { return pMaskOwner != nullptr ? pMaskOwner->pMask : nullptr; }
 };
 static_assert(NN_OFFSETOF(Picture, mask.address) == 0x58);

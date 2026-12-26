@@ -20,17 +20,17 @@ class Heap;
 namespace hrhost::guest {
 
 // ---- gsys (game_post_effects.cpp)
-GUEST_CALL(ndsr_network_run_kind3) void RunUpscaleNetworkLight(gsys::UpscaleNetwork* pNetwork, void* pCommands, const gsys::UpscaleArguments& arguments);
+GUEST_CALL() void RunUpscaleNetworkLight(gsys::UpscaleNetwork* pNetwork, void* pCommands, const gsys::UpscaleArguments& arguments);
 
 // ---- agl's memory pool and the texture heap (game_texture.cpp): pPool is agl's pool object, pGfxPool nn::gfx's
-GUEST_CALL(agl_memory_pool_construct) void ConstructMemoryPool(void* pPool);
-GUEST_CALL(agl_memory_pool_attach_gfx_pool) void BindMemoryPool(void* pPool, void* pGfxPool);
+GUEST_CALL() void ConstructMemoryPool(void* pPool);
+GUEST_CALL() void BindMemoryPool(void* pPool, void* pGfxPool);
 
 // ---- the game data's flags (spine.cpp gsys::GetGameDataBool): pOut a byte, the result's lowest bit whether it was found
-GUEST_CALL(gamedata_get_bool) u32 GetGameDataBool(const void* pTable, u8* pOut, u32 hash);
+GUEST_CALL() u32 GetGameDataBool(const void* pTable, u8* pOut, u32 hash);
 
 // ---- the resource system (game_resource.cpp)
-GUEST_CALL(resource_mgr_update) u32 UpdateResourceMgr(void* pMgr);
-GUEST_CALL(heap_operator_new_array_heap_nothrow) void* NewArray(usize size, sead::Heap* pHeap, s32 alignment);
+GUEST_CALL() u32 UpdateResourceMgr(void* pMgr);
+GUEST_CALL() void* NewArray(usize size, sead::Heap* pHeap, s32 alignment);
 
 }  // namespace hrhost::guest

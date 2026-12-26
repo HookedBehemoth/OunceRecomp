@@ -1,6 +1,6 @@
 #pragma once
-// agl's systems made at boot (dta_create, from the system task's prepare): each singleton made on its heap, then set up
-// from agl's set-up arguments
+// agl's systems made at boot (agl::InitializeSystems, from the system task's prepare): each singleton made on its heap,
+// then set up from agl's set-up arguments
 
 #include "agl/agl_Draw.h"
 #include "agl/agl_DrawContext.h"
@@ -82,11 +82,11 @@ static_assert(NN_OFFSETOF(InitArg, fromSystemTask) == 0x1a2);
 static_assert(NN_OFFSETOF(InitArg, renderManager) == 0x1a8);
 static_assert(sizeof(InitArg) == 0x278);
 
-/// agl's systems made and set up (dta_create)
-GUEST_REPLACE(dta_create) void InitializeSystems(InitArg& arg);
+/// agl's systems made and set up
+GUEST_REPLACE() void InitializeSystems(InitArg& arg);
 
-/// The render manager set up (agl_render_manager_init: agl_driver_mgr_dl, which it is a jump to)
-GUEST_REPLACE(agl_render_manager_init) void InitializeRenderManager(RenderManager* pManager, const RenderManagerArg& arg,
+/// The render manager set up (agl::InitializeRenderManager: agl::RenderManager::Initialize, which it is a jump to)
+GUEST_REPLACE() void InitializeRenderManager(RenderManager* pManager, const RenderManagerArg& arg,
                                                                      sead::Heap* pHeap, sead::Heap* pDebugHeap);
 
 namespace detail {
@@ -213,7 +213,7 @@ ScratchHeap* CreateScratchHeap(sead::Heap* pHeap);   // (agl::detail::PrivateRes
 FrameCounter* CreateFrameCounter(sead::Heap* pHeap);
 DrawFilter* CreateDrawFilter(sead::Heap* pHeap);
 SystemPrograms* CreateSystemPrograms(sead::Heap* pHeap);
-GUEST_CALL(dta_instance_create) DynamicTextureAllocator* CreateDynamicTextureAllocator(sead::Heap* pHeap);
+GUEST_CALL() DynamicTextureAllocator* CreateDynamicTextureAllocator(sead::Heap* pHeap);
 DynamicUniformBlock* CreateSystemConstants(sead::Heap* pHeap);
 UniformRing* CreateUniformRing(sead::Heap* pHeap);
 DynamicBlockAllocator* CreateDynamicBlockAllocator(sead::Heap* pHeap);
@@ -230,19 +230,19 @@ HostPc* CreateHostPc(sead::Heap* pHeap);
 /// The GPU heap's pools' owner's room for its groups from the heap (agl_memory_pool_heap_mgr_init)
 void InitializeMemoryPoolHeapMgr(MemoryPoolHeapMgr* pMgr, sead::Heap* pHeap);
 /// DTA::initialize
-GUEST_CALL(dta_initialize) void InitializeDynamicTextureAllocator(DynamicTextureAllocator* pAllocator,
+GUEST_CALL() void InitializeDynamicTextureAllocator(DynamicTextureAllocator* pAllocator,
                                                                   const TextureAllocatorArg& arg);
 /// The uniform ring's block and its blocks' objects (agl_dynamic_uniform_block_init)
 void InitializeUniformRing(UniformRing* pRing, const BlockAllocatorArg& arg);
 /// The occlusion queries' pool's slots and memory (agl_dynamic_block_alloc_c)
 void InitializeQueryPool(gsys::QueryPool* pPool, const QueryPoolArg& arg);
-/// The primitive textures, one fill value each (agl_primitive_texture)
-GUEST_CALL(agl_primitive_texture) void InitializePrimitiveTextures(gsys::SystemTextures* pTextures, sead::Heap* pHeap);
+/// The primitive textures, one fill value each
+GUEST_CALL() void InitializePrimitiveTextures(gsys::SystemTextures* pTextures, sead::Heap* pHeap);
 /// The primitive shapes' vertices and indices written to memory of the heap, and the buffers over them
 /// (agl_primitive_meshes_init; agl_PrimitiveShape.cpp)
 void InitializePrimitiveMeshes(PrimitiveShapeMeshes* pMeshes, sead::Heap* pHeap);
-/// The primitive shapes' vertex arrays (agl_primitive_shapes_init)
-GUEST_REPLACE(agl_primitive_shapes_init) void InitializePrimitiveVertexArrays(PrimitiveShapeVertexArrays* pArrays,
+/// The primitive shapes' vertex arrays
+GUEST_REPLACE() void InitializePrimitiveVertexArrays(PrimitiveShapeVertexArrays* pArrays,
                                                                               sead::Heap* pHeap);
 
 }  // namespace detail

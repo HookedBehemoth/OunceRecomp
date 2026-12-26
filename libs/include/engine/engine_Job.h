@@ -117,18 +117,18 @@ struct GUEST_CLASS(vt_job_thread, vt_res_thread) JobThread {
 
     /// Its loop (sead::Thread's calc): pauses and resumes on JobThreadMessage::Pause and Resume; else runs the queue's
     /// jobs (each taken, run, completed and settled under the queue's lock) until there is none, a pause or its quit
-    GUEST_REPLACE(thread_general_format_calc) /// message is pending (f_836e9140; inlined with the job's functions devirtualized in thread_resource_calc)
+    GUEST_REPLACE() /// message is pending (f_836e9140; inlined with the job's functions devirtualized in engine::ResourceThread::Calc)
     void Calc(u64 message);
 
     /// Whether a wake would reach it: it takes wakes and has none (nor message 2 or 3, nor its quit message)
-    GUEST_REPLACE(job_thread_is_wakeable) /// pending (f_801c26c0)
+    GUEST_REPLACE() /// pending (f_801c26c0)
     bool IsWakeable() const;
     /// Sends it the message, without blocking when blockType is 1 (the engine's: sead::Thread's, SendThreadMessage,
     /// which the engine's code runs inline when the table has it); whether it was sent
-    GUEST_VIRTUAL_DEFAULT(0x10, sead_thread_send_message, SendThreadMessage) bool SendMessage(u64 message, s32 blockType);
+    GUEST_VIRTUAL_DEFAULT(0x10, SendThreadMessage) bool SendMessage(u64 message, s32 blockType);
     /// sead::Thread's send: none of message 0, while it quits or has terminated, nor of its quit message; else put
     /// on its message queue, waiting for room unless blockType is nonzero (then whether there was room)
-    GUEST_REPLACE(sead_thread_send_message) /// (sead_thread_send_message)
+    GUEST_REPLACE() /// (engine::JobThread::SendThreadMessage)
     bool SendThreadMessage(u64 message, s32 blockType);
 };
 static_assert(NN_OFFSETOF(JobThread, messages) == 0x28);
@@ -161,7 +161,7 @@ struct ResourceThread : JobThread {
     u8 reserved120[0x140 - 0x120];
     nn::os::LightEventType physicsEvent;   // +0x140
 
-    GUEST_REPLACE(thread_resource_calc) /// Its loop: JobThreadMessage::Physics handled here, else JobThread::Calc (thread_resource_calc)
+    GUEST_REPLACE() /// Its loop: JobThreadMessage::Physics handled here, else JobThread::Calc (engine::ResourceThread::Calc)
     void Calc(u64 message);
 };
 static_assert(NN_OFFSETOF(ResourceThread, physicsEvent) == 0x140);
@@ -202,45 +202,45 @@ struct GUEST_CLASS(vt_job_queue) JobQueue {
     nn::os::MutexType mutex;                   // +0xb0: the engine's queue's lock
 
     /// Takes the queue's lock (the engine's: LockOwn, which the engine's code runs inline when the table has it)
-    GUEST_VIRTUAL_DEFAULT(0x20, job_queue_lock_own, LockOwn) void Lock();
+    GUEST_VIRTUAL_DEFAULT(0x20, LockOwn) void Lock();
     /// Lets the queue's lock go (the engine's: UnlockOwn, the same)
-    GUEST_VIRTUAL_DEFAULT(0x28, job_queue_unlock_own, UnlockOwn) void Unlock();
-    GUEST_REPLACE(job_queue_lock_own) /// The engine's queue's lock: its mutex (job_queue_lock_own)
+    GUEST_VIRTUAL_DEFAULT(0x28, UnlockOwn) void Unlock();
+    GUEST_REPLACE() /// The engine's queue's lock: its mutex (engine::JobQueue::LockOwn)
     void LockOwn();
-    GUEST_REPLACE(job_queue_unlock_own) /// Lets it go (job_queue_unlock_own)
+    GUEST_REPLACE() /// Lets it go (engine::JobQueue::UnlockOwn)
     void UnlockOwn();
     /// The queue's first job (null when its count is not positive)
     Job* Front();
     /// Queues the job after the jobs of its priority (clamped to the slots) and above, marks it queued, moves the
     /// threads' level up when the first job's priority changed, and wakes the level's threads but this one; false
-    GUEST_REPLACE(job_queue_push) /// when there is no job or it is in a list already (f_801b5b60)
+    GUEST_REPLACE() /// when there is no job or it is in a list already (f_801b5b60)
     bool Push(const JobPush& push);
     /// Signals its idle event, when no thread is busy and none is queued, and each slot's that has no job and no
-    GUEST_REPLACE(job_queue_signal) /// thread on it (f_80036550)
+    GUEST_REPLACE() /// thread on it (f_80036550)
     void Signal();
     /// Moves the threads' level (direction 1 up, 2 down) to the first job's; whether it moved; the next threshold
-    GUEST_REPLACE(job_queue_move_level) /// follows the level (f_836e8be0)
+    GUEST_REPLACE() /// follows the level (f_836e8be0)
     void MoveLevel(bool* pMoved, s32 direction);
-    GUEST_REPLACE(job_queue_wake_threads) /// Wakes the level's threads but the given one (f_801bf3f0)
+    GUEST_REPLACE() /// Wakes the level's threads but the given one (f_801bf3f0)
     void WakeThreads(s8 threadLevel, const JobThread* pExcept);
     /// Wakes the thread (when it is not the given one and waits) until it takes the wake or stops waiting (the
     /// queue's thread visitor's function, f_836e8e80; inlined in f_801b5b60)
     void WakeThread(JobThread* pThread, const JobThread* pExcept);
-    GUEST_REPLACE(job_queue_wake_thread_index) /// The same, the thread's index given (f_801c2630)
+    GUEST_REPLACE() /// The same, the thread's index given (f_801c2630)
     void WakeThread(JobThread* pThread, s32 index, const JobThread* pExcept);
-    GUEST_REPLACE(job_queue_wake_thread_at) /// Wakes the thread of the index but the given one (f_801be320)
+    GUEST_REPLACE() /// Wakes the thread of the index but the given one (f_801be320)
     void WakeThreadAt(u32 index, const JobThread* pExcept);
     /// The job a thread takes: the first of the highest priority with jobs (or the picker's among them), unless it
     /// is below the next threshold or the thread is not on the queue's level; taken off the queue (state taken). No
-    GUEST_REPLACE(job_queue_take) /// job queued and no thread busy: the idle event signalled (f_801bf890)
+    GUEST_REPLACE() /// job queued and no thread busy: the idle event signalled (f_801bf890)
     void TakeJob(Job** ppJob, const JobThread* pThread);
     /// After a thread took the job (or none): the thread paired with its partner for a job of JobFlag::Paired (the
     /// partner's index given back) or unpaired, the level's threshold raised to the job's priority, then the level
-    GUEST_REPLACE(job_queue_on_taken) /// moved down (f_801bf640)
+    GUEST_REPLACE() /// moved down (f_801bf640)
     void OnJobTaken(bool* pMoved, s32* pPartner, Job* pJob, const JobThread* pThread);
     /// After a thread ran a job of the priority: the thread unpaired unless the first job is of JobFlag::Paired; the
     /// thread's level's threshold, when it was that priority, set to the highest of its threads' running jobs (none:
-    GUEST_REPLACE(job_queue_on_ran) /// 0xff); then the level moved up (f_801be400)
+    GUEST_REPLACE() /// 0xff); then the level moved up (f_801be400)
     void OnJobRan(bool* pMoved, u8 priority, const JobThread* pThread);
 
 private:
@@ -329,29 +329,29 @@ struct GUEST_CLASS(vt_job, vt_job_pool, vt_res_handle_job) Job {
     /// Its work: DoInvoke, with PoolJob::Run run inline when the table has it (as the engine's code does)
     void Invoke();
     /// Its work (the engine's code runs TellGroup inline when the table has it)
-    GUEST_VIRTUAL_DEFAULT(0x30, job_tell_group, TellGroup) void DoInvoke();
+    GUEST_VIRTUAL_DEFAULT(0x30, TellGroup) void DoInvoke();
     /// The work of a job that only tells its group: the group (when it has one) told its tag, priority and
-    GUEST_REPLACE(job_tell_group) /// JobRunFlag::OnMarkedThread (job_tell_group)
+    GUEST_REPLACE() /// JobRunFlag::OnMarkedThread (engine::Job::TellGroup)
     void TellGroup();
     /// After its work, under its queue's lock
     GUEST_VIRTUAL(0x38) void OnInvoked();
     /// Its settle's own part: DoFinish, with a pool's job's (PoolJob::SettleTicket) run inline when the table has it
     void Finish();
     /// Its settle's own part (the engine's empty one skipped when the table has it)
-    GUEST_VIRTUAL_DEFAULT(0x40, job_finish_none, FinishNone) void DoFinish();
-    /// The engine's job's: nothing (job_finish_none)
+    GUEST_VIRTUAL_DEFAULT(0x40, FinishNone) void DoFinish();
+    /// The engine's job's: nothing (engine::Job::FinishNone)
     void FinishNone() {}   // engine: empty (f_836ea180)
     /// Run by a waiter that took it off its queue still queued (WaitJob), after its run listener was told: the engine's
     /// job's does nothing; a pool's job's runs its +0x60, sets its ticket's state 3 and gives the job back to its pool
     GUEST_VIRTUAL(0x48) void RunQueued();
-    GUEST_REPLACE(job_execute) /// Its work, then running (job_execute)
+    GUEST_REPLACE() /// Its work, then running (engine::Job::Execute)
     void Execute();
     /// Its done listener told (once) that it ran; the listener may submit it again (the result's isResubmitted): it is
-    GUEST_REPLACE(job_complete) /// not settled then (f_801bce70)
+    GUEST_REPLACE() /// not settled then (f_801bce70)
     void Complete(JobDoneResult& result);
-    GUEST_REPLACE(job_settle) /// Finished and settled: its event signalled when it signals, then marked ran (f_836e9bf0)
+    GUEST_REPLACE() /// Finished and settled: its event signalled when it signals, then marked ran (f_836e9bf0)
     void Settle();
-    GUEST_REPLACE(job_is_running_here) /// Run now by this thread (f_80b7e970)
+    GUEST_REPLACE() /// Run now by this thread (f_80b7e970)
     bool IsRunningHere() const;
 };
 static_assert(NN_OFFSETOF(Job, state) == 0x0b);
@@ -405,7 +405,7 @@ __attribute__((weak)) extern const u8 s_JobDoneResultVirtuals[];
 __attribute__((weak)) extern const u8 s_JobArgVirtuals[];
 
 /// Waits until the job has run: one still queued is run here, its queue signalled; one running is waited on (its
-GUEST_REPLACE(job_wait) /// event) (f_80036920)
+GUEST_REPLACE() /// event) (f_80036920)
 void WaitJob(Job& job);
 
 /// An engine event (0x30; a job's +0x50 is one, its doneEvent its event): its light event at +0x20
@@ -414,7 +414,7 @@ struct JobEvent {
     nn::os::LightEventType event;   // +0x20
     u8 reserved2c[0x30 - 0x2c];
 
-    GUEST_REPLACE(job_event_timed_wait) /// Waits for the event at most the ticks given; whether it was signalled (f_80d98ff0)
+    GUEST_REPLACE() /// Waits for the event at most the ticks given; whether it was signalled (f_80d98ff0)
     bool TimedWait(nn::os::Tick ticks);
 };
 static_assert(NN_OFFSETOF(JobEvent, event) == 0x20);
@@ -425,24 +425,24 @@ struct GUEST_CLASS(vt_job_pool, vt_res_handle_job) PoolJob : Job {
     JobPool* pPool;        // +0x88
     JobTicket* pTicket;    // +0x90: the ticket it is tied to, while it is
 
-    GUEST_REPLACE(job_release) /// Unties the job from its ticket under its queue's lock; a settled ticket's job goes back on its pool (f_8002f420)
+    GUEST_REPLACE() /// Unties the job from its ticket under its queue's lock; a settled ticket's job goes back on its pool (f_8002f420)
     void Release();
     /// Its finish (virtual +0x40): its ticket settled done (none: the job back on its pool), then the ticket released
-    GUEST_REPLACE(job_settle_ticket) /// when it has a queue (job_settle_ticket)
+    GUEST_REPLACE() /// when it has a queue (engine::PoolJob::SettleTicket)
     void SettleTicket();
-    GUEST_REPLACE(job_pool_run) /// Its work (virtual +0x30): its group told (TellGroup), then its own part (OnRun) (job_pool_run)
+    GUEST_REPLACE() /// Its work (virtual +0x30): its group told (TellGroup), then its own part (OnRun) (engine::PoolJob::Run)
     void Run();
     /// Its own part of the work: DoOnRun, with res::HandleJob::ReleaseHandle run inline when the table has it (as the
     /// engine's code does)
     void OnRun();
     /// Its own part of the work (the engine's empty one skipped when the table has it)
-    GUEST_VIRTUAL_DEFAULT(0x50, job_on_run_none, OnRunNone) void DoOnRun();
-    /// The engine's empty one (job_on_run_none)
+    GUEST_VIRTUAL_DEFAULT(0x50, OnRunNone) void DoOnRun();
+    /// The engine's empty one (engine::PoolJob::OnRunNone)
     void OnRunNone() {}   // engine: empty (f_83bb4540)
     /// Whether the job's work is a pool job's, Run (a class test, as the engine's code makes it on any job)
-    GUEST_VIRTUAL_IS(0x30, job_pool_run) bool RunsPool() const;
+    GUEST_VIRTUAL_IS(0x30, engine::PoolJob::Run) bool RunsPool() const;
     /// Whether the job's settle's own part is a pool job's, SettleTicket (the same)
-    GUEST_VIRTUAL_IS(0x40, job_settle_ticket) bool SettlesTicket() const;
+    GUEST_VIRTUAL_IS(0x40, engine::PoolJob::SettleTicket) bool SettlesTicket() const;
 };
 static_assert(NN_OFFSETOF(PoolJob, pPool) == 0x88);
 static_assert(NN_OFFSETOF(PoolJob, pTicket) == 0x90);
@@ -467,7 +467,7 @@ struct JobPool {
     /// Takes a job that has run off the list jobs are taken from; when that is empty the sides flip until one has
     /// jobs, waiting for a job given back (inlined in f_801b5590)
     PoolJob* Take();
-    GUEST_REPLACE(job_pool_return) /// Gives the job back: on the list of the other side, the event signalled (f_801b6120; inlined in f_8002f420)
+    GUEST_REPLACE() /// Gives the job back: on the list of the other side, the event signalled (f_801b6120; inlined in f_8002f420)
     void Return(PoolJob& job);
 };
 static_assert(NN_OFFSETOF(JobPool, side) == 0x01);
@@ -498,11 +498,11 @@ struct JobTicket {
         return nn::os::AtomicRef<JobTicketState>(const_cast<JobTicketState&>(state)).load(nn::os::MemoryOrder_Relaxed);
     }
 
-    GUEST_REPLACE(resource_ticket_wait) /// Waits until the job has run (running the queue's jobs meanwhile), then lets it go as Release does (f_8071e280)
+    GUEST_REPLACE() /// Waits until the job has run (running the queue's jobs meanwhile), then lets it go as Release does (f_8071e280)
     void Wait();
-    GUEST_REPLACE(resource_ticket_wait_done) /// Waits until the job has signalled that it ran, then lets it go as Release does (f_801b27a0)
+    GUEST_REPLACE() /// Waits until the job has signalled that it ran, then lets it go as Release does (f_801b27a0)
     bool WaitDone();
-    GUEST_REPLACE(resource_ticket_release) /// Under the queue's lock, one waiter less; the last lets the job go (f_80d99030)
+    GUEST_REPLACE() /// Under the queue's lock, one waiter less; the last lets the job go (f_80d99030)
     void Release();
 };
 static_assert(NN_OFFSETOF(JobTicket, pJob) == 0x08);
@@ -568,11 +568,11 @@ struct GUEST_CLASS(vt_res_unit_done_listener) JobDoneListener {
 /// A job group that calls a function with the group's message (the engine's function delegate)
 struct GUEST_CLASS(vt_job_function_group) JobFunctionGroup : JobGroup {
     /// Whether a group is of this class (a class test, as the engine's code makes it on any group)
-    GUEST_VIRTUAL_IS(0x0, job_function_group_tell) bool IsFunctionGroup() const;
+    GUEST_VIRTUAL_IS(0x0, engine::JobFunctionGroup::Tell) bool IsFunctionGroup() const;
 
     GuestCode function;   // +0x08: called with the message (bool (JobRunMessage::Info*)); 0: none
 
-    GUEST_REPLACE(job_function_group_tell) /// Its function called with the message; false without one (its virtual function 0, job_function_group_tell)
+    GUEST_REPLACE() /// Its function called with the message; false without one (its virtual function 0, engine::JobFunctionGroup::Tell)
     bool Tell(JobRunMessage::Info& info);
 };
 static_assert(sizeof(JobFunctionGroup) == 0x10);
@@ -580,38 +580,38 @@ static_assert(sizeof(JobFunctionGroup) == 0x10);
 /// A job group that calls a member function of an object (the engine's member function delegate)
 struct GUEST_CLASS(vt_job_member_group) JobMemberGroup : JobGroup {
     /// Whether a group is of this class (a class test, as the engine's code makes it on any group)
-    GUEST_VIRTUAL_IS(0x0, job_member_group_tell) bool IsMemberGroup() const;
+    GUEST_VIRTUAL_IS(0x0, engine::JobMemberGroup::Tell) bool IsMemberGroup() const;
 
     void* pObject;                  // +0x08: null: none
     sead::MemberFunction method;    // +0x10: the member function called on it
 
     /// The member function called on the adjusted object with the message; false without object or function (its
-    GUEST_REPLACE(job_member_group_tell) /// virtual function 0, job_member_group_tell)
+    GUEST_REPLACE() /// virtual function 0, engine::JobMemberGroup::Tell)
     bool Tell(JobRunMessage::Info& info);
 };
 static_assert(sizeof(JobMemberGroup) == 0x20);
 
-/// The resource manager's member groups (their function resource_load_group_tell: the member group's, the manager's
+/// The resource manager's member groups (their function engine::ResourceLoadGroup::Tell: the member group's, the manager's
 /// members inlined)
 struct GUEST_CLASS(vt_res_load_group) ResourceLoadGroup : JobMemberGroup {
     /// Whether a group is of this class (a class test, as the engine's code makes it on any group)
-    GUEST_VIRTUAL_IS(0x0, resource_load_group_tell) bool IsResourceLoadGroup() const;
+    GUEST_VIRTUAL_IS(0x0, engine::ResourceLoadGroup::Tell) bool IsResourceLoadGroup() const;
 
     /// The member group's Tell (the game's has the manager's load and "ClearCaches" members inlined; libs' runs them as
-    GUEST_REPLACE(resource_load_group_tell) /// the members they are)
+    GUEST_REPLACE() /// the members they are)
     bool Tell(JobRunMessage::Info& info);
 };
 
 /// Fills the job (or one taken from the pool) from its description, ties it to the ticket and queues it; a waited
 /// one has run on return (run here when this thread is one of its queue's). A job that cannot be queued goes back on
-GUEST_REPLACE(job_queue_submit) /// the pool when the pool gave it (f_801b5590)
+GUEST_REPLACE() /// the pool when the pool gave it (f_801b5590)
 void SubmitJob(JobPool* pPool, JobSubmit& submit);
 /// Fills the job from the description and queues it (or runs it here, a waited job of this queue thread); false when
-GUEST_REPLACE(job_queue_from_arg) /// it has neither a thread nor a queue, or cannot be queued: busy elsewhere, or in a list already (f_801bca90)
+GUEST_REPLACE() /// it has neither a thread nor a queue, or cannot be queued: busy elsewhere, or in a list already (f_801bca90)
 bool QueueJob(Job& job, JobArg& arg);
 /// Runs the job on the queue thread (a waited job submitted on it): run, completed and settled under the thread's
-/// queue's lock as the thread's loop does (job_run_on_thread)
-GUEST_REPLACE(job_run_on_thread) void RunJobOnThread(Job& job, JobThread& thread);
+/// queue's lock as the thread's loop does
+GUEST_REPLACE() void RunJobOnThread(Job& job, JobThread& thread);
 
 // ---- engine calls ----
 

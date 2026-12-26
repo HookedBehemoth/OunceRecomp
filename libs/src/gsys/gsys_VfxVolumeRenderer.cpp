@@ -78,7 +78,7 @@ public:
         return true;
     }
     void OnCalc(f32, nn::vfx::RendererCalcInfo&) override { CalcArea(); }                        // fluid_area_calc
-    void OnFinalize(const nn::vfx::ModuleDestroyInfo&) override { UnregisterFluidArea(this); }   // fluid_area_unregister
+    void OnFinalize(const nn::vfx::ModuleDestroyInfo&) override { UnregisterFluidArea(this); }   // gsys::UnregisterFluidArea
     bool OnParticleInit(nn::vfx::ParticleAccessor&, nn::vfx::ParticleInitInfo&) override { return true; }   // f_80c97390
     void OnParticleKill(nn::vfx::ParticleAccessor&, nn::vfx::ParticleKillInfo& info) override {   // f_82bed010
         info.userData = 0;

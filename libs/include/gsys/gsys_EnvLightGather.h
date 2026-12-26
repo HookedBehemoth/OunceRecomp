@@ -41,12 +41,12 @@ struct GUEST_CLASS(vt_scene_light, vt_scene_light_a) SceneLight {
     GUEST_VIRTUAL(0xb8) void DrawDebugSecond(agl::DrawHolder& holder, const agl::ViewCamera& camera,
                                              const nn::util::MatrixRowMajor4x4f& projection, u32 viewSlot);
     /// The debug shape when the light is on, gathered and on and seen in the view
-    GUEST_REPLACE(scene_light_debug_shape_draw) void DrawDebugShapeIfSeen(agl::DrawHolder& holder,
+    GUEST_REPLACE() void DrawDebugShapeIfSeen(agl::DrawHolder& holder,
                                                                           const agl::ViewCamera& camera,
                                                                           const nn::util::MatrixRowMajor4x4f& projection,
                                                                           u32 viewSlot);
     /// The same with the second debug draw
-    GUEST_REPLACE(scene_light_debug_second_draw) void DrawDebugSecondIfSeen(agl::DrawHolder& holder,
+    GUEST_REPLACE() void DrawDebugSecondIfSeen(agl::DrawHolder& holder,
                                                                             const agl::ViewCamera& camera,
                                                                             const nn::util::MatrixRowMajor4x4f& projection,
                                                                             u32 viewSlot);
@@ -111,14 +111,14 @@ enum class EnvLightDebugFlag : u32 {
 };
 NN_UTIL_ENUM_FLAGS(EnvLightDebugFlag)
 
-/// The lights of group 6's debug draw (scene_light_debug_draw)
-GUEST_CALL(scene_light_debug_draw) void DrawSceneLightDebug(SceneLight& light, agl::DrawHolder& holder,
+/// The lights of group 6's debug draw
+GUEST_CALL() void DrawSceneLightDebug(SceneLight& light, agl::DrawHolder& holder,
                                                             const agl::ViewCamera& camera,
                                                             const nn::util::MatrixRowMajor4x4f& projection, u32 viewSlot);
 /// The object of more lights the scene's lights have at +0xd008 for their debug draw (its entries' lights at +0x180)
 struct EnvDebugLights;
-/// Its debug draw (env_debug_lights_draw)
-GUEST_CALL(env_debug_lights_draw) void DrawEnvDebugLights(EnvDebugLights* pLights, agl::DrawHolder& holder, const RmViewRecord& view);
+/// Its debug draw
+GUEST_CALL() void DrawEnvDebugLights(EnvDebugLights* pLights, agl::DrawHolder& holder, const RmViewRecord& view);
 
 /// EnvLightScene::flags
 enum class EnvLightSceneFlag : u32 {
@@ -148,7 +148,7 @@ struct EnvLightScene {
     u8 reserved00080[0x140] = {};
     s32 currentCopy = 0;                             // +0x001c0: of the lights' own data
     u8 reserved001c4[0xd008 - 0x1c4] = {};
-    EnvDebugLights* pDebugLights = nullptr;          // +0x0d008: more lights the debug draw shows (env_debug_lights_draw)
+    EnvDebugLights* pDebugLights = nullptr;          // +0x0d008: more lights the debug draw shows (gsys::DrawEnvDebugLights)
     u8 reserved0d010[0xd0d0 - 0xd010] = {};
     u32 viewCount = 0;                               // +0x0d0d0
     u8 pad0d0d4[4] = {};
@@ -164,12 +164,12 @@ struct EnvLightScene {
     agl::ShaderStorageBlock elementBlock;            // +0x1c830
     agl::ShaderStorageBlock boundsBlock;             // +0x1c8c0
 
-    /// env_light_gather: the frame's lights; only view 0 has any
-    GUEST_REPLACE(env_light_gather) void Gather(u32 viewIndex);
+    /// the frame's lights; only view 0 has any
+    GUEST_REPLACE() void Gather(u32 viewIndex);
     /// The engine's callback for a light of a list (EnvLightGatherCall)
     void GatherLight(SceneLight& light);
     /// The lights' debug draws into the view, of debugFlags (and group 6's of flags bit 20)
-    GUEST_REPLACE(env_lights_debug_draw) void DrawDebug(agl::DrawHolder& holder, const RmViewRecord& view);
+    GUEST_REPLACE() void DrawDebug(agl::DrawHolder& holder, const RmViewRecord& view);
 
 private:
     bool IsInUse(const SceneLight& light) const { return ((groupMask >> (light.group & 31)) & 1) != 0; }
@@ -188,12 +188,12 @@ static_assert(NN_OFFSETOF(EnvLightScene, elementBlock) == NN_OFFSETOF(EnvBa0, el
 static_assert(NN_OFFSETOF(EnvLightScene, boundsBlock) == NN_OFFSETOF(EnvBa0, boundsBlock));
 
 /// The engine's callback for a light of a list as the game makes it: its scene at +0x08, and a call of GatherLight built
-/// into its function (env_light_gather_one)
+/// into its function (gsys::EnvLightGatherCall::Invoke)
 struct EnvLightGatherCall {
     const void* pVirtuals = nullptr;
     EnvLightScene* pScene = nullptr;   // +0x08
 
-    GUEST_REPLACE(env_light_gather_one) void Invoke(SceneLight& light) const;
+    GUEST_REPLACE() void Invoke(SceneLight& light) const;
 };
 static_assert(NN_OFFSETOF(EnvLightGatherCall, pScene) == 0x08);
 

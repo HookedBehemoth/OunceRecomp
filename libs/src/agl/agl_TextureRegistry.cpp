@@ -345,13 +345,11 @@ void DrainReleasedTextures(RenderManager& manager, u32 list) {
     released.count = 0;
 }
 
-// texture_object_finalize
 void FinalizeTextureObject(RenderManager& manager, TextureObject& object) {
     object.nvnTexture.Finalize();
     nn::os::AtomicRef<s32>(manager.textureObjectCount).fetch_sub(1, nn::os::MemoryOrder_Relaxed);
 }
 
-// texture_handle_object_release
 void ReleaseHandleObject(TextureHandle& handle, UnusedList<TextureObject>& unusedObjects) {
     if (nn::os::AtomicRef<s32>(handle.pObject->references).fetch_sub(1, nn::os::MemoryOrder_Relaxed) == 1) {
         FinalizeTextureObject(GetRenderManager(), *handle.pObject);
@@ -429,7 +427,6 @@ void ClearTextureAtUse(RenderManager& manager, DrawHolder& holder, const Dynamic
     nn::gfx::CommandBuffer(holder.pCommands).ClearTexture(registered.pNvnTexture, nullptr, &region, color, nn::gfx::ClearColorMask_Rgba);
 }
 
-// desc_pools_create
 void GraphicsDevice::CreateDescriptorPools(void* pHeap) {
     auto* pDevice = static_cast<nn::gfx::Device*>(engine::heap_alloc(sizeof(nn::gfx::Device), pHeap, 8));
     std::memset(pDevice, 0, sizeof(nn::gfx::Device));

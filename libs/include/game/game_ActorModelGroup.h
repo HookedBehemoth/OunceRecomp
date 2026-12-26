@@ -165,18 +165,18 @@ using ActorModelNameResource = CountedParamResource<engine::component::Destructi
 
 /// The owner's model group made of its model resource (one model's bit from the file's dictionary by the name the
 /// parameters give), the parameter's times and switches, then by the mode its bones' block (each bone's word 1, 1,
-/// 1, 1, flushed) and the bones' records (actor_model_group_init); false: an unknown mode, or a group of one bone
-GUEST_REPLACE(actor_model_group_init) bool InitActorModelGroup(ActorModelGroupOwner& owner,
+/// 1, 1, flushed) and the bones' records; false: an unknown mode, or a group of one bone
+GUEST_REPLACE() bool InitActorModelGroup(ActorModelGroupOwner& owner,
                                                                ActorModelNameResource* const& pNameResource,
                                                                ActorModelGroupParamResource* const& pParamResource,
                                                                gsys::RenderPipeline* pPipeline, s32 mode,
                                                                ActorModelGroupParamResource* const& pRecordResource);
 
 // The game's functions it calls
-GUEST_CALL(model_unit_bind_block) void BindModelUnitBlock(gsys::ModelUnit* pUnit, s32 kind, agl::UniformBlock* pBlock,
+GUEST_CALL() void BindModelUnitBlock(gsys::ModelUnit* pUnit, s32 kind, agl::UniformBlock* pBlock,
                                                           s32 unk);
 /// (the record, a handle of the resource it may take, the heap)
-GUEST_CALL(actor_model_bone_record_bind) void BindActorModelBoneRecord(ActorModelBoneRecord* pRecord,
+GUEST_CALL() void BindActorModelBoneRecord(ActorModelBoneRecord* pRecord,
                                                                        ActorModelGroupParamResource** ppResource,
                                                                        sead::Heap* pHeap);
 

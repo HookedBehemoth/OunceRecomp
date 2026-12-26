@@ -17,7 +17,7 @@ w[node+0x10]. libs has three of them; the game keeps the others, the graph and i
 | 0xb | the camera block's clocks, then `f_8007b2d0` per view | game |
 | 0xc | `dynres_update`: the 3D scale | game |
 | 0xd | a third list of layer jobs, about 5 a frame | game |
-| 0xe | `dta_free`, view registration | game |
+| 0xe | `agl::DynamicTextureAllocator::Free`, view registration | game |
 
 - **The cut.** `spine_node_begin` in `games/oot/patches/frame_spine.c` takes libs' three bits out of the word and sets
   bit 31, which nothing tests: the game skips a node whose word is empty.

@@ -38,13 +38,13 @@ struct GUEST_CLASS(vt_movie_renderer) MovieRenderer {
     MovieRenderer() = delete;
 
     /// The planes' memory and buffers for frames of the size
-    GUEST_REPLACE(movie_renderer_init) void Init(f32 newValue, void* pHeap, void* pNewOwner, u32 newWidth, u32 newHeight);
+    GUEST_REPLACE() void Init(f32 newValue, void* pHeap, void* pNewOwner, u32 newWidth, u32 newHeight);
     /// The buffers and the memory given back (the NDVE renderer's release too)
-    GUEST_REPLACE(movie_renderer_finalize) void Finalize();
+    GUEST_REPLACE() void Finalize();
     /// The destructor's body
-    GUEST_REPLACE(movie_renderer_destruct) void Destruct();
+    GUEST_REPLACE() void Destruct();
     /// The last frame's planes into two textures of the frame, which the renderer's draw takes
-    GUEST_REPLACE(movie_renderer_copy_frame) void CopyFrame(agl::DrawHolder& holder, u32 param0, u32 param1);
+    GUEST_REPLACE() void CopyFrame(agl::DrawHolder& holder, u32 param0, u32 param1);
     /// The frame drawn from the plane textures (movie_renderer_draw_plain, or the NDVE one)
     GUEST_VIRTUAL(0x18) void Draw(agl::DrawHolder& holder, agl::DynamicTexture* pLuma, agl::DynamicTexture* pChroma,
                                   u32 param0, u32 param1);

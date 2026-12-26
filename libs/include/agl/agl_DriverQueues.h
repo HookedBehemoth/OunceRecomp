@@ -114,7 +114,7 @@ static_assert(sizeof(SyncEvent) == 0x48);
 struct DriverQueues {
     static constexpr s32 QueueCount = 6;
 
-    const void* pVtable = nullptr;                 // +0x000: the image's (driver_queues_destruct in slot 0)
+    const void* pVtable = nullptr;                 // +0x000: the image's (agl::driver::DriverQueues::Destruct in slot 0)
     QueueSlot queues[QueueCount];                  // +0x008
     DriverFlag flags = DriverFlag::None;           // +0x248
     SubmitFlag submitFlags = SubmitFlag::None;     // +0x24a
@@ -141,34 +141,34 @@ struct DriverQueues {
 
     /// The queues of the settings (those made: the queue and its lock, from the heap), the DL buffer when any is made,
     /// each queue's two lists' arrays, the sync events (two a list a queue, at least six), the GPU time stamps on the
-    /// time stamp heap; then the frame reset (gfx_device_queues_events_init)
-    GUEST_REPLACE(gfx_device_queues_events_init) void Initialize(const QueueMemorySettings& settings, sead::Heap* pHeap,
+    /// time stamp heap; then the frame reset
+    GUEST_REPLACE() void Initialize(const QueueMemorySettings& settings, sead::Heap* pHeap,
                                                                  sead::Heap* pTimestampHeap);
     /// The frame's lists by turns, the counts cleared (driver_queues_reset)
     void Reset(bool resetDLBuffer);
     /// Made in their memory: no queue yet
     void Construct();
-    /// The destructor's body (driver_queues_destruct): its table; each queue made given back with its lock; each
+    /// The destructor's body: its table; each queue made given back with its lock; each
     /// queue's two lists' arrays freed; the sync events freed;
     /// the DL buffer and the time stamps deleted; the events' memory block ended and the submit lock finalized
-    GUEST_REPLACE(driver_queues_destruct) void Destruct();
+    GUEST_REPLACE() void Destruct();
 
     /// Begins a compute list of the queue
     s32 BeginList(DrawHolder& holder, u32 queue, s32 sortKey, bool isHead);
     /// The game's: BeginList(holder, queue, sortKey, true)
-    GUEST_REPLACE(jobs_begin_list) s32 BeginList(DrawHolder& holder, u32 queue, s32 sortKey);
+    GUEST_REPLACE() s32 BeginList(DrawHolder& holder, u32 queue, s32 sortKey);
     /// Begins the frame's head lists across all queues
-    GUEST_REPLACE(frame_head_begin) void BeginHead(DrawHolder* pHolder);
+    GUEST_REPLACE() void BeginHead(DrawHolder* pHolder);
     /// Ends the holder's list: it waits for the frame's submit, or is submitted now and fenced
-    GUEST_REPLACE(job_gpu_sync) void EndList(DrawHolder& holder, u32 queue, s32 listIndex, bool submitsNow);
+    GUEST_REPLACE() void EndList(DrawHolder& holder, u32 queue, s32 listIndex, bool submitsNow);
     /// Submits what the holder has recorded so far and records on
-    GUEST_REPLACE(holder_submit) void Submit(DrawHolder& holder, bool flushes, bool finishes);
+    GUEST_REPLACE() void Submit(DrawHolder& holder, bool flushes, bool finishes);
     /// All queues' waiting lists, by their sort keys
-    GUEST_REPLACE(frame_submit_queues) void SubmitWaiting();
+    GUEST_REPLACE() void SubmitWaiting();
     /// The waiting lists, then the frame's list on the queue (the device's queues: GetDriverQueues())
     static void SubmitWaitingAndFrame(nn::gfx::Queue* pQueue, const nn::gfx::CommandListRef* pFrame);
     /// The lists that have commands (the device's queues: GetDriverQueues())
-    GUEST_REPLACE(layer_lists_submit) static void SubmitLists(u32 queue, const lyr::LayerList* const* ppLists, s32 count,
+    GUEST_REPLACE() static void SubmitLists(u32 queue, const lyr::LayerList* const* ppLists, s32 count,
                                                               bool flushes, bool finishes);
 
 private:

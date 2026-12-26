@@ -16,8 +16,8 @@ struct TextureFileResource {
     nn::gfx::DescriptorSlot slot;               // +0x40
 
     /// The file's pool, and its texture registered unless it is
-    GUEST_REPLACE(texdata_load_in_place_b) bool Create(void* pData);
-    GUEST_REPLACE(texdata_unload_in_place_b) void Destroy();
+    GUEST_REPLACE() bool Create(void* pData);
+    GUEST_REPLACE() void Destroy();
 };
 static_assert(NN_OFFSETOF(TextureFileResource, pFile) == 0x28);
 static_assert(NN_OFFSETOF(TextureFileResource, pTexture) == 0x30);

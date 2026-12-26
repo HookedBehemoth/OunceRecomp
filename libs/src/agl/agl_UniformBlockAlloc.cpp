@@ -133,7 +133,7 @@ void UniformBlock::Finalize() {
     m_pLayout = nullptr;
     if ((m_LayoutFlags & LayoutFlag_OwnsMemory) != 0) {
         // (the place +0x20..+0x40 is a GPUMemAddress: its block ended and given back, its offset, pool and block
-        // cleared, as gpu_memory_release does it inlined)
+        // cleared, as agl::ReleaseGpuMemory does it inlined)
         if (m_pMemoryPool != nullptr) ReleaseGpuMemory(&m_MemoryPoolOffset);
         m_LayoutFlags &= static_cast<u8>(~LayoutFlag_OwnsMemory);
     }

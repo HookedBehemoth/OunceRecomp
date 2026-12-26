@@ -17,7 +17,7 @@ enum class RenderQueueFlag : u8 {
 };
 NN_UTIL_ENUM_FLAGS(RenderQueueFlag)
 
-/// A pass queue of a queue set (0x100 bytes; the records a pass draws, render_job_record's x0)
+/// A pass queue of a queue set (0x100 bytes; the records a pass draws, gsys::RecordRenderJob's x0)
 struct RenderQueue {
     /// sortMode: 0 .. 4 sort the records by key (all the same heap sort); others leave them
     static constexpr s32 SortMode_Last = 4;

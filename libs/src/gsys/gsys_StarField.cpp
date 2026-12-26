@@ -36,7 +36,6 @@ agl::utl::BymlIter MakeRootIter(const u8* pFile) {
 
 }  // namespace
 
-// star_field_load
 void StarField::Load(const char* const* ppName) {
     engine::res::FileLoadArg arg;
     arg.pOwnerName = "game::gfx::Star";

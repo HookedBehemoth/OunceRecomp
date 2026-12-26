@@ -75,7 +75,7 @@ struct DrawState {
 
     // The engine's (f_802a2bf0)
     DrawState();
-    // The engine's (draw_state_blend)
+    // The engine's (agl::record::Apply)
     void Apply(JobHolder& holder) const;
     // The engine's: one part of Apply each (f_805c0d50, f_834a5670, f_834a5500)
     void ApplyDepth(JobHolder& holder) const;
@@ -180,7 +180,7 @@ static_assert(sizeof(ShaderProgramOption) == 0x28);
 
 // A program's variations: the default and the others
 struct ShaderProgramVariations {
-    const char* pName = nullptr;                // +0x00: the program's (shader_program_find_by_name)
+    const char* pName = nullptr;                // +0x00: the program's (agl::ShaderProgramArchive::FindProgram)
     const void* pVirtuals = nullptr;            // +0x08: the table of the object that holds the rest
     const ShaderProgram* pDefault = nullptr;    // +0x10
     u32 count = 0;                              // +0x18
@@ -292,18 +292,18 @@ struct ShaderProgram {
     u32 FindStorageBlockLocation(const char* pName) const;
     u32 FindTextureLocation(const char* pName) const;   // program_sampler_locations_resolve
 
-    /// Makes the program of the variation's shaders (shader_program_create)
-    GUEST_REPLACE(shader_program_create) void Create();
+    /// Makes the program of the variation's shaders
+    GUEST_REPLACE() void Create();
     /// Its destructor: the location tables freed, the variations (the default program's) released and deleted, the
-    /// program ended when it was made (shader_program_dtor)
-    GUEST_REPLACE(shader_program_dtor) void Destroy();
+    /// program ended when it was made
+    GUEST_REPLACE() void Destroy();
     /// Its location tables and its variations' freed
     void FreeLocations();
     /// Dirty_*: makes the program, or finds those locations (f_80654d70)
-    GUEST_REPLACE(shader_program_resolve) void Resolve(u32 dirty);
+    GUEST_REPLACE() void Resolve(u32 dirty);
 
     // The engine's (not ported)
-    void Activate(JobHolder& holder) const;                                          // shader_program_bind
+    void Activate(JobHolder& holder) const;                                          // agl::record::BindProgram
     // (its constants: agl::record::SetConstantVec4 and the others, agl_TextureDraw.h)
     void Flush(JobHolder& holder) const;                                             // f_809f1170
     void ResolveLocations() const;                                                   // f_80654d70
@@ -632,15 +632,15 @@ struct VertexBuffer {
     void Construct();
     /// The destructor's body: its table; with memory, the buffer finalized, the elements unused and the memory's
     /// place cleared (agl_VertexBuffer.cpp)
-    GUEST_REPLACE(agl_vertex_buffer_destruct) void Destruct();
-    /// The buffer over the memory (agl_vertex_buffer_setup): a buffer it had released first; the place, the stride, the
+    GUEST_REPLACE() void Destruct();
+    /// The buffer over the memory: a buffer it had released first; the place, the stride, the
     /// whole vertices in the bytes (none for a stride of 0: one vertex of all the bytes), the buffer made over them
-    GUEST_REPLACE(agl_vertex_buffer_setup) void SetUp(const GPUMemAddress& address, u64 newStride, u64 byteCount);
+    GUEST_REPLACE() void SetUp(const GPUMemAddress& address, u64 newStride, u64 byteCount);
     // For the game's own callers: nothing, the CPU and the GPU have one copy (docs/graphics/memory.md)
-    GUEST_REPLACE(agl_vertex_buffer_flush_range) void FlushRange(u64 offset, u64 byteCount) const;
+    GUEST_REPLACE() void FlushRange(u64 offset, u64 byteCount) const;
     /// An element of the format at the offset in a vertex, used, and per instance or per vertex
-    /// (agl_vertex_buffer_set_element; an index of 16 or more sets the first)
-    GUEST_REPLACE(agl_vertex_buffer_set_element) void SetElement(u32 index, u32 format, u32 offset, bool perInstance) {
+    /// (agl::VertexBuffer::SetElement; an index of 16 or more sets the first)
+    GUEST_REPLACE() void SetElement(u32 index, u32 format, u32 offset, bool perInstance) {
         Element& element = index < ElementCount ? elements[index] : elements[0];
         element.format = format;
         element.offset = offset;
@@ -695,27 +695,27 @@ struct VertexArray {
 
     /// Made in its memory: its table, no attribute read, no buffers (the states left as they were)
     void Construct();
-    /// The attribute and stream states of the sources (agl_vertex_array_setup_states): each state's defaults, an
+    /// The attribute and stream states of the sources: each state's defaults, an
     /// attribute's format, offset and stream from its buffer's element, a stream's divisor 1 for an instanced element,
     /// each buffer's stride as its stream's, then Flag::StatesMade
-    GUEST_REPLACE(agl_vertex_array_setup_states) void SetUpStates();
-    /// The destructor's body (agl_vertex_array_destruct): its table, no attribute's buffer, the buffer list's entries
+    GUEST_REPLACE() void SetUpStates();
+    /// The destructor's body: its table, no attribute's buffer, the buffer list's entries
     /// cleared, Flag::StatesMade cleared, and a list of its own (Flag::OwnsBuffers) freed with the flags cleared
-    GUEST_REPLACE(agl_vertex_array_destruct) void Destruct();
+    GUEST_REPLACE() void Destruct();
 
-    /// The sources cleared for a list of buffers of its own (agl_vertex_array_init): with a count, a list of that many
+    /// The sources cleared for a list of buffers of its own: with a count, a list of that many
     /// from the heap (null: the thread's current heap) taken as the buffers when it is got; no attribute's buffer, the
     /// list's entries cleared, Flag::StatesMade cleared and Flag::OwnsBuffers set
-    GUEST_REPLACE(agl_vertex_array_init) void Initialize(s32 newBufferCount, sead::Heap* pHeap);
-    /// An attribute read from a buffer's element (agl_vertex_array_set_attribute; an index of -1: nothing): the buffer
+    GUEST_REPLACE() void Initialize(s32 newBufferCount, sead::Heap* pHeap);
+    /// An attribute read from a buffer's element (agl::VertexArray::SetAttribute; an index of -1: nothing): the buffer
     /// it read before taken out of the list when no other attribute reads it, then with a buffer its stream the buffer's
     /// place in the list, else the list's lowest empty entry it is put in (none: the first entry is overwritten and the
     /// stream is -1)
-    GUEST_REPLACE(agl_vertex_array_set_attribute) void SetAttribute(s32 index, const VertexBuffer* pBuffer, s8 element);
+    GUEST_REPLACE() void SetAttribute(s32 index, const VertexBuffer* pBuffer, s8 element);
 
     // The engine's (not ported)
     void Validate();                          // f_809f1180
-    void Bind(JobHolder& holder) const;       // agl_vertex_array_buffers_bind (the attribute and stream states, buffers)
+    void Bind(JobHolder& holder) const;       // agl::record::BindVertexBuffers (the attribute and stream states, buffers)
     void BindAttributes(JobHolder& holder) const;   // (inlined there) the attribute and stream states
     void BindBuffers(JobHolder& holder) const;      // f_809f0a20: the vertex buffers
 };
@@ -732,7 +732,7 @@ struct IndexMesh {
     u8 reserved00[0xc] = {};
     u32 indexCount = 0;                       // +0x0c
 
-    // The engine's (agl_index_mesh_draw)
+    // The engine's (agl::record::DrawIndices)
     void Draw(JobHolder& holder, u32 indexCount, u32 instanceCount) const;
 };
 static_assert(NN_OFFSETOF(IndexMesh, indexCount) == 0x0c);
@@ -751,17 +751,17 @@ struct IndexStream {
 
     /// Made in its memory: its table, 16-bit indices of triangles, no memory (the NVN buffer left as it was)
     void Construct();
-    /// The buffer over the memory (agl_index_buffer_setup): a buffer it had released first; the place, the count, the
+    /// The buffer over the memory: a buffer it had released first; the place, the count, the
     /// type and its index size (types 0..2: 1, 2, 4 bytes), the buffer made over the indices
-    GUEST_REPLACE(agl_index_buffer_setup) void SetUp(const GPUMemAddress& address, nn::gfx::IndexType newIndexType, u32 count);
+    GUEST_REPLACE() void SetUp(const GPUMemAddress& address, nn::gfx::IndexType newIndexType, u32 count);
     // As the vertex buffer's
-    GUEST_REPLACE(agl_index_stream_flush_range) void FlushRange(u32 first, u32 count) const;
+    GUEST_REPLACE() void FlushRange(u32 first, u32 count) const;
 
     /// The destructor's body: its table; with memory, the buffer finalized and the memory's place and the count
     /// cleared (agl_VertexBuffer.cpp)
-    GUEST_REPLACE(agl_index_stream_destruct) void Destruct();
+    GUEST_REPLACE() void Destruct();
     /// The deleting destructor: its table; with memory, the buffer finalized; the object given back
-    GUEST_REPLACE(agl_index_stream_delete) void DestructAndDelete();
+    GUEST_REPLACE() void DestructAndDelete();
 
     // The engine's (inlined there: the buffer's address and DrawElements / DrawElementsInstanced)
     void Draw(JobHolder& holder) const;
@@ -809,11 +809,11 @@ struct IndexStreamSet {
 static_assert(NN_OFFSETOF(IndexStreamSet, memory) == 0x68);
 static_assert(sizeof(IndexStreamSet) == 0xb0);
 
-/// A list of vertex buffer sets given back (agl_vertex_buffer_sets_free): each set ended, the last first, then the
+/// A list of vertex buffer sets given back: each set ended, the last first, then the
 /// list's memory freed and the list emptied; nothing without memory
-GUEST_REPLACE(agl_vertex_buffer_sets_free) void FreeVertexBufferSets(sead::Buffer<VertexBufferSet>* pSets);
-/// A list of index stream sets given back the same way (agl_index_stream_sets_free)
-GUEST_REPLACE(agl_index_stream_sets_free) void FreeIndexStreamSets(sead::Buffer<IndexStreamSet>* pSets);
+GUEST_REPLACE() void FreeVertexBufferSets(sead::Buffer<VertexBufferSet>* pSets);
+/// A list of index stream sets given back the same way
+GUEST_REPLACE() void FreeIndexStreamSets(sead::Buffer<IndexStreamSet>* pSets);
 
 /// A primitive shape without levels of detail: 8-bit indices
 struct PrimitiveFlatMeshes {
@@ -895,7 +895,7 @@ struct PrimitiveShapeVertexArrays {
     VertexArray boxMeshVertices;              // +0x1e8: the vertices of the box's triangles and lines
     VertexArray cone;                         // +0x3c8
     VertexArray cylinder;                     // +0x5a8
-    VertexArray capsule;                      // +0x788: system program DrawCapsule's (agl_capsule_draw)
+    VertexArray capsule;                      // +0x788: system program DrawCapsule's (agl::record::DrawCapsule)
     VertexArray sphereLevelPositions;         // +0x968: the sphere levels' positions only
     VertexArray sphereLevels;                 // +0xb48: their positions and normals
     VertexArray quadPositions;                // +0xd28: the unit quad's positions only

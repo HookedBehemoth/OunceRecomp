@@ -7,7 +7,7 @@
 namespace gsys {
 
 /// A ring of pointers that threads fill and empty without a lock. Its waits and wakes are the game's own
-/// (std::atomic wait and notify_all, std_cxx_atomic_notify_all): the game's threads use the same rings
+/// (std::atomic wait and notify_all, engine::AtomicNotifyAll): the game's threads use the same rings
 template <typename T>
 struct PointerRing {
     // A slot's sequence: its position + 0 free, + 1 filled; the top bit while the pointer is taken out

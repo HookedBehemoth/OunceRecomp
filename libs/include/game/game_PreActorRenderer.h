@@ -52,15 +52,15 @@ struct PreActorLoader {
 static_assert(NN_OFFSETOF(PreActorLoader, finishes) == 0x58);
 
 /// The game's push to a loading queue: false when the queue has no room (TaskQueue::Push)
-GUEST_CALL(actor_preactor_queue_push) bool PushPreActorTask(TaskQueue<PreActorRenderInfo>& queue, PreActorRenderInfo* pInfo);
+GUEST_CALL() bool PushPreActorTask(TaskQueue<PreActorRenderInfo>& queue, PreActorRenderInfo* pInfo);
 
 /// The effect links of the collected placements (the effect link manager's part at +0x160; what it keeps of them is
 /// the game's)
 struct PreActorSlotObserver {
     /// A displayed placement that no other one hides
-    GUEST_CALL(vfx_elink_preactor_add) void Add(ActorSlot& slot);
+    GUEST_CALL() void Add(ActorSlot& slot);
     /// After the frame's placements
-    GUEST_CALL(vfx_elink_preactor_update) void Update();
+    GUEST_CALL() void Update();
     /// Once a frame, before the placements
     void BeginFrame();
 
@@ -136,7 +136,7 @@ inline ActorSlot* GetInstanceSlot(const gsys::ModelInstance& instance) {
     return reinterpret_cast<ActorSlot*>(const_cast<gsys::LodInstanceResource*>(instance.pResource));
 }
 /// A number from 0 to 1 that belongs to a placement: the hash of its id's decimal digits
-GUEST_REPLACE(actor_placement_random) f32 CalcPlacementRandom(u64 id);
+GUEST_REPLACE() f32 CalcPlacementRandom(u64 id);
 
 /// A type's placements in a list
 struct PreActorRange {
@@ -197,10 +197,10 @@ NN_UTIL_ENUM_FLAGS(PlacementManagerFlag)
 /// The placements' manager (PlacementMgr; gsys's SceneModelManager is the same object): their types and links
 struct PlacementManager {
     /// A type's model when it is loaded and ready; null: none
-    GUEST_CALL(actor_preactor_type_model) gsys::ModelUnit* GetTypeModel(u32 typeIndex) const;
+    GUEST_CALL() gsys::ModelUnit* GetTypeModel(u32 typeIndex) const;
 
     u8 reserved000[8] = {};
-    ActorLinkUnits* pLinkUnits = nullptr;          // +0x008: actor_link_unit_view_bit0's
+    ActorLinkUnits* pLinkUnits = nullptr;          // +0x008: game::UpdateActorLinkUnit's
     u8 reserved010[0xa0 - 0x10] = {};
     sead::Buffer<ActorInfo> infos{};               // +0x0a0: by type
     sead::Buffer<gsys::ResourceSlot> types{};      // +0x0b0: the types' models
@@ -229,9 +229,9 @@ NN_UTIL_ENUM_FLAGS(PreActorRendererFlag)
 /// drawn
 class PreActorRenderer {
 public:
-    /// actor_preactor_render_update: the frame's placements collected and their types' loads queued; when the drawn
+    /// the frame's placements collected and their types' loads queued; when the drawn
     /// list is taken, the other one filled from them. False when no list was filled (or there is no manager).
-    GUEST_REPLACE(actor_preactor_render_update) bool Update(const sead::Buffer<ActorSlot*>& frameSlots);
+    GUEST_REPLACE() bool Update(const sead::Buffer<ActorSlot*>& frameSlots);
 
     u8 reserved000[8] = {};
     nn::os::MutexType listMutex;               // +0x008: of the two list indices

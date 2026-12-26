@@ -319,8 +319,8 @@ struct ParticleResource : public ShaderResourceBase {
     void RegisterSamplers(engine::GuestCode pRegister, u64 userData) override {      // f_81290840
         RegisterVariationSamplers(pRegister, userData);
     }
-    /// vfx_particle_renderer_draw (vfx_Renderer.cpp): the variation's program, states, buffers and mesh
-    GUEST_REPLACE(vfx_particle_renderer_draw) void Bind(nn::gfx::CommandBuffer* pCmd, Renderer* pRenderer, RenderInfo& info) const override;
+    /// nn::vfx::ParticleResource::Bind (vfx_Renderer.cpp): the variation's program, states, buffers and mesh
+    GUEST_REPLACE() void Bind(nn::gfx::CommandBuffer* pCmd, Renderer* pRenderer, RenderInfo& info) const override;
 
 protected:
     ~ParticleResource() = default;

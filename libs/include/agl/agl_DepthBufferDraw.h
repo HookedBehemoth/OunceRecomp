@@ -77,8 +77,8 @@ struct DepthPyramid {
     u32 layerCount = 0;                // +0xa28
     u32 levelCount = 0;                // +0xa2c
 
-    /// Its texture given back; white in its place (shadow_reduced_release)
-    GUEST_REPLACE(shadow_reduced_release) void Release();
+    /// Its texture given back; white in its place
+    GUEST_REPLACE() void Release();
 };
 static_assert(NN_OFFSETOF(DepthPyramid, state) == 0x104);
 static_assert(NN_OFFSETOF(DepthPyramid, images) == 0x110);
@@ -162,30 +162,30 @@ struct DepthBufferDraw {
 
     void SetTexture(u32 level, u32 kind, const DynamicTexture& texture);   // depth_buffer_set_depth
     void AllocateRaw(DrawHolder& holder, u32 level, bool gridOption);      // pass_raw_depth_chain
-    GUEST_REPLACE(pass_nld_chain) void AllocateLinear(DrawHolder& holder, u32 level);                    // pass_nld_chain
+    GUEST_REPLACE() void AllocateLinear(DrawHolder& holder, u32 level);
     void AllocateAdjust(DrawHolder& holder);                               // f_8351d260
     /// Both given back; gray and black in their place (f_80272670)
     void FreeAdjust();
     void ReleaseRaw(u32 level);                                            // f_8351d190
     void DrawLinear(DrawHolder& holder, u32 drawFlags);                    // pass_linear_depth
     void DrawReduced(DrawHolder& holder, u32 drawFlags, bool isHalf);      // pass_half_nld_max
-    GUEST_REPLACE(depth_level_draw) void Draw(DrawHolder& holder, u32 level, u32 drawFlags);               // f_80038030
+    GUEST_REPLACE() void Draw(DrawHolder& holder, u32 level, u32 drawFlags);               // f_80038030
     /// The full size's linear depth (its color target) and raw depth (its depth target) drawn from the half size's raw
     /// depth, as asked
-    GUEST_REPLACE(reduced_depth_draw) void DrawFullFromHalf(DrawHolder& holder, bool drawsLinear, bool drawsRaw);
+    GUEST_REPLACE() void DrawFullFromHalf(DrawHolder& holder, bool drawsLinear, bool drawsRaw);
 
-    void BindGrid(DrawHolder& holder, const ShaderProgram& program, u32 slot) const;   // depth_grid_pass_bind
+    void BindGrid(DrawHolder& holder, const ShaderProgram& program, u32 slot) const;   // agl::record::DepthGridBlocks::Bind
     void WriteConstants();                                                 // depth_grid_constants_write
     void ClearGrid(DrawHolder& holder);                                    // (the first program of the grid, for every cell)
     /// The grid's cells (with their nearest depths first when they are made by a step of their own) and its end; on the
     /// compute queue (gridOnCompute) in endList, which FinishGrid ends
-    GUEST_REPLACE(pass_occlusion_grid_gather) void GatherGrid(DrawHolder& holder);
+    GUEST_REPLACE() void GatherGrid(DrawHolder& holder);
     void DrawByCells(DrawHolder& holder, TextureSampler& texture);         // f_8351d020: the last frame's grid places the cells
     /// readsTable: the depth's texture is the one of the handle table, not the raw depth's sampler
     void DispatchNearest(DrawHolder& holder, bool isZPrePass, bool readsTable = false);
     /// The game's entry of DispatchNearest (from the occlusion grid's item callback, inside a render job): the dispatch kept
     /// for the list that calls the job (agl::JobWork), dropped in a job the game records, or made at once
-    GUEST_REPLACE(job_occlusion_grid_dispatch) void DispatchNearestFromItem(DrawHolder& holder, bool readsTable, bool isZPrePass);
+    GUEST_REPLACE() void DispatchNearestFromItem(DrawHolder& holder, bool readsTable, bool isZPrePass);
     /// The last step of the view (what it makes is not known)
     void DispatchEnd(DrawHolder& holder, bool hasXlu);                     // depth_buffer_effects_end
     /// A picture of half the size (fromQuarter: a quarter) is drawn over one of the size above, by the depths of both

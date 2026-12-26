@@ -1,6 +1,6 @@
-// The render pipeline's build (job_list_build_b): the environment objects' set and files, the objects of the views'
-// phases, the work items, the storage blocks, the views, the pipeline's own unit and group, the scene's material unit,
-// the vfx queues and the job list. A rough port: the objects' own creation stays the game's.
+// The render pipeline's build (gsys::RenderPipeline::Build): the environment objects' set and files, the objects of the
+// views' phases, the work items, the storage blocks, the views, the pipeline's own unit and group, the scene's material
+// unit, the vfx queues and the job list. A rough port: the objects' own creation stays the game's.
 #include "gsys/gsys_RenderPipelineBuild.h"
 
 #include "agl/agl_CubeMap.h"

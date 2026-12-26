@@ -129,7 +129,6 @@ void StreamManager::InitCompaction(const StreamManagerArg& arg) {
     flags |= StreamManagerFlag::Compacts;
 }
 
-// stream_manager_init
 void StreamManager::Initialize(const StreamManagerArg& arg) {
     nn::os::LockMutex(&drop_mutex);
     nn::os::LockMutex(&mutex);

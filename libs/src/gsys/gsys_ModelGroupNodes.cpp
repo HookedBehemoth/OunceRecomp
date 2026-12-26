@@ -15,7 +15,7 @@ namespace gsys {
 
 namespace {
 
-/// The flags of a node model_group_setup adds
+/// The flags of a node gsys::SetUpModelGroup adds
 constexpr ModelGroupNodeFlag SetupNodeFlags = ModelGroupNodeFlag::Setup | ModelGroupNodeFlag::Added | ModelGroupNodeFlag::Enabled;
 /// Where a cull callback's list node lies in it (behind its vtable)
 constexpr s32 CullCallbackNodeOffset = 8;
@@ -171,7 +171,7 @@ ModelUnit* SetUpModelGroup(ModelGroup* pGroup, const ModelResource* pResource, c
     record.copyCount = static_cast<s8>(group.copyCount);   // signed, as the game reads it: NoCopies is -1, keep them
     record.pAnim = nullptr;
     record.autoAnims = 1;
-    // (the game also puts ModelGroupFlag::Unk1 at +0x19, which model_unit_init does not read)
+    // (the game also puts ModelGroupFlag::Unk1 at +0x19, which gsys::InitModelUnit does not read)
     record.viewLists = nn::util::HasAny(group.flags, ModelGroupFlag::ViewLists) ? 1 : 0;
     record.previousBlocks = nn::util::HasAny(group.flags, ModelGroupFlag::QueueSet13) ? 1 : 0;
     record.pInstancing = nullptr;

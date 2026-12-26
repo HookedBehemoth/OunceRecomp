@@ -23,47 +23,47 @@ public:
         : m_pDevice(pDevice), m_pNativeCommandBuffer(pNativeCommandBuffer) {}
 
     /// The blend targets, channel masks, colour state and blend colour
-    GUEST_REPLACE(gfx_bind_blend_state) void SetBlendState(const BlendState* pBlendState) const;
+    GUEST_REPLACE() void SetBlendState(const BlendState* pBlendState) const;
     /// The depth and stencil state, masks and references
-    GUEST_REPLACE(gfx_bind_depth_state) void SetDepthStencilState(const DepthStencilState* pDepthStencilState) const;
+    GUEST_REPLACE() void SetDepthStencilState(const DepthStencilState* pDepthStencilState) const;
     /// The rasterizer state: polygon, offset clamp, multisample, depth clamp and rasterizer discard
-    GUEST_REPLACE(gfx_bind_polygon_state) void SetRasterizerState(const RasterizerState* pRasterizerState) const;
+    GUEST_REPLACE() void SetRasterizerState(const RasterizerState* pRasterizerState) const;
     /// The shader's program for the stages
-    GUEST_REPLACE(gfx_bind_program) void SetShader(const Shader* pShader, u32 stageBits) const;
+    GUEST_REPLACE() void SetShader(const Shader* pShader, u32 stageBits) const;
     /// The vertex attributes, then the vertex streams
-    GUEST_REPLACE(gfx_bind_vertex_state) void SetVertexState(const VertexState* pVertexState) const;
+    GUEST_REPLACE() void SetVertexState(const VertexState* pVertexState) const;
     /// A vertex buffer of the stream; the stride is not used
-    GUEST_REPLACE(gfx_bind_vertex_buffer) void SetVertexBuffer(s32 bufferIndex, const GpuAddress& gpuAddress, usize stride, usize size) const;
+    GUEST_REPLACE() void SetVertexBuffer(s32 bufferIndex, const GpuAddress& gpuAddress, usize stride, usize size) const;
     /// A uniform block of the stage
-    GUEST_REPLACE(vfx_emitter_ubo_write) void SetConstantBuffer(s32 slot, ShaderStage stage, const GpuAddress& gpuAddress, usize size) const;
+    GUEST_REPLACE() void SetConstantBuffer(s32 slot, ShaderStage stage, const GpuAddress& gpuAddress, usize size) const;
     /// A storage block of the stage
-    GUEST_REPLACE(gfx_bind_storage) void SetUnorderedAccessBuffer(s32 slot, ShaderStage stage, const GpuAddress& gpuAddress, usize size) const;
+    GUEST_REPLACE() void SetUnorderedAccessBuffer(s32 slot, ShaderStage stage, const GpuAddress& gpuAddress, usize size) const;
     /// The texture and sampler's handle, bound to the stage's slot
-    GUEST_REPLACE(draw_texture_handle) void SetTextureAndSampler(s32 slot, ShaderStage stage, const DescriptorSlot& textureSlot,
+    GUEST_REPLACE() void SetTextureAndSampler(s32 slot, ShaderStage stage, const DescriptorSlot& textureSlot,
                                                                  const DescriptorSlot& samplerSlot) const;
     /// Instances of the vertices
-    GUEST_REPLACE(gfx_draw_arrays_instanced) void Draw(PrimitiveTopology topology, s32 vertexCount, s32 vertexOffset, s32 instanceCount,
+    GUEST_REPLACE() void Draw(PrimitiveTopology topology, s32 vertexCount, s32 vertexOffset, s32 instanceCount,
                                                        s32 baseInstance) const;
     /// Vertices without instances
-    GUEST_REPLACE(gfx_draw_arrays) void Draw(PrimitiveTopology topology, s32 vertexCount, s32 vertexOffset) const;
+    GUEST_REPLACE() void Draw(PrimitiveTopology topology, s32 vertexCount, s32 vertexOffset) const;
     void DrawIndexed(PrimitiveTopology topology, IndexFormat indexFormat, const GpuAddress& indexBufferAddress, s32 indexCount,
                      s32 instanceCount, s32 baseVertex, s32 baseInstance) const;
     /// The same in the order of the game's arguments
-    GUEST_REPLACE(draw_elements_instanced) void DrawIndexedOfGame(PrimitiveTopology topology, IndexFormat indexFormat,
+    GUEST_REPLACE() void DrawIndexedOfGame(PrimitiveTopology topology, IndexFormat indexFormat,
                                                                   const GpuAddress& indexBufferAddress, s32 indexCount,
                                                                   s32 baseVertex, s32 instanceCount, s32 baseInstance) const;
     /// Resets the target's counter; none for compute invocations, which NVN does not count
-    GUEST_REPLACE(gfx_query_begin) void BeginQuery(QueryTarget target) const;
+    GUEST_REPLACE() void BeginQuery(QueryTarget target) const;
     /// Reports the target's counter to the address; none for compute invocations
-    GUEST_REPLACE(gfx_query_end) void EndQuery(const GpuAddress& address, QueryTarget target) const;
+    GUEST_REPLACE() void EndQuery(const GpuAddress& address, QueryTarget target) const;
     /// Reports the time stamp counter to the address
-    GUEST_REPLACE(gfx_write_timestamp) void WriteTimestamp(const GpuAddress& address) const;
+    GUEST_REPLACE() void WriteTimestamp(const GpuAddress& address) const;
 
     // State
     /// The blend of the targets that do (color.blendTargets), then which they are
     void BindBlend(const ColorState& color, const BlendTargetState (&targets)[8]) const;
     /// The channel masks of the 8 targets, 4 bits each
-    GUEST_REPLACE(gfx_bind_colour_write_mask) void BindChannelMasks(u32 colorMask) const;
+    GUEST_REPLACE() void BindChannelMasks(u32 colorMask) const;
     void BindDepthStencilTest(const DepthStencilTestState& state) const;
     void BindPolygon(const PolygonState& state) const;
     void SetBlendColor(const f32 rgba[4]) const;

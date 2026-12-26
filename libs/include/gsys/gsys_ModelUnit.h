@@ -77,9 +77,9 @@ struct GUEST_CLASS(vt_model_event_handler, vt_model_event_delegate) ModelEventHa
 
     /// An event's delivery (not devirtualized: the cull templates call the slot)
     GUEST_VIRTUAL(0x0) void Invoke(ModelEvent& event) const;
-    /// Whether anyone listens, devirtualized as the cull templates do it against model_event_delegate_listens
-    GUEST_VIRTUAL_DEFAULT(0x10, model_event_delegate_listens, DelegateListens) bool HasListeners() const;
-    /// The delegate's: model_event_delegate_listens
+    /// Whether anyone listens, devirtualized as the cull templates do it against gsys::ModelEventHandler::DelegateListens
+    GUEST_VIRTUAL_DEFAULT(0x10, DelegateListens) bool HasListeners() const;
+    /// The delegate's: gsys::ModelEventHandler::DelegateListens
     bool DelegateListens() const { return true; }   // f_800a8770
 };
 static_assert(sizeof(ModelEventHandler) == 0x10);
@@ -429,14 +429,14 @@ struct GUEST_CLASS(vt_model_unit) ModelUnit : ModelUnitBase, ModelEventHandler {
     /// Its model object (nn::g3d's, from +0x0d8 to +0x158: viewCount, shapeCount and the others among it)
     nn::g3d::ModelObj& GetModelObj() { return *reinterpret_cast<nn::g3d::ModelObj*>(animTarget); }
 
-    // (the game's virtual functions model_unit_init calls on the unit it makes)
+    // (the game's virtual functions gsys::InitModelUnit calls on the unit it makes)
     /// The instance set of the request and its shapes' items (model_unit_instanced_items_create)
     GUEST_VIRTUAL(0x20) void CreateInstancedItems(const ModelInstancing* pInstancing, SetupAllocContext* pContext);
     /// A run buffer for one view's items (model_unit_run_buffer_alloc)
     GUEST_VIRTUAL(0x208) SubmeshRun* AllocViewRunBuffer(sead::Heap* pAllocator);
     /// Its LOD count (lodCount)
     GUEST_VIRTUAL(0x250) void SetLodCount(s32 count);
-    /// Told it is made in its group (model_group_setup; the model unit's does nothing)
+    /// Told it is made in its group (gsys::SetUpModelGroup; the model unit's does nothing)
     GUEST_VIRTUAL(0x280) void OnMadeInGroup();
     /// Its model object is made: the object's callbacks set
     GUEST_VIRTUAL(0x288) void OnModelObjMade();
@@ -446,19 +446,19 @@ struct GUEST_CLASS(vt_model_unit) ModelUnit : ModelUnitBase, ModelEventHandler {
     GUEST_VIRTUAL(0x318) ShapeListItem* CreateShapeItem(s32 k, sead::Heap* pAllocator);
 
     /// Its count of materials, devirtualized as the game does it
-    GUEST_VIRTUAL_DEFAULT(0xc8, model_material_count, GetMaterialCountOwn) s32 GetMaterialCount() const;
+    GUEST_VIRTUAL_DEFAULT(0xc8, GetMaterialCountOwn) s32 GetMaterialCount() const;
     /// A material's setting +0x1c8 (meaning U; the build sets 0 for each material of the scene's material unit)
     GUEST_VIRTUAL(0x1c8) void SetMaterialUnk1c8(s32 index, u32 value);
-    /// The class's own: model_material_count
+    /// The class's own: gsys::ModelUnit::GetMaterialCountOwn
     s32 GetMaterialCountOwn() const { return materialCount; }
     /// Its count of shape items, as a count (GetShapeItemCount)
     s32 GetShapeCount() const { return static_cast<s32>(GetShapeItemCount()); }
     /// Its shape item k, devirtualized as the game does it
-    GUEST_VIRTUAL_DEFAULT(0x1f0, model_shape_item_get, GetShapeItemOwn) ShapeListItem* GetShapeItem(s32 k) const;
-    /// The class's own: model_shape_item_get
+    GUEST_VIRTUAL_DEFAULT(0x1f0, GetShapeItemOwn) ShapeListItem* GetShapeItem(s32 k) const;
+    /// The class's own: gsys::ModelUnit::GetShapeItemOwn
     ShapeListItem* GetShapeItemOwn(s32 k) const { return ppShapes[k]; }
     /// Whether GetShapeItem is the class's own (the cull asks for the next item ahead otherwise)
-    GUEST_VIRTUAL_IS(0x1f0, model_shape_item_get) bool HasOwnShapeItemGetter() const;
+    GUEST_VIRTUAL_IS(0x1f0, gsys::ModelUnit::GetShapeItemOwn) bool HasOwnShapeItemGetter() const;
     bool HasInlineSphere() const { return pSphere == inlineSphere; }
 
     // (the game's virtual functions libs calls on the engine's units: its skeleton's bones and its scale)
@@ -467,20 +467,20 @@ struct GUEST_CLASS(vt_model_unit) ModelUnit : ModelUnitBase, ModelEventHandler {
     GUEST_VIRTUAL(0x78) void CalcBoneWorldMatrix(nn::util::MatrixRowMajor4x3f* pOut, s32 bone) const;   // model_bone_world_matrix_get
     /// A material's view parameter in a view (its shading's view parameter, the view's component; 1 without one),
     /// devirtualized as the game does it
-    GUEST_VIRTUAL_DEFAULT(0x190, model_unit_view_param_get, GetViewParamOwn) f32 GetViewParam(s32 material, s32 view) const;
-    /// The class's own: model_unit_view_param_get
-    GUEST_REPLACE(model_unit_view_param_get) f32 GetViewParamOwn(s32 material, s32 view) const;
+    GUEST_VIRTUAL_DEFAULT(0x190, GetViewParamOwn) f32 GetViewParam(s32 material, s32 view) const;
+    /// The class's own: gsys::ModelUnit::GetViewParamOwn
+    GUEST_REPLACE() f32 GetViewParamOwn(s32 material, s32 view) const;
     /// A material's view parameter in a view set: true when that changed it, devirtualized as the game does it
-    GUEST_VIRTUAL_DEFAULT(0x198, model_unit_view_param_set, SetViewParamOwn) bool SetViewParam(s32 material, s32 view, f32 value);
-    /// The class's own: model_unit_view_param_set (SetUnitViewParamDefault)
-    GUEST_REPLACE(model_unit_view_param_set) bool SetViewParamOwn(s32 material, s32 view, f32 value);
+    GUEST_VIRTUAL_DEFAULT(0x198, SetViewParamOwn) bool SetViewParam(s32 material, s32 view, f32 value);
+    /// The class's own: gsys::ModelUnit::SetViewParamOwn (SetUnitViewParamDefault)
+    GUEST_REPLACE() bool SetViewParamOwn(s32 material, s32 view, f32 value);
     /// Its count of views, devirtualized as the game does it
-    GUEST_VIRTUAL_DEFAULT(0x228, model_unit_view_count, GetViewCountOwn) s32 GetViewCount() const;
-    /// The class's own: model_unit_view_count
+    GUEST_VIRTUAL_DEFAULT(0x228, GetViewCountOwn) s32 GetViewCount() const;
+    /// The class's own: gsys::ModelUnit::GetViewCountOwn
     s32 GetViewCountOwn() const { return viewCount; }
     /// Its count of shape items (a model without shapes: of its own items), as the record loop reads it
-    GUEST_VIRTUAL_DEFAULT(0x1e8, model_shape_item_count, GetShapeItemCountOwn) u32 GetShapeItemCount() const;
-    /// The class's own: model_shape_item_count
+    GUEST_VIRTUAL_DEFAULT(0x1e8, GetShapeItemCountOwn) u32 GetShapeItemCount() const;
+    /// The class's own: gsys::ModelUnit::GetShapeItemCountOwn
     u32 GetShapeItemCountOwn() const { return shapeCount; }
     Material* GetMaterial(s32 index) const {
         return ppMaterials ? ppMaterials[index] : (pMaterials + index);
@@ -489,41 +489,41 @@ struct GUEST_CLASS(vt_model_unit) ModelUnit : ModelUnitBase, ModelEventHandler {
     const MaterialResource& GetMaterialResource(s32 material) const { return *GetMaterial(material)->pShading->pParams; }
     /// State bit bit of a material as its shading asks for it (bit 0 of the answer: the game's overrides return a bool,
     /// whose other bits mean nothing); bits without an option keep their state, devirtualized as the game does it
-    GUEST_VIRTUAL_DEFAULT(0x230, model_material_state_option, GetMaterialStateOptionOwn) u32 GetMaterialStateOption(s32 material, u32 bit) const;
-    /// The class's own: model_material_state_option
-    GUEST_REPLACE(model_material_state_option) u32 GetMaterialStateOptionOwn(s32 material, u32 bit) const;
+    GUEST_VIRTUAL_DEFAULT(0x230, GetMaterialStateOptionOwn) u32 GetMaterialStateOption(s32 material, u32 bit) const;
+    /// The class's own: gsys::ModelUnit::GetMaterialStateOptionOwn
+    GUEST_REPLACE() u32 GetMaterialStateOptionOwn(s32 material, u32 bit) const;
     /// Variant flag flag of a material in a view (bit 0 of the answer, as GetMaterialStateOption): flags 0 and 1 as its
     /// shading asks for them, the others the view entry's, devirtualized as the game does it
-    GUEST_VIRTUAL_DEFAULT(0x238, model_material_view_flag, GetMaterialViewFlagOwn) u32 GetMaterialViewFlag(s32 material, u32 flag, s32 view) const;
-    /// The class's own: model_material_view_flag
-    GUEST_REPLACE(model_material_view_flag) u32 GetMaterialViewFlagOwn(s32 material, u32 flag, s32 view) const;
+    GUEST_VIRTUAL_DEFAULT(0x238, GetMaterialViewFlagOwn) u32 GetMaterialViewFlag(s32 material, u32 flag, s32 view) const;
+    /// The class's own: gsys::ModelUnit::GetMaterialViewFlagOwn
+    GUEST_REPLACE() u32 GetMaterialViewFlagOwn(s32 material, u32 flag, s32 view) const;
     /// Its shape k's material, devirtualized as the game does it
-    GUEST_VIRTUAL_DEFAULT(0x200, model_shape_material_index, GetShapeMaterialIndexOwn) s32 GetShapeMaterialIndex(s32 k) const;
-    /// The class's own: model_shape_material_index
-    GUEST_REPLACE(model_shape_material_index) s32 GetShapeMaterialIndexOwn(s32 k) const;
+    GUEST_VIRTUAL_DEFAULT(0x200, GetShapeMaterialIndexOwn) s32 GetShapeMaterialIndex(s32 k) const;
+    /// The class's own: gsys::ModelUnit::GetShapeMaterialIndexOwn
+    GUEST_REPLACE() s32 GetShapeMaterialIndexOwn(s32 k) const;
     /// A material's flags and state class from its shading, the material listener told (true)
     GUEST_VIRTUAL(0x2d0) bool SetupMaterial(s32 material, sead::Heap* pAllocator);
-    /// The model unit's: model_unit_material_setup
-    GUEST_REPLACE(model_unit_material_setup) bool SetupMaterialOwn(s32 material, sead::Heap* pAllocator);
+    /// The model unit's: gsys::ModelUnit::SetupMaterialOwn
+    GUEST_REPLACE() bool SetupMaterialOwn(s32 material, sead::Heap* pAllocator);
 
-    // ---- the cull's (cull_cpu_shapes), devirtualized as it does it ----
+    // ---- the cull's (gsys::CullModel), devirtualized as it does it ----
     /// The model as the class of the type object (sead's run-time cast): itself, or null
-    GUEST_VIRTUAL_DEFAULT(0x0, model_unit_type_cast, CastOwn) const ModelUnit* Cast(const void* pType) const;
-    /// The class's own: model_unit_type_cast (the model unit's type object or its base's)
+    GUEST_VIRTUAL_DEFAULT(0x0, CastOwn) const ModelUnit* Cast(const void* pType) const;
+    /// The class's own: gsys::ModelUnit::CastOwn (the model unit's type object or its base's)
     const ModelUnit* CastOwn(const void* pType) const;
     /// The model as the placement model the instance set's matrix mode is read from (Cast to the model unit's type)
     const ModelUnit* AsPlacementModel() const;
     /// The scale of the instance set's rows (pRows: the set's +0x40), the three columns' factors into pScale
     GUEST_VIRTUAL(0x68) void GetInstanceSetScale(const f32* pRows, f32* pScale, u32 unk) const;
     /// Its cube cull: its shapes' records for the faces its box (or sphere) is seen in
-    GUEST_VIRTUAL_DEFAULT(0x258, model_cube_cull, CullCubeFacesOwn) u32 CullCubeFaces(ModelCubeFaceSet& set, bool viewTests);
-    /// The class's own: model_cube_cull
+    GUEST_VIRTUAL_DEFAULT(0x258, CullCubeFacesOwn) u32 CullCubeFaces(ModelCubeFaceSet& set, bool viewTests);
+    /// The class's own: gsys::ModelUnit::CullCubeFacesOwn
     u32 CullCubeFacesOwn(ModelCubeFaceSet& set, bool viewTests);
     /// Its animations' step (the controller's three lists)
-    GUEST_VIRTUAL_DEFAULT(0x2a0, model_anim_step, StepAnimOwn) void StepAnim(const RenderPipeline& pipeline, u32 flags,
+    GUEST_VIRTUAL_DEFAULT(0x2a0, StepAnimOwn) void StepAnim(const RenderPipeline& pipeline, u32 flags,
                                                                              u32 viewMask, const ModelView* pViews,
                                                                              u32 viewCount);
-    /// The class's own: model_anim_step, on the pipeline's clock step
+    /// The class's own: gsys::ModelUnit::StepAnimOwn, on the pipeline's clock step
     void StepAnimOwn(const RenderPipeline& pipeline, u32 flags, u32 viewMask, const ModelView* pViews, u32 viewCount);
     /// Its blocks' update for the views (the billboard and LOD words, the units, the shapes' lists, the materials)
     GUEST_VIRTUAL(0x2a8) void UpdateBlocks(const RenderPipeline& pipeline, const ModelView* pViews, s32 count);
@@ -532,21 +532,21 @@ struct GUEST_CLASS(vt_model_unit) ModelUnit : ModelUnitBase, ModelEventHandler {
     /// The update before the blocks' (once, when the state asks for it)
     GUEST_VIRTUAL(0x2b0) void PreUpdate(const RenderPipeline& pipeline);
     /// Its shapes' world spheres and boxes, their union its sphere
-    GUEST_VIRTUAL_DEFAULT(0x2e8, model_shape_spheres_update, UpdateShapeSpheresOwn) void UpdateShapeSpheres();
-    /// The class's own: model_shape_spheres_update
+    GUEST_VIRTUAL_DEFAULT(0x2e8, UpdateShapeSpheresOwn) void UpdateShapeSpheres();
+    /// The class's own: gsys::ModelUnit::UpdateShapeSpheresOwn
     void UpdateShapeSpheresOwn();
     /// Its own sphere (not another's) is out of date
     bool NeedsShapeSpheres() const;
     /// Its units' update: the shapes' placement members, the skeleton's palette and the world units
-    GUEST_VIRTUAL_DEFAULT(0x320, model_unit_block_update_default, UpdateUnitsOwn) void UpdateUnits();
-    /// The class's own: model_unit_block_update_default
+    GUEST_VIRTUAL_DEFAULT(0x320, UpdateUnitsOwn) void UpdateUnits();
+    /// The class's own: gsys::ModelUnit::UpdateUnitsOwn
     void UpdateUnitsOwn();
     /// Told when its group takes it out (ModelGroup::Clear), devirtualized as the game does it
-    GUEST_VIRTUAL_DEFAULT(0x290, model_unit_removed_nop, OnRemovedOwn) void OnRemoved();
-    /// The class's own: model_unit_removed_nop
+    GUEST_VIRTUAL_DEFAULT(0x290, OnRemovedOwn) void OnRemoved();
+    /// The class's own: gsys::ModelUnit::OnRemovedOwn
     void OnRemovedOwn() {}   // engine: empty (f_80809a40)
 };
-static_assert(sizeof(ModelUnit) == 0x308);   // scene_stages_init allocates 0x308 for model_unit_construct
+static_assert(sizeof(ModelUnit) == 0x308);   // gsys::InitSceneStages allocates 0x308 for model_unit_construct
 static_assert(NN_OFFSETOF(ModelUnit, hasTextures) == 0x300);
 static_assert(NN_OFFSETOF(ModelUnit, viewResult) == 0x00c);
 static_assert(NN_OFFSETOF(ModelUnit, cullFlags) == 0x010);
@@ -886,7 +886,7 @@ struct ModelInfo {
     f32 displayRadius = 0.0f;                          // +0x20: the ActorInfo's DisplayRadius, -1 without a row
     f32 halfDiagonal = 0.0f;                           // +0x24: half the ActorInfo's model box diagonal
     s32 localShadowLight = -1;                         // +0x28: the light's slot in the local shadow (-1: none)
-    f32 shadowSign = 0.0f;                             // +0x2c: written by model_scene_b90_update; its sign picks the light's sign bits
+    f32 shadowSign = 0.0f;                             // +0x2c: written by gsys::UpdateModelShadowSign; its sign picks the light's sign bits
     s32 shapeListSubIndex = -1;                        // +0x30: the sub-index of the model's records in the scene's shape list
     f32 lodDistance = 0.0f;                            // +0x34: WriteModelLodTables' distance
     s32 raisedStartLod = 0;                            // +0x38 (not set by the constructor)
@@ -1116,7 +1116,7 @@ struct PassUnit {
 
 /// A material's state bit `bit` as its options ask for it (0 or 1); a bit without an option as it is in state
 u32 GetStateOption(const MaterialResource& options, u32 state, u32 bit);
-GUEST_REPLACE(model_variant_flag_set) void SetModelVariantFlag(PassMaterialSet& set, s32 material, u32 flag, u32 value, s32 view);
+GUEST_REPLACE() void SetModelVariantFlag(PassMaterialSet& set, s32 material, u32 flag, u32 value, s32 view);
 /// The material is rebuilt with its set's next update
 void MarkMaterialChanged(PassMaterialSet& set, s32 material);
 u64 GetParamTypeSize(u32 type);
@@ -1126,7 +1126,7 @@ bool SetUnitViewParamDefault(ModelUnit& unit, s32 material, s32 view, f32 value)
 /// The view parameter of one material or AllMaterials, in one view or AllViews; what changed is rebuilt
 void SetModelViewAlpha(PassMaterialSet& set, PassUnit& unit, f32 value, s32 material, s32 view);
 /// The same on a model unit (its SetViewParam)
-GUEST_REPLACE(model_view_alpha_set) void SetModelViewAlpha(PassMaterialSet* pSet, ModelUnit* pUnit, s32 material, s32 view, f32 value);
+GUEST_REPLACE() void SetModelViewAlpha(PassMaterialSet* pSet, ModelUnit* pUnit, s32 material, s32 view, f32 value);
 constexpr s32 AllMaterials = -1;
 void BuildModelShapePassBits(PassMaterialSet& set, PassUnit& unit);
 void BuildModelCascadeMask(const ShadowQuality& q, PassUnit& unit, const f32 box[6]);
@@ -1164,7 +1164,7 @@ struct ShapeProgramSlot {
     const void* pProgramObject = nullptr;     // +0x10
     agl::lyr::OwnControlList* pVertexList = nullptr;   // +0x18: the vertex input recorded ahead (ShapeResource::BuildVertexLists)
     const void* pTextures = nullptr;          // +0x20: the textures the program reads (gsys_MaterialBind.cpp)
-    u32 passWord = 0;                         // +0x28: the sort key's pass word of the slot (shape_item_pass_word)
+    u32 passWord = 0;                         // +0x28: the sort key's pass word of the slot (gsys::ShapeItemOfGame::GetPassWordOwn)
     ShapeSlotFlag flags = ShapeSlotFlag::None;   // +0x2c
     u8 owner = 0;                             // +0x2d: the slot whose entry this one shares (its own index: none)
     u8 vertexListOwner = 0;                   // +0x2e: the slot whose vertex list this one calls (its own index: it records one)
@@ -1283,31 +1283,31 @@ struct ShapeResource {
     /// Its destructor (its table's slot 0): the LODs' lists emptied, its vertex inputs' states cleared and their memory
     /// given back, each slot's textures and the vertex lists of the slots that own one deleted, the file's pointer to it
     /// cleared
-    GUEST_REPLACE(shape_resource_destruct) void Destruct();
+    GUEST_REPLACE() void Destruct();
     /// The vertex lists of the slots that record their own (a program, a list, and the slot its own vertex list owner):
     /// each on a holder of its own, the list begun, the slot's vertex input recorded, the list ended
-    GUEST_REPLACE(shape_list_vertex_driver) void BuildVertexLists();
+    GUEST_REPLACE() void BuildVertexLists();
     /// The LODs' whole draws recorded ahead, each list on a holder of its own, then the slots' vertex lists. The
     /// memory the game gives for them (the operands) is not used: the bytes taken of it, returned, are 0
-    GUEST_REPLACE(shape_list_build_draw) u64 BuildDrawLists(const agl::GPUMemAddress& memory, u64 size);
+    GUEST_REPLACE() u64 BuildDrawLists(const agl::GPUMemAddress& memory, u64 size);
     /// The bytes the game is to give BuildDrawLists: it records none when they are 0 for every shape of the file, so this is
     /// the count of its lists
-    GUEST_REPLACE(shape_list_build_scratch) u64 CalcDrawListSize() const;
+    GUEST_REPLACE() u64 CalcDrawListSize() const;
     /// Each slot's vertex list owner (its own, or an earlier slot's whose program binds the object block and the mesh
     /// indices at the same locations, whose list it shares) and each owner's list, made on the heap when it has none; the
     /// first time they are only counted (BuildDrawLists records them), later recorded, or marked not recorded when no slot
     /// has one
-    GUEST_REPLACE(shape_list_vertex_scratch_driver) void SetupVertexLists(const ShapeSetupArg& arg);
+    GUEST_REPLACE() void SetupVertexLists(const ShapeSetupArg& arg);
     /// The bytes of a slot's binding cache (SetupShapeItem::RecordBindingCaches) as the game keeps them: the first the slot's
     /// cacheListSize, 1 when it records one (not without a program, for NoVertexListSlot or with ShapeListFlag::NoLodLists)
     struct BindingCacheSize {
         u64 commandSize;
         u64 controlSize;
     };
-    GUEST_REPLACE(shape_list_build_material) BindingCacheSize CalcBindingCacheSize(s32 slot) const;
+    GUEST_REPLACE() BindingCacheSize CalcBindingCacheSize(s32 slot) const;
     static constexpr s32 NoVertexListSlot = 10;   // a slot that records no vertex list (meaning unknown)
     /// What a slot's vertex list holds: its vertex input and buffers, its blocks
-    GUEST_CALL(shape_vertex_list_record) void RecordVertexList(agl::DrawHolder& holder, s32 slot) const;
+    GUEST_CALL() void RecordVertexList(agl::DrawHolder& holder, s32 slot) const;
 };
 static_assert(NN_OFFSETOF(ShapeResource, slotEntries) == 0x5d0);
 static_assert(NN_OFFSETOF(ShapeResource, vertexInputCount) == 0x5e8);
@@ -1349,14 +1349,14 @@ struct ModelFile {
 struct ModelInstancing;
 struct ModelInstanceSet;
 
-/// model_unit_init's record
+/// gsys::InitModelUnit's record
 struct ModelInitRecord {
     const nn::g3d::ResModel* pRes = nullptr;  // +0x00: its pUserPtr the gsys::ModelResourceModel
     s32 viewCount = 1;                        // +0x08
     s32 copyCount = -1;                       // +0x0c: the unit's block copies; -1 keeps them
     AnimController* pAnim = nullptr;          // +0x10: another unit's animations; null: its own
     u8 autoAnims = 0;                         // +0x18: 1: the model file's animations, when there are any
-    u8 reserved19 = 0;                        // +0x19: a group's ModelGroupFlag::Unk1 (model_unit_init does not read it)
+    u8 reserved19 = 0;                        // +0x19: a group's ModelGroupFlag::Unk1 (gsys::InitModelUnit does not read it)
     u8 viewLists = 0;                         // +0x1a: the items' view lists and the per-view run buffers
     u8 previousBlocks = 0;                    // +0x1b: 1: its items bind the shape block of the copy before too
     u32 reserved1c = 0;                       // +0x1c
@@ -1459,7 +1459,7 @@ struct ShapeOcclusionQuery {
     bool ResolveIndexStream(const ShapeBindingEntry& entry);
     /// The view's culled indices (the first LOD's) in one indirect draw, the primitive restart on around it; nothing
     /// when the view has no block
-    GUEST_REPLACE(occl_gating_c) void DrawIndexStream(agl::DrawHolder& holder, u32 view) const;
+    GUEST_REPLACE() void DrawIndexStream(agl::DrawHolder& holder, u32 view) const;
 
     sead::Buffer<ShapeOcclusionQueryView> views{};   // +0x08
     sead::Buffer<u64> lodIndexBufferSizes{};         // +0x18: each LOD's, in bytes
@@ -1500,20 +1500,20 @@ struct SetupShapeItem {
     virtual void Init(SetupUnit& unit, s32 k, sead::Heap* pAllocator);
     /// The shape's material and bone are visible
     virtual bool IsVisible() const;
-    /// LOD lod's submesh count (1 when the shape has no LODs; the default shape_item_submesh_count)
+    /// LOD lod's submesh count (1 when the shape has no LODs; the default gsys::ShapeItemOfGame::GetPartCountOwn)
     virtual s32 GetSubmeshCount(s32 lod) const;
 
     /// The item's program bindings, from its resource and material as they are now: the entries made the first time, their
     /// caches emptied the next, each program slot's program taken; its pass slots, layer and order
-    GUEST_REPLACE(draw_binding_entries_init) void InitBindings(SetupAllocContext* pCtx);
+    GUEST_REPLACE() void InitBindings(SetupAllocContext* pCtx);
     /// The items' destructor (its table's slot 0, which the other classes' end in): the entries with their caches' lists
     /// (but fixed ones), the view lists, the occlusion query
-    GUEST_REPLACE(shape_item_destruct) void Destruct();
+    GUEST_REPLACE() void Destruct();
 
     /// What each program slot binds of the item's copy recorded ahead into its entry's cache of the copy, for a slot that
     /// owns its entry and has a program and a cacheListSize: a list (named after the item) of the slot's vertex list and the
     /// item's textures and blocks (BindItemResources). Nothing with FixedEntries or without entries
-    GUEST_REPLACE(shape_list_build_instance) void RecordBindingCaches(s32 copy);
+    GUEST_REPLACE() void RecordBindingCaches(s32 copy);
 
     SetupUnit* pModel = nullptr;              // +0x08
     u32 passTextures = 0;                     // +0x10: ShapeResource::passTextures
@@ -1571,22 +1571,23 @@ struct GUEST_CLASS(vt_shape_item, vt_instanced_shape_item, vt_delegate_shape_ite
     GUEST_VIRTUAL(0x18) const char* const* GetName() const;
     /// Whether it is drawn: its material and its bone visible (an owner's item: its flag)
     GUEST_VIRTUAL(0x20) bool IsVisible() const;
-    /// The parts (submeshes) at lod: the shape's LOD mesh's submesh count, 1 without LOD meshes (shape_item_submesh_count)
-    GUEST_VIRTUAL_DEFAULT(0x30, shape_item_submesh_count, GetPartCountOwn) s32 GetPartCount(s32 lod) const;
+    /// The parts (submeshes) at lod: the shape's LOD mesh's submesh count, 1 without LOD meshes
+    /// (gsys::ShapeItemOfGame::GetPartCountOwn)
+    GUEST_VIRTUAL_DEFAULT(0x30, GetPartCountOwn) s32 GetPartCount(s32 lod) const;
     s32 GetPartCountOwn(s32 lod) const;
     /// Part part's box (shape_item_part_box_get)
     GUEST_VIRTUAL(0x38) void GetPartBox(u32 unk, s32 part, f32 box[6]) const;
-    /// The world sphere when the model's is not inline: the cull entry's (shape_item_sphere_get)
-    GUEST_VIRTUAL_DEFAULT(0x40, shape_item_sphere_get, GetSphereOwn) void GetSphere(f32 sph[4]) const;
+    /// The world sphere when the model's is not inline: the cull entry's (gsys::ShapeItemOfGame::GetSphereOwn)
+    GUEST_VIRTUAL_DEFAULT(0x40, GetSphereOwn) void GetSphere(f32 sph[4]) const;
     void GetSphereOwn(f32 sph[4]) const;
     /// Its program bindings from its resource and material as they are now
     GUEST_VIRTUAL(0x48) void InitBindings(SetupAllocContext* pContext);
     /// A view's LOD test, whether the item is drawn: the near and side planes, the parts' submesh runs against the
-    /// view's occluder and cull volume, and the geometry slot's allocation (shape_item_lod_test)
-    GUEST_VIRTUAL_DEFAULT(0x50, shape_item_lod_test, TestLodOwn) bool TestLod(ShapeViewLocals& locals) const;
+    /// view's occluder and cull volume, and the geometry slot's allocation (gsys::ShapeItemOfGame::TestLodOwn)
+    GUEST_VIRTUAL_DEFAULT(0x50, TestLodOwn) bool TestLod(ShapeViewLocals& locals) const;
     bool TestLodOwn(ShapeViewLocals& locals) const;
-    /// The pass word k: the program slot k's (shape_item_pass_word)
-    GUEST_VIRTUAL_DEFAULT(0x60, shape_item_pass_word, GetPassWordOwn) u32 GetPassWord(s32 k) const;
+    /// The pass word k: the program slot k's (gsys::ShapeItemOfGame::GetPassWordOwn)
+    GUEST_VIRTUAL_DEFAULT(0x60, GetPassWordOwn) u32 GetPassWord(s32 k) const;
     u32 GetPassWordOwn(s32 k) const;
 };
 
@@ -1599,16 +1600,16 @@ bool IsOfKind(const void* pObject) {
 // The engine's classes of shape item, each by its draw (+0x58): a model's shape, an instanced model's, a callback's (a
 // delegate in the engine), one its model draws (DrawOwnerItem)
 struct GUEST_CLASS(vt_shape_item) ShapeItemOfModel {
-    GUEST_VIRTUAL_IS(0x58, draw_occlusion_helper) bool IsKind() const;
+    GUEST_VIRTUAL_IS(0x58, gsys::DrawShapeItem) bool IsKind() const;
 };
 struct GUEST_CLASS(vt_instanced_shape_item) ShapeItemOfInstances {
-    GUEST_VIRTUAL_IS(0x58, draw_occlusion_gated_b) bool IsKind() const;
+    GUEST_VIRTUAL_IS(0x58, gsys::DrawInstancedItem) bool IsKind() const;
 };
 struct GUEST_CLASS(vt_delegate_shape_item) ShapeItemOfCallback {
-    GUEST_VIRTUAL_IS(0x58, draw_shape) bool IsKind() const;
+    GUEST_VIRTUAL_IS(0x58, gsys::DrawDelegateItem) bool IsKind() const;
 };
 struct GUEST_CLASS(vt_owner_shape_item) ShapeItemOfOwner {
-    GUEST_VIRTUAL_IS(0x58, draw_owner_shape_item) bool IsKind() const;
+    GUEST_VIRTUAL_IS(0x58, gsys::DrawOwnerItem) bool IsKind() const;
 };
 
 // The models of the items their models draw (ShapeItemOfOwner), each by its item draw (+0x308). DrawOwnerItem runs three
@@ -1617,7 +1618,7 @@ struct GUEST_CLASS(vt_effect_model) EffectsAsModel {
     GUEST_VIRTUAL_IS(0x308, model_effect_draw) bool IsKind() const;
 };
 struct GUEST_CLASS(vt_pipeline_model) PipelineAsModel {
-    GUEST_VIRTUAL_IS(0x308, occl_grid_item_callback) bool IsKind() const;
+    GUEST_VIRTUAL_IS(0x308, gsys::DrawPipelineItem) bool IsKind() const;
 };
 struct GUEST_CLASS(vt_stub_model_b) EmptyStubModelB {
     GUEST_VIRTUAL_IS(0x308, model_stub_draw_nothing_b) bool IsKind() const;

@@ -70,8 +70,8 @@ struct EndViewPoints {
         u8 wrapMode = 0;                // +0x21: 1: every wrap mode 1 (meaning U)
     };
 
-    /// The view's points, one draw each, into no target, under the mutex; nothing without points (end_view_points_draw)
-    GUEST_REPLACE(end_view_points_draw) void Draw(agl::DrawHolder& holder, const Inputs& inputs, u32 viewSlot);
+    /// The view's points, one draw each, into no target, under the mutex; nothing without points
+    GUEST_REPLACE() void Draw(agl::DrawHolder& holder, const Inputs& inputs, u32 viewSlot);
 };
 static_assert(NN_OFFSETOF(EndViewPoints, mutex) == 0x28);
 

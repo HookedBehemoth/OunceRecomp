@@ -81,7 +81,7 @@ struct CameraAlphaRenderer {
     u8 reserved123[5] = {};
 
     /// The results of two frames back: each colour item's coverage
-    GUEST_REPLACE(dynres_gpu_timing_read) void ReadResults();
+    GUEST_REPLACE() void ReadResults();
 
     // f_80291fc0: the compute, then (with items) the depth items and the colour items into dynamic targets
     void Draw(agl::DrawHolder& holder, u32 viewIndex);

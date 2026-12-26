@@ -76,7 +76,7 @@ struct ResTextureFile {
     ResTextureContainerData container;                     // +0x20
 
     /// The file at pFile, relocated the first time (its relocation table applied, the header marked relocated)
-    GUEST_REPLACE(gfx_res_texture_file) static ResTextureFile* ResCast(void* pFile);
+    GUEST_REPLACE() static ResTextureFile* ResCast(void* pFile);
 
     /// A pool over the file's texels, which its textures are made in
     void Initialize(const Device* pDevice);

@@ -112,15 +112,15 @@ struct SceneDispatch {
 static_assert(NN_OFFSETOF(SceneDispatch, pViews) == 0x10);
 static_assert(NN_OFFSETOF(SceneDispatch, pSource) == 0x20);
 
-/// Every level and layer the two textures share is copied (pass_copy_target)
-GUEST_REPLACE(pass_copy_target) void CopyTexture(const agl::TextureData& from, agl::DrawHolder& holder, const agl::TextureData& to);
+/// Every level and layer the two textures share is copied
+GUEST_REPLACE() void CopyTexture(const agl::TextureData& from, agl::DrawHolder& holder, const agl::TextureData& to);
 
-/// One layer of a level of the first copied into the second's (texture_level_copy)
-GUEST_REPLACE(texture_level_copy) void CopyTextureLevel(const agl::TextureData& from, agl::DrawHolder& holder, const agl::TextureData& to,
+/// One layer of a level of the first copied into the second's
+GUEST_REPLACE() void CopyTextureLevel(const agl::TextureData& from, agl::DrawHolder& holder, const agl::TextureData& to,
                                                         u32 layer, u32 level);
 
-/// A layer of a level of the first copied into a layer of a level of the second (texture_level_copy_to)
-GUEST_REPLACE(texture_level_copy_to) void CopyTextureLevelTo(const agl::TextureData& from, agl::DrawHolder& holder, const agl::TextureData& to,
+/// A layer of a level of the first copied into a layer of a level of the second
+GUEST_REPLACE() void CopyTextureLevelTo(const agl::TextureData& from, agl::DrawHolder& holder, const agl::TextureData& to,
                                                              u32 toLayer, u32 toLevel, u32 fromLayer, u32 fromLevel);
 
 /// One level and layer of both, with a barrier before and after the copy (0: none)

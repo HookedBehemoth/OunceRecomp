@@ -14,7 +14,7 @@ struct BakeRecordBuffer;
 struct BakeFileElement {
     /// The file's textures of the element's names registered and kept, those the file has; false without a file, or when
     /// the element has its textures
-    GUEST_REPLACE(bake_file_element_textures_take) bool TakeTextures(const nn::gfx::ResTextureFile* pFile);
+    GUEST_REPLACE() bool TakeTextures(const nn::gfx::ResTextureFile* pFile);
 
     u8 reserved00[0x60];
     sead::PtrArray<nn::gfx::ResTexture> textures;   // +0x60
@@ -33,7 +33,7 @@ static_assert(sizeof(BakeFileElement) == 0x88);
 struct BakeFile {
     /// The textures of its elements, from the pack's texture file, which is made ready the first time; true when no element
     /// names one, false when the pack has no texture file or an element refuses it
-    GUEST_REPLACE(bake_file_textures_take) bool TakeTextures(engine::res::PackResource& pack);
+    GUEST_REPLACE() bool TakeTextures(engine::res::PackResource& pack);
 
     u8 reserved00[0x38];
     s32 elementCount;                        // +0x38

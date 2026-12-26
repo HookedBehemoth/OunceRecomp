@@ -16,8 +16,8 @@ struct GUEST_CLASS(vt_demo_sequence, vt_demo_sequence_a) DemoSequence {
     s32 state = 0;                     // +0x2c
 
     /// Whether the demo ends (the game tests the state itself when the class's is the slot's)
-    GUEST_VIRTUAL_DEFAULT(0x40, seq_demo_is_ending, IsEndingOwn) bool IsEnding() const;
-    /// The class's own: seq_demo_is_ending
+    GUEST_VIRTUAL_DEFAULT(0x40, IsEndingOwn) bool IsEnding() const;
+    /// The class's own: gsys::DemoSequence::IsEndingOwn
     bool IsEndingOwn() const { return state == State_Ending; }
 };
 static_assert(NN_OFFSETOF(DemoSequence, state) == 0x2c);

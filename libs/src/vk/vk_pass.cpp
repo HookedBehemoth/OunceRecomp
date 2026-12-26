@@ -834,7 +834,7 @@ void pass_call(List* l, const List* callee) {
     if (l->info.kind == GPU_LIST_GATE && draw_log_frame())
         logf("direct: drawlog gate call kind %u draws %d cmds %d (noted %d begun %d)", callee->info.kind, (int)callee->draws, (int)callee->has_cmds,
              (int)l->pass.noted, (int)l->pass.begun);
-    if (callee->info.kind == GPU_LIST_JOB && draw_log_frame()) {   // (the pass key of a job call, and the guest's caller: pass_job_caller's)
+    if (callee->info.kind == GPU_LIST_JOB && draw_log_frame()) {   // (the pass key of a job call, and the guest's caller: gsys::CallPassJobs's)
         char b[400];
         int k = std::snprintf(b, sizeof b, "direct: drawlog job call key %#llx draws %d rt %llu %ux%u list kind %u",
                               (unsigned long long)callee->info.pass_key, (int)callee->draws, (unsigned long long)l->pass.set_rt_at, l->pass.w,

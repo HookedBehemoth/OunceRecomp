@@ -164,7 +164,6 @@ void GpuTimestampSet::Construct() {
     memory.Construct(agl::s_RecordMemoryVirtuals, nullptr);   // (the class Destruct leaves is its base)
 }
 
-// agl_gpu_timestamp_set_delete
 void GpuTimestampSet::Delete() {
     Destruct();
     engine::heap_delete(this, sizeof(GpuTimestampSet));

@@ -59,7 +59,7 @@ struct MatrixRowMajor4x3f {
     /// The rotation of a unit quaternion, the translation zero (sead's, products rounded as the game's)
     static MatrixRowMajor4x3f FromQuaternion(const Float4& q);
     /// The rotation between its and the other's at t, their quaternions slerped; the translation zero (sead's
-    /// Matrix34 slerp, math_matrix34_slerp)
+    /// Matrix34 slerp, gsys::SlerpMatrixRotation)
     MatrixRowMajor4x3f SlerpRotation(const MatrixRowMajor4x3f& to, f32 t) const;
 };
 static_assert(sizeof(MatrixRowMajor4x3f) == 0x30);

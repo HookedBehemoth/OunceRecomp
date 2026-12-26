@@ -122,10 +122,10 @@ NN_UTIL_ENUM_FLAGS(PreActorRenderInfoFlag)
 
 struct PreActorRenderInfo {
     /// True when its files are read (the game's)
-    GUEST_CALL(actor_preactor_info_loaded) bool IsLoadFinished() const;
+    GUEST_CALL() bool IsLoadFinished() const;
     /// The placement's opacity while its pre-actor fades in, and its instance's (the instance holds its placement in
     /// pResource; the render info itself is not read)
-    GUEST_REPLACE(actor_preactor_instance_fade) void UpdateInstanceFade(gsys::ModelInstance& instance) const;
+    GUEST_REPLACE() void UpdateInstanceFade(gsys::ModelInstance& instance) const;
 
     const ActorInfo* pInfo = nullptr;   // +0x00
     u8 reserved08[0x38 - 0x08] = {};
@@ -315,7 +315,7 @@ public:
     f32 GetLoadDistanceOwn(const ActorSlot& slot) const;
 
     /// The placement's opacity while its pre-actor fades in, under 1 until it is whole
-    GUEST_VIRTUAL_DEFAULT(0x50, actor_judge_slot_opacity, CalcSlotOpacity) f32 GetSlotOpacity(const ActorSlot& slot) const;
+    GUEST_VIRTUAL_DEFAULT(0x50, CalcSlotOpacity) f32 GetSlotOpacity(const ActorSlot& slot) const;
     /// The default one: whole after ten frames
     f32 CalcSlotOpacity(const ActorSlot& slot) const { return static_cast<f32>(slot.fade) * 0.1f; }
 

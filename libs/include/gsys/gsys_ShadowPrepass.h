@@ -172,9 +172,9 @@ struct ReceiverWithMode : LightDirectionReceiver {
     s32 cascadeCount = 0;   // +0x5f0: not 0: in place of the sun shadow's
     u8 reserved5f4[4] = {};
 
-    /// The frame's textures of the light's direction, with their samplers and targets (pass_shadow_prepass_light)
+    /// The frame's textures of the light's direction, with their samplers and targets
     /// @return the buffer of the main one; null when off
-    GUEST_REPLACE(pass_shadow_prepass_light) agl::RenderBuffer* AllocateTextures(agl::DrawHolder& holder, u32 viewSlot, u32 width, u32 height);
+    GUEST_REPLACE() agl::RenderBuffer* AllocateTextures(agl::DrawHolder& holder, u32 viewSlot, u32 width, u32 height);
     ShadowPrepassRecord& GetRecord(u32 viewSlot) const {
         return reinterpret_cast<ShadowPrepassRecord&>(pRecords[viewSlot < recordCount ? viewSlot : 0]);
     }

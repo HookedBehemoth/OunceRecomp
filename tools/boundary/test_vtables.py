@@ -74,7 +74,7 @@ class FakeGame:
                 self.code[entry + 4 * k] = a64(entry + 4 * k, *op)
         self.entry_set = set(funcs)
         self.jt, self.plt, self.mangled = {}, {}, {}
-        self.labels = {0x80001000: "heap_alloc_ptr"}
+        self.labels = {0x80001000: "engine::heap_alloc"}
         self.mem = pathlib.Path(image_path).read_bytes()
         self.base = base
 

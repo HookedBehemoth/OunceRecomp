@@ -1,5 +1,5 @@
-// What a compaction works with: the jobs, their records and the work area (texheap_mover_construct, texheap_mover_set_work,
-// texheap_mover_destruct)
+// What a compaction works with: the jobs, their records and the work area (agl::HeapMover::Construct,
+// agl::HeapMover::SetWork, agl::HeapMover::Destruct)
 #include <cstring>
 
 #include "agl/agl_CompactibleHeap.h"

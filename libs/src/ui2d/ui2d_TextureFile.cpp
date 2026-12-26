@@ -1,4 +1,4 @@
-// The 2D library's texture files (texdata_load_in_place_a)
+// The 2D library's texture files (ui2d::LoadTextureFile)
 #include "ui2d/ui2d_TextureFile.h"
 
 #include "agl/agl_TextureRegistry.h"

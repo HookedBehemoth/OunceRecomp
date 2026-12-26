@@ -1,6 +1,7 @@
-// A queue thread's loop and a job's run: taken, run, completed and settled (f_836e9140 = thread_resource_calc's loop,
-// f_801b8730, f_801bce70, f_836e9bf0, job_run_on_thread); the engine's runs of a job that tells its group (job_tell_group,
-// job_pool_run) and its groups (job_function_group_tell, job_member_group_tell)
+// A queue thread's loop and a job's run: taken, run, completed and settled (f_836e9140 = engine::ResourceThread::Calc's
+// loop, f_801b8730, f_801bce70, f_836e9bf0, engine::RunJobOnThread); the engine's runs of a job that tells its group
+// (engine::Job::TellGroup, engine::PoolJob::Run) and its groups (engine::JobFunctionGroup::Tell,
+// engine::JobMemberGroup::Tell)
 
 #include "engine/engine_Calls.h"
 #include "engine/engine_Job.h"
@@ -28,7 +29,7 @@ void TellJobGroup(JobGroup& group, JobRunMessage::Info& info) {
         static_cast<JobFunctionGroup&>(group).Tell(info);
     } else if (static_cast<const JobMemberGroup&>(group).IsMemberGroup() ||
                static_cast<const ResourceLoadGroup&>(group).IsResourceLoadGroup()) {
-        // (the resource manager's groups: the engine's code calls their function, resource_load_group_tell, which is
+        // (the resource manager's groups: the engine's code calls their function, engine::ResourceLoadGroup::Tell, which is
         // the member group's with the manager's members inlined)
         static_cast<JobMemberGroup&>(group).Tell(info);
     } else {

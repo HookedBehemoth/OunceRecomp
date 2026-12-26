@@ -19,8 +19,8 @@ struct UniformRing {
 
     /// The bytes in a piece of their own, 0x100 aligned. pData null: nothing is written
     UniformBlock& Allocate(const void* pData, u64 size);
-    /// The same of the game's ring, the block left in pBlock (ubo_ring_16mb)
-    GUEST_REPLACE(ubo_ring_16mb) static void Allocate(UniformBlock*& pBlock, const void* pData, u64 size);
+    /// The same of the game's ring, the block left in pBlock
+    GUEST_REPLACE() static void Allocate(UniformBlock*& pBlock, const void* pData, u64 size);
 
     const void* pVirtuals = nullptr;   // +0x00: the image's
     GPUMemBlockBase memory;        // +0x08
@@ -75,7 +75,7 @@ struct DynamicUniformBlock {
     u64 address = 0;                    // +0x78: the buffer's GPU address
 
     /// Its memory from the heap (null: the thread's), and the buffer over it (counted as the render manager's)
-    GUEST_REPLACE(agl_dynamic_ubo_buffer_init) void Init(sead::Heap* pHeap);
+    GUEST_REPLACE() void Init(sead::Heap* pHeap);
 };
 static_assert(NN_OFFSETOF(DynamicUniformBlock, memory) == 0x08);
 static_assert(NN_OFFSETOF(DynamicUniformBlock, buffer) == 0x48);

@@ -1,4 +1,5 @@
-// The engine's resource of a texture file with one texture (texdata_load_in_place_b, texdata_unload_in_place_b)
+// The engine's resource of a texture file with one texture (agl::TextureFileResource::Create,
+// agl::TextureFileResource::Destroy)
 #include "agl/agl_TextureFileResource.h"
 
 #include "agl/agl_DynamicTextureAllocator.h"

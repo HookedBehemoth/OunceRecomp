@@ -19,7 +19,7 @@ IMAGE_DATA(0x84994b20, const uint64_t[], g_event_link_vtbl);  /* an event reques
 IMAGE_DATA(0x84e9cfa8, struct GameUiSingleton *, g_ui_singleton);   /* the UI singleton (hrhost/game_options.h, +0x500 the option table; GOT slot 0x84c9e2a8) */
 IMAGE_DATA(0x84e9f7ac, uint32_t, g_worker_tls_slot);    /* the TLS slot of the engine's worker index (frame_spine.c) */
 IMAGE_DATA(0x84ea17e8, uint8_t[], g_texture_data_mgr);  /* the agl::TextureDataMgr* (hooks.c: its +0x338 its Replace thread's work pending; GOT slot 0x84ca9bf0) */
-IMAGE_ALIAS(0x83f0ffb0, tera::s_BakeZeros);     /* (0, 0, 0, 0): tera_programs_bake_c's first layer's constant (tera_DrawTargets.cpp) */
+IMAGE_ALIAS(0x83f0ffb0, tera::s_BakeZeros);     /* (0, 0, 0, 0): tera::DrawResources::DrawBake's first layer's constant (tera_DrawTargets.cpp) */
 IMAGE_ALIAS(0x83f28e30, tera::s_BakeOnes);      /* (1, 1, 1, 1): its second layer's */
 IMAGE_FN(0x81502390, f_ndsr_texture_register_cb);   /* an NDSR network's texture callbacks, held in its programs (gsys_SmaaSetup.cpp) */
 IMAGE_FN(0x815023b0, f_ndsr_texture_release_cb);
@@ -44,10 +44,10 @@ IMAGE_DATA(0x84c07b30, const uint64_t[], g_84c07b30);
 IMAGE_FN(0x831e5d50, f_draw_bias_per_shape);             /* the same, taken at 0x80256610 */
 IMAGE_FN(0x83613d40, f_debug_shape_draw);                /* the same, taken at 0x8027e50c */
 IMAGE_FN(0x80664580, f_vfx_gsys_bind);                   /* the effects' bind function, compared with at 0x8027ca90 */
-IMAGE_FN(0x806ae3a0, f_static_shadow_bias);              /* a pass key's delegate, taken at 0x80664000 */
+IMAGE_FN(0x806ae3a0, f_gsys_LocalShadowManager_DrawStaticBiasPerShape);              /* a pass key's delegate, taken at 0x80664000 */
 IMAGE_FN(0x802910a0, f_pass_vegetation_compute);   /* members of the scene, registered with the pipeline's lists by gfx_module_init_register */
 IMAGE_FN(0x802771e0, f_pass_water_depth_copy);
-IMAGE_FN(0x806602e0, f_pass_scene_pipeline_entry);
+IMAGE_FN(0x806602e0, f_gsys_ColorCopyPass_DrawScenePhase);
 IMAGE_FN(0x802740c0, f_pass_vrs_bilateral);
 IMAGE_FN(0x80697370, f_pass_copy_color_buffer);
 /* what libs compares function objects and virtual functions with (engine_Calls.h Addresses) */
@@ -82,9 +82,9 @@ IMAGE_ALIAS(0x84e9fc58, agl::detail::s_pMemoryPoolHeapMgr);   /* the gsys GPU he
 IMAGE_ALIAS(0x84c17248, engine::pHolderBaseVtable);
 IMAGE_ALIAS(0x84c17108, engine::pGraphicsDeviceVtable);
 IMAGE_ALIAS(0x84c171f8, engine::pGraphicsDelegateVtable);
-IMAGE_FN(0x8055a250, f_model_texture_changed);          /* engine::addresses.pModelTextureChanged */
+IMAGE_FN(0x8055a250, f_gsys_OnModelTextureChanged);          /* engine::addresses.pModelTextureChanged */
 IMAGE_FN(0x834905e0, f_gfx_device_delegate_nothing);   /* engine::addresses.pGraphicsDeviceNoOp */
-IMAGE_ALIAS(0x84e9f380, agl::s_pFrameworkName);   /* the framework's name sead_device_queue_pools keeps */
+IMAGE_ALIAS(0x84e9f380, agl::s_pFrameworkName);   /* the framework's name agl::PrimaryQueue::Create keeps */
 IMAGE_ALIAS(0x84c17068, engine::pWindowFrameBufferVtable);
 IMAGE_ALIAS(0x84d66f00, engine::pNvnProcSlots);   /* pfn_nvnDeviceBuilderSetDefaults, the first of 735 */
 IMAGE_FN(0x80058cd0, f_nv_graphics_allocate);   /* engine::addresses.pGraphicsAllocate */
@@ -93,9 +93,9 @@ IMAGE_FN(0x8348c540, f_nv_graphics_reallocate);   /* engine::addresses.pGraphics
 IMAGE_FN(0x8348c570, f_nv_devtools_allocate);   /* engine::addresses.pDevtoolsAllocate */
 IMAGE_FN(0x8348c590, f_nv_devtools_free);   /* engine::addresses.pDevtoolsFree */
 IMAGE_FN(0x8348c5a0, f_nv_devtools_reallocate);   /* engine::addresses.pDevtoolsReallocate */
-IMAGE_FN(0x800ae150, f_frame_present_thread_proc);   /* engine::addresses.pPresentThreadMethod */
+IMAGE_FN(0x800ae150, f_agl_DisplayFrame_RunPresentThread);   /* engine::addresses.pPresentThreadMethod */
 IMAGE_ALIAS(0x84c16950, engine::pPresentDelegateVtable);
-IMAGE_ALIAS(0x84c1afe0, engine::pDriverQueuesVtable);   /* slot 0 driver_queues_destruct */
+IMAGE_ALIAS(0x84c1afe0, engine::pDriverQueuesVtable);   /* slot 0 agl::driver::DriverQueues::Destruct */
 IMAGE_ALIAS(0x84c1ae88, engine::pCopyListVtable);   /* the render manager's copy list */
 IMAGE_ALIAS(0x84c1ae50, engine::pOwnControlListVtable);   /* a command list with its own control memory (GOT slot 0x84cb4fe8) */
 IMAGE_ALIAS(0x84c22808, engine::pLayerListVtable);        /* the list recorder's lists (GOT slot 0x84cb5850) */
@@ -137,14 +137,14 @@ IMAGE_ALIAS(0x83e41ad8, engine::pDivide32Vertices);
 IMAGE_ALIAS(0x83e41f6c, engine::pDivide64Vertices);
 IMAGE_ALIAS(0x84ea1878, agl::s_pBlitOverlay);
 IMAGE_ALIAS(0x83f04f8c, engine::pEmptyString);
-IMAGE_ALIAS(0x83dfcc22, engine::pUnloadJobName);          /* "Unload" (resource_mgr_submit_unloads) */
-IMAGE_ALIAS(0x83d88ff5, engine::pUnloadForSyncJobName);   /* "Unload(ForSync)" (job_release_handle) */
-IMAGE_ALIAS(0x83cfc9e5, engine::pLoadForSyncJobName);     /* "Load(ForSync)" (resource_mgr_request) */
-IMAGE_ALIAS(0x83defa53, engine::pClearCacheJobName);      /* "ClearCache" (resource_unit_queue_release) */
-IMAGE_ALIAS(0x83e09a72, engine::pClearCachesJobName);     /* "ClearCaches" (resource_mgr_allocate_unit) */
+IMAGE_ALIAS(0x83dfcc22, engine::pUnloadJobName);          /* "Unload" (engine::res::ResourceMgr::SubmitUnloads) */
+IMAGE_ALIAS(0x83d88ff5, engine::pUnloadForSyncJobName);   /* "Unload(ForSync)" (engine::res::HandleJob::ReleaseHandle) */
+IMAGE_ALIAS(0x83cfc9e5, engine::pLoadForSyncJobName);     /* "Load(ForSync)" (engine::res::ResourceMgr::RequestLoad) */
+IMAGE_ALIAS(0x83defa53, engine::pClearCacheJobName);      /* "ClearCache" (engine::res::ResourceUnit::QueueRelease) */
+IMAGE_ALIAS(0x83e09a72, engine::pClearCachesJobName);     /* "ClearCaches" (engine::res::ResourceMgr::AllocateUnit) */
 IMAGE_ALIAS(0x84ea1c80, engine::pDefaultCamera);
 IMAGE_ALIAS(0x84ea1bd0, engine::pDefaultProjection);
-IMAGE_FN(0x83613900, f_layer_3d_draw_method);   /* engine::addresses.pLayer3dDrawMethod */
+IMAGE_FN(0x83613900, f_gsys_DrawLayer3D);   /* engine::addresses.pLayer3dDrawMethod */
 IMAGE_ALIAS(0x83cfc411, engine::pConstantsBlockName);
 IMAGE_ALIAS(0x84ea1888, agl::record::s_pSystemConstants);
 IMAGE_ALIAS(0x84c1ffe0, engine::pColorTargetVirtuals);
@@ -153,7 +153,7 @@ IMAGE_ALIAS(0x84ea1470, agl::s_pUniformRing);
 IMAGE_ALIAS(0x84e9fc78, agl::s_pFrameCounter);
 IMAGE_ALIAS(0x84ea17f0, agl::s_DefaultClearValues);
 IMAGE_FN(0x831fa490, f_vfx_callback_nothing);   /* engine::addresses.pVfxNoCallback */
-IMAGE_FN(0x831fa4a0, f_job_sync_water_wait);   /* engine::addresses.pWaterEffectsWait */
+IMAGE_FN(0x831fa4a0, f_gsys_WaitForEffectLists);   /* engine::addresses.pWaterEffectsWait */
 IMAGE_FN(0x82c01120, f_draw_delegate_gate_slot58);   /* engine::addresses.pFoliageShapeDraw */
 IMAGE_ALIAS(0x84c22bd8, engine::pCylinderQueryVtable);
 IMAGE_ALIAS(0x84c22c58, engine::pBoxQueryVtable);
@@ -179,15 +179,15 @@ IMAGE_ALIAS(0x84e423a0, game::foliage::ResStoneList::s_pType);
 IMAGE_ALIAS(0x84e42068, game::foliage::ResMossList::s_pType);
 IMAGE_ALIAS(0x84e424f0, game::foliage::ResTurfList::s_pType);
 IMAGE_ALIAS(0x84e41f20, game::foliage::ResForestList::s_pType);
-IMAGE_ALIAS(0x84e420b0, gsys::s_pFoliageBranchNodeTreeType);   /* the foliage's ResNodeTreeShootBranch type object (vegetation_res_lists_load) */
-IMAGE_ALIAS(0x84e420f8, gsys::s_pFoliageLeafNodeTreeType);   /* the foliage's ResNodeTreeShootLeaf type object (vegetation_res_lists_load) */
-IMAGE_ALIAS(0x84e421d0, gsys::s_pFoliageLeafShapeType);   /* the foliage's ResShootLeafShape type object (vegetation_res_lists_load) */
-IMAGE_ALIAS(0x84e42188, gsys::s_pFoliageBranchShapeType);   /* the foliage's ResShootBranchShape type object (vegetation_res_lists_load) */
+IMAGE_ALIAS(0x84e420b0, gsys::s_pFoliageBranchNodeTreeType);   /* the foliage's ResNodeTreeShootBranch type object (gsys::VegetationManager::LoadResLists) */
+IMAGE_ALIAS(0x84e420f8, gsys::s_pFoliageLeafNodeTreeType);   /* the foliage's ResNodeTreeShootLeaf type object (gsys::VegetationManager::LoadResLists) */
+IMAGE_ALIAS(0x84e421d0, gsys::s_pFoliageLeafShapeType);   /* the foliage's ResShootLeafShape type object (gsys::VegetationManager::LoadResLists) */
+IMAGE_ALIAS(0x84e42188, gsys::s_pFoliageBranchShapeType);   /* the foliage's ResShootBranchShape type object (gsys::VegetationManager::LoadResLists) */
 IMAGE_ALIAS(0x84ea2758, gsys::s_NoBindingEntry);
 IMAGE_ALIAS(0x84df43d0, engine::pCubeQueryType);
-/* the terrain drawer unit's type object and its vtable (tera_scene_view_refresh's cast; GOT slots 0x84cac558, 0x84cac568) */
+/* the terrain drawer unit's type object and its vtable (tera::Scene::ViewRefresh's cast; GOT slots 0x84cac558, 0x84cac568) */
 IMAGE_ALIAS(0x84e97e90, engine::pTeraDrawerUnitType);
-/* the model unit's type object (model_unit_type_cast, cull_cpu_shapes) and its base's, each with the vtable it is made of */
+/* the model unit's type object (gsys::ModelUnit::CastOwn, gsys::CullModel) and its base's, each with the vtable it is made of */
 IMAGE_ALIAS(0x84e41c70, engine::pModelUnitType);
 IMAGE_ALIAS(0x84b41d80, engine::pModelUnitTypeVtable);
 IMAGE_ALIAS(0x84e41c80, engine::pModelUnitBaseType);
@@ -199,7 +199,7 @@ IMAGE_ALIAS(0x84bfbe30, engine::pTeraDrawerUnitTypeVtable);
 IMAGE_ALIAS(0x849a5638, engine::pCubeQueryTypeVtable);
 IMAGE_ALIAS(0x84e492e8, engine::pBakeLightResourceType);      /* the bake light file's resource class's description (GOT slot 0x84ca5840) */
 IMAGE_ALIAS(0x84b38c40, engine::pBakeLightResourceTypeVtable);   /* its table (GOT slot 0x84ca2ac0) */
-IMAGE_ALIAS(0x84ea1d38, engine::pViewBlockOwnerType);         /* the type object shape_item_view_blocks_write casts its owner to (GOT slot 0x84cb5990) */
+IMAGE_ALIAS(0x84ea1d38, engine::pViewBlockOwnerType);         /* the type object gsys::ViewBlockShapeItem::WriteViewBlocks casts its owner to (GOT slot 0x84cb5990) */
 IMAGE_ALIAS(0x84c234f0, engine::pViewBlockOwnerTypeVtable);   /* its table (the static holds 0x84c23500) */
 IMAGE_ALIAS(0x84d61fcc, engine::pDeviceDepthScale);
 IMAGE_ALIAS(0x84e9f6bc, engine::pDeviceDepthOffset);
@@ -319,7 +319,7 @@ IMAGE_ALIAS(0x84e9f2b0, sead::s_MethodTreeMgrType);
 IMAGE_ALIAS(0x84e9f320, agl::s_FrameMeter);           /* a sead singleton the frame body reads (GOT slot 0x84cb4840) */
 IMAGE_ALIAS(0x84e415f0, agl::s_TickFrequency);        /* the tick frequency's static, and its guard */
 IMAGE_ALIAS(0x84e415f8, agl::s_TickFrequencyGuard);
-IMAGE_ALIAS(0x84d61fc8, agl::s_GlobalStep);           /* the global step frame_global_step stores */
+IMAGE_ALIAS(0x84d61fc8, agl::s_GlobalStep);           /* the global step agl::DisplayFrame::RunFrame stores */
 IMAGE_ALIAS(0x84eb50a8, engine::pCameraNameOwner);
 IMAGE_ALIAS(0x84baab18, engine::pLightSelectCopy);
 IMAGE_ALIAS(0x84baaa70, engine::pLightUpdateView);
@@ -335,55 +335,55 @@ IMAGE_ALIAS(0x84baa3b0, engine::pEmptySmaaOutput);
 IMAGE_ALIAS(0x84babcf8, engine::pMemberCallbackVirtuals);
 IMAGE_ALIAS(0x84d611dc, gsys::s_FoliageLodBands);
 IMAGE_ALIAS(0x84ea1dd0, engine::pGpuTimes);
-IMAGE_FN(0x836cf230, f_perf_item_draw);   /* engine::addresses.pGpuTimesItemDraw */
+IMAGE_FN(0x836cf230, f_gsys_DrawGpuTimesItem);   /* engine::addresses.pGpuTimesItemDraw */
 IMAGE_FN(0x836cfac0, f_layer_item_method_nothing);   /* engine::addresses.pEmptyItemMethod */
-IMAGE_ALIAS(0x84c36b98, engine::pPerfItemDelegateVtable);   /* the "Perf" layer item's delegate's (slot 0 dynres_gpu_timestamps) */
+IMAGE_ALIAS(0x84c36b98, engine::pPerfItemDelegateVtable);   /* the "Perf" layer item's delegate's (slot 0 agl::lyr::LayerItemCall::InvokeGpuTimesItem) */
 IMAGE_ALIAS(0x84c226e0, engine::pLayerItemVtable);   /* agl::lyr::LayerItem's (GOT slot 0x84cac520 holds 0x84c226d0) */
 IMAGE_ALIAS(0x84c228c8, engine::pLayerRendererArgVtable);   /* agl::lyr::LayerRenderer::InitArg's (GOT slot 0x84cb5858 holds 0x84c228b8) */
 IMAGE_ALIAS(0x84e9f680, engine::pControllerMgr);   /* sead::ControllerMgr's instance* (GOT slot 0x84ca1b48) */
 IMAGE_ALIAS(0x84c85aa0, engine::pMovieRendererVtable);
-IMAGE_ALIAS(0x84baa028, engine::pGpuMemBlockVirtuals);  /* agl's GPU memory block's table ([GOT 0x84ca9c98] + 0x10: gpu_mem_block_new, f_80521e20, gpu_calc_block_create) */
+IMAGE_ALIAS(0x84baa028, engine::pGpuMemBlockVirtuals);  /* agl's GPU memory block's table ([GOT 0x84ca9c98] + 0x10: agl::NewGPUMemBlock, f_80521e20, gsys::LightProbeStorage::Create) */
 IMAGE_ALIAS(0x84baa038, engine::pGpuMemBlockVtable);    /* an empty layer item method, which the item's delegate skips */
-IMAGE_ALIAS(0x84c21b78, engine::pVertexBufferVirtuals);  /* agl_vertex_buffer_destruct's table */
-IMAGE_ALIAS(0x84c21b98, engine::pIndexStreamVirtuals);   /* agl_index_stream_destruct's table */
-IMAGE_ALIAS(0x84c20228, engine::pVertexArrayVirtuals);    /* agl_vertex_array_destruct's table */
-IMAGE_ALIAS(0x84c22b88, engine::pOcclusionQueryVirtuals); /* agl_occlusion_query_destruct's table */
-IMAGE_ALIAS(0x84c22d28, engine::pOcclusionQueryMemoryVirtuals); /* the reports' block's table (occlusion_query_alloc) */
-IMAGE_ALIAS(0x83e246b4, engine::pOcclusionQueryName);   /* "agl::cull::OcclusionQuery" (occlusion_query_alloc) */
+IMAGE_ALIAS(0x84c21b78, engine::pVertexBufferVirtuals);  /* agl::VertexBuffer::Destruct's table */
+IMAGE_ALIAS(0x84c21b98, engine::pIndexStreamVirtuals);   /* agl::IndexStream::Destruct's table */
+IMAGE_ALIAS(0x84c20228, engine::pVertexArrayVirtuals);    /* agl::VertexArray::Destruct's table */
+IMAGE_ALIAS(0x84c22b88, engine::pOcclusionQueryVirtuals); /* agl::OcclusionQuery::Destruct's table */
+IMAGE_ALIAS(0x84c22d28, engine::pOcclusionQueryMemoryVirtuals); /* the reports' block's table (gsys::QueryBlock::Allocate) */
+IMAGE_ALIAS(0x83e246b4, engine::pOcclusionQueryName);   /* "agl::cull::OcclusionQuery" (gsys::QueryBlock::Allocate) */
 IMAGE_ALIAS(0x84d64548, gsys::s_UnitScale);           /* the world's unit scale (1; the system task's prepare sets it) */
-IMAGE_ALIAS(0x84ea2998, gsys::s_pArenaSlots);           /* the arenas' slots (cull_arena_commit, the render jobs' scratch; GOT slot 0x84cb5a10) */
+IMAGE_ALIAS(0x84ea2998, gsys::s_pArenaSlots);           /* the arenas' slots (gsys::CommitCullArena, the render jobs' scratch; GOT slot 0x84cb5a10) */
 IMAGE_ALIAS(0x84ea2cd0, gsys::s_OwnerlessDistanceRule);  /* 1: an instance with no LOD owner takes its LOD from its view depth (the instance culls' LOD choice) */
-IMAGE_ALIAS(0x84ea2cc8, gsys::s_pQueryPool);            /* the occlusion queries' pool (cull_query_rotate, cull_query_block_alloc's callers) */
+IMAGE_ALIAS(0x84ea2cc8, gsys::s_pQueryPool);            /* the occlusion queries' pool (cull_query_rotate, gsys::AllocQueryBlock's callers) */
 /* the sun shadow's cull class functions (sun_shadow_cascade_ranges stores a pair by the bounding calc type; the cull
    compares with the plane tests' GOT slots 0x84cb5920 / 0x84cb5928, which hold their code as the game calls it) */
-IMAGE_ALIAS(0x84c229a8, engine::pGpuTimestampSetVirtuals); /* agl_gpu_timestamp_set_destruct's table */
+IMAGE_ALIAS(0x84c229a8, engine::pGpuTimestampSetVirtuals); /* gsys::GpuTimestampSet::Destruct's table */
 IMAGE_ALIAS(0x84c1af40, engine::pGpuTimestampMemoryVirtuals); /* its memory block's (0x84c1af30 + 0x10) */
-IMAGE_ALIAS(0x84c1aa90, engine::pGPUMemBlockVirtuals);   /* agl::GPUMemBlockBase's, which agl_memory_pool_destruct stores */
-IMAGE_ALIAS(0x84c1ab20, engine::pPoolHeapVirtuals);        /* vt_gpu_pool_heap, which gpu_pool_create stores */
+IMAGE_ALIAS(0x84c1aa90, engine::pGPUMemBlockVirtuals);   /* agl::GPUMemBlockBase's, which agl::GPUMemBlockBase::Destruct stores */
+IMAGE_ALIAS(0x84c1ab20, engine::pPoolHeapVirtuals);        /* vt_gpu_pool_heap, which agl::detail::MemoryPoolHeapGroup::CreateBlock stores */
 IMAGE_ALIAS(0x84c1abe8, engine::pPoolHeapFixedVirtuals);   /* vt_gpu_pool_heap_fixed */
 IMAGE_ALIAS(0x84c1ac50, engine::pPoolHeapRangedVirtuals);  /* vt_gpu_pool_heap_ranged */
-IMAGE_ALIAS(0x84c1ab88, engine::pPoolHeapGroupVirtuals);   /* gpu_pool_group_lock stores it: +0 gpu_pool_group_destruct, +8 the deleting one */
-IMAGE_ALIAS(0x83d471ad, engine::pPoolRangeHeapName);       /* "gpu": the range heap's name gpu_pool_create gives */
-IMAGE_ALIAS(0x83e26a1c, engine::pUnknownName);             /* "Unknown": the pool name of texture_sampler_create_rgba16f's block */
-IMAGE_ALIAS(0x83e3e954, engine::pTextureJpgInitializerName);   /* "agl::utl::TextureDataInitializerJPG": texdata_init_jpg's blocks' name */
-IMAGE_ALIAS(0x84c20150, engine::pHeapMemoryResourceVirtuals);  /* a sead heap's nn::MemoryResource adapter (texdata_init_jpg's decoder) */
+IMAGE_ALIAS(0x84c1ab88, engine::pPoolHeapGroupVirtuals);   /* agl::detail::MemoryPoolHeapMgr::LockGroup stores it: +0 agl::detail::MemoryPoolHeapGroup::Destruct, +8 the deleting one */
+IMAGE_ALIAS(0x83d471ad, engine::pPoolRangeHeapName);       /* "gpu": the range heap's name agl::detail::MemoryPoolHeapGroup::CreateBlock gives */
+IMAGE_ALIAS(0x83e26a1c, engine::pUnknownName);             /* "Unknown": the pool name of agl::TextureSamplerData::CreateRgba16Float's block */
+IMAGE_ALIAS(0x83e3e954, engine::pTextureJpgInitializerName);   /* "agl::utl::TextureDataInitializerJPG": agl::utl::InitializeTextureFromJpg's blocks' name */
+IMAGE_ALIAS(0x84c20150, engine::pHeapMemoryResourceVirtuals);  /* a sead heap's nn::MemoryResource adapter (agl::utl::InitializeTextureFromJpg's decoder) */
 IMAGE_ALIAS(0x84c2f440, engine::pModelShaderSetVirtuals);
-IMAGE_ALIAS(0x84c2a1e0, engine::pModelResourceVirtuals);             /* gsys::ModelResource's table (model_resource_destruct) */
+IMAGE_ALIAS(0x84c2a1e0, engine::pModelResourceVirtuals);             /* gsys::ModelResource's table (gsys::ModelResource::Destruct) */
 IMAGE_ALIAS(0x84c2a208, engine::pModelResourceSecondVirtuals);       /* its second base's table in it */
 IMAGE_ALIAS(0x84c23828, engine::pModelResourceSecondBaseVirtuals);   /* the second base's own table, stored at the end */
 IMAGE_ALIAS(0x84c2a230, engine::pModelResourceMemberVirtuals);       /* the table its members +0x280, +0x288 get at the end */
-IMAGE_ALIAS(0x84c28878, engine::pModelResourceBufferVirtuals);       /* the table its members +0xa0, +0xc0 get at the end */      /* gsys::ModelShaderSet's table (model_shader_set_destruct stores it) */
-IMAGE_ALIAS(0x83dae026, engine::pDynamicUniformBlockName); /* "agl::detail::DynamicUniformBlock" (agl_dynamic_ubo_buffer_init) */
-IMAGE_ALIAS(0x84c201c0, engine::pUniformBlockVirtuals); /* vt_uniform_block (GOT slot 0x84cb56f0 + 0x10): the blocks tera_scene_init makes */
-IMAGE_ALIAS(0x84b4a8f8, engine::pFrustumVirtuals);       /* sead::Frustum's (GOT slot 0x84ca49f8 + 0x10): the cameras ubo_view_env_blocks_create makes */
-IMAGE_ALIAS(0x84c29820, engine::pEnvWriteDummyVirtuals); /* sead::DummyDelegate1's, an environment block's empty write delegate (ubo_view_env_blocks_create) */
+IMAGE_ALIAS(0x84c28878, engine::pModelResourceBufferVirtuals);       /* the table its members +0xa0, +0xc0 get at the end */      /* gsys::ModelShaderSet's table (gsys::ModelShaderSet::Destruct stores it) */
+IMAGE_ALIAS(0x83dae026, engine::pDynamicUniformBlockName); /* "agl::detail::DynamicUniformBlock" (agl::DynamicUniformBlock::Init) */
+IMAGE_ALIAS(0x84c201c0, engine::pUniformBlockVirtuals); /* vt_uniform_block (GOT slot 0x84cb56f0 + 0x10): the blocks tera::Scene::Init makes */
+IMAGE_ALIAS(0x84b4a8f8, engine::pFrustumVirtuals);       /* sead::Frustum's (GOT slot 0x84ca49f8 + 0x10): the cameras gsys::CreateViewBlocks makes */
+IMAGE_ALIAS(0x84c29820, engine::pEnvWriteDummyVirtuals); /* sead::DummyDelegate1's, an environment block's empty write delegate (gsys::CreateViewBlocks) */
 IMAGE_ALIAS(0x84ea2780, gsys::s_pPipelineManager);      /* the render pipelines' manager (GOT slot 0x84ca9cc0) */
 IMAGE_ALIAS(0x84ea25f0, gsys::s_pSceneViewLayout);      /* the scene views' shared layout (GOT slot 0x84cb5a08) */
 IMAGE_ALIAS(0x84ea285c, gsys::s_SystemTextureIds);      /* the 44 system textures' ids, as the views' texture tables look them up */
-IMAGE_ALIAS(0x84c1aab0, engine::pStorageBlockVirtuals); /* vt_shader_storage_block (GOT slot 0x84cb4fc0 + 0x10): the foliage load's blocks, the depth picks' results blocks (gpu_result_block_b_create) */
-IMAGE_ALIAS(0x84b44780, engine::pStorageBlockListVirtuals); /* a ring of storage blocks' table (GOT slot 0x84ca3428 + 0x10): cull_task_block_create's */
-IMAGE_ALIAS(0x83f0ff94, engine::pMeshPlacementRecordCounts); /* {5120, 65536, 4096}: cull_gpu_results_create's records by index */
-IMAGE_ALIAS(0x83d9606e, engine::pTeraSceneHeapName);    /* "tera::Scene" (tera_scene_init's heap) */
+IMAGE_ALIAS(0x84c1aab0, engine::pStorageBlockVirtuals); /* vt_shader_storage_block (GOT slot 0x84cb4fc0 + 0x10): the foliage load's blocks, the depth picks' results blocks (gsys::DepthPicks::Create) */
+IMAGE_ALIAS(0x84b44780, engine::pStorageBlockListVirtuals); /* a ring of storage blocks' table (GOT slot 0x84ca3428 + 0x10): gsys::FoliageUnitRecord::CreateTaskBlocks's */
+IMAGE_ALIAS(0x83f0ff94, engine::pMeshPlacementRecordCounts); /* {5120, 65536, 4096}: gsys::FoliageMeshPlacement::Create's records by index */
+IMAGE_ALIAS(0x83d9606e, engine::pTeraSceneHeapName);    /* "tera::Scene" (tera::Scene::Init's heap) */
 IMAGE_ALIAS(0x84c2bb68, engine::pDebugMemberShapeDraw);
 IMAGE_ALIAS(0x84baa450, engine::pMemberShapeDraw);
 IMAGE_ALIAS(0x84c1b298, engine::pCubeFilterVirtuals);
@@ -395,15 +395,15 @@ IMAGE_ALIAS(0x83e79c88, engine::pGfxAddressModes);
 IMAGE_ALIAS(0x83e7a420, engine::pGfxComparisonFunctions);
 IMAGE_ALIAS(0x83e7a994, engine::pGfxReductionFilters);
 IMAGE_ALIAS(0x83e7a9a0, engine::pGfxBorderColors);
-/* nn::gfx's program members of a shader variation, in the order it takes them (gfx_shader_binary_pool_init: the first) */
+/* nn::gfx's program members of a shader variation, in the order it takes them (nn::gfx::ResShaderContainer::Initialize: the first) */
 IMAGE_ALIAS(0x84cf0008, engine::pGfxVariationProgramOffsets);
-/* gfx_shader_initialize's compile from source (libs/src/gfx/gfx_Shader.cpp): its static mutex, the mutex's guard, the
+/* nn::gfx::InitializeShader's compile from source (libs/src/gfx/gfx_Shader.cpp): its static mutex, the mutex's guard, the
    mutex's destructor (the thunk of nn::os::FinalizeMutex it registers) and the executable's DSO handle */
 IMAGE_ALIAS(0x84cf0030, nn::gfx::detail::s_ShaderCompileMutex);
 IMAGE_ALIAS(0x84d68648, nn::gfx::detail::s_ShaderCompileMutexGuard);
 IMAGE_FN(0x812c5670, f_gfx_shader_compile_mutex_finalize);   /* engine::addresses.pShaderCompileMutexFinalize */
 IMAGE_ALIAS(0x848801b8, engine::pDsoHandle);
-/* agl::ShaderProgram's vtable (GOT slot 0x84cb56d8 + 0x10): sharcb_programs_build's programs, shader_program_dtor */
+/* agl::ShaderProgram's vtable (GOT slot 0x84cb56d8 + 0x10): agl::ShaderProgramArchive::CreateWithOption's programs, agl::ShaderProgram::Destroy */
 IMAGE_ALIAS(0x84c20090, engine::pShaderProgramVirtuals);
 IMAGE_ALIAS(0x84c200b0, engine::pShaderVariationsVirtuals);
 IMAGE_ALIAS(0x83f47b44, agl::s_TextureFormatInfos);
@@ -412,14 +412,14 @@ IMAGE_ALIAS(0x83f47554, agl::s_FormatSwizzles);
 IMAGE_ALIAS(0x84e9f6c0, agl::s_GraphicsDepthMode);
 IMAGE_ALIAS(0x84d65880, agl::lyr::s_ProfilerColors);
 IMAGE_ALIAS(0x84e9f7ac, gsys::s_CoreIndexSlot);
-IMAGE_ALIAS(0x84eb7e50, agl::s_RequestLogSlot);   /* texres_note_requested_path reads it, f_80e4e6e0 allocates it */
+IMAGE_ALIAS(0x84eb7e50, agl::s_RequestLogSlot);   /* agl::NoteRequestedPath reads it, f_80e4e6e0 allocates it */
 IMAGE_ALIAS(0x84eb7648, gsys::s_pVolumeFogHistorySource);
 IMAGE_ALIAS(0x84c2b9f0, engine::pLayer3DVirtuals);
 IMAGE_ALIAS(0x84c17078, engine::pWindowBufferVirtuals);
 IMAGE_ALIAS(0x84c18c70, engine::pPerspectiveVirtuals);
 IMAGE_ALIAS(0x84c18d70, engine::pFrustumProjectionVirtuals);
 IMAGE_ALIAS(0x84c18df0, engine::pDirectProjectionVirtuals);
-/* the render pipeline's build (gsys_RenderPipelineBuild.cpp, job_list_build_b) */
+/* the render pipeline's build (gsys_RenderPipelineBuild.cpp, gsys::RenderPipeline::Build) */
 IMAGE_ALIAS(0x84c2f530, engine::pModelUnitBaseVtable);
 IMAGE_ALIAS(0x84c30448, engine::pModelEventHandlerVtable);
 IMAGE_ALIAS(0x84c28cc8, engine::pModelUnitVtable);
@@ -562,9 +562,9 @@ IMAGE_ALIAS(0x84ea2fe0, engine::res::s_pResourceMgr);         /* the resource sy
 IMAGE_ALIAS(0x84ea2f18, engine::res::s_pResourceListener);    /* its listener* (also the manager's +0x40; GOT slot 0x84cb5fa8) */
 IMAGE_ALIAS(0x84ea17e8, agl::s_pTextureDataMgr);              /* the TextureDataMgr* (GOT slot 0x84ca9bf0) */
 IMAGE_ALIAS(0x84eb0eb0, agl::s_pTexResMgrHolder);             /* the TextureResourceMgr's holder* (GOT slot 0x84ca9c10) */
-IMAGE_ALIAS(0x83d55462, gsys::pBakeTextureHolderName);        /* "NBake" (bake_records_textures_request) */
+IMAGE_ALIAS(0x83d55462, gsys::pBakeTextureHolderName);        /* "NBake" (gsys::BakeRecordRange::RequestTextures) */
 IMAGE_ALIAS(0x84ea1db0, agl::detail::s_pDrawFilter);               /* the draw filter's instance (GOT slot 0x84cb59c8) */
-IMAGE_ALIAS(0x84ea1d90, agl::s_pScratchHeap);                 /* the texture work's scratch heap* (GOT slot 0x84ca9cb0); its +0x10 has sharcb_programs_build set up the source archive, its +0x80 the actor models' allocation context */
+IMAGE_ALIAS(0x84ea1d90, agl::s_pScratchHeap);                 /* the texture work's scratch heap* (GOT slot 0x84ca9cb0); its +0x10 has agl::ShaderProgramArchive::CreateWithOption set up the source archive, its +0x80 the actor models' allocation context */
 IMAGE_ALIAS(0x84b38d20, engine::res::s_FileLoadArgVirtuals);  /* a file load argument's table (GOT slot 0x84ca2af8, + 0x10) */
 IMAGE_ALIAS(0x84eb0dd0, agl::s_TextureLoadTarget);            /* its +0x30 */
 IMAGE_DATA(0x84e41170, uint64_t, g_binary_resource_class);       /* the binary file resource class's description (GOT slot 0x84ca2ac8) */
@@ -642,17 +642,17 @@ IMAGE_ALIAS(0x84c226a0, agl::s_VertexMemoryVirtuals);        /* the attribute ho
 IMAGE_ALIAS(0x84baaca0, agl::s_IndexMemoryVirtuals);         /* the round primitive shapes' indices */
 IMAGE_ALIAS(0x84c1ae28, agl::s_ImmediateListVirtuals);       /* the render manager's immediate list */
 IMAGE_ALIAS(0x84c1aed0, agl::s_RenderManagerDelegateVirtuals);
-IMAGE_ALIAS(0x84c22888, agl::lyr::s_ListRecorderVirtuals);   /* slot 1 render_dl_buffer_delete */
+IMAGE_ALIAS(0x84c22888, agl::lyr::s_ListRecorderVirtuals);   /* slot 1 agl::lyr::ListRecorder::Delete */
 /* the units (libs/src/engine/engine_ResourceUnit.cpp) */
 /* the defaults the engine's code compares an object's table's function with and runs inline (hrhost/game_resource.cpp) */
-IMAGE_FN(0x81144d30, f_resource_count_ring_drain);
+IMAGE_FN(0x81144d30, f_engine_res_DrainResourceCountRing);
 IMAGE_FN(0x80d5ba70, f_resource_unit_load_of_tag);
-IMAGE_FN(0x836db430, f_resource_second_job_of_tag);
-IMAGE_FN(0x836db800, f_resource_mgr_run_load_job);     /* its members (group +0x360, +0x320, +0x478, +0x380) */
-IMAGE_FN(0x836db580, f_resource_mgr_clear_caches);
-IMAGE_FN(0x801adae0, f_resource_mgr_count_queued);
-IMAGE_FN(0x801bfc10, f_resource_mgr_update);
-IMAGE_FN(0x801b6840, f_resource_mgr_prepare_unit_load);   /* the units' load jobs' group function (libs' PrepareUnitLoad) */
+IMAGE_FN(0x836db430, f_engine_res_RunSecondJobOfTag);
+IMAGE_FN(0x836db800, f_engine_res_ResourceMgr_RunLoadJob);     /* its members (group +0x360, +0x320, +0x478, +0x380) */
+IMAGE_FN(0x836db580, f_engine_res_ResourceMgr_ClearCaches);
+IMAGE_FN(0x801adae0, f_engine_res_ResourceMgr_CountQueuedUnits);
+IMAGE_FN(0x801bfc10, f_hrhost_guest_UpdateResourceMgr);
+IMAGE_FN(0x801b6840, f_engine_res_PrepareResourceUnitLoad);   /* the units' load jobs' group function (libs' PrepareUnitLoad) */
 IMAGE_ALIAS(0x84c37a08, engine::res::s_UnitFileSizeCallVirtuals);   /* the units' path calls' tables (UnitPathCall) */
 IMAGE_ALIAS(0x84c37a40, engine::res::s_UnitLoadCallVirtuals);
 IMAGE_ALIAS(0x84c37a78, engine::res::s_UnitFindCallVirtuals);
@@ -674,7 +674,7 @@ IMAGE_ALIAS(0x84c373d8, engine::res::s_ClearCachesTagVirtuals);    /* the cache 
 IMAGE_ALIAS(0x83cfdd43, engine::res::s_EmptyPath);                 /* an empty string */
 IMAGE_ALIAS(0x84ea3028, engine::res::s_UnitTreeMutex);             /* the units' trees' lock (recursive) */
 IMAGE_ALIAS(0x84ea3048, engine::res::s_UnitHeapMutex);             /* the lock of the units' kinds and heaps */
-IMAGE_ALIAS(0x84c797e0, agl::s_RetryThreadCallVirtuals);   /* texres_init's +0x258 member call table */
+IMAGE_ALIAS(0x84c797e0, agl::s_RetryThreadCallVirtuals);   /* agl::TexResMgr::Initialize's +0x258 member call table */
 IMAGE_ALIAS(0x84c188d0, agl::s_DelegateThreadVirtuals);    /* sead::DelegateThread's table (f_8069db80) */
 IMAGE_ALIAS(0x84c79830, agl::s_TexResOwnerVirtuals);       /* the manager's owner (+0x288) */
 IMAGE_ALIAS(0x84c78010, tera::s_MoveOrderVirtuals);        /* the terrain's compactions' order's table (vt_tera_move_comparator) */
@@ -682,13 +682,13 @@ IMAGE_ALIAS(0x84c78010, tera::s_MoveOrderVirtuals);        /* the terrain's comp
 IMAGE_ALIAS(0x84ea17d8, agl::s_pTextureDataMgrHolder);        /* the manager's holder (a sead::IDisposer at its +0x430) */
 IMAGE_ALIAS(0x84c1fc48, agl::s_TextureDataMgrHolderVirtuals); /* its table (f_80d322a0, f_83536e30) */
 IMAGE_ALIAS(0x84c1fc68, agl::s_ThreadCallVirtuals);           /* sead's member call table of the Replace thread's call (+0x310) */
-IMAGE_FN(0x83537580, f_texdata_replace_thread);               /* the Replace thread's call (+0x310): libs' OnReplaceMessage */
-IMAGE_FN(0x807da3f0, f_texheap_compaction_thread);            /* the Compaction thread's call (+0x2e0) */
+IMAGE_FN(0x83537580, f_agl_TextureDataMgr_OnReplaceMessage);               /* the Replace thread's call (+0x310): libs' OnReplaceMessage */
+IMAGE_FN(0x807da3f0, f_agl_TextureDataMgr_OnCompactionMessage);            /* the Compaction thread's call (+0x2e0) */
 IMAGE_FN(0x8379a800, f_pool_allocator_range_malloc);          /* agl::MemoryPoolAllocatorMgr's callbacks, held in its NumberLineAllocator */
 IMAGE_FN(0x8379a820, f_pool_allocator_range_free);
-IMAGE_FN(0x83ad18e0, f_texres_retry_thread);                  /* the texture manager's retry thread's call (+0x258): libs' OnRetryMessage */
+IMAGE_FN(0x83ad18e0, f_agl_TexResMgr_OnRetryMessage);                  /* the texture manager's retry thread's call (+0x258): libs' OnRetryMessage */
 /* aglTextureDataMgr::CompactibleHeap (libs/src/agl/agl_CompactibleHeap.cpp) */
-IMAGE_ALIAS(0x84c1fcb8, agl::s_CompactibleHeapVirtuals);      /* its table (texheap_compactible_create) */
-IMAGE_ALIAS(0x84c17bd0, agl::s_HeapBaseVirtuals);             /* its base's table (texheap_construct, texheap_destroy) */
-IMAGE_ALIAS(0x84c22988, tera::s_ResourceDataVirtuals);        /* tera's resource data (tera_resource_data_construct) */
-IMAGE_DATA(0x84ea14a4, uint32_t, g_texture_pool_page);        /* the memory pools' page (agl_texture_heap_create, texdata_replace_start) */
+IMAGE_ALIAS(0x84c1fcb8, agl::s_CompactibleHeapVirtuals);      /* its table (agl::CompactibleHeap::Create) */
+IMAGE_ALIAS(0x84c17bd0, agl::s_HeapBaseVirtuals);             /* its base's table (texheap_construct, agl::CompactibleHeap::Destroy) */
+IMAGE_ALIAS(0x84c22988, tera::s_ResourceDataVirtuals);        /* tera's resource data (tera::ResourceData::Construct) */
+IMAGE_DATA(0x84ea14a4, uint32_t, g_texture_pool_page);        /* the memory pools' page (agl::TextureDataMgr::InitializeHeap, texdata_replace_start) */

@@ -84,8 +84,8 @@ struct OutputObject {
     OutputObjectFlag flags = OutputObjectFlag::None;                         // +0x26b0: Flag_*
     u8 reserved26b4[0x26d0 - 0x26b4] = {};
 
-    /// Draws the table when a layer changed (output_object_begin)
-    GUEST_REPLACE(output_object_begin) void DrawTable(DrawHolder& holder);
+    /// Draws the table when a layer changed
+    GUEST_REPLACE() void DrawTable(DrawHolder& holder);
 
     /// The picture, over the whole buffer (f_8354c710)
     void Draw(DrawHolder& holder, u32 index, RenderBuffer& buffer, const TextureData& picture);

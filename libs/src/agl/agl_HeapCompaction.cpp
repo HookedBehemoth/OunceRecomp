@@ -1,5 +1,5 @@
-// aglTextureDataMgr::CompactibleHeap's compaction: the worker's step (texheap_compaction_worker), the start of a compaction
-// (texheap_compaction_start), its three steps (texheap_compaction_move_a, _b, _c), the heap's largest free parts
+// aglTextureDataMgr::CompactibleHeap's compaction: the worker's step (agl::CompactibleHeap::Compact), the start of a
+// compaction (texheap_compaction_start), its three steps (texheap_compaction_move_a, _b, _c), the heap's largest free parts
 // (texheap_find_free, f_83538730, f_83538830, f_83538b10) and the tables' walk the Compaction thread may ask for
 // (f_83538650, f_83538970). The movers' copies of a moved block go to the host (CopyMovedBytes), which gives the same
 // bytes without backing pages that were never written (docs/direct/texture-streaming.md).

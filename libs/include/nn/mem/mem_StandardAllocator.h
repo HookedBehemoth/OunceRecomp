@@ -14,7 +14,7 @@ struct SdkStandardAllocator {
     u8 storage[0x48];
 };
 /// Its constructor over the memory (the import's stub)
-GUEST_CALL(sys_mem_standard_allocator_construct) void ConstructSdkStandardAllocator(SdkStandardAllocator* pAllocator,
+GUEST_CALL() void ConstructSdkStandardAllocator(SdkStandardAllocator* pAllocator,
                                                                                      u8* pMemory, u64 size);
 
 /// A general heap over one block of memory: the SDK's allocator, implemented on the host. Its internals are not the

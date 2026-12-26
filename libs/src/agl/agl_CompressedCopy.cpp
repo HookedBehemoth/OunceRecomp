@@ -71,7 +71,7 @@ struct LevelSize {
     u32 height;
 };
 
-/// Draws a level of a layer to the whole viewport (texture_compress_source_draw, texture_compress_hq_source_draw)
+/// Draws a level of a layer to the whole viewport (agl::record::DrawCompressSource, agl::record::DrawCompressHqSource)
 void DrawSource(DrawHolder& holder, SystemShaderProgram programIndex, TextureSampler& source, const Shape& shape, u32 level, u32 layer, s32 encoding) {
     constexpr s32 kVariationsOfEncoding = 5;
     constexpr u32 kFaceCount = 6;

@@ -163,7 +163,6 @@ f64 ClampShare(f64 share) { return share > 1.0 ? 1.0 : share; }
 
 }  // namespace
 
-// stream_heaps_remove
 bool StreamManager::RemoveHeaps(StreamHeaps* group) {
     if (!nn::os::TryLockMutex(&drop_mutex)) {
         do {

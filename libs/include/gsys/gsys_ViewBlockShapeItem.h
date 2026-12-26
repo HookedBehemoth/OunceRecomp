@@ -66,7 +66,7 @@ struct ViewBlockShapeItem {
 
     /// Its virtual function +0x130: each of the view's blocks whose part is on gets its eleven members in the current
     /// copy, flushed
-    GUEST_REPLACE(shape_item_view_blocks_write) void WriteViewBlocks(s32 view, const ViewBlockContext& context);
+    GUEST_REPLACE() void WriteViewBlocks(s32 view, const ViewBlockContext& context);
 };
 static_assert(NN_OFFSETOF(ViewBlockShapeItem, pOwner) == 0x118);
 static_assert(NN_OFFSETOF(ViewBlockShapeItem, ppViewBlocks) == 0x6d0);

@@ -70,7 +70,6 @@ SamplerState MakeSamplerState(const SamplerInfo& info) {
 
 }  // namespace
 
-// gfx_sampler_initialize
 void SamplerImpl::Initialize(Device*, const SamplerInfo& info) {
     m_Sampler.state = MakeSamplerState(info);
     m_pSampler = &m_Sampler.state;
@@ -78,7 +77,6 @@ void SamplerImpl::Initialize(Device*, const SamplerInfo& info) {
     m_State = State_Initialized;
 }
 
-// gfx_sampler_finalize
 void SamplerImpl::Finalize(Device*) {
     m_pSampler = nullptr;
     m_State = 0;

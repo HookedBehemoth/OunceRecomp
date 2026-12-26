@@ -16,7 +16,7 @@ constexpr u32 WorldMatrixSplitOffset = 1u << 0;
 /// The instance's world matrix (its rows scaled, then the model's 3x4 matrix) and its world sphere (the center through
 /// the scaled rows, the radius by the largest scale), into the ring's next copy: the matrix, the offset and the
 /// translation members (the identity and zeros for a ModelInstanceFlag::kIdentity instance)
-GUEST_REPLACE(model_world_matrix_set_full) void SetModelWorldMatrixFull(f32 radius, ModelInstance& instance,
+GUEST_REPLACE() void SetModelWorldMatrixFull(f32 radius, ModelInstance& instance,
                                                                         const f32* pCenter, const f32* pModelMtx, u32 flags);
 /// An instance's element of its uniform block and its members' dirty bits, as the ring writers take them (their
 /// callers' local)
@@ -30,15 +30,15 @@ static_assert(sizeof(InstanceRingRef) == 0x18);
 /// Member `member` of the element's copy `copy` from value, its pool's cache written back, then the member current in
 /// that copy and out of date in the others: a matrix of 0x30 bytes (a row member, 14..21, at member 14's offset + 0x30
 /// each), the element flushed as the block flushes one; a vector of 12 bytes (a row 12 each), flushed through the place
-GUEST_REPLACE(instance_ring_matrix_write) void WriteRingMatrix(const InstanceRingRef& ref, u32 member,
+GUEST_REPLACE() void WriteRingMatrix(const InstanceRingRef& ref, u32 member,
                                                                const nn::util::MatrixRowMajor4x3f& value, u32 copy);
-GUEST_REPLACE(instance_ring_vector_write) void WriteRingVector(const InstanceRingRef& ref, u32 member,
+GUEST_REPLACE() void WriteRingVector(const InstanceRingRef& ref, u32 member,
                                                                const nn::util::Float3& value, u32 copy);
 
 /// The instance's next copy becomes the current one with the world matrix given (null: none), its offset (the
 /// instance's translation when split off, else zeros) and its translation, or the identity and zeros for an identity
-/// instance; then its members from the newest copies (instance_world_matrix_write)
-GUEST_REPLACE(instance_world_matrix_write) void WriteInstanceWorldMatrix(ModelInstance& instance,
+/// instance; then its members from the newest copies
+GUEST_REPLACE() void WriteInstanceWorldMatrix(ModelInstance& instance,
                                                                          const nn::util::MatrixRowMajor4x3f* pWorld);
 /// The instance's next copy becomes the current one, its members from the newest copies (an identity instance's
 /// matrix members written)
@@ -70,6 +70,6 @@ static_assert(NN_OFFSETOF(LodSeedList, pEntries) == 0x08);
 /// instance parameters, the position with the water fog type, the id) into its instance's next copy, or, once its
 /// model is ready and has no instance set, into every shape block of the model; the model's info gets the controller's
 /// LOD coefficients. Then the placement is marked written
-GUEST_REPLACE(shape_block_lod_seed_write) void WriteShapeBlockLodSeed(LodSeedList& list);
+GUEST_REPLACE() void WriteShapeBlockLodSeed(LodSeedList& list);
 
 }  // namespace gsys

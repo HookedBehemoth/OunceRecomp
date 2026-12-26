@@ -70,10 +70,9 @@ struct SkyAtmosphereBlock {
 };
 static_assert(sizeof(SkyAtmosphereBlock) == 0xf0);
 
-/// sky_dims_block_write
-GUEST_REPLACE(sky_dims_block_write) void WriteSkyDimsBlock(RmSkyGround& sky);
-/// sky_atmosphere_block_write: cameraHeight the camera's y
-GUEST_REPLACE(sky_atmosphere_block_write) void WriteSkyAtmosphereBlock(RmSkyGround& sky, u32 viewIndex, f32 cameraHeight, f32 nearZ, f32 farZ);
+GUEST_REPLACE() void WriteSkyDimsBlock(RmSkyGround& sky);
+/// cameraHeight the camera's y
+GUEST_REPLACE() void WriteSkyAtmosphereBlock(RmSkyGround& sky, u32 viewIndex, f32 cameraHeight, f32 nearZ, f32 farZ);
 /// sky_atmosphere_update
 void UpdateSkyAtmosphere(RmSkyGround& sky, u32 viewIndex, const nn::util::MatrixRowMajor4x3f& viewMatrix, f32 nearZ,
                          f32 farZ);

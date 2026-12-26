@@ -150,7 +150,6 @@ void DrawVfxMethods11And12(const VfxViewSetHolder& holder, VfxGfxContext* pGfx, 
     DrawVfxMethodPair(holder, pGfx, view, drawView, VfxDrawMethod_17, VfxDrawMethod_18, VfxViewKind::Methods11And12, pMgr, prims);
 }
 
-// job_sync_water_wait
 void WaitForEffectLists(agl::DrawHolder& holder) {
     auto& scene = *reinterpret_cast<ColorCopyPass*>(s_pEnvPlayer->pScene);
     scene.vfxEvent.Wait(holder);

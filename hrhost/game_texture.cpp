@@ -26,9 +26,9 @@ void InitializePoolContext(TexturePoolContext& pool, u64 size, void* pMemory, co
 }
 void FinalizePoolContext(TexturePoolContext& pool) { reinterpret_cast<GPUMemBlockBase*>(pool.aglPool)->Release(); }
 void DestroyPoolContext(TexturePoolContext& pool) { reinterpret_cast<GPUMemBlockBase*>(pool.aglPool)->Destruct(); }
-const void* GetCompactionThreadFunction() { return reinterpret_cast<const void*>(&f_texheap_compaction_thread); }
-const void* GetReplaceThreadFunction() { return reinterpret_cast<const void*>(&f_texdata_replace_thread); }
-const void* GetRetryThreadFunction() { return reinterpret_cast<const void*>(&f_texres_retry_thread); }
+const void* GetCompactionThreadFunction() { return reinterpret_cast<const void*>(&f_agl_TextureDataMgr_OnCompactionMessage); }
+const void* GetReplaceThreadFunction() { return reinterpret_cast<const void*>(&f_agl_TextureDataMgr_OnReplaceMessage); }
+const void* GetRetryThreadFunction() { return reinterpret_cast<const void*>(&f_agl_TexResMgr_OnRetryMessage); }
 engine::GuestCode GetRangeMallocFunction() { return engine::GuestCode{reinterpret_cast<u64>(&f_pool_allocator_range_malloc)}; }
 engine::GuestCode GetRangeFreeFunction() { return engine::GuestCode{reinterpret_cast<u64>(&f_pool_allocator_range_free)}; }
 u64 GetPoolPageSize() { return g_texture_pool_page; }

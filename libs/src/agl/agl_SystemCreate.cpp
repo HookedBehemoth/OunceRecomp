@@ -1,6 +1,6 @@
-// agl's singletons made at boot (dta_create): each one's createInstance, which makes it in the heap when there is none.
-// What a constructor leaves unwritten (padding, an NVN object) is left so here. Then the set-ups that are memory from the
-// heap and little else
+// agl's singletons made at boot (agl::InitializeSystems): each one's createInstance, which makes it in the heap when
+// there is none. What a constructor leaves unwritten (padding, an NVN object) is left so here. Then the set-ups that
+// are memory from the heap and little else
 #include "agl/agl_SystemInit.h"
 
 #include <cstring>

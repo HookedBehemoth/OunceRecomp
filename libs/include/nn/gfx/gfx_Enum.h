@@ -437,7 +437,7 @@ enum class DeviceInfo : u32 {
     LinearTextureStrideAlignment = 0x38,
     LinearRenderTargetStrideAlignment = 0x39,
     ShaderCodeMemoryPoolPaddingSize = 0x4e,
-    QueueCommandMemoryMinSize = 0x51,      // agl's queue memory settings' command memory (gfx_queue_memory_defaults)
+    QueueCommandMemoryMinSize = 0x51,      // agl's queue memory settings' command memory (agl::QueueMemorySettings::SetDefaults)
     QueueCommandMemoryDefaultSize = 0x52,  // sead's queue's command memory when its argument says -1
     QueueComputeMemoryDefaultSize = 0x55,  // its compute memory then, and the settings' compute memory
     SupportsDebugLayer = 0x5a,

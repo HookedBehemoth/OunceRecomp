@@ -122,10 +122,10 @@ struct ShadowCascadeRecord {
     /// unionBox.
     void MergeCasterBoxes();
     /// The cull's merges of a box into caster box k (boxes[k]) / its light-space box (boxes[6 + k]); a k past 5 takes 0
-    GUEST_REPLACE(record_caster_box_merge) void MergeCasterBox(const ShadowBox& box, u32 k);
-    GUEST_REPLACE(record_box_merge) void MergeLightBox(const ShadowBox& box, u32 k);
+    GUEST_REPLACE() void MergeCasterBox(const ShadowBox& box, u32 k);
+    GUEST_REPLACE() void MergeLightBox(const ShadowBox& box, u32 k);
     /// The box of a sphere: (centre - radius, centre + radius)
-    GUEST_REPLACE(record_sphere_box) void CalcSphereBox(ShadowBox* pOut, const sead::Sphere3f& sphere) const;
+    GUEST_REPLACE() void CalcSphereBox(ShadowBox* pOut, const sead::Sphere3f& sphere) const;
     /// Clips the body by the faces of the box with these corners (mask bit k: face k; the faces' order is the box
     /// corners' of ShadowBox::GetCorners), each turned away from the box's centre.
     void ClipBodyByBoxFaces(const nn::util::Float3 corners[8], u32 faceMask);
@@ -141,7 +141,7 @@ struct ShadowCascadeRecord {
     /// frustum red, the fitted frustum black, the casters' union box white (its corners through the light view's
     /// inverse, lit, else the light basis' inverse view-projection), the body blue with its faces yellow. (The fit
     /// state is not read.)
-    GUEST_REPLACE(shadow_cascade_debug_draw) void DrawDebug(agl::DrawHolder& holder, const ShadowCascadeFitState& fit,
+    GUEST_REPLACE() void DrawDebug(agl::DrawHolder& holder, const ShadowCascadeFitState& fit,
                                                             const nn::util::MatrixRowMajor4x3f& view,
                                                             const nn::util::MatrixRowMajor4x4f& projection) const;
 };
@@ -150,7 +150,7 @@ static_assert(NN_OFFSETOF(ShadowCascadeRecord, debugShown) == 0x78);
 
 /// A frustum's debug lines (its view and projection) through the camera's view and projection: its corners (the
 /// projection's z -1 and 0.99) unprojected, the near face's edges green, the far face's and the sides' in the colour
-GUEST_REPLACE(shadow_frustum_debug_draw) void DrawShadowFrustumDebug(agl::DrawHolder& holder,
+GUEST_REPLACE() void DrawShadowFrustumDebug(agl::DrawHolder& holder,
                                                                      const nn::util::MatrixRowMajor4x3f& frustumView,
                                                                      const nn::util::MatrixRowMajor4x4f& frustumProjection,
                                                                      const nn::util::MatrixRowMajor4x3f& view,
@@ -158,7 +158,7 @@ GUEST_REPLACE(shadow_frustum_debug_draw) void DrawShadowFrustumDebug(agl::DrawHo
                                                                      const nn::util::Float4& color);
 /// A body's debug lines through the camera's view and projection: its near and far corner rings in the colour, the
 /// polygons of its current list yellow
-GUEST_REPLACE(shadow_body_debug_draw) void DrawShadowBodyDebug(const ShadowBody& body, agl::DrawHolder& holder,
+GUEST_REPLACE() void DrawShadowBodyDebug(const ShadowBody& body, agl::DrawHolder& holder,
                                                                const nn::util::MatrixRowMajor4x3f& view,
                                                                const nn::util::MatrixRowMajor4x4f& projection,
                                                                const nn::util::Float4& color);
@@ -302,8 +302,8 @@ void ReleaseView(agl::RenderManager& manager, s32 id);
 s32 RegisterView(agl::RenderManager& manager, const ShadowViewDescriptor& descriptor, const void* pExtra, const vk::TextureView* pArg,
                  const char* pName, u32 flags);
 
-/// The engine's: a sampler's id by its state (sampler_desc_register), the release of an id, and a new registration of a
-/// sampler's texture, through a view with the swizzle or (null) as it is (desc_reregister)
+/// The engine's: a sampler's id by its state (agl::RegisterSampler), the release of an id, and a new registration of a
+/// sampler's texture, through a view with the swizzle or (null) as it is (agl::TextureData::Reregister)
 struct ShadowTextureSampler;
 s32 RegisterSampler(agl::RenderManager& manager, const ShadowTextureSampler& sampler);
 void ReleaseSampler(s16& samplerId);
@@ -578,26 +578,26 @@ struct SunShadow {
 
     /// ShadowBoundingCalcType::PlanesOnly: a shape is in a cascade when it is inside all of its record's planes; a
     /// sphere of no radius is in none
-    GUEST_REPLACE(sun_shadow_box_planes) u32 TestBoxPlanes(const ShadowBox& box, u32 arena, u32 skipMask) const;
-    GUEST_REPLACE(sun_shadow_sphere_planes)
+    GUEST_REPLACE() u32 TestBoxPlanes(const ShadowBox& box, u32 arena, u32 skipMask) const;
+    GUEST_REPLACE()
     u32 TestSpherePlanes(const sead::Sphere3f& sphere, u32 arena, u32 skipMask) const;
     /// Type0: the plane tests, and the shape's box merged into the caster box of each cascade it is in
-    GUEST_REPLACE(sun_shadow_box_bounds) u32 TestBoxBounds(const ShadowBox& box, u32 arena, u32 skipMask) const;
-    GUEST_REPLACE(sun_shadow_sphere_bounds)
+    GUEST_REPLACE() u32 TestBoxBounds(const ShadowBox& box, u32 arena, u32 skipMask) const;
+    GUEST_REPLACE()
     u32 TestSphereBounds(const sead::Sphere3f& sphere, u32 arena, u32 skipMask) const;
     /// Type1: the plane tests, and the shape's light-space box (the first such cascade record's boxFunction /
     /// sphereFunction) merged into the light box (record.boxes[6 + arena]) of each cascade it is in. The pair with the
     /// light fit (hasLightFit 1) and the one without are the same code.
-    GUEST_REPLACE(sun_shadow_box_light_fit) u32 TestBoxLightFit(const ShadowBox& box, u32 arena, u32 skipMask) const;
-    GUEST_REPLACE(sun_shadow_sphere_light_fit)
+    GUEST_REPLACE() u32 TestBoxLightFit(const ShadowBox& box, u32 arena, u32 skipMask) const;
+    GUEST_REPLACE()
     u32 TestSphereLightFit(const sead::Sphere3f& sphere, u32 arena, u32 skipMask) const;
-    GUEST_REPLACE(sun_shadow_box_record_bounds)
+    GUEST_REPLACE()
     u32 TestBoxRecordBounds(const ShadowBox& box, u32 arena, u32 skipMask) const;
-    GUEST_REPLACE(sun_shadow_sphere_record_bounds)
+    GUEST_REPLACE()
     u32 TestSphereRecordBounds(const sead::Sphere3f& sphere, u32 arena, u32 skipMask) const;
     /// Any other type: every cascade not skipped
-    GUEST_REPLACE(sun_shadow_box_all) u32 TestBoxAll(const ShadowBox& box, u32 arena, u32 skipMask) const;
-    GUEST_REPLACE(sun_shadow_sphere_all) u32 TestSphereAll(const sead::Sphere3f& sphere, u32 arena, u32 skipMask) const;
+    GUEST_REPLACE() u32 TestBoxAll(const ShadowBox& box, u32 arena, u32 skipMask) const;
+    GUEST_REPLACE() u32 TestSphereAll(const sead::Sphere3f& sphere, u32 arena, u32 skipMask) const;
 };
 static_assert(sizeof(SunShadow) == 0x15d0);
 static_assert(NN_OFFSETOF(SunShadow, boxTest) == 0x1c0);
@@ -1442,7 +1442,7 @@ struct SunShadowModule {
     const SunShadow& GetShadow(u32 view) const { return pShadows[view < shadowCount ? view : 0u]; }
     /// The cull's tests of a box / sphere of the given screen size against the view's cascades, those in castMask whose
     /// skip limit the size exceeds; arena is passed on (SunShadow::TestBox). The sphere's is inlined in the game.
-    GUEST_REPLACE(cascade_box_test)
+    GUEST_REPLACE()
     u32 TestCascadeBox(f32 screenSize, u32 view, const ShadowBox& box, u32 arena, u32 castMask) const;
     u32 TestCascadeSphere(f32 screenSize, u32 view, const sead::Sphere3f& sphere, u32 arena, u32 castMask) const;
     /// The cascades the cull leaves out for the shadow: those not in castMask, and those whose skip limit the screen
@@ -1464,7 +1464,7 @@ struct SunShadowModule {
     void InitProjectionShadows(sead::Heap* pHeap);
     /// The per-frame update before the views': the projection shadows (animation, matrices, direction, texture), the
     /// shadow mask's presets; the override is cleared.
-    GUEST_REPLACE(proj_shadow_items_update) void UpdateFrame();
+    GUEST_REPLACE() void UpdateFrame();
     /// Finds the environment objects the parameters name: the sun's light, the static depth shadow's and each
     /// projection shadow's projector.
     void BindEnvObjects();
@@ -1703,8 +1703,8 @@ struct SunShadowQuality {
     /// skip limits. The engine's debug prints of the values (formatted, then dropped) are left out.
     void UpdateSplits(u32 view, const sead::Frustum& camera, const ShadowDepthRange* pDepthRange,
                       const ShadowDepthSource& depthSource, ShadowLayoutTarget* pLayoutTarget);
-    /// Once, when the scene's quality object is made (pass_sun_shadow_quality_init). The map sizes take the player's setting.
-    GUEST_REPLACE(pass_sun_shadow_quality_init) void Init(ShadowCalcContext& context, void* pHeap);
+    /// Once, when the scene's quality object is made. The map sizes take the player's setting.
+    GUEST_REPLACE() void Init(ShadowCalcContext& context, void* pHeap);
     /// The settings' first values (sun_shadow_quality_reset)
     void Reset(u8 target);
     /// The map sizes follow a changed setting

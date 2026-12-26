@@ -78,94 +78,94 @@ word = 0x10000047
 pc = 0x809D797C
 word = 0x1A9F1252
 regs = ["w18"]
-why = "sead_string_find_index: the string compare's kept result (csel w18, w18, wzr, ne)"
+why = "sead::SafeString::findIndex: the string compare's kept result (csel w18, w18, wzr, ne)"
 
 [[boundary_written]]
 pc = 0x836E3E14
 word = 0x1A9F1231
 regs = ["w17"]
-why = "resource_file_size_table_find: the string compare's kept result (csel w17, w17, wzr, ne)"
+why = "engine::res::FileSizeTable::Find: the string compare's kept result (csel w17, w17, wzr, ne)"
 
 [[boundary_written]]
 pc = 0x836E3EC4
 word = 0x1A9F11CE
 regs = ["w14"]
-why = "resource_file_size_table_find: the string compare's kept result (csel w14, w14, wzr, ne)"
+why = "engine::res::FileSizeTable::Find: the string compare's kept result (csel w14, w14, wzr, ne)"
 
 [[boundary_written]]
 pc = 0x836E3114
 word = 0x1A9F11EF
 regs = ["w15"]
-why = "unit_tree_insert: the string compare's kept result (csel w15, w15, wzr, ne)"
+why = "engine::res::InsertUnitNode: the string compare's kept result (csel w15, w15, wzr, ne)"
 
 [[boundary_written]]
 pc = 0x836E0B64
 word = 0x1A9F11CE
 regs = ["w14"]
-why = "res_extension_find: the string compare's kept result (csel w14, w14, wzr, ne)"
+why = "engine::res::FindExtension: the string compare's kept result (csel w14, w14, wzr, ne)"
 
 [[boundary_written]]
 pc = 0x836E0C30
 word = 0x1A9F11AD
 regs = ["w13"]
-why = "res_extension_find: the string compare's kept result (csel w13, w13, wzr, ne)"
+why = "engine::res::FindExtension: the string compare's kept result (csel w13, w13, wzr, ne)"
 
 [[boundary_written]]
 pc = 0x836E0DD4
 word = 0x1A9F1252
 regs = ["w18"]
-why = "res_extension_find: the string compare's kept result (csel w18, w18, wzr, ne)"
+why = "engine::res::FindExtension: the string compare's kept result (csel w18, w18, wzr, ne)"
 
 [[boundary_written]]
 pc = 0x836E10D0
 word = 0x1A9F11EF
 regs = ["w15"]
-why = "res_extension_find: the string compare's kept result (csel w15, w15, wzr, ne)"
+why = "engine::res::FindExtension: the string compare's kept result (csel w15, w15, wzr, ne)"
 
 [[boundary_written]]
 pc = 0x836E1158
 word = 0x1A9F11CE
 regs = ["w14"]
-why = "res_extension_find: the string compare's kept result (csel w14, w14, wzr, ne)"
+why = "engine::res::FindExtension: the string compare's kept result (csel w14, w14, wzr, ne)"
 
 [[boundary_written]]
 pc = 0x836E12F4
 word = 0x1A9F1252
 regs = ["w18"]
-why = "res_extension_find: the string compare's kept result (csel w18, w18, wzr, ne)"
+why = "engine::res::FindExtension: the string compare's kept result (csel w18, w18, wzr, ne)"
 
 [[boundary_written]]
 pc = 0x836E1510
 word = 0x1A9F11EF
 regs = ["w15"]
-why = "res_extension_find: the string compare's kept result (csel w15, w15, wzr, ne)"
+why = "engine::res::FindExtension: the string compare's kept result (csel w15, w15, wzr, ne)"
 
 [[boundary_written]]
 pc = 0x836E1598
 word = 0x1A9F11CE
 regs = ["w14"]
-why = "res_extension_find: the string compare's kept result (csel w14, w14, wzr, ne)"
+why = "engine::res::FindExtension: the string compare's kept result (csel w14, w14, wzr, ne)"
 
 [[boundary_written]]
 pc = 0x801B94BC
 word = 0x1A9F1063
 regs = ["w3"]
-why = "resource_load_group_tell: the string compare's kept result (csel w3, w3, wzr, ne)"
+why = "engine::ResourceLoadGroup::Tell: the string compare's kept result (csel w3, w3, wzr, ne)"
 
 [[boundary_written]]
 pc = 0x801B968C
 word = 0x1A9F1210
 regs = ["w16"]
-why = "resource_load_group_tell: the string compare's kept result (csel w16, w16, wzr, ne)"
+why = "engine::ResourceLoadGroup::Tell: the string compare's kept result (csel w16, w16, wzr, ne)"
 
 [[boundary_written]]
 pc = 0x806703B0
 word = 0x37A80C89
 regs = ["x3"]
-why = "display_scale_mode_select: tbnz w9 bit 21 to the crop's call repeats 0x80670384's test of the same w9, taken only through 0x8067052c, whose ways on load x3 (0x80670538, 0x8067081c)"
+why = "gsys::DisplaySettings::Update: tbnz w9 bit 21 to the crop's call repeats 0x80670384's test of the same w9, taken only through 0x8067052c, whose ways on load x3 (0x80670538, 0x8067081c)"
 
 [[boundary_written]]
 pc = 0x83A6AF68
 word = 0x794006C8
 regs = ["v1-v3", "v5-v6"]
-why = "tera_polish_from_parent: a mode of 5 or more (B20) leaves s1-s3, s5, s6 as they are; its callers pass 1 (tera_polish_edges) or 3 (terrain_tera_polish), which set them first"
+why = "tera::PolishFromParent: a mode of 5 or more (B20) leaves s1-s3, s5, s6 as they are; its callers pass 1 (tera::PolishEdges) or 3 (tera::PolishTexture), which set them first"

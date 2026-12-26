@@ -49,20 +49,20 @@ struct GUEST_CLASS(vt_phys_ray_query) PhysRayQuery {
     GUEST_VIRTUAL(0x78) void EndCast();               // f_81232ed0
 };
 
-/// The heap frame_heap_create makes in memory it is given (DisableIndoors' up-ray query allocates from it)
+/// The heap gsys::CreateQueryFrameHeap makes in memory it is given (DisableIndoors' up-ray query allocates from it)
 struct GUEST_CLASS(vt_query_frame_heap) QueryFrameHeap {
     GUEST_VIRTUAL(0x10) void Destroy();   // f_8387e420: its destructor
 };
 
-/// frame_heap_create: the heap in pMemory, of the info's blocks (+4 their count, +0x10 its name)
-GUEST_CALL(frame_heap_create) QueryFrameHeap* CreateQueryFrameHeap(const void* pInfo, void* pMemory, u32 size);
-/// shape_query_context_init (a size, at least the world's +0x22c, at most 2000), shape_query_context_end
-GUEST_CALL(shape_query_context_init) void InitShapeQueryContext(void* pContext, f32 size);
-GUEST_CALL(shape_query_context_end) void EndShapeQueryContext(void* pContext);
-/// vfx_emission_ray_cast: a prepared query object cast; its hit byte
-GUEST_CALL(vfx_emission_ray_cast) bool CastEmissionRay(void* pQuery);
+/// the heap in pMemory, of the info's blocks (+4 their count, +0x10 its name)
+GUEST_CALL() QueryFrameHeap* CreateQueryFrameHeap(const void* pInfo, void* pMemory, u32 size);
+/// gsys::InitShapeQueryContext (a size, at least the world's +0x22c, at most 2000), gsys::EndShapeQueryContext
+GUEST_CALL() void InitShapeQueryContext(void* pContext, f32 size);
+GUEST_CALL() void EndShapeQueryContext(void* pContext);
+/// a prepared query object cast; its hit byte
+GUEST_CALL() bool CastEmissionRay(void* pQuery);
 
-/// The text xlink_emit_event is given (a buffer's {text, size} and its 0x100 bytes after them)
+/// The text gsys::EmitXLinkEvent is given (a buffer's {text, size} and its 0x100 bytes after them)
 struct XLinkNameBuffer {
     char* pText = text;
     s32 size = sizeof text;
@@ -70,8 +70,8 @@ struct XLinkNameBuffer {
 };
 static_assert(NN_OFFSETOF(XLinkNameBuffer, text) == 0xc);
 
-/// What xlink_emit_event fills: the effect's and the sound's XLink slot (a table, an index in it and the id the slot must
-/// still hold)
+/// What gsys::EmitXLinkEvent fills: the effect's and the sound's XLink slot (a table, an index in it and the id the
+/// slot must still hold)
 struct XLinkHandles {
     s8 effectTable = -1;
     u8 reserved01 = 0;
@@ -84,7 +84,7 @@ struct XLinkHandles {
 };
 static_assert(sizeof(XLinkHandles) == 0x10);
 
-/// xlink_emit_event: the XLink event of that name started by its user (mode 0 the effect, 1 the sound, 2 both)
-GUEST_CALL(xlink_emit_event) void EmitXLinkEvent(void* pUser, XLinkNameBuffer* pName, XLinkHandles* pHandles, s32 mode);
+/// the XLink event of that name started by its user (mode 0 the effect, 1 the sound, 2 both)
+GUEST_CALL() void EmitXLinkEvent(void* pUser, XLinkNameBuffer* pName, XLinkHandles* pHandles, s32 mode);
 
 }  // namespace gsys

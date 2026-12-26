@@ -1,5 +1,5 @@
 // The foliage's parameter lists, resource lists and node trees read from their files, and the GPU blocks made from
-// them and filled (vegetation_res_lists_load)
+// them and filled (gsys::VegetationManager::LoadResLists)
 #include <cstring>
 
 #include "agl/agl_DrawContext.h"

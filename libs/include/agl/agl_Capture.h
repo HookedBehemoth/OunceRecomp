@@ -57,8 +57,7 @@ struct Capture {
     CaptureFilter ownFilter;                // +0x900: before the list's
 
     /// The picture taken from the texture, each filter that is on drawn in turn, when there are any
-    /// (layer_capture_begin)
-    GUEST_REPLACE(layer_capture_begin) void Begin(DrawHolder& holder, const TextureData& source);
+    GUEST_REPLACE() void Begin(DrawHolder& holder, const TextureData& source);
 
 private:
     void DrawFilter(DrawHolder& holder, CaptureFilter& filter);

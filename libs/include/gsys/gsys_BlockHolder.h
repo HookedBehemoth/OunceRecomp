@@ -13,7 +13,7 @@ struct BlockHolder {
     agl::UniformBlock block;             // +0x10
 
     /// The block's current copy flushed
-    GUEST_REPLACE(block_holder_flush) void Flush() const;
+    GUEST_REPLACE() void Flush() const;
 };
 static_assert(NN_OFFSETOF(BlockHolder, block) == 0x10);
 
@@ -23,7 +23,7 @@ struct BlockHolderItem {
     const BlockHolder* pHolder;          // +0xc0
 
     /// Its virtual function +0x30: the holder's block flushed
-    GUEST_REPLACE(block_holder_item_flush) void FlushHolder() const;
+    GUEST_REPLACE() void FlushHolder() const;
 };
 static_assert(NN_OFFSETOF(BlockHolderItem, pHolder) == 0xc0);
 
@@ -45,7 +45,7 @@ struct BlockHolderJob {
     const Source* pSource;               // +0x08
 
     /// Its virtual function +0x0, its run: the owner's holder flushed
-    GUEST_REPLACE(block_holder_job_run) void Run() const;
+    GUEST_REPLACE() void Run() const;
 };
 static_assert(NN_OFFSETOF(BlockHolderJob::Source, pOwner) == 0x20);
 static_assert(NN_OFFSETOF(BlockHolderJob, pSource) == 0x08);

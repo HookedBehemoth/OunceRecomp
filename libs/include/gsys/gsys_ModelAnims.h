@@ -37,7 +37,7 @@ static_assert(NN_OFFSETOF(ModelAutoAnims, count) == 0x390);
 /// The generator of the random start frames
 sead::Random& GetAnimRandom();
 
-/// model_autoplay_anim_bind: makes the file's animations, puts them on the model and shows their first frame
+/// gsys::BindModelAutoAnimsOfGame: makes the file's animations, puts them on the model and shows their first frame
 void BindModelAutoAnims(AnimController& controller, const ModelAutoAnims& anims, ModelUnit& model, nn::g3d::ModelObj& obj,
                         const nn::g3d::ResModel& res, void* pHeap);
 

@@ -137,7 +137,6 @@ NumberLineAllocator::Line::AddResult NumberLineAllocator::Line::Add(u32 begin, u
     return AddResult::Added;
 }
 
-// mem_number_line_allocator_initialize
 void NumberLineAllocator::Initialize(MallocCallback mallocFunc, CallbackParam* pMallocParam, FreeCallback freeFunc,
                                      CallbackParam* pFreeParam) {
     if (m_pNumberLine != nullptr) engine::Fatal("the game aborted: a NumberLineAllocator is initialized twice");
@@ -171,14 +170,12 @@ void NumberLineAllocator::Initialize(MallocCallback mallocFunc, CallbackParam* p
     m_pNumberLine = pLine;
 }
 
-// mem_number_line_allocator_initialize_b
 void NumberLineAllocator::Initialize(MallocCallback mallocFunc, CallbackParam* pMallocParam, FreeCallback freeFunc,
                                      CallbackParam* pFreeParam, bool isThreadSafe) {
     m_IsThreadSafe = isThreadSafe;
     Initialize(mallocFunc, pMallocParam, freeFunc, pFreeParam);
 }
 
-// mem_number_line_allocator_add_range
 bool NumberLineAllocator::AddRange(s32 first, s32 last) {
     if (m_IsThreadSafe) nn::os::LockMutex(&m_Mutex);
     const Line::AddResult result = m_pNumberLine->Add(static_cast<u32>(first), static_cast<u32>(last));
@@ -186,14 +183,12 @@ bool NumberLineAllocator::AddRange(s32 first, s32 last) {
     return result == Line::AddResult::Added;
 }
 
-// mem_number_line_allocator_set_allocation_mode
 void NumberLineAllocator::SetAllocationMode(AllocationMode allocationMode) {
     if (m_IsThreadSafe) nn::os::LockMutex(&m_Mutex);
     m_pNumberLine->allocationMode = allocationMode;
     if (m_IsThreadSafe) nn::os::UnlockMutex(&m_Mutex);
 }
 
-// mem_number_line_allocator_get_total_free_size
 s32 NumberLineAllocator::GetTotalFreeSize() const {
     if (m_IsThreadSafe) nn::os::LockMutex(&m_Mutex);
     // (the sizes summed in 32 bits, as the game adds them)

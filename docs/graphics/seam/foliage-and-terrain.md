@@ -17,10 +17,10 @@ F = `[[g_84c9f2c8]]`, C = `[F+0xf0]`.
 ### The placement files
 
 `f_832f3760` takes the stage's Banc resource "Main" and asks for the files once per stage: LowTree and Ornament
-(`foliage_unit_placement_file_load`) and six grid files (`foliage_placement_file_load`). There is no tile streaming. The
+(`gsys::FoliageUnitRecord::LoadFile`) and six grid files (`gsys::FoliageGridRecord::LoadFile`). There is no tile streaming. The
 unload is U.
 
 ## Terrain
 
 - The game reads heights on the CPU (`tera_ground_node_test`), so the height data must stay loaded.
-- The LOD centre in play comes from `actor_component420_calc` 0x802320b0 alone (C-run). It equals the eye.
+- The LOD centre in play comes from `game::CalcComponent420` 0x802320b0 alone (C-run). It equals the eye.

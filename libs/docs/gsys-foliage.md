@@ -18,7 +18,7 @@ that mesh shaders draw; the CPU fills blocks and starts the dispatches. The game
   atomics.
 - **A gather query** is queued (state 1), bound by the next dispatch, and read back on a later frame (state 2). The
   only submitter is `f_8324a1b0`, a virtual function of an unknown game object.
-- **Shadows:** Hyrule Field's forest foliage never casts (`foliage_forest_draw` returns in passes 1 and 8). The Blade drawer
+- **Shadows:** Hyrule Field's forest foliage never casts (`gsys::FoliageDrawer::DrawForest` returns in passes 1 and 8). The Blade drawer
   casts into cascades 0 and 1 only; its list is empty in Hyrule Field.
 - **The occlusion data** is the CPU's 32 × 18 depth grid, copied into the view's block when the CPU occluder is on;
   otherwise the block says 1 × 1 and the far distance.

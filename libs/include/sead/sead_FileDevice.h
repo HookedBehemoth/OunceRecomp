@@ -30,7 +30,7 @@ struct FileHandle {
     /// FileHandle::tryRead: the device's read (false with no device)
     bool TryRead(u32* pReadSize, u8* pBuffer, u32 size);
     /// FileHandle::getFileSize (f_809d9c50): the device's answer, 0 with no device or one not taking calls
-    GUEST_REPLACE(sead_file_handle_get_file_size) u32 GetFileSize();
+    GUEST_REPLACE() u32 GetFileSize();
 
     const void* pVirtuals;                 // +0x00
     FileDevice* pDevice = nullptr;         // +0x08: the device that opened the file
@@ -69,7 +69,7 @@ public:
 
     /// FileDevice::tryOpen (f_80108a40, also inlined): the device that opened the file (also the handle's), or null;
     /// none without a handle, and an open other than read-only only on a writable device
-    GUEST_REPLACE(sead_file_device_try_open) FileDevice* TryOpen(FileHandle* pHandle, const SafeString& path, s32 flag, u32 divSize);
+    GUEST_REPLACE() FileDevice* TryOpen(FileHandle* pHandle, const SafeString& path, s32 flag, u32 divSize);
     /// FileDevice::tryRead as the engine inlines it: at most divSize at once, until a read comes back short
     bool TryRead(u32* pReadSize, FileHandle* pHandle, u8* pBuffer, u32 size);
 
@@ -87,7 +87,7 @@ public:
     /// The open file's size
     GUEST_VIRTUAL(0xb8) bool DoGetFileSize(u32* pSize, FileHandle* pHandle);
     /// FileDevice::tryClose (f_80108c90)
-    GUEST_CALL(sead_file_device_try_close) bool TryClose(FileHandle* pHandle);
+    GUEST_CALL() bool TryClose(FileHandle* pHandle);
 
     const void* pVirtuals;
     FileDeviceListNode listNode;  // +0x08: in the manager's list
@@ -102,14 +102,14 @@ struct FileDeviceMgr {
     FileDeviceMgr() = delete;
 
     /// FileDeviceMgr::tryOpen (f_809d79d0): the path's device (by its drive) opens the path without its drive
-    GUEST_REPLACE(sead_file_device_mgr_try_open) FileDevice* TryOpen(FileHandle* pHandle, const SafeString& path, s32 flag, u32 divSize);
+    GUEST_REPLACE() FileDevice* TryOpen(FileHandle* pHandle, const SafeString& path, s32 flag, u32 divSize);
     /// FileDeviceMgr::findDeviceFromPath (f_809d7b00): the device the path's drive names (none when no device has
     /// that drive), the default device for a path without one; with a device, the path without its drive written
-    GUEST_REPLACE(sead_file_device_mgr_find_device) FileDevice* FindDeviceFromPath(const SafeString& path, BufferedSafeString* pNoDrivePath);
+    GUEST_REPLACE() FileDevice* FindDeviceFromPath(const SafeString& path, BufferedSafeString* pNoDrivePath);
     /// FileDeviceMgr::getDriveName (f_809d7c10): what the path has before "://" (empty and false without it)
-    GUEST_REPLACE(sead_file_device_mgr_get_drive_name) static bool GetDriveName(BufferedSafeString* pDriveName, const SafeString& path);
+    GUEST_REPLACE() static bool GetDriveName(BufferedSafeString* pDriveName, const SafeString& path);
     /// FileDeviceMgr::getPathWithoutDrive (f_80524c50): the path after "://", the whole path without it
-    GUEST_REPLACE(sead_file_device_mgr_get_path_without_drive) static void GetPathWithoutDrive(BufferedSafeString* pNoDrivePath, const SafeString& path);
+    GUEST_REPLACE() static void GetPathWithoutDrive(BufferedSafeString* pNoDrivePath, const SafeString& path);
 
     ListNode deviceList;        // +0x00: the devices (FileDevice::listNode)
     s32 deviceCount;            // +0x10

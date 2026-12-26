@@ -447,7 +447,7 @@ void TestResTextureFileRelocation() {
     NN_TEST_CHECK(get64(0x58) == otherBase + 0x8);
 }
 
-/// A resource's data without a GPU memory: the bytes the game's tera_resource_data_construct writes under `re emu` (its
+/// A resource's data without a GPU memory: the bytes the game's tera::ResourceData::Construct writes under `re emu` (its
 /// pointers into itself and the table apart)
 void TestResourceData() {
     constexpr u32 kGameHash = 0x6ddfdb22;

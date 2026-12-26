@@ -18,7 +18,7 @@
 80021b80 model_unit_param_link_detached
 80021be0 model_unit_param_rotated_center
 80021c40 model_unit_param_rank_category
-80021ca0 model_prev_transform_write
+80021ca0 game::UpdateActorModelUnits
 80028f50 model_unit_param_distance_lod
 80028fb0 model_unit_param_always_shown
 80029010 model_unit_param_bounds_scale
@@ -28,10 +28,10 @@
 8002a4c0 ui_item_key_string  # the key as a string, its text first
 8002a520 ui_item_entry_key  # an item database entry's key
 8002a580 ubo_alignment_get  # agl::UniformBlock's vtable +0x28; always 0x100
-8002a590 vfx_handle_eset
+8002a590 nn::vfx::EmitterSetHandle::GetEmitterSet
 8002a5a0 shape_model_skeleton_palette_write  # (ShapeModel, copy)
-8002a5f0 gpu_buffer_address_get
-8002b0a0 math_vec3_normalize
+8002a5f0 nn::gfx::Buffer::GetGpuAddress
+8002b0a0 agl::record::NormalizeVector
 8002c600 model_unit_param_cull_distance
 8002c660 proc_handle_release
 8002c6a0 model_unit_param_no_cull_distance
@@ -39,18 +39,18 @@
 8002ceb0 vfx_emitter_buffer_bind_slots  # by kind: storage or uniform
 8002cf90 vfx_emitter_buffer_bind_storage
 8002d010 vfx_emitter_c14_write  # the per-copy buffer binds of a variation
-8002d440 vfx_emitter_ubo_write
+8002d440 nn::gfx::CommandBuffer::SetConstantBuffer
 8002e240 vfx_gsys_renderer_draw_check
 8002e3f0 vfx_eset_value_360
-8002f220 res_mgr_request_async
-8002f420 job_release
-80036550 job_queue_signal
+8002f220 engine::res::ResourceMgr::RequestLoadAsync
+8002f420 engine::PoolJob::Release
+80036550 engine::JobQueue::Signal
 800367b0 actor_info_row_find
-80036920 job_wait
+80036920 engine::WaitJob
 80037920 model_unit_param_far_lod
-80038030 depth_level_draw
+80038030 agl::DepthBufferDraw::Draw
 80038110 vfx_gsys_blend_override
-800381e0 gfx_bind_blend_state
+800381e0 nn::gfx::CommandBuffer::SetBlendState
 8003bf90 vfx_gsys_renderer_pass_switch
 8003c3e0 vfx_emitter_translation  # linear in the scalar, fused per lane
 8003d240 vfx_emitter_rotation  # as vfx_emitter_translation, for the angles
@@ -58,39 +58,39 @@
 8004aae0 thread_baseproc_executor_calc
 8004ab40 actor_baseproc_executor  # actors, physics, animation
 8004fa40 actor_baseproc_job_ready  # queues a node whose predecessors are done
-80056b30 gpu_pool_group_lock
+80056b30 agl::detail::MemoryPoolHeapMgr::LockGroup
 80057580 texdata_init_from_desc
-80057c40 texdata_init_from_desc_b
+80057c40 agl::MeasureTexture
 80058cd0 nv_graphics_allocate  # (size, alignment, user) the graphics library's allocator; aligned_alloc without user
-8005e7c0 ubo_heap_block_alloc
+8005e7c0 agl::detail::MemoryPoolHeapMgr::AllocBlock
 8005ea70 sead_heap_try_alloc  # (heap, size, align) null: the thread's current heap
-8005eb20 heap_new_in_heap  # operator new(size, heap, align)
-8005ebe0 heap_alloc_ptr  # (size, heap, align) sead's operator new on a heap
-8005eca0 heap_aligned_alloc
+8005eb20 engine::heap_new  # operator new(size, heap, align)
+8005ebe0 engine::heap_alloc  # (size, heap, align) sead's operator new on a heap
+8005eca0 sead::AlignedAlloc
 8005ed00 dta_alloc  # (dta, ctx, desc, flags) computes the target's size itself, does not ask NVN
 80062b70 util_buffer_format  # ({buffer, size}, format, ...)
 80062c50 dta_alloc_persistent  # fits from the top of a free block
 80063090 dta_arena_init  # one of the pool's 7 arenas
-800634b0 desc_reregister
-80064180 dta_resize_a
-80064920 desc_register_texture
-80064bf0 texture_object_finalize
-800656b0 desc_texture_slot_b
+800634b0 agl::TextureData::Reregister
+80064180 agl::DynamicTexture::ResetSwizzle
+80064920 agl::RegisterTexture
+80064bf0 agl::FinalizeTextureObject
+800656b0 agl::TakeTextureHandle
 80065880 desc_texture_slot_c
-80065b10 dta_alloc_b
-800662e0 texview_mip_chain_register
+80065b10 agl::TextureData::Place
+800662e0 agl::BindImage
 80067160 water_surface_sim_gate  # decides if the water simulation runs, resets or skips this frame
 800672e0 pass_water_surface_sim  # by async compute
-8006cd60 layer_list_record_post
-8006e160 layer_item_step
-8006e970 profiler_begin
+8006cd60 agl::lyr::Layer::Record
+8006e160 agl::lyr::Layer::DrawStep
+8006e970 agl::lyr::LayerProfiler::Begin
 8006ec60 pass_pause_texture  # renders the pause background capture
-8006f8b0 layer_3d_delegate_invoke
+8006f8b0 agl::lyr::LayerItemCall::InvokeMethod
 8006f9c0 layer_decals_static_shadow
 8006fc90 cull_geometry_draw_view  # one view's units as a point draw
 8006fe10 layer_step_kind0
-8006ff50 view_turn_copy
-800700a0 debug_view_write
+8006ff50 gsys::CopyTurnedView
+800700a0 gsys::ViewWorkEnd::WriteView
 80070350 layer_scene_layers
 80070b20 job_graph_run_and_join  # main thread runs its share, then waits for every worker
 80070d30 job_graph_kick  # virtual
@@ -102,7 +102,7 @@
 80073410 material_groups_build  # (, view) sorted by depth, then key
 800738e0 draw_queues_build  # lists and sorts the layers' view queues
 800759b0 view_frustum_cluster_header_write
-80075d40 ubo_view_small_block_write
+80075d40 agl::ViewFrustumCluster::WriteBlock
 80076150 lyr_hook_88
 800762f0 lyr_hook_40
 800763b0 lyr_hook_48_scene_env
@@ -118,119 +118,119 @@
 80077c30 lyr_hook_18  # never runs
 80077cc0 lyr_hook_20  # never runs
 80077d60 draw_state_bind_d
-80078b10 job_state_group_reset
-80078fc0 draw_occlusion_helper
-8007a8f0 gpu_times_update
-8007ad40 layer_list_record_b
+80078b10 gsys::BindStateGroup
+80078fc0 gsys::DrawShapeItem
+8007a8f0 gsys::GpuTimes::Update
+8007ad40 agl::lyr::ListRecorder::Begin
 8007b3c0 ubo_view_m19_write  # the pipeline flags and 16 colours of a view's constants
-8007b520 layer_list_begin_unused
+8007b520 agl::lyr::Layer::RecordSkippedSteps
 8007c120 dynres_update
-8007d0d0 gsys_arenas_reset
-8007d2e0 layer_gpu_cull_graphics
-8007da20 layer_list_end_b
-8007de00 job_gpu_sync
-8007f340 vfx_calc_job
+8007d0d0 gsys::Arenas::Reset
+8007d2e0 agl::lyr::Layer::RecordProfiledSteps
+8007da20 agl::lyr::ListRecorder::End
+8007de00 agl::driver::DriverQueues::EndList
+8007f340 nn::vfx::System::CalcEmitterSet
 8007f690 vfx_system_last_group  # the last index, not the count
 8007f6c0 job_queue_drain  # executors run cloth jobs through it
 8007fe10 job_worker_calc  # message 1 runs the scheduler
 8007fe60 job_scheduler  # agl::lyr::Renderer's job runner
-80083580 job_scheduler_sibling
+80083580 gsys::LayerJob::Run
 80083960 job_scheduler_virtual
-80084de0 render_job_record
+80084de0 gsys::RecordRenderJob
 8008b3d0 model_stub_shape_count  # for a model without shapes; virtual
 8008b3e0 draw_state_polygon
 8008d640 draw_occlusion_gated  # conditional render and grid dispatch
-8008f840 draw_elements_instanced
-8008f8e0 draw_shape
-8008fc00 draw_material_bind
-800955a0 draw_occlusion_gated_b
+8008f840 nn::gfx::CommandBuffer::DrawIndexedOfGame
+8008f8e0 gsys::DrawDelegateItem
+8008fc00 gsys::BindMaterial
+800955a0 gsys::DrawInstancedItem
 80099050 depth_grid_frame_begin  # keeps the view matrices, flips the constants copy
 80099350 scene_population_sort  # heap sort, when flagged
-800995a0 cull_population_worker  # tests nodes as job_calc_runner, then cull_cpu_shapes
+800995a0 cull_population_worker  # tests nodes as job_calc_runner, then gsys::CullModel
 800998a0 job_calc_runner  # on main and workers, polling with 20 us sleeps: grid occluder, then shape culling
 8009b7b0 ubo_material_copy_write  # only the parameters dirty in that copy
 8009b8a0 shape_world_write_billboard  # (model, view, V, copy) billboard shapes only
 8009ba60 shape_world_write_units  # (model, copy) every shape that is no billboard
-8009bb80 cull_cpu_shapes
+8009bb80 gsys::CullModel
 800a7f00 cull_occluder_rect_points  # (O, rect, points, n) screen rectangle of view-space points in occluder cells
 800a8000 shape_sphere_merge  # (out, a, b) the smallest sphere around both
 800a8120 cull_submesh_next_visible  # next submesh box of the LOD inside the frustum
 800a8400 shape_sphere_world_update  # radius scaled by the longest axis
-800a8770 model_event_delegate_listens
-800a8780 shape_item_pass_word
+800a8770 gsys::ModelEventHandler::DelegateListens
+800a8780 gsys::ShapeItemOfGame::GetPassWordOwn
 800a87a0 shape_unit_seed_write  # (seed, unit) random or the placement's hash
-800a89a0 shape_blocks_init
+800a89a0 gsys::InitShapeBlocks
 800a8ae0 shape_user_param_write
-800a8df0 gfx_buffer_map
+800a8df0 nn::gfx::Buffer::Map
 800a8e20 model_list_bounds_write
-800a9510 gfx_buffer_flush_cached
-800a9540 shape_block_lod_seed_write
+800a9510 nn::gfx::Buffer::FlushMappedRange
+800a9540 gsys::WriteShapeBlockLodSeed
 800ac0c0 model_listener_opacity_update  # (listener, event) event 0: a model unit, 1: a model instance
-800ac330 model_instance_opacity_set
+800ac330 gsys::ModelInstance::SetOpacity
 800ac6e0 g3d_material_obj_block_buffer_setup
-800ac970 model_unit_spheres_prepare
+800ac970 gsys::PrepareUnitPoints
 800acd20 submesh_boxes_world_update  # (entry, matrices, LOD) rigid shapes only
 800ad2b0 job_calc_once_a  # once a frame, on one thread, over 14 object lists
-800ad840 vfx_write_group_gpu_data
+800ad840 nn::vfx::System::WriteGroupGpuData
 800ad910 model_group_frame_update  # returns the group's cull test; starts group_calc_job on a pass
-800ae110 frame_present_call_invoke
-800ae150 frame_present_thread_proc
+800ae110 sead::ThreadCall::InvokeMember
+800ae150 agl::DisplayFrame::RunPresentThread
 800aff80 actor_calc_one_b  # as actor_calc_one, with the per-core ring pushed around it
 800b3ce0 actor_calc_one  # calls actor_player_calc for every actor, not only the player
 800b6c20 actor_slot_create_update  # judge, slot state, create
 800b72a0 actor_slot_state
 800b73d0 actor_calc_one_c  # as actor_calc_one, with the per-core ring pushed around it
-800b9230 actor_request_b  # (actor, kind) states 1..6; true when none was pending
+800b9230 game::RequestActorB  # (actor, kind) states 1..6; true when none was pending
 800bca80 actor_presence_judge  # gates, then actor_presence_distance
 800bcd80 actor_presence_distance  # against the create radius, with per-actor offsets
-800bf550 actor_request_d  # (actor, kind) from a vfunc 0x128 request
-800c34e0 actor_post_calc  # (actor, args) timers, vfunc requests, visibility; partly inlined in actor_model_calc
-800c6490 actor_request_a  # (actor, kind) locks unless on a proc thread; true when made
-800c6740 actor_request_c  # (actor, kind) states 2..6
-800cba70 actor_part_list_step_c
-800cbeb0 actor_model_fade_update_delegated  # fade mode 1 of actor_model_fade_update
+800bf550 game::RequestActorD  # (actor, kind) from a vfunc 0x128 request
+800c34e0 game::CalcActorPost  # (actor, args) timers, vfunc requests, visibility; partly inlined in game::CalcActorModel
+800c6490 game::RequestActorA  # (actor, kind) locks unless on a proc thread; true when made
+800c6740 game::RequestActorC  # (actor, kind) states 2..6
+800cba70 game::StepPartListC
+800cbeb0 actor_model_fade_update_delegated  # fade mode 1 of game::UpdateActorModelFade
 800cc330 actor_model_shape_height
 800cc390 actor_model_shape_radius
 800cc3f0 actor_model_shape_position
 800cc450 actor_model_shape_scale  # the scaled kind only
-800cc4b0 actor_model_fade_update
+800cc4b0 game::UpdateActorModelFade
 800cd910 actor_model_shape_kind  # 3: scaled
 800cd970 actor_model_param_shapes  # (param) own shapes and the parent's list, whose shapes come first
 800cd9d0 actor_model_shape_rotation
 800cda30 actor_model_unit_off  # undoes actor_model_unit_on
 800cda80 actor_model_unit_shown_locked  # true: the model's shown value is not stepped
-800cdbe0 actor_model_calc
+800cdbe0 game::CalcActorModel
 800d3d50 actor_model_unit_on  # links the unit when wanted and not linked yet
 800d3db0 proc_state_queue  # (thread system, proc) its state requests are looked at next
 800d3f10 actor_model_switch_reset  # before its actor's vfunc 0x158(on)
-800d4120 actor_link_unit_view_bit0  # sets the linked units' view bit 0 from the actor's flags
-800d4350 actor_part_list_step_a  # the first of a frame's five steps
-800d43d0 actor_model_state_update  # the draw state; also writes its units' view bit 0
-800dac80 actor_model_shown_set  # (model, value) inlined in actor_model_calc's components path
-800db2a0 actor_part_list_step_d
-800db4e0 actor_part_list_step_b
+800d4120 game::UpdateActorLinkUnit  # sets the linked units' view bit 0 from the actor's flags
+800d4350 game::StepPartListA  # the first of a frame's five steps
+800d43d0 game::UpdateActorModelState  # the draw state; also writes its units' view bit 0
+800dac80 actor_model_shown_set  # (model, value) inlined in game::CalcActorModel's components path
+800db2a0 game::StepPartListD
+800db4e0 game::StepPartListB
 800db740 pcc_hash_hidden  # (, area box id) true when in every active list
-800dcfb0 actor_transform_block_write
-800dd670 actor_part_b_apply  # after part A's state is copied
+800dcfb0 game::WriteActorTransformBlock
+800dd670 game::ApplyLinkedPartB  # after part A's state is copied
 80100210 sysbind_slot3
 80101060 sysbind_ubo_block  # binds a uniform block's current copy; locations packed one byte per stage
-80101ec0 sysbind_system
-80104de0 draw_texture_handle
+80101ec0 gsys::BindVfxSystemResources
+80104de0 nn::gfx::CommandBuffer::SetTextureAndSampler
 80105080 vfx_gsys_renderer_polygon_state  # for a cascade's draw, with its offset clamp
-80105170 vfx_gsys_renderer_bind
+80105170 gsys::VfxSystemCallback::OnRendererBind
 80105e80 vbuf_dynamic_map  # 2 MB of CPU vertex / scratch buffers
-80105ec0 gfx_bind_depth_state
-80105fa0 gfx_bind_colour_write_mask
+80105ec0 nn::gfx::CommandBuffer::SetDepthStencilState
+80105fa0 nn::gfx::CommandBuffer::BindChannelMasks
 801060f0 sysbind_slot  # storage slots 0-2
 80106f40 sysbind_slot_texture  # (binder, slot, locations, stage mask) applies a dirty swizzle
-80108a40 sead_file_device_try_open
-80108c90 sead_file_device_try_close
-80108da0 fs_ares_load_zstd
-80109790 zstd_get_frame_header
+80108a40 sead::FileDevice::TryOpen
+80108c90 sead::FileDevice::TryClose
+80108da0 sead::ZstdDecompressor::TryDecompFromDevice
+80109790 sead::GetZstdFrameHeader
 801099a0 zstd_helper_e  # entropy decoding or sequence headers
 8010ad60 zstd_huf_read_dtable  # HUF_readDTableX*
 8010b160 zstd_helper_f  # entropy decoding or sequence headers
-8010b380 zstd_decompress_multi_frame
+8010b380 sead::DecompressZstdFrames
 8010ffc0 zstd_build_fse_table
 801102e0 zstd_decompress_sequences  # the hot one
 80110860 zstd_helper_a  # entropy decoding or sequence headers
@@ -246,21 +246,21 @@
 80127020 elink_param_value_resolve  # direct or by curve; INFINITY when absent
 80128c70 phys_query_reset
 80128d70 elink_ptcl_asset_calc  # virtual; starts the asset and sets its eset's matrix
-8012b940 vfx_handle_is_alive
-8012ba70 vfx_eset_set_matrix
+8012b940 nn::vfx::EmitterSetHandle::IsAlive
+8012ba70 nn::vfx::EmitterSet::SetMatrix
 8012dae0 elink_ptcl_asset_start  # creates the asset's eset under a mutex
-8012f400 ptcl_eset_create_id
+8012f400 nn::vfx::System::CreateEmitterSet(int, int, int)
 8012f5a0 elink_ptcl_asset_stop  # callbacks, then fades the eset
-8012f6e0 vfx_eset_fade
+8012f6e0 nn::vfx::EmitterSet::Fade
 8012f790 std_atomic_wait_backoff  # polls the clock, then sleeps
 8013b4f0 elink_asset_matrix_update  # bone * rotation * scale and translation, by the asset's "Matrix" value
 8013f760 actor_calc_component_running
 80140700 actor_after_calcs_job_d
-8014e210 actor_event_send  # (actor, hash, kind)
-80154600 actor_lod_request_add
+8014e210 game::SendActorEvent  # (actor, hash, kind)
+80154600 game::AddLodRequest
 80156ae0 actor_pose_from_matrix  # also the velocity from the last position
-80158940 phys_body_linear_velocity
-80158c10 phys_body_angular_velocity
+80158940 game::GetBodyLinearVelocity
+80158c10 game::GetBodyAngularVelocity
 8015d130 proc_link_acquire_handle  # (link) -> {proc, counted}, takes a use count under the lock
 80168320 actor_update_b
 8016b320 phys_cloth_step_job
@@ -279,135 +279,135 @@
 8019d870 tera_dirty_set_visit  # (set, visitor, level, word) a refused bit stays
 8019d9e0 tera_stream_refresh_visit  # posts a dirty resource's load or lets go of it
 801a2530 vfx_custom_shader_slot_names
-801a2d70 foliage_mesh_storage_list_bind
-801a3d00 foliage_blade_draw
-801a4090 foliage_draw_leaf_near
-801a43e0 foliage_flower_draw
-801a46a0 foliage_leaf_draw
-801a4a30 foliage_draw_stalk
-801a4dd0 foliage_mesh_uniform_bind
-801a5d00 foliage_mesh_textures_bind
-801a60f0 foliage_low_tree_impostor_draw
-801a6410 foliage_ornament_impostor_draw
-801a6720 foliage_low_tree_shootleaf_impostor_draw
-801a6a40 foliage_mesh_storage_bind
-801a7a60 foliage_mesh_item_bind
-801a9790 res_file_list_release
-801ac7e0 res_binder_wait
-801adae0 resource_mgr_count_queued
-801adf90 resource_mgr_release_unit_of
-801ae2a0 resource_unit_ring_pop
-801ae480 resource_mgr_allocate_unit
-801aee20 job_run_on_thread
-801aef70 resource_unit_pool_take
-801b06d0 byml_get_iter_by_index  # (iter, &out iter, index)
-801b13c0 resource_handle_is_ready
-801b1520 resource_handle_resource  # null until the load settled, or when it failed
-801b1a30 bake_light_lists  # null while the bake light file is not loaded
-801b23b0 resource_unit_find_file
-801b2640 thread_pack_release
-801b27a0 resource_ticket_wait_done
+801a2d70 gsys::BindMeshStorageBlockList
+801a3d00 gsys::FoliageDrawer::DrawBlade
+801a4090 gsys::FoliageDrawer::DrawLeafNear
+801a43e0 gsys::FoliageDrawer::DrawFlower
+801a46a0 gsys::FoliageDrawer::DrawLeaf
+801a4a30 gsys::FoliageDrawer::DrawStalk
+801a4dd0 gsys::BindMeshUniformBlock
+801a5d00 gsys::BindMeshTextures
+801a60f0 gsys::FoliageDrawer::DrawLowTree
+801a6410 gsys::FoliageDrawer::DrawOrnament
+801a6720 gsys::FoliageDrawer::DrawLowTreeShootLeaf
+801a6a40 gsys::BindMeshStorageBlock
+801a7a60 gsys::BindMeshItem
+801a9790 gsys::FoliageFileList::Release
+801ac7e0 gsys::FoliageResBinder::Wait
+801adae0 engine::res::ResourceMgr::CountQueuedUnits
+801adf90 engine::res::ResourceMgr::ReleaseUnit(engine::res::ResourceUnit &)
+801ae2a0 engine::res::UnitRing::Pop
+801ae480 engine::res::ResourceMgr::AllocateUnit
+801aee20 engine::RunJobOnThread
+801aef70 engine::res::UnitPool::Take
+801b06d0 gsys::GetBymlIterAt  # (iter, &out iter, index)
+801b13c0 engine::res::Handle::IsReady
+801b1520 engine::res::Handle::GetResource  # null until the load settled, or when it failed
+801b1a30 gsys::BakeLightResourceManager::GetLists  # null while the bake light file is not loaded
+801b23b0 engine::res::ResourceUnit::FindFile
+801b2640 engine::res::ReleaseThreadPack
+801b27a0 engine::JobTicket::WaitDone
 801b2a00 resource_general_format_async_run  # (object, message) waits for the file's handles, then loads it into the cache
-801b3f60 thread_context_get
-801b4090 resource_handle_unload
-801b4260 texres_load_file
-801b4630 resource_mgr_drain_free_units
-801b4870 res_binder_request
-801b50c0 resource_unit_change_holders
-801b52d0 job_release_handle
-801b5430 res_handle_unload_queued
-801b5590 job_queue_submit
-801b5b60 job_queue_push
-801b6120 job_pool_return
-801b61a0 resource_unit_read_file_size
-801b6340 resource_mgr_find_file_size
-801b6540 resource_unit_count_memory
-801b6840 resource_mgr_prepare_unit_load
-801b6d70 resource_mgr_allocate_unit_memory
-801b6ed0 job_function_group_tell
-801b71b0 resource_unit_teardown
-801b7d30 resource_unit_load
-801b80a0 job_pool_run
-801b8730 job_execute
-801b90b0 resource_unit_leave_tree_if_unheld
-801b9180 resource_load_group_tell
-801bb5c0 unit_tree_erase
-801bb8e0 resource_unit_find_or_allocate
-801bc280 resource_unit_take_back
-801bc650 resource_mgr_queue_unit_release
-801bca90 job_queue_from_arg
-801bce70 job_complete
-801bd480 resource_mgr_cache_unit
-801bd840 resource_unit_ring_push
-801bdae0 resource_unit_unload
-801be320 job_queue_wake_thread_at
-801be400 job_queue_on_ran
-801be6e0 thread_resource_calc
-801bf3f0 job_queue_wake_threads
-801bf640 job_queue_on_taken
-801bf890 job_queue_take
-801bfc10 resource_mgr_update  # recycles units, walks the cache list, now and then starts "ClearCaches"
+801b3f60 engine::res::GetThreadContext
+801b4090 engine::res::Handle::Unload
+801b4260 engine::res::Handle::Load
+801b4630 engine::res::ResourceMgr::DrainFreeUnits
+801b4870 gsys::FoliageResBinder::Request
+801b50c0 engine::res::ChangeUnitHolders
+801b52d0 engine::res::HandleJob::ReleaseHandle
+801b5430 engine::res::Handle::UnloadQueued
+801b5590 engine::SubmitJob
+801b5b60 engine::JobQueue::Push
+801b6120 engine::JobPool::Return
+801b61a0 engine::res::ResourceUnit::ReadFileSize
+801b6340 engine::res::ResourceMgr::FindFileSize
+801b6540 engine::res::ResourceUnit::CountMemory
+801b6840 engine::res::PrepareResourceUnitLoad
+801b6d70 engine::res::ResourceMgr::AllocateUnitMemory
+801b6ed0 engine::JobFunctionGroup::Tell
+801b71b0 engine::res::ResourceUnit::Teardown
+801b7d30 engine::res::ResourceUnit::Load
+801b80a0 engine::PoolJob::Run
+801b8730 engine::Job::Execute
+801b90b0 engine::res::ResourceUnit::LeaveTreeIfUnheld
+801b9180 engine::ResourceLoadGroup::Tell
+801bb5c0 engine::res::EraseUnitNode
+801bb8e0 engine::res::UnitTable::FindOrAllocate
+801bc280 engine::res::ResourceUnit::TakeBack
+801bc650 engine::res::QueueUnitRelease
+801bca90 engine::QueueJob
+801bce70 engine::Job::Complete
+801bd480 engine::res::ResourceMgr::CacheUnit
+801bd840 engine::res::UnitRing::Push
+801bdae0 engine::res::ResourceUnit::UnloadResource
+801be320 engine::JobQueue::WakeThreadAt
+801be400 engine::JobQueue::OnJobRan
+801be6e0 engine::ResourceThread::Calc
+801bf3f0 engine::JobQueue::WakeThreads
+801bf640 engine::JobQueue::OnJobTaken
+801bf890 engine::JobQueue::TakeJob
+801bfc10 hrhost::guest::UpdateResourceMgr  # recycles units, walks the cache list, now and then starts "ClearCaches"
 801bfff0 unit_tree_erase_balance
-801c0500 resource_mgr_submit_unloads
-801c2630 job_queue_wake_thread_index
-801c26c0 job_thread_is_wakeable
-801c5ea0 sead_thread_send_message
+801c0500 engine::res::ResourceMgr::SubmitUnloads
+801c2630 engine::JobQueue::WakeThread
+801c26c0 engine::JobThread::IsWakeable
+801c5ea0 engine::JobThread::SendThreadMessage
 801d99a0 phys_helper_bone_driven_calc  # the pose-driven helper bones
-801e9390 shape_item_submesh_count
-8021d2e0 shape_resource_destruct
-8021d560 model_shader_set_destruct
-8021d680 model_shader_buffers_finalize
-8021dea0 heap_operator_delete_size  # operator delete
-8021f7c0 heap_operator_delete_array  # operator delete[]
-8022b6f0 event_release_link
-8022d9c0 gamedata_get_bool  # by MurmurHash3 of the name
-8022e220 event_acquire_link  # the linked proc or null; *arg2: hold the use lock while using it
+801e9390 gsys::ShapeItemOfGame::GetPartCountOwn
+8021d2e0 gsys::ShapeResource::Destruct
+8021d560 gsys::ModelShaderSet::Destruct
+8021d680 gsys::ModelShaderBuffers::Finalize
+8021dea0 engine::heap_delete  # operator delete
+8021f7c0 sead::DeleteArray  # operator delete[]
+8022b6f0 game::ProcLink::Release
+8022d9c0 hrhost::guest::GetGameDataBool  # by MurmurHash3 of the name
+8022e220 game::ProcLink::TakeProc  # the linked proc or null; *arg2: hold the use lock while using it
 8022f7b0 actor_event_take  # (actor, hash) whether the event was there
-802320b0 actor_component420_calc  # (component, rates)
+802320b0 game::CalcComponent420  # (component, rates)
 80247fb0 phys_filter_shape_test  # the game collision filter's vtable +0x30; mesh shapes go through phys_filter_mesh_tag
 80249b00 phys_filter_mesh_tag  # a mesh shape's user data by shapeTag
 80253750 phys_filter_body_test  # the game collision filter's vtable +0x20: ignore list, groups, layers, sublayers
 80255be0 pass_local_shadow
-8025b910 sead_persp_proj_inline_a  # holds an inlined projection update
+8025b910 sead::ProjectionRoot::GetProjectionMatrix  # holds an inlined projection update
 8025c8a0 projector_matrix_update  # projection * view; vtable +0x80
 8025c950 projector_proj_update  # perspective or ortho
 8025cb00 projector_view_lookat
 8025d0a0 cascade_camera_update  # the sun shadow cascade camera's vfunc +0x20
-8025d9f0 render_target_depth_view_update
-8025dae0 pass_set_rt_b
+8025d9f0 agl::RenderTargetDepth::UpdateView
+8025dae0 agl::record::BeginTargets(agl::RenderBuffer &, agl::DrawHolder &)
 8025e740 pass_env_cube_camera
 8025eb40 pass_cubemap_depth_alloc
-8025ece0 cube_face_blur_draw
+8025ece0 agl::env::DrawBlurredCubeFace
 8025fee0 pass_env_cubemap
-80261b40 cube_target_blur_with
+80261b40 agl::env::CubeTarget::BlurWith
 802631a0 pass_env_cubemap_face
-80263b60 pass_clear_helper
-802640a0 pass_local_shadow_depth
-80264bb0 render_target_depth_texture_changed
-802650f0 pass_ui_layer_b
-80265350 draw_viewport
-80265760 draw_set_render_targets
+80263b60 agl::record::ClearTarget
+802640a0 gsys::LocalShadowMap::Begin
+80264bb0 agl::RenderTargetDepth::MeasureZcull
+802650f0 agl::lyr::TargetBegin::Begin
+80265350 agl::record::BeginView
+80265760 agl::record::SetTargets
 80267200 pass_bloom_blur
 8026a9e0 pass_bloom_detect
 8026fc30 render_target_color_texture_changed  # agl::RenderTargetColor's vtable +0x10; notes if the texture is multisample
-8026fc50 cube_target_begin_target
+8026fc50 agl::env::CubeTarget::BeginTargetWith
 802702e0 layer_step_kind9
 80270700 depth_buffer_last_end
 802707b0 pass_aa_color
 80270b10 pass_aa  # pass_smaa, then pass_aa_color
 80270da0 pass_smaa
 80270f20 aa_color_end
-802711b0 ndsr_layer_draw
+802711b0 gsys::SmaaLayer::Draw
 80271420 ndsr_stage_pass
 802715b0 pass_smaa_output
-80271a60 ndsr_network_run_kind3  # picks a config by size, then evaluates the upscaler network
+80271a60 hrhost::guest::RunUpscaleNetworkLight  # picks a config by size, then evaluates the upscaler network
 80271be0 pass_smaa_edge
 802722b0 pass_smaa_args
 80272ae0 depth_buffer_frame_end
-80273120 view_targets_free_at_effects
-802731c0 view_targets_free  # (, , mask) up to 16 targets
-80273630 post60_view_end
-802737a0 dta_free
+80273120 gsys::FreeTargetsAtEffects
+802731c0 gsys::RenderPassConfig::FreeTargets  # (, , mask) up to 16 targets
+80273630 gsys::EndPost60View
+802737a0 agl::DynamicTextureAllocator::Free
 802740c0 pass_vrs_bilateral  # shading-rate image, bilateral grid; also frees the view's transients and local-light maps
 802754d0 pass_bilateral_grid
 80275b40 pass_cubemap_gaussian_caller  # used when the entry has no filter object
@@ -416,19 +416,19 @@
 80279400 pass_water_depth_vfx  # colour writes off
 802795c0 vfx_draw_methods_14_15  # methods 0x14 / 0x15; may switch colour writes off around them
 80279730 vfx_draw_methods_11_12  # methods 0x11 / 0x12
-802798a0 draw_owner_shape_item
+802798a0 gsys::DrawOwnerItem
 80279b30 pass_water_vfx  # colour pass: draw passes 12 and 13; depth pass: pass_water_depth_vfx
-80279e10 scene_listener_draw
+80279e10 gsys::ColorCopyPass::DrawCubeFace
 8027a310 pass_reduce_prepass
 8027aa60 layer3d_frame_output
-8027b740 vfx_draw_view_kind_method
+8027b740 gsys::DrawVfxViewKindMethod
 8027be40 vfx_group_has_emitters  # (, mask)
-8027bfe0 vfx_draw_by_method
+8027bfe0 gsys::DrawVfxByMethod
 8027c310 vfx_core_slot_set  # per core
 8027c320 vfx_core_texture_set  # (, texture id, core) the texture the effects' draws read
-8027c330 vfx_draw_scene_method
+8027c330 gsys::VfxManager::DrawSceneMethod
 8027c880 vfx_draw_method
-8027c9e0 draw_method_dispatch
+8027c9e0 gsys::VfxManager::DrawMethodDispatch
 8027cdc0 vfx_draw_list_reset
 8027cde0 vfx_view_param_finish
 8027ce10 vfx_draw_list_sort  # heap sort
@@ -444,38 +444,38 @@
 8027f6e0 reduced_target_begin
 8027f950 sun_shadow_view_end
 802800c0 pass_ui_layer_clear
-802801f0 draw_target_end
+802801f0 agl::record::PopTarget
 80280270 pass_dof
 802851c0 dof_mesh_draw
-80285b00 pass_final_blit
+80285b00 agl::WindowBlit::Draw
 802867f0 pass_depth_probes
 80288be0 pass_env_cube_capture_gate  # only while the cube capture is active
 80288d10 pass_env_cube_capture
 80288e50 pass_env_cube_capture_face
 80289590 pass_fog_half_depth
-8028a2a0 pass_key_draw
+8028a2a0 gsys::DrawPassKey
 8028a7f0 pass_fog_prepass_depth
 8028b110 pass_fog_water
 8028c510 pass_depth_copy_gate
-8028c690 wait_view_depth
-8028c7b0 color_target_init
+8028c690 gsys::RenderPassConfig::WaitDepthEvent
+8028c7b0 agl::RenderTargetDepth::InitializeColor
 8028ca00 pass_skin_shading
-8028f500 pass_rt_setup
+8028f500 agl::record::SetUpTargets
 8028f770 pass_sun_shadow_cascade_caller
 8028f870 sun_shadow_cascade_end  # pops the target stack, places the barrier
 8028f980 pass_sun_shadow_cascade
-8028ffc0 agl_quad_texture_draw
-80290cc0 prepare_requests
+8028ffc0 agl::record::DrawTexture
+80290cc0 gsys::DrawRequestQueue::Draw
 80290f20 cull_pass_calls_a
 802910a0 pass_vegetation_compute  # also culls by GPU
-80291850 sky_bake_on_demand_gate
+80291850 gsys::BakeSkyOnDemand
 80291950 pass_end_view_images
 80291ab0 exposure_record_pass  # adds the sky's SH to the exposure record by compute
 80291c60 noise_gen_holder_render
 80291fc0 pass_camera_alpha  # "active_camera_alpha_renderer_cs" every frame, then its depth and colour items when needed
 80292ef0 camera_alpha_depth_draw  # (X, holder, view, )
-80293190 shape_list_build_scratch
-80293890 shape_list_build_draw
+80293190 gsys::ShapeResource::CalcDrawListSize
+80293890 gsys::ShapeResource::BuildDrawLists
 80293f10 exposure_pass_sum_a  # sun shadow term at 16x16 screen samples
 80294720 exposure_pass_sum_b  # baked probe light at 16x16 screen samples
 80295060 pass_env_cube_compute
@@ -483,113 +483,113 @@
 80295650 pass_fluid_fog
 80295f30 view_frustum_cluster_dispatch
 80296540 draw_precompiled_c
-80296c30 ubo_object_bind
+80296c30 agl::record::BindBlock
 80297a60 volume_fog_882_bind
-80298a70 agl_texture_ids_bind
+80298a70 agl::BindTextureIds
 80299510 pass_water_volume  # into a quarter-size picture
-8029f590 ubo_object_bind_uniform
+8029f590 agl::record::BindBlockAt
 8029fef0 draw_mesh_submesh_range  # submeshes [first, first+count) of a LOD
 8029ffa0 water_volume_draw_shape
-802a0330 gfx_bind_vertex_buffer
-802a0390 gfx_bind_vertex_state
-802a03f0 shape_vertex_list_record  # (shape, holder, slot) vertex input, uniform block and mesh storage buffer
+802a0330 nn::gfx::CommandBuffer::SetVertexBuffer
+802a0390 nn::gfx::CommandBuffer::SetVertexState
+802a03f0 gsys::ShapeResource::RecordVertexList  # (shape, holder, slot) vertex input, uniform block and mesh storage buffer
 802a0590 pass_ssao_chain
-802a1760 shader_program_bind
+802a1760 agl::record::BindProgram
 802a1ab0 pass_sky_lut
-802a2bf0 draw_state_init
-802a2fc0 draw_state_blend
+802a2bf0 agl::record::Initialize
+802a2fc0 agl::record::Apply
 802a3660 model_stub_blend_draw  # for a model without shapes: sets the blend state of the items after it; vtable +0x308
 802a3700 pass_half_color
-802a4600 debug_text_step_draw
-802a46e0 draw_viewport_scissor
+802a4600 agl::record::DebugTextDrawer::DrawStep
+802a46e0 agl::record::SetViewport
 802a48b0 pass_half_nld_max
 802a54e0 pass_fog_type3
 802a5b60 math_mtx44_inverse
 802a5e20 sky_draw
-802a67c0 shader_program_texture_bind
-802a6cc0 sampler_release
-802a6d70 texture_sampler_update
-802a6e80 sampler_desc_register
+802a67c0 agl::record::BindTexture
+802a6cc0 agl::ReleaseSampler
+802a6d70 agl::TextureSamplerData::Update
+802a6e80 agl::RegisterSampler
 802a71a0 vfx_sampler_register_callback  # (slot out, sampler info, user data)
 802a81e0 shading_rate_draw
-802a8fc0 ubo_ring_16mb
+802a8fc0 agl::UniformRing::Allocate
 802a9520 pass_linear_depth
-802a9ed0 end_view_points_draw
-802aa8f0 draw_target_push
+802a9ed0 gsys::EndViewPoints::Draw
+802aa8f0 agl::record::PushTarget
 802ab030 sampled_view_draw
-802ab6c0 pass_draw_main_screen
+802ab6c0 agl::MainScreen::Draw
 802aba50 layer_lists_caller
-802abb40 layer_display_lists_end
-802abe30 pass_copy_aa
+802abb40 agl::lyr::LayerDisplay::EndLists
+802abe30 gsys::ToneMapping::Draw
 802ad020 pass_fluid_depth
 802ad740 pass_occlusion_depth  # agl::utl::DepthBufferEx::OcclusionDepthBuffer
 802adf20 pass_fluid_sim
-802b2020 texture_image_show
+802b2020 agl::TextureImage::Show
 802b22a0 volume_fog_chain_record
-802b6720 texture_sampler_show_default
+802b6720 agl::TextureSamplerData::ShowDefault
 802b69c0 exposure_pass_sum_c  # three depth views at 16x16 samples
 802b7f70 pass_env_cube_face_end
-802b80d0 cube_target_end_face
+802b80d0 agl::env::CubeTarget::EndFace
 802b8790 pass_fluid_velocity_vfx  # effects of kind 4
 802b8d70 pass_fluid_vfx  # the fluid's fog and velocity effects
 802b8eb0 pass_fluid_fog_vfx  # effects of kind 0x19
-802b9490 sky_model_draw
+802b9490 gsys::DrawSkyModel
 802c0540 player_height_write_b  # player_height_write_a is the other writer
 802c6a30 group_anim_apply_job
 802c7420 group_anim_apply  # (g, g, mask) sets the group's animations on its model units
 802c8520 anim_skeletal_apply_records  # (anim, skeleton) evaluated per-bone results
 802ce300 model_world_matrix_set
-802d4280 env_value_find  # by key; null when missing
+802d4280 gsys::FindEnvValue  # by key; null when missing
 802dbd90 actor_info_lookup  # cached by name; may create the PreActorRenderInfo
-802dc200 event_copy_link  # releases the old link first; sets the new one when its proc is alive
-802dc440 event_set_link
-802eaa40 sead_task_mgr_prepare_next
-802eabd0 frame_proc_calc  # creates tasks, runs the calc tree
-802eacc0 sead_method_tree_call  # recursive; calc and draw trees
-802ead80 sead_task_mgr_create_next
-802eaf10 frame_task_mgr_pre
-802eb020 frame_proc_draw
-802eb390 frame_gate_primary
+802dc200 game::ProcLink::CopyFrom  # releases the old link first; sets the new one when its proc is alive
+802dc440 game::ProcLink::SetProc
+802eaa40 sead::TaskMgr::PrepareNext
+802eabd0 agl::DisplayFrame::ProcCalc  # creates tasks, runs the calc tree
+802eacc0 engine::sead_method_tree_call  # recursive; calc and draw trees
+802ead80 sead::TaskMgr::CreateNext
+802eaf10 sead::TaskMgr::BeforeFrame
+802eb020 agl::DisplayFrame::ProcDraw
+802eb390 agl::PrimaryQueue::BeginPrimaryGate
 802ebd20 ui_items_page_pane  # takes the focused pane of the Items page
 802ed660 ui_pause_menu_pane_focus  # a pane got the focus
 802eec30 gamedata_get_bool_c  # (mgr, &out, hash of the full name)
 802f0f00 ui_anim_handle_stop_at_end  # event 5
 802f0fe0 ui_anim_handle_stop_at_start  # event 4
 802f1380 ui_menu_screen_update
-802f2ba0 ui_view_constants
-802f3ae0 ui_layout_draw
-802f9e20 tera_resource_data_construct
-802fa070 tera_resource_data_setup
+802f2ba0 ui2d::View::WriteConstants
+802f3ae0 ui2d::LayoutLayerDrawer::Draw
+802f9e20 tera::ResourceData::Construct
+802fa070 tera::ResourceData::Setup
 802fa780 tera_cpu_image_header  # (header, , data, desc) level 0; returns the size
 802fa900 tera_height_bounds_header  # HeightMapResource's vfunc +0x30: also the pyramid levels
 802fd650 vfx_render_state_bind
 802fd6a0 vfx_renderer_program_bind
 8034b0c0 tera_node_heap_sort  # pointer list, by a comparator
 8034b240 tera_node_serial_compare  # -1 / 0 / 1
-8034cea0 water_volume_view_list_build
+8034cea0 gsys::BuildWaterVolumeViewList
 8034d670 instance_scaled_matrix_get  # (inst, out, post)
 8034d790 env_cube_request_link  # (owner, unit) in front of the list, under a mutex, unless already pending
 8034d860 env_cube_unit_position  # the capture unit's eye, after a frame delay
 8034dac0 dynres_a
-8034eff0 screen_space_shadow_view_update
-8034f440 dynres_gpu_timing_read
-8034f8c0 blocks_sun_occlusion_view
-8034fc80 blocks_shape_block
-80350060 blocks_item_camera
+8034eff0 gsys::ScreenSpaceShadow::UpdateView
+8034f440 gsys::CameraAlphaRenderer::ReadResults
+8034f8c0 gsys::SunOcclusion::UpdateView
+8034fc80 agl::OcclusionQuerySet::UpdateObjects
+80350060 gsys::EnvItemCamera::Update
 803503c0 view_system_slots_env_write  # sky LUT, water simulation and others over the view's slots
-80350610 gpu_cull_camera_update
-80350840 blocks_ssao_blur
-80350b40 lyr_hook_30_gpu_timing
-80351bb0 blocks_grid_view
-803521d0 blocks_local_shadow_lights
+80350610 gsys::GpuCullCamera::Update
+80350840 gsys::Ssao::UpdateBlur
+80350b40 gsys::RenderPipelineListener::OnFrameJobOwn
+80351bb0 gsys::EnvAf8::UpdateView
+803521d0 gsys::EnvBa0::WriteLights
 80352340 dynres_state_forward  # dynamic resolution state; the layer hooks forward here
 80353bc0 direct_projection_update  # near / far / fovy / aspect / offset from the matrix; virtual
-80354060 render_light_visibility_readback
-80354ac0 ubo_view_pool_write
+80354060 gsys::LocalShadowManager::ReadLightVisibility
+80354ac0 gsys::RmViewRecord::WriteViewPool
 80355380 ubo_block_member_copy  # (from, to, ...) reads uniform memory with the CPU
-80355990 blocks_ssao_view
-80355d20 scene_white_balance_update
-80357060 exposure_light_readback
+80355990 gsys::Ssao::UpdateView
+80355d20 gsys::EnvWhiteBalance::Update
+80357060 gsys::SceneShadingAnalyzer::Update
 803594d0 view_slots_shadow_bind  # projection textures and static shadow bounds, per view
 80359c80 direct_projection_set  # (, matrix, rotation)
 8035a240 view_main_records_set  # views 0..2 from the pipeline's camera
@@ -605,24 +605,24 @@
 80360a60 frustum_from_projection  # (near, far, fovy, aspect, F, projection, offset) corners, world planes and box too
 80361370 frustum_corners_set  # perspective only; also the side planes
 803616d0 cull_task_block_init  # the ring's current block: counts and the dynamic units' ids
-80361a00 cull_gpu_list_reset_one
-80361c80 cull_gpu_lists_reset
-80362ff0 report_reader_b
-803636c0 block_holder_item_flush
-803637c0 view_frame_blocks_write  # the scene view's constants copy, per view
+80361a00 gsys::FoliageCountedList::Reset
+80361c80 gsys::FoliageMeshObjects::ResetLists
+80362ff0 gsys::FoliageMeshPlacement::ReadBack
+803636c0 gsys::BlockHolderItem::FlushHolder
+803637c0 gsys::RmViewRecord::BeginFrameOfGame  # the scene view's constants copy, per view
 80364080 light_probe_interpolator_dispatch
-80364ac0 ubo_view_copy_flip
-80364ee0 ubo_model_scene_view_write
+80364ac0 gsys::LocalShadowManager::BeginFrame
+80364ee0 gsys::RmViewRecord::WriteSceneView
 80365940 ssb_alignment_get  # agl::ShaderStorageBlock's vtable +0x28
 80365950 cull_veg_task_records_write
-80365b70 depth_grid_camera_write
+80365b70 agl::DepthBufferEx::WriteDepthGrid
 80365cf0 view_frustum_cluster_frame_begin  # copies the frustum, zeroes the counters, flips EnvObjIndex
-80365f00 report_reader_a
+80365f00 agl::DepthBufferEx::ReadDepthGrid
 80366600 light_probe_interpolator_init  # its program, and 5000 points' blocks
-80366930 block_holder_flush
-80366a20 env_light_gather_one
-80366e00 env_light_gather
-80369d90 instance_world_matrix_write
+80366930 gsys::BlockHolder::Flush
+80366a20 gsys::EnvLightGatherCall::Invoke
+80366e00 gsys::EnvLightScene::Gather
+80369d90 gsys::WriteInstanceWorldMatrix
 8036c550 actor_judge_point_get  # false on NaN
 8036c5c0 actor_preactor_traverse_update  # updates the point's cells and moves
 8036cb20 actor_grid_slots_gather
@@ -631,30 +631,30 @@
 8036e940 actor_display_judge  # DisplayRadius against seven reference points
 803719e0 phys_solve_tasks_job
 80372ad4 phys_hknp_generate_collide_tasks  # hknpWorld::generateCollideTasks
-8037f030 res_file_list_load  # (list, heap) requests every file of the folder
-8037fbc0 g3d_res_bind_textures_delegate_a  # calls g3d_res_bind_textures; may use the dummy texture
+8037f030 gsys::FoliageFileList::Load  # (list, heap) requests every file of the folder
+8037fbc0 g3d_res_bind_textures_delegate_a  # calls agl::TexResMgr::BindResTextures; may use the dummy texture
 8037fec0 g3d_res_bind_textures_delegate_b  # as delegate_a, with other flags
-80380230 g3d_res_bind_textures
+80380230 agl::TexResMgr::BindResTextures
 80382f90 anim_curve_eval_int  # (frame, curve, cache) int and bool curves
-80383bc0 resource_handle_update
-80383e80 resource_mgr_request
-80387170 resource_mgr_release_unit
-803875b0 resource_mgr_queue_count
-80387710 resource_unit_finish
-80387ce0 resource_handle_report
-80388c00 foliage_placement_file_load  # "Foliage/Placement/%s/%s.%s.%s.flnt", one per placement kind
+80383bc0 engine::res::Handle::Update
+80383e80 engine::res::ResourceMgr::RequestLoad
+80387170 engine::res::ResourceMgr::ReleaseUnit(engine::res::Handle &)
+803875b0 engine::res::ResourceMgr::QueueCount
+80387710 engine::res::Handle::FinishUnit
+80387ce0 engine::res::Handle::ReportStatus
+80388c00 gsys::FoliageGridRecord::LoadFile  # "Foliage/Placement/%s/%s.%s.%s.flnt", one per placement kind
 80399ca0 proc_link_use  # (link) -> {proc, counted}; the caller drops the use count again
 803a1360 model_bone_world_matrix_get
 803a13e0 foliage_bone_segment_push_a  # a segment between two bones
 803a1860 foliage_bone_segment_push_b  # as push_a, another variant
 803b1910 volume_fog_record_pack
 803b1a20 volume_fog_set_pack
-803b3eb0 depth_grid_occluder_boxes_draw
+803b3eb0 agl::DepthBufferEx::DrawOccluderBoxes
 803baa30 camera_water_surface_rate  # for the camera; without water the rate is -1 and it returns 0
-803bc780 frame_heap_create
-803bd550 shape_query_context_init
-803bd8d0 shape_query_context_end
-803c76b0 quat_make_vector_rotation  # (q out, from, to) unit vectors; false when nearly opposite
+803bc780 gsys::CreateQueryFrameHeap
+803bd550 gsys::InitShapeQueryContext
+803bd8d0 gsys::EndShapeQueryContext
+803c76b0 agl::record::MakeVectorRotation  # (q out, from, to) unit vectors; false when nearly opposite
 803c8690 depth_shadow_words_set  # (off, scale) stores 1 - each in every view
 803cd750 scene_env_sun_dir_time  # returns whether the time is past a limit
 803ce120 scene_env_wm_update  # exposure values and the main light's vector, among much else
@@ -667,7 +667,7 @@
 803dfa90 env_chara_light_apply  # character light: palette value times the auto exposure curve
 803e16a0 exposure_env_set  # exposure values, constants and the procedural items
 803e2380 scene_env_color_get  # (, index) rgba, blended between palettes
-803e2a60 env_value_key_current  # the key env_value_find looks up
+803e2a60 gsys::GetCurrentEnvValueKey  # the key gsys::FindEnvValue looks up
 803e3ca0 env_palette_color_get  # ResEnvPalette by index; virtual
 803e5420 env_chara_light_apply_override  # with an override palette
 803e5770 shading_analyzer_chara_light_curve  # SceneShadingAnalyzerParam's CharaLightAutoExposureCurve
@@ -684,7 +684,7 @@
 80424760 gamedata_struct_get_enum_b  # (mgr, &out hash, &handle, member hash) refuses member 0
 80425950 ubo_shadow_cascade_write  # the camera block's sun shadow members
 80426710 ubo_projection_tex_write  # the camera block's two projection matrices
-8042cd20 frame_end_wait_and_gate
+8042cd20 agl::DisplayFrame::EndWaitAndGate
 80430d00 bake_entry_bind_check
 80431090 bake_entry_material_check
 804313a0 bake_entry_resource_take  # when a data element holds its Guid; adds a reference
@@ -692,7 +692,7 @@
 80431960 bake_entry_resolve
 804352d0 module_stage_a_last_job_a  # one of the two that end stage A
 80435300 job_mtx_set
-80435bc0 draw_deformable_model
+80435bc0 tera::Drawable::DrawShape
 8043cbf0 tera_texture_bind  # (program, holder, material, slot textures, sampler) falls back to the material's texture
 8043cf20 tera_record_texture_entry  # takes the first ancestor with a ready resource
 8043d290 tera_record_block_write  # once per frame: texture entry and uniform block
@@ -702,17 +702,17 @@
 8043f950 camera_alpha_item_draw
 80441560 frame_end_callback  # the framework's callback
 80441630 frame_end_stage_kick
-80442be0 gfx_vertex_state_init
+80442be0 nn::gfx::InitializeState(nn::gfx::VertexState *, const nn::gfx::Device *, const nn::gfx::VertexStateInfo &, const nn::gfx::Shader *)
 80442f00 g3d_shader_selector_update_variation  # when the dynamic key changed; clears the program if none fits
 80443000 shape_material_list_driver  # per shape and pass slot: builds the dynamic key, selects the program
 80444a50 g3d_shader_selector_write_dynamic_key  # (option index, choice)
 80444ae0 g3d_shader_selector_reset_dynamic_key  # every option to its default
-80445020 shape_list_build_material
+80445020 gsys::ShapeResource::CalcBindingCacheSize
 8044cb30 shape_list_scratch_driver
 8044d320 shape_resource_ctor  # by shape_list_scratch_driver, in an array
 8044d6c0 shape_resource_init_from_fshp  # (shape, , FSHP, , allocator) also the LOD records
 8044de80 shape_draw_state_set  # (shape, material) geometry mode, mesh kind, pass slots' state keys
-8044e020 shape_list_vertex_scratch_driver
+8044e020 gsys::ShapeResource::SetupVertexLists
 8044e8e0 shape_list_build_vertex_scratch  # (list, GPU address, size, invalidate) begins a list in the given memory
 8044eb10 g3d_shading_model_obj_init  # default static key, whole program range
 8044ed60 model_shader_set_init  # one shading model: which gsys_assign_* passes it has, and its selector
@@ -725,7 +725,7 @@
 80451460 model_material_static_key_build  # defaults, the bfres options, then render state; finds the program range
 80451930 g3d_shading_model_obj_write_static_key  # (option index, choice) uniform options go to their own key
 804519e0 model_static_option_set_by_name  # (option name, choice name)
-80451ba0 shader_params_update
+80451ba0 ui2d::ShaderParams::Update
 80451d60 model_render_state_from_render_info  # gsys render infos
 804556a0 render_priority_hint_parse  # gsys_priority_hint to a number
 804558a0 model_resource_create  # (resource, arguments) unless the manager's list has it; gsys::ModelResource
@@ -733,7 +733,7 @@
 80456370 res_relocate  # nn::util::RelocationTable::Relocate, unless done already
 804563b0 res_inplace_pool  # over a decompressed file's GPU section
 804566e0 model_resource_build  # models, material blocks, display lists
-80457e60 shape_list_vertex_driver
+80457e60 gsys::ShapeResource::BuildVertexLists
 804581b0 agl_cmdbuf_begin  # also for vertex lists and the save picture
 80459520 ui_text_pane_set_message  # (text pane, ref)
 80459680 ui_text_box_set_string  # (box, UTF-8 text, bytes, page) page -1 keeps the pointer, no copy; always lays out again
@@ -746,7 +746,7 @@
 8045c4a0 ui_layout_resolve_path  # walks the parts of "A/B/pane"
 8045e1e0 ui_layout_find_pane_path  # (layout, "Part/Pane")
 8045e300 ui_layout_pane_by_name  # (layout, name)
-8045fd50 xlink_emit_event
+8045fd50 gsys::EmitXLinkEvent
 80460be0 elink_blend_start  # starts every child; never reads conditions
 80460e50 elink_container_create  # by type: 0 Switch 1 Random 2 Random2 3 Blend 4 Sequence 5 Grid 6 Jump 7 Asset
 804613c0 elink_switch_start  # the first child whose condition holds
@@ -758,18 +758,18 @@
 8048b8a0 fluid_update
 8048d2f0 map_frame_hook
 8048d940 scene_stage_param_name  # through the $parent walk
-8048d9a0 water_surface_sim_update
+8048d9a0 gsys::UpdateWaterSurface
 8048e940 water_sim_param_normal_height  # through the $parent walk
 8048e9a0 scene_stage_param_word_2c4  # through the $parent walk; 0xf picks the water simulation's variation 3
 8048ea60 scene_env_height_map_params
 8048f3f0 scene_env_param_string_38  # through the $parent walk
 8048f450 scene_param_int_sum  # the value plus its parents'
 8048f4e0 scene_env_height_map_params_b
-8048fee0 blocks_effects_view
-80491580 volume_fog_update
+8048fee0 gsys::VfxGsysState::UpdateViewBlock
+80491580 gsys::UpdateVolumeFog
 80492370 sun_shadow_split_update
 80493480 scene_env_procedural_lights
-80493950 blocks_tone_curve
+80493950 gsys::UpdateToneCurve
 80494360 scene_env_state  # volume mask, depth probes
 804946a0 scene_env_param_handle_list  # through the parents
 80494700 scene_env_procedural_update
@@ -777,28 +777,28 @@
 80499910 gfx_msep_shadow_offset_viewz_scale
 80499af0 gfx_msep_static_shadow_end_dist
 80499b50 gfx_msep_bake_shadow_start_dist
-80499dd0 env_c10_view_update
+80499dd0 gsys::EnvC10::Update
 80499fc0 sky_atmosphere_update
-8049a0c0 sky_atmosphere_block_write
+8049a0c0 gsys::WriteSkyAtmosphereBlock
 8049a790 env_static_shadow_update  # switches cascade 0's bias
-8049bac0 scene_water_pushes_write
+8049bac0 gsys::WaterPushes::Write
 8049c200 env_light_set_fill  # (mgr, set) from the env objects, by type range
-8049ce90 scene_fluid_pushes_write
+8049ce90 gsys::WriteFluidPushes
 8049dc30 gfx_light_shadow_zdir_eff_dungeon
 8049dc90 gfx_light_shadow_npc_fade_end
 8049dd00 light_local_shadow_update
 804a07a0 gfx_light_shadow_npc_fade_start
-804a2540 actor_part_list_step_e
+804a2540 game::StepPartListE
 804bd8c0 actor_life_write  # an actor's life; compare-and-swap
-804c2ad0 actor_component200_calc  # (component, rates)
-804da2e0 player_water_ripple_step  # the player's splash state, then player_atk_ripple_update
+804c2ad0 game::CalcComponent200  # (component, rates)
+804da2e0 player_water_ripple_step  # the player's splash state, then game::AtkRippleTracker::Update
 804dedd0 proc_link_handle_take
 804e48c0 camera_view_loop  # also copies the camera's ratio to its projection
 804e61f0 depth_grid_current_frustum_set
-804fbd60 display_frame_update_rate
-804fbda0 frame_rate_controller
-804fc0f0 frame_variable_refresh  # (module, out interval, fps) a rate the game asks for; switches VRR and the limiter
-805034e0 heap_free_found  # (memory, heap) null: the heap that holds it
+804fbd60 agl::DisplayFrame::UpdateFrameRateOwn
+804fbda0 agl::FrameRateController::UpdateVariable
+804fc0f0 agl::DisplayFrame::RequestRefreshRate  # (module, out interval, fps) a rate the game asks for; switches VRR and the limiter
+805034e0 sead::FreeOnHeap  # (memory, heap) null: the heap that holds it
 8050d9f0 model_probe_point_update
 8050ed00 model_light_time_table_apply  # (args, model list)
 8050ee60 model_list_params_write  # (value, , list, vec3) the shape block's row 5
@@ -811,86 +811,86 @@
 80511d50 model_list_scale_write  # (, list, scale) the shape block's row 1
 80511fd0 shape_item_init  # (item, unit, index, allocator) virtual; also its occlusion query
 80512b40 material_option_bool  # by option name
-805132f0 model_unit_type_cast
+805132f0 gsys::ModelUnit::CastOwn
 80513400 model_unit_material_param_set  # (value, unit, material, param) virtual
 805134c0 model_instance_setup
 80516980 material_option_string  # by option name; null when missing
 80516d50 model_lod_table_write
-80516f00 model_unit_view_count
-80516f10 material_set_build
-80517330 model_shape_item_count
-80517340 model_shape_item_get
+80516f00 gsys::ModelUnit::GetViewCountOwn
+80516f10 gsys::BuildMaterialSet
+80517330 gsys::ModelUnit::GetShapeItemCountOwn
+80517340 gsys::ModelUnit::GetShapeItemOwn
 80517350 model_visible_shapes_rebuild_a  # the unit's visible list
 80517430 model_unit_view_param_changed  # marks every block copy out of date
 80517620 model_visible_shapes_rebuild_b  # the same as model_visible_shapes_rebuild_a
-80517d80 texres_release
-80518380 model_shape_flags_from_material
-80518e00 model_variant_flag_set
-80519830 model_material_count
+80517d80 agl::TextureDataMgr::Release
+80518380 gsys::SetupMaterialFlags
+80518e00 gsys::SetModelVariantFlag
+80519830 gsys::ModelUnit::GetMaterialCountOwn
 80519dc0 model_unit_material_textures_update  # (model, ctx) per material from the scene's pools; marks instance lists for rebuild
 8051a180 material_texture_indices
 8051a450 model_unit_material_pass_slot_set  # (unit, material, pass, value) virtual
 8051a4e0 model_unit_instanced_items_create
 8051a590 unit_info_create  # (model, allocator) defaults and per-material records
-8051a860 model_scene_b08_shapes_add
-8051a9a0 model_mgr_shadow_lists_submit
-8051b050 model_scene_b90_update  # writes the shadow sign from the model's flags
-8051b130 cull_occluder_aabb_test
+8051a860 gsys::AddSceneMaterialShapes
+8051a9a0 gsys::ModelManagerLink::SubmitShadowListsOwn
+8051b050 gsys::UpdateModelShadowSign  # writes the shadow sign from the model's flags
+8051b130 gsys::GridOccluder::TestBox
 8051b6d0 model_unit_run_buffer_alloc
-8051b820 model_group_setup
-8051bd80 g3d_model_obj_memory_calc
-8051c180 g3d_model_obj_block_buffer_setup
-8051c4e0 g3d_model_obj_block_buffer_size
-8051c620 g3d_model_obj_block_buffer_alignment
-8051c740 model_unit_init
-8051d530 gfx_memory_pool_attach
-8051d560 texres_acquire
+8051b820 gsys::SetUpModelGroup
+8051bd80 nn::g3d::ModelObj::InitializeArgument::CalculateMemorySize
+8051c180 nn::g3d::ModelObj::SetupBlockBuffer
+8051c4e0 nn::g3d::ModelObj::CalculateBlockBufferSize
+8051c620 nn::g3d::ModelObj::GetBlockBufferAlignment
+8051c740 gsys::InitModelUnit
+8051d530 nn::gfx::MemoryPool::Attach
+8051d560 agl::TextureDataMgr::Acquire
 8051d820 texdata_alloc  # "aglTextureDataMgr::Unit"; evicts the least recently used when full
-8051d980 shape_item_view_lists_alloc
+8051d980 gsys::AllocShapeItemViewListsOfGame
 8051dac0 shape_item_create_default
 8051dba0 shape_item_alloc  # (unit, index, carry, size, allocator) memory only; destroys the old item, keeps its pass slots
 8051dd50 model_unit_shape_item_set  # (unit, item, index, record) rebuilds the visible list
-8051df30 shape_item_create_b  # (unit, index, ) an item drawn by draw_occlusion_gated_b
-8051e0a0 g3d_model_obj_init
-8051e680 model_unit_bind_block  # (unit, kind, block, 0) kind 3: the bones' block
-8051f560 model_shape_pass_bits_build
+8051df30 shape_item_create_b  # (unit, index, ) an item drawn by gsys::DrawInstancedItem
+8051e0a0 nn::g3d::ModelObj::Initialize
+8051e680 game::BindModelUnitBlock  # (unit, kind, block, 0) kind 3: the bones' block
+8051f560 gsys::BuildShapePassBits
 805203a0 material_param_type_size
 805203f0 model_material_fade_set  # (alpha, , unit, material, on) in every view
-80520520 model_view_alpha_set
-80520880 model_unit_view_param_set
-80521420 model_lds_casters_add_a
-805215b0 ubo_object_pool_alloc
+80520520 gsys::SetModelViewAlpha
+80520880 gsys::ModelUnit::SetViewParamOwn
+80521420 gsys::LocalShadowManager::AddCastersByModeA
+805215b0 agl::UniformBlock::AllocateMemory
 80521830 ubo_object_name
-80521840 ubo_object_set_buffer
-80521a70 draw_binding_entries_init
+80521840 agl::UniformBlock::SetBuffer
+80521a70 gsys::SetupShapeItem::InitBindings
 80521e20 shape_binding_entries_alloc
-80522050 ubo_object_block_alloc
-805221a0 gpu_mem_block_new
-805224d0 occlusion_query_alloc
-80522910 ubo_object_block_alloc_b
+80522050 agl::GPUMemBlockBase::Allocate
+805221a0 agl::NewGPUMemBlock
+805224d0 gsys::QueryBlock::Allocate
+80522910 agl::AllocGPUMemBlockOfKind
 805229c0 actor_model_param_fade_frames
 80523890 draw_instance_k34  # instanced draw of the shape's list 34
-80524c50 sead_file_device_mgr_get_path_without_drive
+80524c50 sead::FileDeviceMgr::GetPathWithoutDrive
 80527e70 frame_submit_delegate_invoke  # never runs
 80527e90 submit_waiting_and_handle  # never runs; the waiting lists, then the frame's
-80527f00 frame_submit_queues
-805283d0 proj_shadow_items_update
+80527f00 agl::driver::DriverQueues::SubmitWaiting
+805283d0 gsys::SunShadowModule::UpdateFrame
 80528860 proj_shadow_bias_animate  # scroll, rotation and swing, then proj_shadow_bias_rows
 80528a00 proj_shadow_bias_rows  # from BiasScale / BiasTrans / BiasRotate and the animation
 80528c10 system_task_frame_step_set  # gsys SystemTask's frame step, for job_scheduler; virtual
 80528d80 layer_suspend_apply
 805378b0 thread_play_reporter_calc
-80547f20 frame_queue_present
-80547fc0 window_recreate
+80547f20 agl::DisplayFrame::Present
+80547fc0 agl::BlitWindow::RecreateIfDirty
 80553cd0 pass_view_passes_create  # (, E) in the engine's order: cascades, then the others
-80554440 render_pass_desc_init  # (pipeline, view, pass index 0-0x20) the index is also pass_job_caller's key
+80554440 render_pass_desc_init  # (pipeline, view, pass index 0-0x20) the index is also gsys::CallPassJobs's key
 805559f0 pass_key_target_channels  # (, channels, target set) from the target's format
 80555a90 pass_key_depth_shadow_cascade  # (A, key, V, cascade, ) "Model(DepthShadow/ZOnly)"
 80555c30 pass_key_zprepass  # (, key, E) "Model(ZPrePass)" or "Model(ZPrePass/Selectable)"
 80555e40 pass_key_static_depth_shadow  # (A, key, E) "Model(StaticDepthShadow/ZOnly)"
 80555f00 pass_key_base_static  # (key, name, ...) fields over the defaults
-80557420 desc_deferred_free_drain
-8055a250 model_texture_changed
+80557420 agl::DrainReleasedTextures
+8055a250 gsys::OnModelTextureChanged
 80582be0 cull_grass_cut_dispatch
 80583170 cull_ubo_bind_named  # (cmd, program, name, slot hint, block, 0) in every foliage culling dispatch
 80583d90 cull_pass_calls_c  # pass_vegetation_compute's third culling call
@@ -898,41 +898,41 @@
 805848d0 shader_program_storage_block_bind_named  # (commands, program, name, block)
 80585c40 cull_list_bind_named  # by resource name, as storage or uniform
 80586fd0 cull_object_b_frame  # reads the actor records, flips the grass-cut list, reads its count
-805879e0 cull_frame_begin
+805879e0 gsys::FoliageCullContext::BeginFrame
 80587b30 cull_gather_queue_pop  # the next gather query, or null
 80587c80 vegetation_ctx_update
 8058c800 foliage_contact_segment_push  # (id, F, p0, p1, flag, flag) into the back buffer, under a mutex
 8058cb20 foliage_actor_contacts_update  # an actor's contact points and bone segments
 8058f340 foliage_contact_point_push  # (C, record) into the back buffer, under a mutex; the nearest are kept
-805902c0 frame_present_submit
+805902c0 agl::DisplayFrame::SubmitPresent
 805b63e0 ui_pouch_count  # (pouch manager, &name, 0, 0)
 805b8be0 actor_after_calcs_job_c
-805c0d50 draw_state_depth
+805c0d50 agl::record::ApplyDepth
 805c2630 config_heapdef_read
 805c5420 vfx_texture_release_callback  # (texture id, user data)
-805c54a0 texres_release_with_unified
+805c54a0 agl::TexResMgr::ReleaseWithUnified
 805c5690 vfx_texture_fallback_callback  # (texture out, texture id, user data)
-805c5ca0 texres_request
+805c5ca0 agl::TexResMgr::Request
 805ca930 actor_info_row_parse  # flags as IsFarActor, IsForceEnableStaticDepthShadow, IsBakeCaster
 805cb760 actor_info_row_fields_parse  # DisplayRadius, ModelAabbMax, ModelAabbMin
-805cc370 byml_try_get_iter_by_key  # (iter, &out iter, key)
+805cc370 gsys::TryGetBymlIter  # (iter, &out iter, key)
 805cd570 bake_data_element_parse  # bkdat DataElement: ModelElements and MaterialElements
 805ce4c0 byml_try_get_int  # (iter, out, key) false when absent
 805cf0e0 placement_slot_seed_init  # murmur3_32 of the decimal Hash, when the banc loads
-805d01b0 byml_try_get_bool_by_key  # (iter, &out, key)
+805d01b0 gsys::TryGetBymlBool  # (iter, &out, key)
 805d26b0 u64_to_decimal  # returns the end
 805d3de0 actor_info_fill  # from its ActorInfo row; packs the flags
 805d4680 tagged_file_find  # index of a path among sorted files
 805da340 actor_weapon_water_ripple  # a weapon swing pushes into water and fluid
 805db690 scene_water_param_radius_min
-805db6f0 scene_water_push_weapon
+805db6f0 gsys::WaterPushes::PushWeapon
 805db890 scene_water_param_intensity
 805db8f0 scene_water_param_radius
 805db950 scene_water_param_frame
 805dbc30 scene_fluid_push_queue_push
 805e4a40 vfx_particle_world_pos  # the emission position, through the emitter matrix
 805e5a20 vfx_volume_renderer_draw
-805e5a30 vfx_renderer_draw_setup
+805e5a30 nn::vfx::Renderer::SetupDraw
 805e9580 scene_pointer_ring_push  # lock-free, many producers and consumers
 805e9fc0 vfx_water_fluid_push_callback
 805ea910 vfx_eset_color_get
@@ -940,67 +940,67 @@
 805ea960 vfx_particle_sort_callback  # (entries, count, args)
 805eaf90 vfx_emission_settings_frame
 805eb620 vfx_emission_settings_particle_init
-805efbc0 vfx_emission_ray_cast
-806002e0 shape_list_build_instance
+805efbc0 gsys::CastEmissionRay
+806002e0 gsys::SetupShapeItem::RecordBindingCaches
 80602500 shape_item_name_get  # virtual; the shape resource's name
-80602520 shape_model_texture_bind
+80602520 gsys::ProgramTextures::BindMaterialTexture
 80621d80 player_game_param_3d0_get  # game::player::PlayerGameParam's struct of floats, own or the parent's
 80623ba0 actor_condition_can_start  # (condition, type) false when disabled, active or resisted
 80625940 player_height_write_a  # player_height_write_b is the other writer
 80628a10 gamedata_struct_set_bool
-806372e0 resource_path_skip_root  # the path past a root or device prefix
+806372e0 gsys::SkipResourceRoot  # the path past a root or device prefix
 80637720 settings_find_by_path  # (settings, path) a nested settings object, itself for an empty path
 80644c80 camera_player_update
 80649c10 camera_stick_yaw
 8064b770 camera_stick_pitch
-80652a80 depth_grid_result_read
-80653910 noise_gradient_render  # agl technique noise_gradient, then noise_render_common; virtual
+80652a80 agl::DepthBufferEx::ReadDepthWork
+80653910 noise_gradient_render  # agl technique noise_gradient, then gsys::NoiseTexture::DrawSlices; virtual
 80653a40 texture_is_cube  # cube arrays too
-80653a60 noise_render_common
-80654cc0 shader_program_resolve_dirty
-80654d70 shader_program_resolve
+80653a60 gsys::NoiseTexture::DrawSlices
+80654cc0 agl::record::ResolveProgram
+80654d70 agl::ShaderProgram::Resolve
 806553f0 program_sampler_locations_resolve  # by name, from each stage's reflection
 806559e0 vfx_star_ctx
 80655ea0 program_uniform_locations_resolve  # by name, from each stage's reflection
 80656260 program_block_lookup
 80656420 program_storage_locations_resolve  # by name, from each stage's reflection
-806569a0 shader_program_create
+806569a0 agl::ShaderProgram::Create
 80656e30 pass_shadow_after_ao
 80658660 light_visibility_pass
 8065afe0 pass_snapshot  # "SnapshotColor", "SnapshotDepth", "SnapshotStrokeTexture"
 8065c660 pass_depth_buffer
-8065dca0 pass_shadow_prepass_light
+8065dca0 gsys::scene::ReceiverWithMode::AllocateTextures
 8065ddf0 pass_shadow_prepass_temp
 8065e180 pass_shadow_prepass
 8065e9a0 screen_space_shadow_dispatch
 8065f190 pass_shading_rate_image
-8065f690 shading_rate_set
+8065f690 gsys::BindShadingRates
 8065fa70 pass_scene_dispatch
-8065fe30 pass_scene_second_phase
+8065fe30 gsys::ColorCopyPass::DrawSecondPhase
 80660010 pass_ssao_work
 80660190 pass_sun_occlusion_clear
-806602e0 pass_scene_pipeline_entry
+806602e0 gsys::ColorCopyPass::DrawScenePhase
 80660320 pass_scene_pipeline  # the 3D render pipeline
-806638b0 shading_rate_finish
+806638b0 gsys::FinishShadingRateImage
 80663980 pass_stars
 80663ac0 local_shadow_view_draw
 80663c20 pass_ssao
 80663f00 pass_local_shadow_updatable
-80664210 gsys_vfx_compute
+80664210 gsys::VfxManager::DispatchCompute
 80664580 vfx_gsys_bind
-80664620 vfx_compute_pass
+80664620 nn::vfx::System::DispatchCompute
 80664830 pass_screen_space_shadow
 80664d00 pass_compute_242
-806650d0 frame_compute_list_begin
-80665980 frame_head_begin
-806668b0 frame_list_end_submit
+806650d0 agl::BeginComputeList
+80665980 agl::driver::DriverQueues::BeginHead
+806668b0 agl::EndComputeList
 80666d20 pass_soft_edge_depth
-80667d20 system_texture_table_write
+80667d20 agl::SystemTextureTable::Write
 80668370 pass_scene_layers_b
 806685b0 pass_opaque  # G-buffer and forward opaque
 806687e0 sun_shadow_delegate_invoke  # calls the cascade delegate's member; virtual
 80668820 sun_shadow_cascade_job_call  # (A, &{cascade, F, holder}) when the cascade is enabled
-806688c0 pass_job_caller
+806688c0 gsys::CallPassJobs
 80668fc0 pass_sun_shadow
 80669460 pass_sun_shadow_alloc  # the "shadow_map_depth" array, a layer per cascade
 806699a0 star_context_make
@@ -1008,104 +1008,104 @@
 8066bec0 pass_deferred_lighting
 8066fb80 gsys_system_task_postcalc
 8066fc80 frame_draw_tv  # "Draw(TV)", the whole frame
-806702e0 display_scale_mode_select
-80670840 list_recorder_reset
+806702e0 gsys::DisplaySettings::Update
+80670840 agl::lyr::ListRecorder::Reset
 80670d00 gsys_system_task_precalc
 80671890 job_list_reset
 80671d00 job_list_command_pool
 80671eb0 scene_group_lists_prune
 806731c0 layer_display_update  # rebuilds each display's layer array from the enabled layers
-806749d0 layer_display_size_set
+806749d0 agl::lyr::LayerDisplay::SetSize
 80674ca0 view_render_size_update
 80674e70 ndsr_view_render_size  # from its 3D scale, or ndsr_stage_ratio_update with the upscaler on
 80675040 ndsr_stage_ratio_update  # the current entry's ratio, scale and whether the network runs
 80675290 ndsr_network_kind  # 0..3; OoT's are 1, 2, 3
 806752c0 ndsr_network_out_size  # (network, size, ratio) kind 3 only
-80675cf0 gbuffer_merge_block_write
+80675cf0 gsys::RenderTargetFormat::WriteMergeBlock
 80676ef0 job_list_build
 806790d0 pass_scene_depth_helper
-80679b70 pass_nld_chain
-8067a5f0 pass_nld_levels
-8067a850 pass_nld_level
+80679b70 agl::DepthBufferDraw::AllocateLinear
+8067a5f0 gsys::DrawLinearDepths
+8067a850 gsys::DrawReducedDepth
 8067aa20 pass_raw_depth_chain
 8067acb0 depth_buffer_set_depth
-8067c110 occl_grid_item_callback
-8067c310 job_occlusion_grid_dispatch
+8067c110 gsys::DrawPipelineItem
+8067c310 agl::DepthBufferDraw::DispatchNearestFromItem
 8067c560 occl_grid_job_texture_binds  # writes NVN commands into the command memory itself
-8067c9a0 linear_depth_steps
+8067c9a0 gsys::DrawLinearDepthSteps
 8067d7a0 pass_linear_depth_grid
-8067d890 pass_occlusion_grid_gather
+8067d890 agl::DepthBufferDraw::GatherGrid
 8067e030 depth_buffer_effects_end
-8067e350 depth_grid_pass_bind
+8067e350 agl::record::DepthGridBlocks::Bind
 8067fe20 pass_compute_12x1_gate
 8067ffb0 pass_compute_12x1
 80680730 depth_grid_constants_write
-80680b80 pass_xlu_zprepass
-80681320 pass_draw_inline
-80684790 occl_query_cylinder_bind
-80684b20 occlusion_queries
+80680b80 gsys::DrawXluZPrePass
+80681320 gsys::RecordPassInline
+80684790 agl::CylinderQuery::Bind
+80684b20 agl::OcclusionQuerySet::Draw
 806876c0 banc_far_delete_groups_parse  # banc "FarDeleteGroups"; stored in each member slot
 80688120 banc_simultaneous_groups_parse  # banc "SimultaneousGroups"; stored in each member slot
 80689bf0 util_hash_murmur64a_cstr
 8068d9b0 actor_preactor_compose_job  # loads PreActorRenderInfo models, builds the type models
-8068e390 tera_graphics_frame_blocks
+8068e390 tera::GraphicsConfig::WriteFrameBlocks
 8068ed60 tera_scene_frame_begin
-8068eee0 tera_scene_view_frame_write
-80696330 texmem_free
-80696390 texheap_free
-80696910 color_copy_second_draw
-80696dd0 color_copy_end_draw
-80697170 color_copy_texture_part_draw
+8068eee0 tera::Scene::WriteViewFrame
+80696330 agl::TextureMemory::Free
+80696390 agl::CompactibleHeap::Free
+80696910 gsys::ColorCopyPass::Copy::DrawInvertedAlpha
+80696dd0 gsys::ColorCopyPass::Markers::Draw
+80697170 gsys::ColorCopyPass::TexturePart::DrawModels
 80697370 pass_copy_color_buffer
-80697ce0 color_copy_last_draw
-80697e10 color_copy_first_draw
-80697fd0 color_copy_middle_draw
-80698290 env_lights_debug_draw
-806986e0 color_copy_draw
-80698e20 agl_quad_texture_draw_p50
+80697ce0 gsys::SnapshotPass::DrawFrustums
+80697e10 gsys::ColorCopyPass::AfterEffectDepth::Draw
+80697fd0 gsys::ColorCopyPass::ClosestSurfaces::Draw
+80698290 gsys::EnvLightScene::DrawDebug
+806986e0 gsys::ColorCopyPass::Copy::Draw
+80698e20 agl::record::DrawTextureWithValues
 8069b6a0 job_thread_ctor  # (thread, description) the ARes Compose threads
-8069d7a0 shader_archive_construct
+8069d7a0 agl::ShaderProgramArchive::Construct
 8069db80 sead_delegate_thread_construct
-8069dbe0 thread_sead_construct
-806a7890 shape_item_destruct
+8069dbe0 agl::ConstructThread
+806a7890 gsys::SetupShapeItem::Destruct
 806aca40 bake_resource_added_rebind  # on a new bake file: binds unbound entries and those with a higher LevelOfDetail
-806acbd0 probe_calc_block_init  # creates the 150 MB block and two siblings
-806ace20 probe_calc_fields_write
-806ad110 probe_calc_stream_gate  # may call a listener first, then probe_calc_stream_write
-806ad760 probe_calc_stream_write
+806acbd0 gsys::ProbeScene::CreateStorage  # creates the 150 MB block and two siblings
+806ace20 gsys::ProbeManager::Update
+806ad110 gsys::ProbeScene::UpdateStream  # may call a listener first, then gsys::LightProbeStorage::Update
+806ad760 gsys::LightProbeStorage::Update
 806adb10 bake_resource_removed_rebind  # releases the removed file's entries, tries files of a higher LevelOfDetail
 806ade50 bake_resource_list_add  # sorted by LevelOfDetail, ascending
-806ae220 shadow_bias_call
-806ae3a0 static_shadow_bias
+806ae220 gsys::ShadowBiasCall::Invoke
+806ae3a0 gsys::LocalShadowManager::DrawStaticBiasPerShape
 806afc40 actor_baseproc_stage_logic  # a worker's step that starts the game logic
-806d1e30 phys_collider_group_find
+806d1e30 game::FindColliderGroup
 806d2530 phys_cct_change_position  # OneShotPhysicsCctChangePosition; virtual
-806db9c0 g3d_res_unbind_textures
+806db9c0 agl::TexResMgr::Rollback
 806dc280 layer_step_kind1
-806dc370 debug_view_flip
+806dc370 gsys::FlipDebugView
 806dc520 ubo_view_camera_write
 80701fa0 depth_pick_commands_drain  # kind 2 unlinks an item
 80706610 gpu_result_block_b_read_all  # every pending item of three objects, then flips the copy
-807068e0 gpu_result_block_b_read
+807068e0 gsys::DepthPicks::ReadItem
 80706be0 module_calc  # moduleCalc_: a frame's stages, game logic, jobs, layer lists
 80709560 nv_graphics_free  # (memory, user) the graphics library's free
-80709580 heap_free  # free
-8070ac00 res_factory_find
+80709580 engine::heap_free  # free
+8070ac00 engine::res::FindFactory
 8070ad40 res_factory_find_extension
 80710850 probe_stream_table_refill  # from the next pool's valid entry; queues a request
 80710d90 probe_stream_worker  # the BakeProbe thread's loop: loads, unloads, the resident file
 80711570 probe_resident_load  # "resident.bkprcb": every cell's block at a coarse level
-80711820 probe_bake_records_write
+80711820 gsys::LightProbeStorage::WriteCell
 80711ce0 slot_presence_notify  # marks the slot present for listeners and groups
-80715430 actor_preactor_info_loaded  # its model and dependencies are read, or failed
+80715430 game::PreActorRenderInfo::IsLoadFinished  # its model and dependencies are read, or failed
 80715ae0 phys_phive_static_compound
-80717dd0 resource_handle_is_failed
+80717dd0 engine::res::Handle::IsFailed
 80718040 phys_phive_volume_stats  # also static compound
-8071d890 res_bind_batch_finalize
-8071de80 job_queue_move_job
-8071e260 job_queue_unlock_own
-8071e270 job_queue_lock_own
-8071e280 resource_ticket_wait
+8071d890 gsys::FoliageResBatch::Finalize
+8071de80 engine::res::MoveJob
+8071e260 engine::JobQueue::UnlockOwn
+8071e270 engine::JobQueue::LockOwn
+8071e280 engine::JobTicket::Wait
 80722da0 res_gsys_package_lists_load  # gsys.gapkginfo and gsys.gapkglist: registers the packages' shader and bfres entries
 80723ef0 gfx_param_nodes_ctor  # holds the cascade bias defaults
 80730cc0 sun_light_fit_set  # looks from the origin along the light
@@ -1128,9 +1128,9 @@
 8073a090 actor_core_ring_push  # the push alone
 8073a4a0 phys_step_phase_job
 8073c900 actor_core_ring_pop  # undoes actor_core_ring_push
-8074b190 dynres_gpu_timestamps
+8074b190 agl::lyr::LayerItemCall::InvokeGpuTimesItem
 8074bfc0 actor_after_calcs_job_a  # first of four jobs between the actor calcs and physics
-807642a0 vfx_system_swap
+807642a0 nn::vfx::System::Swap
 8078e2b0 ui_layout_find_pane  # (layout, name)
 8078fbe0 ui_pane_slide_update  # a slider moves the pane
 8078fcb0 ui_pane_position
@@ -1138,50 +1138,50 @@
 80791f70 ui_part_layout_clone  # (new, part, template name or null, parent or null)
 80792270 ui_pane_capture_alloc  # the target a pane is captured to, named after its screen
 807923a0 ui_screen_name
-807923b0 agl_format_of_image_format
-80792bd0 texdata_load_in_place_b
-80792df0 gfx_res_texture_file
-80792e30 gfx_memory_pool_init
-80793250 texdata_show_res_texture
+807923b0 agl::ToTextureFormat
+80792bd0 agl::TextureFileResource::Create
+80792df0 nn::gfx::ResTextureFile::ResCast
+80792e30 nn::gfx::MemoryPool::Init
+80793250 agl::TextureData::Show
 80794330 ui2d_canvas_setup  # when a screen is made, not each frame; stores the projection twice, once y-negated
 80794b00 ui_text_skip  # the game's own skip on A
 80795090 ui_screen_set_focus_caller
 80796e00 ui2d_textures_init  # GPU-only pools
 80796e40 g3d_shader_archive_setup  # G3d2's shader archive: installs the program setup callback, makes the code pools
-80797240 texdata_cache_reject_per_frame
-807974f0 texdata_make_alias
+80797240 agl::TextureDataMgr::Update
+807974f0 agl::TextureDataMgr::MakeAlias
 807978c0 ui2d_textures_init_b  # for agl's ResTextureFile
-80797da0 texdata_frame_update
-80797fe0 texheap_unlock_move
-807980e0 texheap_lock_move
-807981f0 texdata_rebind_copy
+80797da0 agl::TextureDataMgr::ApplyMoves
+80797fe0 agl::CompactibleHeap::UnlockMove
+807980e0 agl::CompactibleHeap::LockMove
+807981f0 agl::detail::RebindMoved
 807982f0 texdata_rebind
 80798690 texdata_copy_texels
-807987d0 texdata_init_nvn_texture
+807987d0 agl::InitializeFileTexture
 807988f0 texview_info_default
-80798920 gfx_texture_initialize
-80798a20 gfx_texture_view_initialize
-80798b60 texdata_load_in_place_a
+80798920 nn::gfx::Texture::Initialize
+80798a20 nn::gfx::TextureView::Initialize
+80798b60 ui2d::LoadTextureFile
 80798d00 texdata_create  # a slot in the compactible heap
-80799630 texheap_alloc_slot
-807997a0 texdata_update_lock
-807998c0 texheap_block_lock
-807999d0 texheap_set_locked
+80799630 agl::TextureDataUnit::AllocateMemory
+807997a0 agl::TextureDataUnit::UpdateLock
+807998c0 agl::CompactibleHeap::IsLocked
+807999d0 agl::CompactibleHeap::SetLocked
 80799bd0 texheap_alloc_inner
-80799ce0 texheap_allocate
-8079a100 texheap_take_block
+80799ce0 agl::CompactibleHeap::Allocate
+8079a100 agl::CompactibleHeap::TakeBlock
 8079aa20 texheap_mark_evictable  # (slot, evictable) into the LRU cache or out again
-8079ac40 texheap_find_block
-8079b0d0 texheap_find_above
-8079bb50 texdata_evict_all
+8079ac40 agl::CompactibleHeap::FindBlock
+8079b0d0 agl::CompactibleHeap::FindAbove
+8079bb50 agl::TextureDataMgr::EvictAll
 8079bbe0 texdata_evict  # unlinks, unregisters, frees
 8079c110 texdata_drop_replace
 8079c220 texdata_destroy  # its block is freed or handed on
-8079c360 texdata_unregister
-8079c470 texdata_finalize_view
-8079c480 texdata_finalize_texture
-8079cb30 texdata_unload_in_place_b
-8079cb90 gfx_memory_pool_finalize
+8079c360 agl::detail::Unregister
+8079c470 nn::gfx::TextureView::Finalize
+8079c480 nn::gfx::Texture::Finalize
+8079cb30 agl::TextureFileResource::Destroy
+8079cb90 nn::gfx::MemoryPool::Finalize
 8079d830 terrain_views_update  # per render view: LOD scale, tera_scene_view_update, early culling
 807b47b0 model_unit_calculator_bind  # (group) with the game object's bone, for each unit
 807ccda0 layer_lists_call_caller
@@ -1189,11 +1189,11 @@
 807cd670 cull_view_setup  # from the view's cameras and occluder
 807ce1f0 pipeline_items_changed_notify  # every work item, then the listener
 807ce270 view_bias_table_update  # (units, factor) per mode and cascade
-807ce630 render_view_debug_settings
+807ce630 gsys::ViewWorkEnd::BeginView
 807cfa00 draw_visible_list_queried  # per visible instance, counted by an occlusion query
 807d2fa0 pass_cubemap_filter_mips
-807d3000 pass_cubemap_filter
-807d45e0 pass_cubemap_filter_b
+807d3000 agl::env::MakeCubeLevels
+807d45e0 agl::env::CubeFilter::Blur
 807d6550 stream_largest_free  # cpu and gpu parts, over all heaps
 807d66b0 texheap_find_free  # the largest free part that fits
 807d6ca0 stream_texture_retire  # takes it out of use
@@ -1203,8 +1203,8 @@
 807d78e0 stream_name_acquire
 807d82d0 stream_job_remove
 807d8590 stream_name_release
-807da3f0 texheap_compaction_thread
-807da480 texheap_compaction_worker
+807da3f0 agl::TextureDataMgr::OnCompactionMessage
+807da480 agl::CompactibleHeap::Compact
 807da590 texheap_compaction_start  # decides if a compaction starts; called by the worker only
 807db1e0 stream_cancel  # queues a drop
 807db4a0 texheap_compaction_move_c  # state 2: finishes the moves
@@ -1212,77 +1212,77 @@
 807dbf90 texheap_compaction_move_b  # state 1: to the targets
 807dc980 stream_texture_load  # loads a job's file
 807e21b0 elink_event_prop_override  # (value, event, index)
-807e5bb0 model_list_point_calc
-807e9eb0 actor_model_bone_record_bind  # (record, &resource handle, heap)
-807f75e0 tera_ground_select
+807e5bb0 gsys::CalcModelListSphere
+807e9eb0 game::BindActorModelBoneRecord  # (record, &resource handle, heap)
+807f75e0 tera::GroundSelect
 807fae10 tera_stage_lod_ranges_get  # forwards to vfunc +0x20; virtual
 807fae20 tera_ground_lod_ranges_get
 807fb000 tera_ground_node_test  # one node: leaf, cull or descend by eye distance
-80809a40 model_unit_removed_nop
-80809a60 render_pipeline_group_remove  # (pipeline, group) under locks, then tells the listeners
-80809b70 render_pipeline_manager_group_end
-80809cb0 model_group_scene_notify  # (group) tells its models of the scene set or removed
+80809a40 gsys::ModelUnit::OnRemovedOwn
+80809a60 gsys::RemoveSceneGroup  # (pipeline, group) under locks, then tells the listeners
+80809b70 gsys::RenderPipelineManager::OnGroupEnd
+80809cb0 gsys::OnGroupSceneSet  # (group) tells its models of the scene set or removed
 80809f50 model_group_scene_set
-8080b4c0 texres_handle_release
-8080bdf0 thread_pack_scope_leave
-8080bec0 thread_pack_scope_enter
-8080c610 resource_handle_wait_load
+8080b4c0 engine::res::Handle::Finalize
+8080bdf0 engine::res::ThreadPackScope::Leave
+8080bec0 engine::res::ThreadPackScope::Enter
+8080c610 engine::res::Handle::WaitLoad
 80822260 cull_grid_occluder  # one view's grid from the GPU depth grid
 808226e0 cull_cpu_objects  # the grid occluder's math, ~0.5 ms a frame
 80823e00 cull_occluder_proj_setup  # size, near, far and pixel scale from its projection
 808251a0 occl_query_job  # queues the component's query, reads back the visible byte; virtual
-80825460 occl_query_result_read
-80825aa0 dynres_config_update
-808269d0 item_renderer_create  # (, &view count, &set, context)
-80827830 instance_array_init
-80827cd0 model_instance_elements_init
+80825460 agl::VisibilityQuery::ReadResult
+80825aa0 gsys::ResolutionControl::Update
+808269d0 gsys::CreateItemRenderer  # (, &view count, &set, context)
+80827830 gsys::InitModelInstances
+80827cd0 gsys::InitInstanceElements
 80827e60 shape_block_defaults_write  # (, element, member, index, serial) at the origin
-80828170 model_world_matrix_set_full
+80828170 gsys::SetModelWorldMatrixFull
 80839a90 scene_stage_param_parent_b  # a second copy of f_80839480
 80839f60 scene_shadow_setting_ss_enable  # SceneShadowSetting's IsEnableScreenSpaceShadow, own or the parent's
 80839fc0 scene_banc_shadow_setting_apply  # the cloud shadow's fade-in start and range
 8083ad30 shadow_box_list_add
 8083b770 game_banc_param_visit  # GameBancParam's fields; virtual
 8083fba0 bake_scene_stream_update
-80841840 probe_stream_level_update  # requests cells of a wanted level, releases those above
-80841c50 probe_request_priority           # 1000 x (the level + the type's 10, 40, 0, 20, 30) + 999 x how near the cell is to the stream's position, within 1000 m
-80842310 probe_stream_request_push
+80841840 gsys::ProbeStreamLevel::Update  # requests cells of a wanted level, releases those above
+80841c50 gsys::ProbeRequestOrder::CalcPriority           # 1000 x (the level + the type's 10, 40, 0, 20, 30) + 999 x how near the cell is to the stream's position, within 1000 m
+80842310 gsys::ProbeRequestQueue::Push
 80842640 bake_stream_candidates_sort  # std::sort, descending by key1, then key0
 80843bd0 scene_height_map_load  # HeightMapParam's FtxbName
 80845d80 sky_lut_scene_load  # into both LUT sets
-80846070 sky_lut_copy
-808462f0 sky_dims_block_write
+80846070 gsys::CopySkyTables
+808462f0 gsys::WriteSkyDimsBlock
 8084de70 actor_condition_param_scorching_enabled  # ConditionParam's IsEnableScorchingEnvironment
-8084ef80 agl_texture_sphere_draw
+8084ef80 agl::env::DrawTextureSphere
 80860c80 res_ainb_node_make  # allocates an AINB object; does not check for null
 80861440 draw_visible_list_loop  # the view's visible list
-8086e790 pass_cubemap_filter_caller
-8086ee30 cube_target_show_cube
-8087a760 vfx_system_register_callbacks
+8086e790 gsys::FilterCubeMap
+8086ee30 agl::env::CubeTarget::ShowCube
+8087a760 hrhost::RegisterVfxCallbacks
 8087b9b0 gsys_vfx_mgr_init  # "gsysVfxMgr": the "EffectModel" heap and vfx3's system
 8087c1d0 vfx_manager_init  # constructor
 8087cbe0 gfx_blend_state_ctor
 80880160 vfx_gsys_blend_states_init  # alpha, additive and max blending
 80880350 gsys_vfx_mgr_blend_states_init
-80880530 gfx_rasterizer_state_init
+80880530 nn::gfx::InitializeState(nn::gfx::RasterizerState *, const nn::gfx::Device *, const nn::gfx::RasterizerStateInfo &)
 80880740 gfx_blend_state_info_default
 80880770 gfx_blend_target_state_info_default
 808807a0 gfx_blend_state_set_memory  # memory and size of the targets
 80881410 gfx_blend_state_memory_size  # of a BlendStateInfo's targets
-808815d0 gfx_depth_stencil_state_init
-80881780 gfx_blend_state_init
+808815d0 nn::gfx::InitializeState(nn::gfx::DepthStencilState *, const nn::gfx::Device *, const nn::gfx::DepthStencilStateInfo &)
+80881780 nn::gfx::InitializeState(nn::gfx::BlendState *, const nn::gfx::Device *, const nn::gfx::BlendStateInfo &)
 80882590 cityhash64  # (data, length) CityHash64 v1.1
 808832f0 cull_pass_vegetation  # pass_vegetation_compute's second culling call
 808833e0 vegetation_mesh_placement
 8088e1f0 model_draw_state_reset  # also marks it dirty
 8088ffc0 ui_set_focus  # (screen, button, flag)
-808a3050 ubo_env_block_write
+808a3050 gsys::RmViewRecord::WriteEnvBlock
 808a5120 water_volume_register_model
 808a5260 water_volume_register_actor
 808a53e0 water_volume_item_params  # WaterFogType, CausticsRatio, IsMainVolume, IsFollowMainVolumeHeight
-808a9970 env_cube_entry_release
+808a9970 gsys::ReleaseEnvCubeEntry
 808bf670 pass_bilateral_grid_compute
-808c3880 tera_residency_fill
+808c3880 tera::ResidencyFiller::FillOwn
 808c3990 tera_residency_mark  # recursive; by the eye's distance against the LOD ranges, ancestors too
 808ef6b0 draw_visible_list_gated  # per visible instance, under conditional rendering on its query
 808fa230 tera_area_file_resource  # (loader, record index) none for kind 7; virtual
@@ -1298,17 +1298,17 @@
 80902300 tera_grid_cells_y
 809023c0 tera_grid_vertices
 80902560 terrain_streams_create  # vertex and index pools and the 45 grid meshes
-80904f10 agl_vertex_buffer_flush_range
-80904fa0 agl_index_stream_flush_range
-80905130 gfx_buffer_init
-80905310 agl_vertex_array_init
-80905430 agl_primitive_shapes_init
-80905a80 agl_vertex_array_set_attribute
-80905cc0 agl_vertex_array_setup_states
+80904f10 agl::VertexBuffer::FlushRange
+80904fa0 agl::IndexStream::FlushRange
+80905130 nn::gfx::Buffer::Init
+80905310 agl::VertexArray::Initialize
+80905430 agl::detail::InitializePrimitiveVertexArrays
+80905a80 agl::VertexArray::SetAttribute
+80905cc0 agl::VertexArray::SetUpStates
 80905fc0 lens_flare_points_init  # never runs; (angle, points, heap)
 80906090 lens_flare_points_write  # never runs; (angle, points, count, turns)
-80906340 agl_vertex_buffer_set_element
-80906bd0 agl_vertex_buffer_setup
+80906340 agl::VertexBuffer::SetElement
+80906bd0 agl::VertexBuffer::SetUp
 80906dd0 agl_primitive_vertex_init
 80909d50 agl_primitive_shape_icosphere  # (meshes, heap)
 8090aa60 agl_primitive_shape_capsule  # (meshes, heap)
@@ -1320,7 +1320,7 @@
 8090bad0 agl_primitive_shape_sphere  # (meshes, heap)
 8090bd80 agl_primitive_shape_cylinder  # (meshes, heap)
 8090c070 agl_primitive_shape_cone  # (meshes, heap)
-8090ca10 agl_index_buffer_setup
+8090ca10 agl::IndexStream::SetUp
 8090d600 agl_primitive_shape_fullscreen_triangle  # (meshes, heap)
 8090da00 agl_primitive_shape_quad  # (meshes, heap)
 8090df00 agl_primitive_shape_box  # (meshes, heap)
@@ -1328,94 +1328,94 @@
 8090ee20 agl_primitive_shape_pyramid  # (meshes, heap)
 80911e10 cubemap_unit_pool_init  # agl's cube map units
 80939bd0 texture_copy_levels
-8093a160 texture_compress_hq_source_draw
-8093aea0 layer_capture_begin
+8093a160 agl::record::DrawCompressHqSource
+8093aea0 agl::Capture::Begin
 8093b0d0 sky_lut_textures_create
-8093b340 texture_sampler_create_rgba16f
-8093b8b0 texture_sampler_init
-8093bd90 agl_stages_barrier
-8093d130 gpu_storage_cpu_flush
-8093d2e0 gfx_buffer_finalize
-8093dc50 gpu_memory_release
-8093dda0 sharcb_programs_destroy
-8093e030 agl_index_stream_sets_free
-8093e230 gpu_calc_block_finalize  # undoes gpu_calc_block_create
-8093e420 agl_vertex_buffer_sets_free
-8093e7c0 texdata_create_2d
-8093ef40 gpu_pool_group_remove_empty
-8093f0c0 gpu_pool_heap_finalize
-8093f200 agl_occlusion_query_delete
-8093f2d0 occlusion_query_memory_destruct
-8093f380 gpu_mem_block_destruct
-8093f430 gpu_mem_block_delete
-8093f4e0 gpu_mem_block_free
-8093f630 gpu_pool_group_block_free
-8093f7c0 res_file_cleanup  # nn::g3d ResFile::Cleanup: models and animations
+8093b340 agl::TextureSamplerData::CreateRgba16Float
+8093b8b0 agl::TextureSamplerData::Initialize
+8093bd90 agl::record::BarrierWithShaders
+8093d130 agl::TextureData::FlushCpuCache
+8093d2e0 nn::gfx::Buffer::Finalize
+8093dc50 agl::ReleaseGpuMemory
+8093dda0 agl::ShaderProgramArchive::Destroy
+8093e030 agl::FreeIndexStreamSets
+8093e230 gsys::LightProbeStorage::Finalize  # undoes gsys::LightProbeStorage::Create
+8093e420 agl::FreeVertexBufferSets
+8093e7c0 agl::utl::CreateTexture2D
+8093ef40 agl::detail::MemoryPoolHeapMgr::RemoveEmptyGroup
+8093f0c0 agl::detail::MemoryPoolHeap::Finalize
+8093f200 agl::OcclusionQuery::DestructAndDelete
+8093f2d0 agl::GPUMemBlockBase::Destruct
+8093f380 agl::GPUMemBlockBase::Destruct
+8093f430 agl::GameGPUMemBlock::Delete
+8093f4e0 agl::GPUMemBlockBase::Free
+8093f630 agl::detail::MemoryPoolHeapGroup::FreeBlock
+8093f7c0 gsys::CleanupResFile  # nn::g3d ResFile::Cleanup: models and animations
 8093f900 model_resource_delete
-8093f940 model_resource_destruct
-8093fe80 res_skeletal_anim_release  # unbinds its curves; returns the baked curves' memory to delete, or null
-8093ffa0 res_file_bntx_texture_count  # of the ResFile's "textures.bntx", else 0
-809400c0 res_file_textures_finalize  # unregisters the ResFile's textures, finalizes their pool
-80940fa0 stream_heaps_drop_textures  # (manager, group) every texture and job in the group's heaps
-80941b20 gfx_memory_pool_finalize_b
-80941b40 texheap_mover_destruct
-80941c70 stream_compaction_drain  # steps both compactions until done
-80941d60 stream_heaps_remove
+8093f940 gsys::ModelResource::Destruct
+8093fe80 gsys::ReleaseSkeletalAnim  # unbinds its curves; returns the baked curves' memory to delete, or null
+8093ffa0 gsys::GetBntxTextureCount  # of the ResFile's "textures.bntx", else 0
+809400c0 gsys::FinalizeResFileTextures  # unregisters the ResFile's textures, finalizes their pool
+80940fa0 tera::StreamManager::DropTexturesOf  # (manager, group) every texture and job in the group's heaps
+80941b20 agl::GPUMemBlockBase::Release
+80941b40 agl::HeapMover::Destruct
+80941c70 tera::StreamManager::DrainCompaction  # steps both compactions until done
+80941d60 tera::StreamManager::RemoveHeaps
 80942d20 tera_drawer_material_slots  # indices of OpaqueNear..ZOnlyDeformable, -1 when absent
 80946670 model_variant_flag_set_all
 80947090 pass_ao_bilateral
 809575f0 actor_part_a_linked_actor  # (link, 0, 1)
-80966440 desc_pools_create
-809666e0 gfx_device_features
-80966760 sead_game_framework_run_impl
-809667b0 frame_main_loop
+80966440 agl::GraphicsDevice::CreateDescriptorPools
+809666e0 nn::gfx::GetDeviceFeatures
+80966760 agl::DisplayFrame::RunGame
+809667b0 sead::GameFramework::RunLoop
 809667e0 sead_thread_sleep_ticks  # sead's Thread::sleep
-80966800 frame_startup_loop
-809668d0 gfx_device_unlock_draw_context
-809668f0 sead_task_mgr_startup_step
+80966800 agl::DisplayFrame::WaitStartupTasks
+809668d0 agl::GraphicsDevice::UnlockDrawContext
+809668f0 sead::TaskMgr::StepStartup
 80966940 gfx_device_setup
-80966a20 gfx_device_lock_draw_context
+80966a20 agl::GraphicsDevice::LockDrawContext
 80972f70 actor_info_bounds_calc
 809742c0 actor_model_show  # (s0 the bound, model)
 809856a0 model_unit_material_param_set_by_name  # (value, unit, name) in every material
 8098a900 shader_variations_release
-8098a9f0 shader_program_dtor
+8098a9f0 agl::ShaderProgram::Destroy
 8098aa80 shader_program_locations_free
 8098bff0 bake_light_cube_draw  # the bklight lights into the env cube, culled per face
-8098dc60 agl_scissor_set
-809bd550 model_autoplay_anim_bind
-809bde10 model_anim_controller_step
-809ca880 env_set_typed_object_e
-809ca980 probe_capture_create  # (, &arg, context)
-809cb140 env_set_shadow_entry
-809cb240 env_set_typed_object_f
-809cc610 pipeline_env_file_add  # (, &name, &counts, count, heap)
-809ccbc0 shadow_module_init  # (module, views, ..., heap holder)
+8098dc60 agl::record::SetScissor
+809bd550 gsys::BindModelAutoAnimsOfGame
+809bde10 gsys::StepAnimController
+809ca880 gsys::GetEnvObjectE
+809ca980 gsys::CreateProbeCapture  # (, &arg, context)
+809cb140 gsys::GetEnvShadowEntry
+809cb240 gsys::GetEnvObjectF
+809cc610 gsys::AddEnvFile  # (, &name, &counts, count, heap)
+809ccbc0 gsys::InitSunShadowModule  # (module, views, ..., heap holder)
 809cdb90 depth_shadow_set_init  # (set, views, cfg, module, heap) once: thresholds, calc types, splits, margins
-809cf1d0 env_set_create  # (set, &counts by type, heap)
+809cf1d0 gsys::CreateEnvObjectSet  # (set, &counts by type, heap)
 809d0690 lens_flare_draw
 809d3ba0 gamedata_struct_set_enum  # (mgr, value hash, &handle, member hash) refuses member 0
 809d3eb0 gamedata_struct_handle  # (mgr, &handle, hash of the struct's name)
-809d78c0 sead_string_find_index
-809d79d0 sead_file_device_mgr_try_open
-809d7b00 sead_file_device_mgr_find_device
-809d7c10 sead_file_device_mgr_get_drive_name
+809d78c0 sead::SafeString::findIndex
+809d79d0 sead::FileDeviceMgr::TryOpen
+809d7b00 sead::FileDeviceMgr::FindDeviceFromPath
+809d7c10 sead::FileDeviceMgr::GetDriveName
 809d9a90 config_romconfig_load
-809d9c50 sead_file_handle_get_file_size
+809d9c50 sead::FileHandle::GetFileSize
 809db6a0 sead_framework_init_systems  # heap, thread, resource and file device managers; mounts romfs
-809dbe90 sead_task_adjust_heap  # (task, index, slack) shrinks the heap, keeps the slack free
-809dbf40 sead_task_mgr_change_state  # (manager, task, state) under the lock
-809dcd00 model_group_create
-809dd1a0 model_group_share_record  # (pipeline manager, group) uses the manager's shared record, made for the first group
+809dbe90 sead::TaskBase::AdjustHeap  # (task, index, slack) shrinks the heap, keeps the slack free
+809dbf40 sead::TaskMgr::ChangeTaskState  # (manager, task, state) under the lock
+809dcd00 gsys::CreateModelGroup
+809dd1a0 gsys::ShareGroupRecordOfGame  # (pipeline manager, group) uses the manager's shared record, made for the first group
 809ddf00 sead_heap_mgr_init  # root heap and ThreadMgr
 809ddfc0 sead_random_global_create  # once, seeded by the system tick
-809de920 gpu_pool_create
-809df570 gpu_pool_range_heap_construct  # (name, place, bytes, start, range size, lock, parent)
-809df700 sead_exp_heap_create  # (size, name, parent, align, direction, lock)
-809df710 sead_exp_heap_create_b  # for the module heaps
+809de920 agl::detail::MemoryPoolHeapGroup::CreateBlock
+809df570 agl::detail::ConstructPoolRangeHeap  # (name, place, bytes, start, range size, lock, parent)
+809df700 sead::CreateExpHeap  # (size, name, parent, align, direction, lock)
+809df710 engine::res::MakeExpHeap  # for the module heaps
 809e00a0 sead_frame_heap_create
-809e00b0 sead_frame_heap_create_b  # (size, name, parent, alignment, direction, lock)
-809e12d0 sead_standard_allocator_heap_create  # (size, &name, parent, thread cache) over nn::mem::StandardAllocator
+809e00b0 engine::res::MakeFrameHeap  # (size, name, parent, alignment, direction, lock)
+809e12d0 sead::CreateStandardAllocatorHeap  # (size, &name, parent, thread cache) over nn::mem::StandardAllocator
 809e2670 ui_game_module_init
 809e3350 terrain_tera_mgr_init  # also its pools
 809e58d0 water_surface_sim_init  # program, per-view textures and uniform blocks
@@ -1426,64 +1426,64 @@
 809e6760 texdata_cpu_lut  # a LUT computed on the CPU
 809e70a0 texdata_cpu_lut_copy_out  # copies the CPU LUT out and hands it on
 809e72e0 fluid_init  # per-view velocity, pressure and density pairs
-809e8270 texture_sampler_set
+809e8270 agl::TextureSamplerData::Show
 809e8e00 util_bswap32
 809e9140 gfx_texture_info_init
-809e9300 agl_primitive_texture
-809e9d60 texdata_write_texels
-809ea090 texdata_init_jpg
+809e9300 agl::detail::InitializePrimitiveTextures
+809e9d60 agl::WriteLevelTexels
+809ea090 agl::utl::InitializeTextureFromJpg
 809eafc0 agl_resource_init  # agl's resource archives and the upscaler networks
 809eb190 ndsr_holder_ctor
 809eb4a0 texdata_noise_generators
 809eb720 texdata_noise_textures
-809eba40 agl_compute_dispatch
-809ebaf0 draw_targets_begin
-809ebc00 draw_barrier
+809eba40 agl::record::Dispatch
+809ebaf0 agl::record::BeginTargets(agl::RenderBuffer &, agl::DrawHolder &, const void *, unsigned int)
+809ebc00 agl::record::Barrier(const agl::GPUMemAddress &, agl::DrawHolder &, const agl::record::BarrierStages &)
 809ebc70 agl_multi_filter_blur_init
 809ec0e0 agl_multi_filter_color_correction_init
-809ec680 render_target_color_show
+809ec680 agl::RenderTarget::Show
 809ec950 pass_static_shadow_depth
-809ecae0 depth_target_set
+809ecae0 agl::RenderTarget::Show
 809ed030 agl_render_display
 809ed4d0 lens_flare_occlusion_draw
-809edb50 pass_copy_target
+809edb50 gsys::CopyTexture
 809eded0 texture_object_assign  # (view texture, descriptor) also registers its view id
-809ee0f0 texres_init
+809ee0f0 agl::TexResMgr::Initialize
 809ee480 texres_make_system_texture
 809ee770 texdata_add_reference  # (mgr, texture, listener)
-809ee850 texdata_from_texture_info_caller
+809ee850 agl::TextureDataMgr::AcquireFromInfo(const agl::TextureInfoArg &, const agl::TexNameKey &, agl::TextureListener *, agl::TextureDataMgr::Result *)
 809ee930 texdata_from_texture_info
-809ef1e0 texdata_take_texture
-809ef7f0 output_object_begin
-809f03f0 agl_buffer_barrier
-809f04e0 shader_whole_texture_set
+809ef1e0 agl::TextureDataMgr::TakeTexture
+809ef7f0 agl::OutputObject::DrawTable
+809f03f0 agl::record::Barrier(const agl::RenderBuffer &, agl::DrawHolder &, const agl::record::BarrierStages &)
+809f04e0 agl::record::SetWholeTexture
 809f0790 full_texture_draw
-809f0850 draw_fullscreen_quad
-809f0900 agl_index_mesh_draw
-809f0a20 agl_vertex_array_buffers_bind
-809f0b30 shader_constant_words_set
-809f0c60 tera_programs_bake_c
-809f1180 vertex_states_bind
-809f11e0 shader_uniform_block_bind
-809f13a0 texture_mip_chain_draw
-809f1bf0 texture_mip_level_draw_2d
-809f1e10 tera_normalmap_resource_draw
+809f0850 agl::record::DrawWholeTexture
+809f0900 agl::record::DrawIndices
+809f0a20 agl::record::BindVertexBuffers
+809f0b30 agl::record::SetConstantWords
+809f0c60 tera::DrawResources::DrawBake
+809f1180 agl::record::BindVertexStates
+809f11e0 agl::record::SetConstantVec4
+809f13a0 agl::record::DrawTextureLevels
+809f1bf0 agl::record::DrawTextureLevel2d
+809f1e10 tera::NormalMapResource::Draw
 809f1e80 tera_normalmap_draw
-809f2f10 tera_targets_end
-809f37c0 tera_targets_set  # (globals, holder, texture, level, layer, slot, flags)
-809f43c0 tera_material_colors_bake
-809f4b20 agl_textured_shape_draw
-80a252c0 frame_filter_draw
-80a25570 agl_filter_aa_draw
-80a30a00 ubo_object_finalize
-80a31030 cull_task_blocks_destroy  # only when the record is enabled
+809f2f10 tera::System::EndTargets
+809f37c0 tera::System::SetTarget  # (globals, holder, texture, level, layer, slot, flags)
+809f43c0 tera::DrawerUnit::BakeMaterialColors
+809f4b20 agl::record::DrawTexturedShape
+80a252c0 agl::FilterAA::DrawFrame
+80a25570 agl::FilterAA::Draw
+80a30a00 agl::UniformBlock::Finalize
+80a31030 gsys::FoliageUnitRecord::DestroyTaskBlocks  # only when the record is enabled
 80a31e80 tera_scene_ctor
 80a33220 tera_descriptor_size_update  # gpu, cpu and extra {align, size}
 80a33690 tera_node_table_fill  # by id, for the subtree
 80a33720 tera_scene_node_ids  # after a tscb load: levels, paths, ids and the lookup lists
 80a33960 tera_node_ids_at_level  # depth-first from a counter
 80a33a00 tera_node_levels  # level and path of each node, and the maximum
-80a33ad0 tera_scene_view_refresh
+80a33ad0 tera::Scene::ViewRefresh
 80a34330 tera_scene_unload  # lets go of the nodes and their textures
 80a34640 tera_scene_request_levels  # (scene, levels, request) requests or drops the top levels
 80a34ab0 tera_scene_set_folder  # (scene, &path, strip)
@@ -1491,20 +1491,20 @@
 80a34fa0 tera_scene_load_tscb  # byte-swaps; world scale, root size, areas
 80a36390 tera_descriptor_get_or_add  # (list, &kind) null when full
 80a364e0 tera_node_resources_set  # (node, allocator, n, list, callback) packed by slot
-80a366c0 tera_resource_create  # by type name: Height/Normal/Material/WaterMapResource and others
+80a366c0 tera::ResourceType::Create  # by type name: Height/Normal/Material/WaterMapResource and others
 80a36910 tera_node_get_or_create  # at a point and size; may grow the root and make nodes
 80a36ff0 tera_node_init  # links it, serial, level and name
 80a371d0 tera_scene_set_second_folder
 80a37310 path_normalize  # (text, path, separator, lower)
 80a37fb0 path_variable_get  # environment variable; always empty
 80a37fe0 path_slashes_replace  # (separator, optionally lower case)
-80a38500 tera_view_residency_init  # (view, &{heap, node capacity, stage makers})
-80a38800 tera_scene_init
-80a398b0 tera_scene_set_views  # (scene, views) also the materials' texture layers; refreshes every view
-80a39a30 tera_dirty_set_init  # (set, heap, bits)
+80a38500 tera::DrawView::InitResidency  # (view, &{heap, node capacity, stage makers})
+80a38800 tera::Scene::Init
+80a398b0 tera::Scene::SetViews  # (scene, views) also the materials' texture layers; refreshes every view
+80a39a30 tera::DirtySet::Init  # (set, heap, bits)
 80a39c40 tera_scene_view_setup  # per view: size, ranges, parameters
 80a39e90 tera_scene_view_descriptors  # which descriptors each view's residency loads
-80a39ff0 tera_view_init  # defaults, then the ranges
+80a39ff0 tera::DrawView::Init  # defaults, then the ranges
 80a3a1f0 tera_view_ranges_update  # the view's and stages' LOD ranges
 80a3a2d0 tera_view_set_size  # also recomputes the ranges and meshes
 80a3a420 tera_residency_release_all
@@ -1513,8 +1513,8 @@
 80a3b210 tera_resource_release  # (scene, node, descriptor) the last one marks the dirty set
 80a3b380 tera_resource_request  # (scene, node, descriptor) the first one also requests the dependencies
 80a3b500 tera_residency_update  # requests and drops resources for the changed nodes
-80a3ba20 tera_scene_view_update  # per frame and view: LOD scale, then tera_view_update
-80a3bbd0 tera_view_update
+80a3ba20 tera_scene_view_update  # per frame and view: LOD scale, then tera::DrawView::UpdateIfAllGround
+80a3bbd0 tera::DrawView::UpdateIfAllGround
 80a3bd70 tera_view_refresh
 80a3bec0 tera_view_origin_update  # root's place, last eye, height range
 80a3bfc0 tera_lod_ranges_scale  # (ranges, ratios, factor)
@@ -1522,15 +1522,15 @@
 80a3c1e0 tera_view_select  # maximum level by the eye's height, then the stages' selection
 80a3c690 tera_ground_height  # (out, point, scene, max level, image level, material, deformables)
 80a3d180 tera_find_loaded_node  # at a point, with a loaded texture of the kind; adds a user to the resource
-80a3dfc0 instance_ring_matrix_write
-80a475c0 phys_box_shape_default_radius
+80a3dfc0 gsys::WriteRingMatrix
+80a475c0 game::BoxColliderShape::CalcDefaultRadius
 80a47660 pass_opaque_xlu
 80a634d0 player_param_env_words_set  # from PlayerGameParam's sub-struct
-80a65370 thread_delegate_calc
-80a6a7c0 res_bind_node_release
+80a65370 sead::Thread::CalcCall
+80a6a7c0 gsys::FoliageResBindNode::Release
 80a78b80 texheap_compaction_job_num
 80a86f70 ui_msg_ref_clear  # empties {text, bytes, attribute}
-80a87d30 ui_layout_set_bound_text  # (layout, name, ref, 1, 0)
+80a87d30 hrhost::SetBoundText  # (layout, name, ref, 1, 0)
 80a87e50 ui_pickup_window_update  # virtual
 80a8ae50 ui_msg_ref_guide_key_icon  # a button icon's text
 80a8afe0 ui_msg_ref_from_label  # (ref, &file name, &label, 1)
@@ -1544,7 +1544,7 @@
 80ad5850 env_blocks_view_bind
 80adbd60 stream_allocate  # a texture's memory; retires the oldest released textures when full
 80adc110 stream_allocate_from  # what is still missing, from one group of heaps
-80af5250 agl_storage_buffer_bind
+80af5250 agl::BindStorageBuffer
 80b021e0 gfx_volume_flags_read
 80b0c4e0 terrain_scene_load  # (module, args) builds the scene, loads its tscb, calls the setup functor
 80b0ce10 terrain_actor_scene_load  # (component, actor) terrain_scene_load with the actor's parameters, then the views
@@ -1553,28 +1553,28 @@
 80b16530 probe_storage_init  # a 5.5 MB block and a small uniform block
 80b16940 bake_word_format_set
 80b176e0 bake_light_resource_ctor
-80b19360 lens_flare_occlusion_block_write
+80b19360 gsys::LensFlareOcclusion::WriteBlock
 80b1a950 actor_preactor_job  # handler of init / frch / trav / uprd
 80b1e140 ui_text_letter_anim  # one step of a pane's letters
-80b24b10 job_queue_cancel
+80b24b10 engine::res::CancelJob
 80b2e5f0 tera_stream_cancel  # (stream manager, scene, node, &kind) only a load that has not started
 80b43a60 volume_fog_param_ctor
-80b5b7a0 agl_memory_pool_destruct
+80b5b7a0 agl::GPUMemBlockBase::Destruct
 80b5e6a0 res_bfres_factory_init
 80b5e9e0 thread_baseproc_executor
 80b61a40 tera_stream_post  # (stream manager, scene, node, &kind, priority, 1)
 80b64170 gfx_scene_ext_setup  # from ModelSceneExtensionParam; always turns the upscaler on at 12/7
-80b64b90 gfx_fast_clear_color_register
-80b64c00 gfx_settings_allocator_setup
+80b64b90 agl::GraphicsSettings::RegisterFastClearColor
+80b64c00 agl::GraphicsSettings::SetUpForTextureAllocator
 80b64d80 gfx_volume_fog_init  # the froxel images and SceneContext
 80b653d0 gfx_volume_fog_tex3d_create  # (texture, heap, w | h << 32, depth, format)
 80b659c0 pass_key_base  # (key, name, ...) fields over the defaults
-80b65f00 shader_sharcb_load
+80b65f00 agl::ResBinaryShaderArchive::SetUp
 80b66220 sharcb_stage_relocate
-80b66400 sharcb_programs_build
+80b66400 agl::ShaderProgramArchive::CreateWithOption
 80b66980 shader_program_variations_build
 80b68480 foliage_shader_setup  # block and sampler names of FoliageShader's five programs
-80b68b30 shader_program_find_by_name
+80b68b30 agl::ShaderProgramArchive::FindProgram
 80b693b0 sun_occlusion_program_bindings
 80b69ea0 water_surface_sim_program_names
 80b6a7f0 gfx_volume_fog_bind_names
@@ -1586,24 +1586,24 @@
 80b71d40 shader_program_sampler_count_set  # (program, count, heap) the variations' too
 80b72340 agl_shader_holder_init  # loads agl's shader archives, names the programs' constants and samplers
 80b7cc30 shader_programs_by_name_setup  # finds programs by name and names their slots
-80b7e970 job_is_running_here
-80b83f10 byml_try_get_float_by_index  # (iter, &out, index)
-80b96390 model_lds_casters_add_b
+80b7e970 engine::Job::IsRunningHere
+80b83f10 gsys::TryGetBymlFloatAt  # (iter, &out, index)
+80b96390 gsys::LocalShadowManager::AddCastersByModeC
 80ba37a0 model_bounds_get  # min / max box over all shapes, through their bones; virtual
 80ba7590 env_block_material_reset
 80ba76a0 env_block_material_reset_get
 80bb6e20 phys_box_shape_half_extents  # clamped
 80bd1820 ui_serialize_capture
 80bd1d00 texdata_serialize_jpg  # agl::utl::TextureDataSerializerJPG
-80bd22b0 texdata_copy_to_buffer
-80bd2690 gfx_immediate_end
+80bd22b0 agl::utl::CopyTextureToBuffer
+80bd2690 agl::DrawHolder::EndImmediate
 80bfedf0 pcc_bbox_parse  # Boxes.bbox; widens one box in x, a hard-coded fix
-80c17040 terrain_tile_load
+80c17040 tera::StreamManager::LoadTile
 80c176ac terrain_tile_upload  # makes the tile's GPU texture and writes its texels
-80c17c20 pipeline_env_files_create  # (, &setup, &set, heap)
+80c17c20 gsys::CreateEnvFiles  # (, &setup, &set, heap)
 80c31c10 fluid_area_ctor  # vfx3's VolumeRenderer (2dVolume area)
-80c49070 dta_initialize  # agl::utl::DynamicTextureAllocator: entries and pools
-80c49380 dta_pool_record_create  # physical pool, 7 arenas, virtual pools
+80c49070 agl::detail::InitializeDynamicTextureAllocator  # agl::utl::DynamicTextureAllocator: entries and pools
+80c49380 agl::CreateTexturePoolRecord  # physical pool, 7 arenas, virtual pools
 80c49620 agl_hostpc_init
 80c49ab0 agl_private_resource_init
 80c49c80 agl_dynamic_uniform_block_init
@@ -1613,7 +1613,7 @@
 80c4a010 agl_graphics_settings_create
 80c4a0b0 agl_primitive_vertex_arrays_create
 80c4a140 agl_shader_holder_create  # createInstance
-80c4a1c0 dta_create
+80c4a1c0 agl::InitializeSystems
 80c4a780 agl_setup_nop  # empty
 80c4a7a0 agl_memory_pool_heap_mgr_init
 80c4a7e0 agl_debug_resource_create  # createInstance; on the debug heap when there is one
@@ -1623,124 +1623,124 @@
 80c4aa10 agl_draw_filter_create  # ? createInstance; "Icon = DRAW"
 80c4aac0 agl_dynamic_block_create
 80c4ab80 agl_dynamic_block_alloc_b
-80c4acc0 agl_dynamic_ubo_buffer_init
+80c4acc0 agl::DynamicUniformBlock::Init
 80c4ae10 agl_draw_filter_init
 80c4b0e0 gsys_query_pool_create
 80c4b2e0 agl_primitive_meshes_create
-80c4bd70 agl_memory_pool_construct
+80c4bd70 hrhost::guest::ConstructMemoryPool
 80c4ca20 agl_rm_samplers_alloc
-80c4cac0 agl_render_manager_init
-80c4cad0 agl_driver_mgr_dl
-80c4d6e0 agl_ssb_set_storage
+80c4cac0 agl::InitializeRenderManager
+80c4cad0 agl::RenderManager::Initialize
+80c4d6e0 agl::ShaderStorageBlock::SetStorage
 80c4da80 agl_dynamic_block_alloc_c
 80c4dda0 list_end_into_own_memory  # (list, heap) copies a list recorded in scratch memory into its own block
-80c4df00 agl_span_invalidate
-80c4df80 list_end_commands
-80c4e1d0 agl_span_flush
+80c4df00 agl::GPUMemAddress::InvalidateCpuCache
+80c4df80 agl::lyr::CommandList::EndRecordedCommands
+80c4e1d0 agl::GPUMemAddress::FlushCpuCache
 80c4e250 storage_block_create
 80c4e570 bake_records_first_index
 80c4e590 bake_records_register  # (manager, bkres) takes a free slot, requests its textures, writes its records; virtual
-80c4e880 probe_storage_records_write
+80c4e880 gsys::BakeRecordRange::WriteRecords
 80c4e9f0 bake_records_release
-80c4eb30 bake_records_textures_release  # (range, count) 0: all
-80c4ed20 texdata_references_find
-80c4ee30 bake_records_textures_request
-80c4f140 texdata_holder_name_add
-80c4f3f0 local_shadow_memory_remake
+80c4eb30 gsys::BakeRecordRange::ReleaseTextures  # (range, count) 0: all
+80c4ed20 agl::TextureDataMgr::FindReferences
+80c4ee30 gsys::BakeRecordRange::RequestTextures
+80c4f140 agl::TextureDataMgr::AddHolderName
+80c4f3f0 gsys::RemakeLocalShadowMemory
 80c4fa80 gsys_gpu_times_init  # (times, heap)
 80c4fc00 agl_gpu_timestamp_set_construct
-80c4fd10 agl_gpu_timestamp_array
-80c51190 gfx_device_queues_events_init
+80c4fd10 gsys::GpuTimestampSet::Create
+80c51190 agl::driver::DriverQueues::Initialize
 80c51980 driver_queues_reset
 80c51a00 lyr_hook_alloc
-80c51ac0 pipeline_object3b70_ctor
-80c51b20 pipeline_object3b70_create  # (object, view count, options, heap)
-80c51cf0 pipeline_queue_build_create
-80c51f20 sead_ptr_array_alloc
+80c51ac0 gsys::ConstructObject3b70
+80c51b20 gsys::CreateObject3b70  # (object, view count, options, heap)
+80c51cf0 gsys::CreateQueueBuild
+80c51f20 sead::AllocPtrArrayBuffer
 80c530b0 agl_layer_renderer_init
-80c53800 agl_render_dl_buffer
+80c53800 agl::lyr::ListRecorder::Initialize
 80c54290 exposure_light_buffers_create  # four light sum buffers and their averages' histories
-80c54a20 dynres_timing_block_create  # the GPU writes its times here, dynres_gpu_timing_read reads them
+80c54a20 dynres_timing_block_create  # the GPU writes its times here, gsys::CameraAlphaRenderer::ReadResults reads them
 80c55070 ubo_object_set_copy  # (block, copy) selects the current copy
 80c55150 model_view_param_set
-80c553b0 lens_flare_occlusion_init
+80c553b0 gsys::LensFlareOcclusion::Initialize
 80c56160 ubo_view_block_templates_init  # layouts of the shape block, gsys_context and another
-80c56e10 ubo_object_add_member
+80c56e10 agl::UniformBlock::AddMember
 80c56f50 cull_list_blade_create
 80c571b0 cull_list_stalk_create
-80c57410 ubo_context_layout_init  # gsys_context's 26 members
+80c57410 gsys::InitializeViewBlockLayout  # gsys_context's 26 members
 80c576b0 cull_gather_lists_create  # "GatherLeaf", "GatherUndergrowth", "GatherTurf": the GPU appends, actor_records_read_a reads
 80c57cd0 cull_list_leaf_create
-80c583d0 ubo_object_flush
+80c583d0 agl::UniformBlock::FlushElement
 80c587e0 cull_list_flower_create
 80c58a80 cull_gpu_object_a_create  # its lists, instance buffers and indirect arguments, some 50 MB
 80c58d70 view_frustum_cluster_data_clear
 80c594e0 cull_gpu_object_b_create  # the vegetation gather lists, task records, indirect arguments
 80c59c30 cull_heap_slots_init  # may grow the heap by a pool
-80c59d20 cull_gather_counters_init
+80c59d20 gsys::InitGatherCounters
 80c5a600 depth_grid_slots_create  # agl::utl::DepthBufferEx's constants and slots
-80c5b010 system_texture_id_lists_init  # (lists, heap) each system texture's id once
-80c5b2b0 ubo_view_env_blocks_create
-80c5c5a0 gpu_calc_block_create
-80c5da90 cull_task_block_create
+80c5b010 gsys::TextureIdLists::InitializeForSystem  # (lists, heap) each system texture's id once
+80c5b2b0 gsys::CreateViewBlocks
+80c5c5a0 gsys::LightProbeStorage::Create
+80c5da90 gsys::FoliageUnitRecord::CreateTaskBlocks
 80c5e790 env_cube_manager_init  # entries, queues, views, unit pool, light clusters
-80c5ea90 view_frustum_cluster_init
-80c5f080 ubo_object_init
+80c5ea90 agl::ViewFrustumCluster::Create
+80c5f080 agl::UniformBlock::Declare
 80c5f1e0 water_volume_init  # also the dummy texture WaterVolumeDataDummy
 80c5f870 cull_records_block_create  # two blocks actor_records_read_b writes
-80c612a0 cull_gpu_results_create
+80c612a0 gsys::FoliageMeshPlacement::Create
 80c61a10 water_volume_pool_init  # numbers the items, fills the free list
 80c61ad0 water_volume_items_init
 80c61b80 foliage_stage_grid1_flag  # IsEnableUndergrowth8, own or $parent's
 80c61be0 foliage_stage_flag8b  # IsEnableFrost, own or $parent's
 80c61c40 foliage_stage_param_parent  # a ResFoliageScene's $parent
 80c61d50 foliage_stage_grid5_flag  # IsEnableForest, own or $parent's
-80c61e40 foliage_scene_setup
+80c61e40 gsys::FoliageSystem::SetUpScene
 80c620e0 foliage_stage_grid2_flag  # IsEnableMoss, own or $parent's
 80c62140 foliage_stage_grid0_flag  # IsEnableUndergrowth4, own or $parent's
 80c621a0 foliage_stage_grid4_flag  # IsEnableStone, own or $parent's
-80c62200 foliage_ctx_scene_setup  # stores the stage, sets up culling object a and the scene's blocks
-80c62260 cull_scene_blocks_init
+80c62200 gsys::SetUpContextScene  # stores the stage, sets up culling object a and the scene's blocks
+80c62260 gsys::FoliageScene::Load
 80c63810 foliage_stage_grid3_flag  # IsEnableTurf, own or $parent's
-80c63b80 foliage_unit_placement_file_load  # "Foliage/Placement/%s/%s.%s.flnt": LowTree, Ornament
-80c63e70 foliage_grid_block_fill
-80c642c0 cull_draw_list_args_init
-80c64650 cull_address_block_create
+80c63b80 gsys::FoliageUnitRecord::LoadFile  # "Foliage/Placement/%s/%s.%s.flnt": LowTree, Ornament
+80c63e70 gsys::FoliageGridRecord::Fill
+80c642c0 gsys::FoliageCounterList::InitArguments
+80c64650 gsys::FoliageGridRecord::CreateBlocks
 80c73380 dof_vignetting_set
 80c7a000 sead_buffered_string_compare
 80c7aa20 model_scene_create  # (mgr, args) loads its genvb, applies the named env set
 80c7afb0 lyr_hook_table_ctor_a
 80c7b0c0 env_set_find_by_name  # (env, &name, data set) index or -1
-80c7b180 resource_pack_load
+80c7b180 engine::res::LoadPackResource
 80c7b590 env_set_apply  # (env, set, reset, data set) into all 64 env objects
-80c7bd00 job_list_build_b
+80c7bd00 gsys::RenderPipeline::Build
 80c8c660 xlink_property_table_load
-80cabe50 vegetation_shootbranch_params
-80cadc10 vegetation_moss_params
-80cae3f0 vegetation_tex_record_pack
-80caf250 vegetation_flower_params
-80cb0340 vegetation_stone_params
-80cb0c40 vegetation_turf_params
-80cb1480 param_resource_name_get  # (resource, name)
-80cb14e0 vegetation_shoot_param_pack
-80cb20c0 vegetation_shootleaf_id_lookup  # by name; the Ornament kinds
-80cb2560 vegetation_shootbranch_id_lookup  # by name; the LowTree kinds
-80cb2690 vegetation_impostor_info_pack
-80cb2a40 cull_task_block_fill
-80cb30c0 ubo_member_words_write  # (block, copy, member, source, first, count)
-80cb3150 vegetation_leaf_slots_fill
-80cb3c40 vegetation_tex_param_block_pack
-80cb4350 vegetation_default8leaf_params
-80cb4c40 vegetation_default4leaf_params
-80cb56e0 vegetation_undergrowth_leaf_params
-80cb5d30 vegetation_shoot_param_register
+80cabe50 gsys::VegetationManager::UpdateShootBranchParams
+80cadc10 gsys::VegetationManager::UpdateMossParams
+80cae3f0 gsys::PackFoliageTexRecord
+80caf250 gsys::VegetationManager::UpdateFlowerParams
+80cb0340 gsys::VegetationManager::UpdateStoneParams
+80cb0c40 gsys::VegetationManager::UpdateTurfParams
+80cb1480 gsys::GetResourceName  # (resource, name)
+80cb14e0 gsys::VegetationManager::PackShootParams
+80cb20c0 gsys::FoliageParamIdMap::FindShootLeafId  # by name; the Ornament kinds
+80cb2560 gsys::FoliageParamIdMap::FindShootBranchId  # by name; the LowTree kinds
+80cb2690 gsys::PackImpostorInfo
+80cb2a40 gsys::FoliageUnitRecord::Fill
+80cb30c0 gsys::WriteMemberWordsOfGame  # (block, copy, member, source, first, count)
+80cb3150 gsys::VegetationManager::FillLeafSlots
+80cb3c40 gsys::VegetationManager::UpdateTexSetParams
+80cb4350 gsys::VegetationManager::UpdateDefault8LeafParams
+80cb4c40 gsys::VegetationManager::UpdateDefault4LeafParams
+80cb56e0 gsys::VegetationManager::UpdateShootLeafParams
+80cb5d30 gsys::VegetationManager::RegisterShootLeaf
 80cc1f90 byml_iter_size  # a container's count, else 0
-80cc35e0 byml_resolve_root  # (file, root offset + 4, big endian) for a root that is no container
+80cc35e0 gsys::ResolveBymlRoot  # (file, root offset + 4, big endian) for a root that is no container
 80cd0ea0 gamedata_get_string  # String64 by MurmurHash3 of the name
 80cf8c50 ndsr_layer_ctor
 80cf8cc0 ndsr_layer_params_init  # enable, view mask, ratios, dithering, sharpening
 80cf8f30 proj_shadow_item_init
-80cf96b0 cull_geometry_mgr_ctor  # the culling is off until job_list_reset turns it on by a render setting
+80cf96b0 gsys::ConstructGeometryCullingMgr  # the culling is off until job_list_reset turns it on by a render setting
 80cfaed0 agl_shpp_params_ctor  # "aglshpp", the shadow pre-pass; every option off
 80cfbc70 sun_shadow_view_params_init  # "aglsdw": cascade count, bias, splits, margins
 80cfc060 sky_object_ctor  # "aglsky", its parameter list
@@ -1749,43 +1749,43 @@
 80cfe580 projector_construct
 80cfee50 texdata_noise_caustics_ctor  # the largest of the noise volumes
 80cff070 texdata_noise_cellular_ctor
-80d03050 view_helper_create  # (, &{view count, options}, context)
+80d03050 gsys::CreateViewHelper  # (, &{view count, options}, context)
 80d05a10 local_depth_shadow_ctor  # LocalDepthShadow, with its bias defaults
-80d12740 model_unit_view_param_get
+80d12740 gsys::ModelUnit::GetViewParamOwn
 80d30ce0 agl_render_manager_create
 80d31be0 gsys_picture_settings_create
 80d31e10 gsys_pipeline_manager_create
-80d322a0 texdata_mgr_create_instance
+80d322a0 agl::CreateTextureDataMgr
 80d32320 texdata_mgr_construct
 80d32e20 render_dl_buffer_construct
-80d34500 gfx_device_construct
-80d345f0 gfx_device_base_construct  # gfx_device_construct's base class
+80d34500 agl::ConstructGraphicsDevice
+80d345f0 gfx_device_base_construct  # agl::ConstructGraphicsDevice's base class
 80d34630 gfx_primary_queue_reset
 80d35a60 agl_memory_pool_heap_mgr_create
 80d35b60 agl_hostpc_create
-80d371c0 dta_instance_create
+80d371c0 agl::detail::CreateDynamicTextureAllocator
 80d37700 gfx_polygon_offset_ctor  # game::gfx::PolygonOffset: Offset 3, Scale 0.2
-80d377b0 view_work_1c8_create  # (, &arg, context)
-80d447b0 model_unit_material_setup
-80d5ba00 zstd_get_error_code
-80d5ba70 resource_unit_load_of_tag  # (message) resource_unit_load of the message's tag
+80d377b0 gsys::CreateViewWork1c8  # (, &arg, context)
+80d447b0 gsys::ModelUnit::SetupMaterialOwn
+80d5ba00 sead::GetZstdErrorCode
+80d5ba70 resource_unit_load_of_tag  # (message) engine::res::ResourceUnit::Load of the message's tag
 80d666a0 ui_item_key_resolve  # (key, 0) the key's string object
-80d7c210 env_set_link_object  # (set, object) an object of another set
-80d7e090 terrain_tera_polish
-80d98ff0 job_event_timed_wait
-80d99030 resource_ticket_release
+80d7c210 gsys::LinkEnvObject  # (set, object) an object of another set
+80d7e090 tera::PolishTexture
+80d98ff0 engine::JobEvent::TimedWait
+80d99030 engine::JobTicket::Release
 80d99f10 event_make_arg
 80d9a820 event_request
 80db8770 volume_fog_common_param_ctor
 80dbcd70 thread_module_workers_create  # "ThreadPoolHeap"
-80dbd050 thread_context_make
-80dc9dc0 texheap_finalize
-80dc9e40 texheap_destroy
+80dbd050 engine::res::MakeThreadContext
+80dc9dc0 agl::CompactibleHeap::Finalize
+80dc9e40 agl::CompactibleHeap::Destroy
 80dcd3d0 local_depth_shadow_param_ctor
-80dd71a0 view_record_create
+80dd71a0 gsys::RmViewRecord::Create
 80dd77e0 vfx_default_textures_bind
 80dd8180 star_field_storage_block_create  # (, info, block) count x 0x20 bytes
-80dd8280 texdata_block_alloc
+80dd8280 agl::NewTextureBlock
 80dd9020 ubo_env_user_data_set  # (pipeline, index, data, size)
 80dd9060 ubo_env_user_data_set_all  # every pipeline
 80dd9190 scene_render_objects_create_listener  # the game's or the UI's, by its kind; also the clock periods
@@ -1796,28 +1796,28 @@
 80ddaa40 sun_occlusion_ctor
 80ddab00 scene_render_objects_create  # "gsys::IModelProcedural": sky, stars, exposure, fluid, water, probes, fog
 80ddc310 probe_cube_copy_ctor  # two faces a frame
-80ddc350 cull_group_node_add  # (group, node)
-80ddcd50 pipeline_unit_init  # (pipeline, 3, view count, context) the pipeline as a model unit
-80ddd1b0 vfx_queue_set_create
+80ddc350 gsys::ModelGroup::AddNode  # (group, node)
+80ddcd50 gsys::InitPipelineUnit  # (pipeline, 3, view count, context) the pipeline as a model unit
+80ddd1b0 gsys::VfxQueueSet::Create
 80ddda00 sun_shadow_quality_ctor  # split parameters, 3 cascades
 80dde4f0 sky_object_setup  # blocks, samplers and LUT textures
-80ddecc0 star_field_load
+80ddecc0 gsys::StarField::Load
 80de7c30 volume_fog_noise_param_ctor
 80ded650 cull_ctx_init  # the foliage culling context
 80deeb90 cull_gpu_objects_create
 80defa60 foliage_drawer_create  # (kind, heap)
-80df0710 shape_item_create_c  # (unit, index, ..., owner, name) an item drawn by draw_shape
+80df0710 shape_item_create_c  # (unit, index, ..., owner, name) an item drawn by gsys::DrawDelegateItem
 80df25c0 thread_sead_loop_a  # every sead thread
-80df2680 thread_sead_loop_b
+80df2680 sead::Thread::RunMessages
 80df5410 ui_screen_button_of_layout  # the button whose part layout is this one
 80df5690 thread_adopt_main  # the nn main thread becomes sead::MainThread
 80df5760 thread_sead_main
 80df8100 volume_fog_area_component_update
 80df8aa0 volume_fog_area_set_fill
-80e0ed90 fluid_area_unregister
+80e0ed90 gsys::UnregisterFluidArea
 80e0ee90 fluid_area_texture_release  # (fluid, area, texture index) under a mutex
 80e31310 volume_fog_area_param_ctor
-80e4d090 std_cxa_atexit  # its table is empty, so it always returns -1
+80e4d090 engine::cxa_atexit  # its table is empty, so it always returns -1
 80e53c90 foliage_scene_param_ctor
 80e557a0 thread_bootup_background_calc
 80e55a50 model_scenes_boot_create  # Main with set Master_Field, and UI
@@ -1827,10 +1827,10 @@
 80e6dfe0 thread_textbox_texture_calc_body
 80e6e0e0 ui_text_box_glyphs_update  # rebuilds or replots when the pane's flags ask
 80e75580 occl_query_node_ports  # QueryGenericIsVisibleByOcclusionQuery: Center, Radius, Height, IsVisible
-80e7e530 tera_shown_scenes_invalidate  # (graphics, refresh)
+80e7e530 tera::InvalidateShownScenes  # (graphics, refresh)
 80e80ea0 projector_param_bind  # the file's fields by name hash
 80e9f810 layer_suspend_by_id  # disables the layers of owners with the id
-80ea2450 pass_sun_shadow_quality_init
+80ea2450 gsys::SunShadowQuality::Init
 80ea2700 scene_c00_reset  # clears three arrays
 80ea27b0 sun_shadow_quality_reset  # margins, far distances and split tunables
 80ea2840 scene_rendering_mode_apply  # shadow quality, sky ground colour
@@ -1840,8 +1840,8 @@
 80ea2cb0 scene_param_float_set  # (value, , param, which) under a mutex
 80ea2d60 env_cube_cull_far_set  # 45 or 100 by graphics mode
 80ea2dc0 cube_far_fade_set  # fade start and end before the far distance
-80ea2f30 display_base_resolution
-80ea32c0 display_resolution_update  # the mode, then display_base_resolution
+80ea2f30 gsys::SetBaseResolution
+80ea32c0 display_resolution_update  # the mode, then gsys::SetBaseResolution
 80ea3380 display_module_setup  # virtual; assumes the upscaler stage exists
 80ea3440 ndsr_stage_entry_flag_set  # assumes the stage exists
 80ea3470 ndsr_stage_settings
@@ -1855,13 +1855,13 @@
 80ea38c0 ndsr_stage_init  # leaves out networks that are missing
 80ea39e0 ndsr_ratio_count
 80ea3a00 ndsr_ratio_get
-80eb3400 sampler_desc_from_nvn
+80eb3400 agl::SamplerDesc::SetFromSampler
 80eb8460 terrain_decode_cpu_copy  # decodes the layer's copy
 80eba850 display_window_crop_set  # (, x, y, w, h) applied at the next acquire
 80eba860 display_window_crop_store  # the same on the window object itself
 80ebd5d0 fluid_area_param_init
 80ec0e90 sys_fpcr_flush_to_zero
-80ec3c70 scene_stages_init  # each stage only when its config byte is set
+80ec3c70 gsys::InitSceneStages  # each stage only when its config byte is set
 80ec4220 pass_env_cube_face_table  # static init: +X, -X, +Y, -Y, -Z, +Z (Z order swapped)
 80ec6bc0 fluid_ctor
 80ec7530 fluid_views_create
@@ -1874,16 +1874,16 @@
 80ecd320 exposure_object_construct
 80ecd440 light_probe_interpolator_ctor
 80ecd530 camera_alpha_construct
-80ecdc20 gpu_result_block_a_create  # gsys::GeometryCullingMgr's memory: address arrays and the GPU's results
+80ecdc20 gsys::CreateGeometryCullingMemory  # gsys::GeometryCullingMgr's memory: address arrays and the GPU's results
 80ecdd80 sun_occlusion_init  # effect_sun_occlusion_cs and its items
 80ece4a0 depth_picks_create  # three per owner, with their result blocks
-80ece560 gpu_result_block_b_create
-80ecee50 view_records_create  # (, count, heap)
+80ece560 gsys::DepthPicks::Create
+80ecee50 gsys::CreateViewRecords  # (, count, heap)
 80ecf6a0 lens_flare_views_alloc  # never runs; (list, count, heap)
-80ed0780 probe_capture_arg_init
+80ed0780 gsys::InitProbeCaptureArg
 80ed7770 instance_array_alloc
-80ed84a0 sead_thread_set_affinity  # (thread, &cores)
-80ed9bf0 sead_disposer_destruct
+80ed84a0 agl::SetThreadAffinity  # (thread, &cores)
+80ed9bf0 agl::DestroyDisposer
 80eeb4b0 gfx_module_init_register  # pipeline hook listeners and upscaler defaults, which gfx_scene_ext_setup overwrites
 80eed9f0 model_mgr_ctor  # also LOD distance constants
 80f03d40 sky_param_ground_color_get
@@ -1892,7 +1892,7 @@
 80f401b0 player_equip_reload  # (status manager, flags) from PlayerStatus; flag bit 0 skips it
 80f404a0 heap_operator_new_array_size  # operator new[]
 80f46ab0 agl_init_arg_construct
-80f46c30 gfx_queue_memory_defaults
+80f46c30 agl::QueueMemorySettings::SetDefaults
 80f46f80 agl_init_params  # "AglWork", "AglFrame", "DynamicTextureAllocatorMem"
 80f471c0 heap_operator_new_size  # operator new
 80f47540 module_root_task_create  # makes a ModuleSystem
@@ -1901,40 +1901,40 @@
 80f47b80 sead_method_tree_mgr_create  # (framework, heap)
 80f47bc0 sead_method_tree_names  # RootCalc, SysCalc, AppCalc, RootDraw, SysDraw
 80f48010 sead_method_tree_mgr_pause_all  # pauses or resumes both trees
-80f48c30 sead_framework_run
-80f48eb0 sead_task_mgr_create  # with the root task's factory
+80f48c30 sead::Framework::Run
+80f48eb0 sead::TaskMgr::Initialize  # with the root task's factory
 80f5b5a0 wm_world_type_parse  # 0 None, 1 MainField, 2 Dungeon; not the rendering mode
 80f5d470 gamebancparam_rendering_mode_parse  # by name hash: 0 MainField, 1 Dungeon, 2 Viewer, ...
-80f69040 sead_device_queue_pools
-80f69970 window_interval
-80f699a0 blit_window_add_format
-80f69a30 blit_window_construct
-80f6a7e0 memory_pool_allocator_heap_init
-80f6ab00 gfx_buffer_info_alignment_get
+80f69040 agl::PrimaryQueue::Create
+80f69970 agl::BlitWindow::SetPresentInterval
+80f699a0 agl::BlitWindow::AddFormat
+80f69a30 agl::BlitWindow::Construct
+80f6a7e0 agl::MemoryPoolAllocatorMgr::Initialize
+80f6ab00 nn::gfx::Buffer::GetBufferAlignment
 80f6b850 gsys_vfx_system_ctor  # the game's vfx System; initialized separately
-80f6bcb0 vfx_runtime_mgr_init
-80f6c580 agl_texture_heap_create
+80f6bcb0 hrhost::InitVfxRuntime
+80f6c580 agl::TextureDataMgr::InitializeHeap
 80f6c940 texres_dict_init
-80f6c9d0 agl_memory_pool_create
-80f6cbb0 gpu_mem_block_own_pool_free
-80f6cc40 texheap_mover_construct
-80f6cf10 agl_memory_pool_attach_gfx_pool  # (agl pool, gfx pool)
-80f6cf50 stream_manager_init
-80f6d4f0 texheap_mover_set_work
+80f6c9d0 agl::GPUMemBlockBase::CreateOwnPool
+80f6cbb0 agl::GPUMemBlockBase::FreeOwnPool
+80f6cc40 agl::HeapMover::Construct
+80f6cf10 hrhost::guest::BindMemoryPool  # (agl pool, gfx pool)
+80f6cf50 tera::StreamManager::Initialize
+80f6d4f0 agl::HeapMover::SetWork
 80f6d8e0 agl_res_memory_set_heap  # (scale, memory, heap) "Terrain GPU Res" and "Terrain Host Res" from the largest block
-80f6db80 texheap_calc_record_area_size
-80f6dc20 agl_res_memory_pool_create
-80f6dcf0 texheap_compactible_create
+80f6db80 agl::CompactibleHeap::CalcRecordAreaSize
+80f6dc20 agl::ResourceHeapMemory::CreatePool
+80f6dcf0 agl::CompactibleHeap::Create
 80f6de20 texheap_construct  # (object size, base, record area size, start, size, mode, gpu only)
-80f6e000 texheap_reset
-80f6e460 texheap_insert_in_table
+80f6e000 agl::CompactibleHeap::Reset
+80f6e460 agl::CompactibleHeap::InsertInTable
 80f6ecf0 thread_navmesh_worker_a  # NavMeshCAStepDepWorker / NavMeshDepWorker
 80f700d0 zstd_decompress_wrapper  # (src, size, dst, capacity, workspace, dictionary)
 80f70240 config_heapdef_load  # System/HeapSize's HeapDef
 80f71360 ndsr_networks_load  # the .pck files in agl's archive, each into the next free slot
-80f718a0 ndsr_network_build
+80f718a0 hrhost::BuildUpscaleNetwork
 80f719c0 ndsr_config_ratio  # a layer config's (in, out) terms
-80f71a00 ndsr_network_setup
+80f71a00 gsys::SmaaNetwork::Setup
 80f76a20 pass_local_shadow_static
 80f7d6b0 actor_info_index_build  # its key column is always 0
 80f8ef70 layer_3d_ctor
@@ -1943,7 +1943,7 @@
 80f95b30 vfx_blur_module_calc
 80f96870 vfx_blur_animation_name
 80f99810 ui_part_controller_init  # a row's base: its screen layout and part layout
-80fab460 agl_vertex_array_destruct
+80fab460 agl::VertexArray::Destruct
 80fb2440 gsys_switch_set_create
 80fb2500 gsys_gpu_times_create
 80fb25c0 agl_layer_profiler_create
@@ -1952,67 +1952,67 @@
 80fb2c00 gsys_singleton_38_create
 80fb31f0 gsys_singleton_28_create
 80fb3270 agl_layer_system_create
-80fb4290 sead_disposer_construct
-80fcabe0 resource_source_clear_cache
-80fcfaf0 texres_release_by_name
-80fd3640 res_handle_pack_archive
+80fb4290 sead::ConstructDisposer
+80fcabe0 engine::res::ResourceSource::ClearCache
+80fcfaf0 agl::ReleaseTextureByName
+80fd3640 engine::res::GetPackArchive
 80fd6b40 elink_system_get_or_create
 80fd6c70 elink_system_ctor  # leaves the offset elink_asset_matrix_update adds unset
 80fd7080 sead_random_init_tick  # sead::Random::init: seeds from the system tick
-80fd72f0 res_bind_batch_init
+80fd72f0 gsys::FoliageResBatch::Init
 80fffd10 water_sim_param_ctor
 81002bd0 pass_static_shadow_end
-8101cbe0 pipeline_effects_create  # (effects, heap, context)
+8101cbe0 gsys::CreatePipelineEffects  # (effects, heap, context)
 81028410 agl_layer_renderer_create
 81028640 gsys_system_settings_construct
 8102d690 g3d_material_obj_block_buffer_size
 8102d910 model_unit_list_append
 8102f6e0 thread_navmesh_worker_b
 81031870 vfx_texture_view_register_callback  # (slot out, view, user data)
-81038b90 resource_handle_take_failure
+81038b90 engine::res::Handle::TakeFailure
 810421c0 sead_list_clear
 810a7b70 display_size_setup  # gsys::DisplaySettings::Initialize, from a config
 810a7f40 display_frame_size_set
-810aaab0 vegetation_leaf_slots_create  # (slots, count, heap)
+810aaab0 gsys::FoliageLeafSlots::Create  # (slots, count, heap)
 810bff70 ui_arc_resource_open  # eui::ArcResourceMgr: UI/Layout2Archive/<category>...blarc and its bntx
 810c7530 dta_resize_b
-810cc770 job_list_capacity  # 6 + 402 * n
+810cc770 gsys::SetJobListCapacity  # 6 + 402 * n
 81127000 actor_info_find  # (table, name) or null
 81136430 gsys_pipeline_manager_init  # (manager, allocation context)
-8113f120 blit_copy
+8113f120 agl::record::CopyTexture
 811417c0 fluid_area_calc
-81141960 fluid_area_register  # (fluid, actor's record) resolves its textures, copies the record by Priority
-81144d30 resource_count_ring_drain
-81144f10 resource_unit_count_queued
+81141960 gsys::EnvFluid::RegisterArea  # (fluid, actor's record) resolves its textures, copies the record by Priority
+81144d30 engine::res::DrainResourceCountRing
+81144f10 engine::res::ResourceUnit::CountQueued
 8114c5e0 display_frame_max_size  # the largest frame by mode, from a 16:9 table
 8114c760 elink_find_call_by_name  # binary search over the user's sorted keys
-8114e4f0 display_buffers_pool_init
+8114e4f0 agl::BlitWindow::InitBuffers
 81152940 gfx_res_user_data_size  # names and strings 8-aligned
 81154da0 texres_retry_call_invoke  # the retry callback; virtual
-811552e0 texres_note_requested_path
+811552e0 agl::NoteRequestedPath
 81194420 layer_3d_create_named  # (name index, scene index) Main_3D_0, UI_3D_0
 811945c0 layer_enable_set  # under the renderer's mutex
 81194640 layer_3d_create  # allocates and registers; id given or the first free
 81195080 ui_engine_module_init  # engine::ui::UIModule: message archive, archive categories
 81199f00 pass_weather_copy
 811c43c0 g3d_skeleton_obj_clear_local  # every bone as in the file
-811c9ba0 dta_virtual_pool_create
+811c9ba0 agl::GPUMemBlockBase::CreateVirtualPool
 811c9fe0 model_unit_construct
 811cc790 occl_query_decide  # loads the byte that decides if a query is used
 811ef5b0 config_create_ndsr_get  # gsys::ModelSceneConfigParam's CreateNdsr, own or inherited
 811fb5a0 g3d_material_obj_init  # the file's values and textures
 812064b0 agl_layer_profiler_init  # (profiler, heap, debug heap, option) "GSys(%d)"
-81207a50 frame_wait_present_acquire
-81207c80 window_active_textures
+81207a50 agl::DisplayFrame::WaitPresentAcquire
+81207c80 agl::BlitWindow::SetNumActiveTextures
 8121d820 phys_query_cast
 8121f060 actor_condition_enable_table_init  # one enable function per condition type
 81222cd0 sys_nn_main
 81222ce0 sys_nn_main_body  # display size, graphics set-up and boot
 81227610 game_banc_param_visit_b  # same fields as game_banc_param_visit, another vtable slot
 8122ce20 vfx_blur_module_primitive
-812342c0 cull_cpu_occlusion_reader
-81236090 cull_arena_commit
-81236160 vfx_system_init
+812342c0 gsys::CullInstancesView79
+81236090 gsys::CommitCullArena
+81236160 nn::vfx::System::InitializeOverEngineHeaps
 8124dcc0 vfx_view_block_upload  # into the core's ring buffer; false when it does not fit
 81252430 vfx_renderer_flag_test  # (renderer, bit) virtual
 81252ac0 vfx_renderer_modules_340  # calls each listed module's vfunc +0x340
@@ -2044,12 +2044,12 @@
 81269c40 vfx_compute_program_bind  # returns false: no dispatch
 8126f440 vfx_eset_create
 8126f660 vfx_eset_init
-81270220 vfx_eset_destroy
+81270220 nn::vfx::EmitterSet::Destroy
 81270540 vfx_calc_a
 812707c0 vfx_calc_b
 81270d60 vfx_draw
 81272760 vfx_resource_load  # static meshes, shaders, textures
-812772a0 vfx_runtime_mgr_set_factory
+812772a0 hrhost::SetVfxModuleFactory
 81277330 vfx3_pools_create  # also seeds the system's TinyMT with 0x12345678
 81279cd0 vfx_shader_file_init  # vfx only; Model programs are made by g3d_shader_program_update
 81279da0 vfx_shader_file_finalize
@@ -2076,17 +2076,17 @@
 8128e010 vfx_shape_circle_divided_count  # particles per batch
 8128e0c0 vfx_particle_renderer_res_init
 8128fcf0 vfx_particle_renderer_hashes  # of the initial rotation and scale channel paths
-812902e0 vfx_particle_renderer_draw
+812902e0 nn::vfx::ParticleResource::Bind
 81290e30 vfx_renderer_res_base_init
 81290f40 vfx_particle_renderer_inst_setup
 81291250 vfx_particle_renderer_particle_init  # Vfx2ParticleRenderer: the particle scale; vtable only
 81291800 vfx_particle_sort_runs  # per-particle draw order: 1 = by a particle value, 2 = by view depth
-81291e00 vfx_particle_renderer_inst_draw
+81291e00 nn::vfx::ParticleRenderer::DrawParticles
 812aaa90 vfx_mesh_bind_vertex_buffer
 812aaad0 vfx_mesh_draw_instanced  # (mesh, cmd, instances, base instance); vtable only
-812abfa0 vfx_system_eset_recreate
-812ac160 vfx_system_clear_resource
-812ac220 vfx_system_eset_create_id
+812abfa0 nn::vfx::System::RecreateEmitterSet
+812ac160 nn::vfx::System::ClearResource
+812ac220 nn::vfx::System::CreateEmitterSet(int, int, int, unsigned long)
 812ac520 vfx_system_wind_set
 812ac530 vfx_system_wind_get
 812ac560 vfx_pass_draw_enabled
@@ -2114,10 +2114,10 @@
 812bb500 util_hash64_block  # FarmHash / CityHash style; hashes the vfx view param
 812bb860 vfx3_pool_heap_init  # a Vfx3 pool and the heap over all of it
 812bc110 vfx_curl_noise_staging  # creates "CurlNoiseStaging"
-812bc750 vfx_memory_pool_init
+812bc750 nn::vfx::CoreMemoryPool::Init
 812bc820 g3d_shader_init_caller
-812bcb50 vfx_buffer_init
-812bcca0 vfx_temporary_buffer_finalize
+812bcb50 nn::vfx::TemporaryBuffer::Init
+812bcca0 nn::vfx::TemporaryBuffer::Finalize
 812bcce0 vfx_ring_buffer_release
 812bcd00 vfx_ring_buffer_flush
 812bcd10 vfx_ring_buffer_bind_uniform
@@ -2126,22 +2126,22 @@
 812bcfd0 vfx_ring_buffer_flush_thunk
 812bd190 gfx_res_shader_file_rescast
 812bd1d0 gfx_sampler_info_default
-812bd260 gfx_buffer_alignment_get
-812bd450 gfx_buffer_invalidate_cached
+812bd260 nn::gfx::GetBufferAlignment
+812bd450 nn::gfx::Buffer::InvalidateMappedRange
 812bd720 vfx_noise_list_begin  # a one-shot upload list; vfx_curl_noise_staging submits and finishes it
 812bd7f0 vfx_dispatch_compute
-812bd810 gfx_draw_arrays
-812bd870 gfx_draw_arrays_instanced
-812bd8e0 gfx_bind_polygon_state
-812bd9d0 gfx_bind_program
+812bd810 nn::gfx::CommandBuffer::Draw(nn::gfx::PrimitiveTopology, int, int) const
+812bd870 nn::gfx::CommandBuffer::Draw(nn::gfx::PrimitiveTopology, int, int, int, int) const
+812bd8e0 nn::gfx::CommandBuffer::SetRasterizerState
+812bd9d0 nn::gfx::CommandBuffer::SetShader
 812bda40 gfx_copy_buffer_to_texture
-812bdc10 gfx_query_begin
-812bdc60 gfx_query_end
-812bdcd0 gfx_write_timestamp
-812be080 gfx_bind_storage
-812be240 gfx_memory_pool_map
+812bdc10 nn::gfx::CommandBuffer::BeginQuery
+812bdc60 nn::gfx::CommandBuffer::EndQuery
+812bdcd0 nn::gfx::CommandBuffer::WriteTimestamp
+812be080 nn::gfx::CommandBuffer::SetUnorderedAccessBuffer
+812be240 nn::gfx::MemoryPool::Map
 812be260 gfx_memory_pool_unmap  # nn::gfx; does nothing
-812be270 gfx_memory_pool_set_debug_label
+812be270 nn::gfx::MemoryPool::SetDebugLabel
 812be290 nvn_procs_load
 812c3470 nvn_primitive_from_g3d
 812c3480 nvn_shader_stage_from_g3d
@@ -2150,18 +2150,18 @@
 812c35f0 gfx_memory_pool_builder_set_info  # (builder, MemoryPoolInfo) defaults, flags, storage
 812c3680 gfx_texture_builder_set_info
 812c3900 gfx_sampler_builder_fill
-812c3ae0 gfx_glslc_procs_get
-812c3d60 gfx_shader_binary_pool_init
+812c3ae0 nn::gfx::detail::GetGlslcProcs
+812c3d60 nn::gfx::ResShaderContainer::Initialize
 812c4040 gfx_shader_container_finalize
 812c40a0 gfx_shader_max_scratch_size
-812c42c0 gfx_shader_initialize
-812c4f00 gfx_shader_finalize
+812c42c0 nn::gfx::InitializeShader
+812c4f00 nn::gfx::FinalizeShader
 812c5670 gfx_shader_compile_mutex_finalize  # registered with atexit
-812c5680 std_string_assign
-812c58a0 gfx_texture_storage_size_get
-812c5990 gfx_glslc_procs_load  # true when all eight are set; the retail image has none
-812c5b00 gfx_sampler_initialize
-812c5b90 gfx_sampler_finalize
+812c5680 nn::gfx::detail::AssignString
+812c58a0 nn::gfx::GetTextureStorageSize
+812c5990 nn::gfx::detail::LoadGlslcProcs  # true when all eight are set; the retail image has none
+812c5b00 nn::gfx::SamplerImpl::Initialize
+812c5b90 nn::gfx::SamplerImpl::Finalize
 812c6030 vfx_channel_float3_const  # a constant Float3 channel's value, by kind
 812c6650 vfx_const_table  # the shared float constant for an index (171 floats)
 812eecb0 vfx_particle_accessor_init
@@ -2183,7 +2183,7 @@
 814e6a10 vfx_random_seed  # (random, seed) nn::util::TinyMt::Initialize
 814e6a70 vfx_random_f32  # [0, 1) from the TinyMT
 814e6ac0 vfx_random_f32_signed  # [-1, 1)
-814e6c90 heap_malloc
+814e6c90 engine::heap_malloc
 814e6ce0 heap_calloc
 814e6d50 heap_realloc
 814e6dc0 draw_run_list_intersect  # of two sorted submesh run lists, {0,0,0}-terminated; returns the count
@@ -2259,12 +2259,12 @@
 81501860 shape_billboard_mode_apply  # the mode's rotation, then the world matrix's scale again
 81501f60 ndsr_network_finalize  # programs, layers, samplers and pool
 815020a0 smaa_graphics  # SMAA with draws, for network kinds other than 5, 6
-81502210 ndsr_network_run_kind1  # needs agl_ndsr.pck, which OoT lacks
-815022c0 ndsr_network_run_kind2  # needs agl_ndsr_vr.pck, which OoT lacks
+81502210 gsys::UpscaleNetwork::RunFixed  # needs agl_ndsr.pck, which OoT lacks
+815022c0 gsys::UpscaleNetwork::RunVariable  # needs agl_ndsr_vr.pck, which OoT lacks
 81502390 ndsr_texture_register_cb  # gives an NDSR texture its id
 815023b0 ndsr_texture_release_cb  # gives an NDSR texture's id back
 815023d0 ndsr_graphics_programs_init  # for network kinds other than 5, 6
-81503090 ndsr_texture_init
+81503090 gsys::SmaaTextureSet::Initialize
 81503280 ndsr_compute_programs_init
 81503660 pass_texture_clear  # SMAA edge and blend weights
 81503720 smaa_ndsr_blend_dispatch  # SMAA_For_NDSR blending; ? the output is the colour's square root
@@ -2274,26 +2274,26 @@
 81509ee0 ui_material_constants
 8150a630 ui_material_setup
 8150b6e0 ui_material_blend  # also polygon and multisample state
-81519e90 ui_picture_masks
+81519e90 ui2d::Picture::WriteMasks
 8152a290 ui_text_box_finalize  # gives back its four buffers
 8152aec0 ui_text_box_relayout  # lays the text out again and has the glyphs rebuilt
 8152b670 ui_text_box_calc  # also updates the glyphs
 8152b810 ui_text_box_clip_bounds  # a changed clip rectangle, compared exactly, has the glyphs rebuilt
 8152c510 ui_text_instance_count  # a font sheet's glyphs
-8152f260 font_glyph_tex_init
-8152f430 ui_glyphs_end
-8152f4d0 font_glyph_tex_reset
+8152f260 ui2d::GlyphTexture::Make
+8152f430 ui2d::GlyphTexture::End
+8152f4d0 ui2d::GlyphTexture::BeginPlots
 8152f520 font_glyph_tex_unmap  # ends a rebuild; no flush, the unmap does nothing
 8152f540 font_glyph_cell_write_a  # (cache, &x, &y, w, h) a text box's shelf packer; no lookup, no free
 8152f6a0 font_glyph_tex_valid
 81532080 font_glyph_tex_remake  # at the measured size
-81532340 ui_text_glyphs
+81532340 ui2d::TextGlyphs::Write
 81535660 ui_text_glyphs_rebuild  # measures, remakes or resets the glyph texture, plots every char
 81535eb0 font_plot_caller_d  # (cache user, char, glyph, box, ...) sheet glyphs take their UVs, others are plotted
 81536120 ui_text_glyphs_plot  # each visible character to the texture; does not reset the packer
 815392a0 font_plot_caller_c  # a functor's slot; calls font_plot_caller_d
 81539300 font_glyph_cell_write_b  # always packs a new cell; CPU stores, no NVN call, no flush
-815419c0 ui_effect_constants
+815419c0 ui2d::Effects::WriteConstants
 815457d0 ui_pane_changed_notify  # capture and redraw after a watched change
 815476d0 ui_layout_pane_index
 81549620 ui_pane_build  # from its layout record, or copied from a template
@@ -2306,13 +2306,13 @@
 8155cbd0 ui_text_box_calc_slot  # the text renderer's slot for ui_text_box_calc
 8155cbe0 ui_text_constants
 8155cd80 ui_text_draw
-8155e9c0 ui_constants_write
-8156ab70 ui_scratch_empty
-8156abc0 ui_ring_empty
+8155e9c0 ui2d::PaneConstants::Write
+8156ab70 ui2d::ConstantMemory::Scratch::Empty
+8156abc0 ui2d::ConstantRing::Empty
 8156b670 ui_view_vertex_block
 8156ca60 font_plot_caller_a  # reaches the glyph writer
-8156cfb0 font_res_texture_init
-8156d110 font_res_finalize
+8156cfb0 nn::font::ResFont::InitializeTexture
+8156d110 nn::font::ResFont::Finalize
 8156fdc0 font_plot_caller_b
 81681670 sys_setjmp_wrapper
 81681690 ui_text_box_texture_thread
@@ -2469,10 +2469,10 @@
 824c5560 sys_printf_char_out
 8262bb10 sys_nninit_startup
 82678f80 camera_env_elink_update  # the camera's effects by property: FieldEnvEffect, CloudSet, ...
-826ac770 mtx33_make_axis_rotation  # (angle, out 3x3, axis)
+826ac770 agl::record::MakeAxisRotation  # (angle, out 3x3, axis)
 82849ab0 volume_fog_area_param_load
 8284c6f0 libcxx_bad_variant_access_abort  # noreturn; exceptions are off
-828a6360 math_matrix34_slerp
+828a6360 gsys::SlerpMatrixRotation
 828a90d0 seq_wait_load_screen_name  # "ExecuteWaitLoadScreen", an AI action
 828d4a70 ui_pouch_add_remove  # OneShotAddOrRemovePouchContent
 829df380 event_banc_change_arg  # QueryBancChangeEventRequestArg
@@ -2500,25 +2500,25 @@
 82bee380 vfx_step_write  # the vfx groups' time steps; also sets the draw key and sort callbacks
 82bf1020 vfx_gsys_eset_cull
 82bf1860 scene_env_param_parent_b
-82bfe3b0 seq_demo_is_ending
+82bfe3b0 gsys::DemoSequence::IsEndingOwn
 82c00fe0 foliage_ctx_block_index  # a shadow pass's cascade + 1, else 0
-82c01010 foliage_mesh_tasks_draw
+82c01010 gsys::DrawMeshTasks
 82c01120 draw_delegate_gate_slot58
 82c01250 foliage_mesh_list_flush  # (drawer, holder, record, list)
 82c01530 vegetation_drawer_dispatch_none  # empty in every foliage drawer class
-82c015e0 draw_delegate_invoke_gated  # draw_shape compares an item's delegate with it
-82c01af0 foliage_forest_draw
-82c01f10 foliage_frost_draw
-82c024f0 foliage_moss_draw
-82c02bc0 foliage_stone_draw
-82c02f20 foliage_culling_wait_draw
-82c03170 foliage_placement_wait_draw
-82c03470 foliage_turf_draw
+82c015e0 draw_delegate_invoke_gated  # gsys::DrawDelegateItem compares an item's delegate with it
+82c01af0 gsys::FoliageDrawer::DrawForest
+82c01f10 gsys::FoliageDrawer::DrawFrost
+82c024f0 gsys::FoliageDrawer::DrawMoss
+82c02bc0 gsys::FoliageDrawer::DrawStone
+82c02f20 gsys::FoliageDrawer::WaitForCulling
+82c03170 gsys::FoliageDrawer::WaitForPlacement
+82c03470 gsys::FoliageTurfDrawer::DrawTurf
 82c03980 foliage_gather_gate
-82c039c0 foliage_turf1_draw
-82c04000 vegetation_tex_table_request  # (table, batch)
-82c04200 vegetation_tex_table_load
-82c04a00 vegetation_tex_table_bind
+82c039c0 gsys::FoliageTurfDrawer::DrawTurf1
+82c04000 gsys::FoliageTexTable::Request  # (table, batch)
+82c04200 gsys::FoliageTexTable::Load
+82c04a00 gsys::FoliageTexTable::Bind
 82c091f0 foliage_scene_param_fields_visit  # ResFoliageScene: GridSize, TurfDensity, LeafShadowMarginEx, ...
 82c0a5b0 foliage_scene_param_values_visit  # ResFoliageScene's values, own or the parent's
 82c0ca90 vegetation_forest_list_items  # its own array or the parent's
@@ -2534,7 +2534,7 @@
 82c20a40 foliage_mgr_update  # vtable only; loads the resource lists, packs the parameter blocks
 82c21140 foliage_cull_dispatch_all  # cull_pass_calls_a for each context
 82c213e0 cull_gather_query_post  # returns 0 when queued, 2 when full
-82c21d60 cull_block_list_release  # finalizes a ring's blocks and frees the array
+82c21d60 gsys::FoliageGridRecord::ReleaseBlocks  # finalizes a ring's blocks and frees the array
 82c222a0 vegetation_draw_list_dispatch
 82c22820 vegetation_grid_draw_list_dispatch
 82c22af0 cull_gather_query_enqueue  # for cull_gather_queue_pop
@@ -2542,12 +2542,12 @@
 82c235c0 cull_gather_done_push  # the taken query to the done list
 82c23d00 grass_cut_task_notify  # tells the grass's owner, or deletes the actor when it has none
 82c248a0 grass_cut_task_match
-82c24db0 vegetation_res_lists_load
+82c24db0 gsys::VegetationManager::LoadResLists
 82c3fab0 actor_calc_main  # every actor's virtual: components, movement, animation
 82c415e0 actor_movement  # also writes the pose
 82c43780 actor_baseproc_post_phys_job  # per actor, after the second step's physics
 82c43f40 actor_calc_sync_flag
-82c4ea10 actor_judge_slot_opacity
+82c4ea10 game::ActorJudge::CalcSlotOpacity
 82c4ee80 actor_display_judge_any  # vtable +0x90
 82d03180 bake_light_resource_request
 82d032e0 probe_points_alloc  # a slot from the free list; vtable +0x10
@@ -2564,9 +2564,9 @@
 82e0b9d0 duplicated_model_setup  # the "%s_Child%d" models; can hide the actor's own model
 82e16c80 player_equip_load_slot  # (owner, slot) equips PlayerStatus Equip<slot>; 8 is armour; ? 8-10 skipped for a child
 82e35d90 actor_component220_calc
-82e39e40 grass_cut_owner_event  # tells a cut grass's owner
+82e39e40 gsys::FoliageTask::NotifyOwner  # tells a cut grass's owner
 82e3d280 model_draw_state_visible_set  # (state, shown)
-82e3e830 light_actor_restart
+82e3e830 gsys::RestartLightActor
 82e73160 local_depth_shadow_component_setup  # game::gfx::LocalDepthShadowParam into the light
 82e78ec0 model_component_models_build  # from the actor's placement records
 82e7a9d0 model_component_visibility_apply  # (component, shown) on instances and units
@@ -2577,13 +2577,13 @@
 82e7af30 model_component_entries_place  # the placements' matrices and scales
 82e7b110 model_component_entry_visible_set  # (component, entry, shown) returns the old state
 82e7b430 bake_unit_words_update
-82ebf9a0 actor_event_link_event  # 0x16 is none
-82ee19d0 player_atk_ripple_update
+82ebf9a0 game::GetEventLinkEvent  # 0x16 is none
+82ee19d0 game::AtkRippleTracker::Update
 82ee2d80 tera_scene_game_setup  # virtual; the tera scene's views and resources
 82f82e20 actor_draw_cull_flag_apply
 8306f530 frame_time_object_getter
 831a81c0 wm_global_param_visit
-831aff70 env_debug_lights_draw
+831aff70 gsys::DrawEnvDebugLights
 831b0840 bake_light_strength
 831b08a0 bake_light_least_radius
 831b0900 bake_light_most_radius
@@ -2612,24 +2612,24 @@
 831ded30 texres_request_retry_dummy  # the texture resource delegate gfx_system_init installs
 831dfe10 gfx_system_update
 831e0b40 layer_2d_create  # with a free id of a range, or the given one
-831e1200 actor_transform_block_write_scaled
-831e29a0 shader_constant_vec2_set
-831e2b50 shader_constant_float_set
-831e2d10 shader_constant_mtx44_set
+831e1200 game::WriteActorTransformBlockScaled
+831e29a0 agl::record::SetConstantVec2
+831e2b50 agl::record::SetConstantFloat
+831e2d10 agl::record::SetConstantMatrix44
 831e3140 depth_grid_view_record_update  # the DepthBufferEx results into the view's record
-831e4a50 scene_fluid_push_collider
-831e4fe0 color_copy_result_draw
+831e4a50 gsys::PushFluidCollider
+831e4fe0 gsys::ColorCopyPass::Values::Draw
 831e5d50 draw_bias_per_shape  # pass_local_shadow's delegate
 831e5dd0 render_light_visibility_buffer  # makes a light with its visibility counter block
-831e6360 local_shadow_handle_write
+831e6360 gsys::LocalShadowMap::WriteTextureHandle
 831e6570 model_list_env_record_apply
 831e65d0 light_caster_list_bounds  # (light, caster list) the casters' bounds
 831e7580 scene_light_volume_cast  # runtime cast: this or null; vtable only
-831e7970 scene_light_debug_shape_draw
-831e7a40 scene_light_debug_second_draw
-831e7b10 scene_light_debug_draw  # lines and axes at the light
+831e7970 gsys::SceneLight::DrawDebugShapeIfSeen
+831e7a40 gsys::SceneLight::DrawDebugSecondIfSeen
+831e7b10 gsys::DrawSceneLightDebug  # lines and axes at the light
 831e85f0 scene_light_line_cast  # runtime cast: this or null; vtable only
-831e9600 vfx_light_pools_report
+831e9600 gsys::ReportVfxLightPools
 831eb120 light_shadow_params_write
 831ebfb0 scene_light_navi_cast  # runtime cast: this or null; vtable only
 831ec340 scene_light_point_cast  # runtime cast: this or null; vtable only
@@ -2642,30 +2642,30 @@
 831eed60 sinit_opt_name_indirect_after_opa  # o_indirect_after_opa
 831f0050 model_list_switch_set
 831f1f00 model_stub_draw_nothing_a
-831f3200 scene_resolution_update
-831f41d0 dynres_fixed_flag
+831f3200 gsys::UpdateScene
+831f41d0 gsys::RestartResolution
 831f4490 scene_cull_gate
 831f44f0 fluid_sim_gate  # whether pass_fluid_sim runs; also hands the velocity on
-831f4600 shader_constant_vec4_set
-831f47b0 env_set_fog  # the scene's fog of an env set
+831f4600 agl::record::SetConstantVec4Copy
+831f47b0 gsys::GetEnvFog  # the scene's fog of an env set
 831f6210 probe_point_msg_attach  # message 0xd4b48608: a probe slot for a model
 831f6370 probe_point_msg_detach  # message 0x31af0dfb: frees the model's slot
-831f7f00 shading_rate_overlay_draw
+831f7f00 gsys::DrawShadingRateOverlay
 831f8620 texdata_snapshot_textures  # storage of "SnapShotTexture" and "CopySnapShotTexture"
 831f9050 snapshot_camera_update  # from its eye and target
 831fa050 math_color_temperature_to_rgb  # Planckian locus with a tint; ? also the sun's BgDifTemperature
 831fa480 math_vec4_load  # returned in s0..s3
 831fa490 vfx_callback_nothing  # the default effect callback; the water pass compares with it
-831fa4a0 job_sync_water_wait
-831fa8f0 volume_fog_draw
-831fb020 scene_water_push_splash
-831fb660 color_copy_textures_draw
+831fa4a0 gsys::WaitForEffectLists
+831fa8f0 gsys::EnvVolumeFog::Draw
+831fb020 gsys::WaterPushes::PushSplash
+831fb660 gsys::ColorCopyPass::BlurTextureDraw::Draw
 83213890 display_settings_build  # 2560x1440 and 1920x1080
 83218680 actor_judge_point_set  # writes the point's unused copy, then flips; vtable +0x20
 832db150 seq_apply_env_set_exec  # SeqExecuteApplyEnvSet: EnvSetName on the ModelSceneType scene
 832dc070 seq_request_load_current_scene_name  # "SeqExecuteBancBasedResourceMgrRequestLoadCurrentScene"
 832ee450 seq_clear_texture_cache_all
-832f3820 foliage_scene_load_banc  # "Work/Banc/<name>.bcett.json", then foliage_scene_setup
+832f3820 foliage_scene_load_banc  # "Work/Banc/<name>.bcett.json", then gsys::FoliageSystem::SetUpScene
 8330c570 seq_update_static_depth_shadow
 833195c0 seq_query_selected_option_type  # SeqQueryGetSelectedOptionType: the Options screen's, as a float
 8338f5a0 model_scene_create_args_init  # (args, name, env file, ?, first env set, index, ?)
@@ -2682,8 +2682,8 @@
 833ef080 ui_option_button_row_refresh  # sets the state text again; ? every frame
 833ef2a0 ui_option_button_row_decide  # A on a Button row
 833ef430 ui_option_choice_row_bind
-833ef590 ui_option_choice_row_setup  # (row, table entry, flag) title, stored choice, arrows
-833ef7f0 ui_option_choice_row_set_text  # from <name>_<index>
+833ef590 hrhost::SetUpSettingsRow  # (row, table entry, flag) title, stored choice, arrows
+833ef7f0 hrhost::SetSettingsRowText  # from <name>_<index>
 833ef950 ui_option_choice_row_focus
 833ef990 ui_option_choice_row_decide
 833efbd0 ui_option_choice_row_step  # (row, left) moves the choice and writes OptionData
@@ -2695,11 +2695,11 @@
 833fda00 ui_key_items_refresh  # (screen, key buffer)
 833fdaa0 ui_key_items_cursor
 834210e0 ui_option_screen_dtor
-834211c0 ui_option_screen_build_rows
+834211c0 hrhost::AddSettingsRows
 83422880 ui_option_screen_sync_ruby  # OptionData's IsNeedToDisplayTextRuby: the language is Japanese
 83422960 ui_option_screen_place_rows  # rows, slide area, scroll bar; vtable +0x2e8
 83422f20 ui_option_screen_load_values  # every row from the table and OptionData; vtable +0x310
-834231d0 ui_option_screen_set_caption  # (screen, OptionType) from <name>_Caption
+834231d0 hrhost::SetSettingsCaption  # (screen, OptionType) from <name>_Caption
 83423390 ui_option_screen_set_guide_icon  # (screen, index, key) a footer prompt's icon
 83423420 ui_option_screen_refocus  # focus on the kept row's button, unless it is hidden; virtual
 83423570 ui_option_screen_apply_on_close  # IsUseAmiibo off and DisplayMode; virtual
@@ -2722,7 +2722,7 @@
 83488cc0 heap_operator_new_array_size_aligned
 83488ce0 heap_operator_new_size_aligned_nothrow
 83488d00 heap_operator_new_array_size_aligned_nothrow
-83488d20 heap_operator_new_array_heap_nothrow  # a null heap means the current heap; without a heap manager aligned_alloc
+83488d20 hrhost::guest::NewArray  # a null heap means the current heap; without a heap manager aligned_alloc
 83488de0 heap_operator_delete
 83488df0 heap_operator_delete_nothrow
 83488e00 heap_operator_delete_array_nothrow
@@ -2735,37 +2735,37 @@
 83488e70 heap_operator_delete_array_size_aligned
 83489ad0 thread_vibration_calc
 8348ac50 sead_file_handle_try_read  # sead::FileDevice::tryRead (handle, out read, buffer, size)
-8348be50 sead_framework_graphics_init
+8348be50 agl::DisplayFrame::InitializeGraphicsSystem
 8348c540 nv_graphics_reallocate  # (memory, size, user)
 8348c570 nv_devtools_allocate
 8348c590 nv_devtools_free
 8348c5a0 nv_devtools_reallocate
-8348c5c0 frame_interval_set
-8348c680 frame_body
+8348c5c0 agl::DisplayFrame::SetPresentInterval
+8348c680 agl::DisplayFrame::RunFrameBody
 8348c920 frame_wait_vsync
-8348c9b0 frame_present_b
-8348cb20 frame_timestamps_a
-8348cc20 frame_rate_slow_floor
-8348d430 frame_proc_reset
-8348e190 sead_task_adjust_heap_all  # sead::TaskBase::adjustHeapAll, under the task manager's lock
-8348f430 debug_font_begin
-8348f480 debug_font_print
-8348fb00 window_frame_buffer_bind
-8348fb70 window_frame_buffer_clear
-8348fc10 window_frame_buffer_copy
-8348fcc0 window_frame_buffer_create
+8348c9b0 agl::DisplayFrame::Present
+8348cb20 agl::DisplayFrame::ReadGpuTimestamps
+8348cc20 agl::DisplayFrame::GetSlowFramesFloor
+8348d430 agl::DisplayFrame::ProcReset
+8348e190 sead::TaskBase::AdjustHeaps  # sead::TaskBase::adjustHeapAll, under the task manager's lock
+8348f430 agl::record::DebugFont::BeginOwn
+8348f480 agl::record::DebugFont::Print
+8348fb00 agl::WindowFrameBuffer::Bind
+8348fb70 agl::WindowFrameBuffer::Clear
+8348fc10 agl::WindowFrameBuffer::CopyToWindow
+8348fcc0 agl::CreateWindowFrameBuffer
 834905e0 gfx_device_delegate_nothing
 83490600 nvn_debug_callback
 834907f0 primary_memory_callback  # the primary command buffer's; does nothing
-83490800 primary_signal
-83498650 texheap_release_record
+83490800 agl::PrimaryQueue::SignalPrimaryEvent
+83498650 agl::CompactibleHeap::ReleaseRecord
 83498700 texheap_find_from_end  # the highest free block that fits
-83498950 texheap_remove_from_table
-83498a50 texheap_find_below
-83498c00 texheap_free_block
+83498950 agl::CompactibleHeap::RemoveFromTable
+83498a50 agl::CompactibleHeap::FindBelow
+83498c00 agl::CompactibleHeap::FreeBlock
 8349fef0 zstd_dict_file_read
-834a2e50 thread_sead_entry
-834a3060 sead_message_queue_receive
+834a2e50 sead::Thread::Entry
+834a3060 sead::MessageQueue::Pop
 834a5280 math_vec4_scale  # returned in s0..s3
 834a5500 draw_state_color_mask
 834a5670 draw_state_blend_only
@@ -2774,9 +2774,9 @@
 834a5cc0 sead_persp_proj_update  # sead::PerspectiveProjection's matrix
 834a6000 sead_ortho_proj_update  # sead::OrthoProjection's matrix; vtable only
 834a6160 sead_frustum_proj_matrix_calc  # sead::FrustumProjection's matrix; can swap near and far; vtable only
-834a6950 text_writer_begin
+834a6950 agl::record::BeginDraw
 834a7d10 pass_viewport_block_init
-834a7dd0 agl_viewport_set
+834a7dd0 agl::record::SetViewportAlone
 834ab2b0 zstd_load_status  # a decoder result as a load status, 0 good; same map as sead_szs_load_status
 834ab420 zstd_free_ddict
 834ab4a0 zstd_exec_sequence_end
@@ -2789,115 +2789,115 @@
 834ac0b0 zstd_xxh64_reset
 834ac110 zstd_xxh64_update
 834ac2a0 zstd_xxh64_digest
-834ac540 zstd_ddict_lookup
-834bb6b0 draw_holder_finish
-834bb770 cull_pass_mark
-834bb830 gfx_immediate_begin
-834bb8a0 draw_holder_wait
-834bb9b0 agl_stage_barrier
-834bbc10 gpu_mem_block_clear
-834bbc80 gpu_mem_block_set_up
-834bbd40 list_event_signal
-834bbe40 list_event_wait
-834bc040 storage_block_barrier
-834bc090 ssb_flush_for_read
+834ac540 sead::FindZstdDictionary
+834bb6b0 agl::FinishHolder
+834bb770 agl::DrawHolder::SetRecordingMode
+834bb830 agl::BeginImmediateList
+834bb8a0 agl::WaitForHolder
+834bb9b0 agl::record::Barrier(agl::DrawHolder &, unsigned int)
+834bbc10 agl::GPUMemBlockBase::Reset
+834bbc80 agl::GPUMemBlockBase::SetUp
+834bbd40 agl::ListEvent::Signal
+834bbe40 agl::ListEvent::Wait
+834bc040 agl::ShaderStorageBlock::RecordBarrier
+834bc090 agl::ShaderStorageBlock::RecordFlushForRead
 834bc100 ssb_object_name
 834bc140 ssb_invalidate_none  # the virtual before a CPU read
-834bc160 ssb_bind_stage
+834bc160 agl::ShaderStorageBlock::BindStageOfGame
 834bc250 cull_occluder_rect_mode1  # a sphere's; two corners across the line to its centre
 834bc460 cull_occluder_rect_mode2  # a sphere's; the perspective box, cut by row and column planes
 834bca90 cull_occluder_sphere_test  # (radius, nearest depth, occluder, view-space centre) bit 0 set: not proven visible
 834bcd60 cull_occluder_rect_test  # depth pyramid, then the depth grid; 0 = proven visible
-834bcf00 cull_occluder_box_test
-834bd0e0 grid_occluder_draw
-834bd4a0 gpu_pool_group_destruct
+834bcf00 gsys::GridOccluder::TestViewBox
+834bd0e0 gsys::GridOccluder::Draw
+834bd4a0 agl::detail::MemoryPoolHeapGroup::Destruct
 834bdb10 gpu_pool_ranged_can_alloc  # (pool, size, alignment) also refreshes the largest block for a new alignment
 834bdc50 gpu_pool_ranged_free_units
 834be820 gpu_pool_storage_detach  # does nothing
 834be830 gpu_pool_storage_attach  # does nothing
 834be840 agl_memory_pool_init
-834bea00 texdata_shape_linear_stride
+834bea00 agl::DynamicTextureShape::GetLinearStride
 834beab0 texture_desc_from_nvn  # (desc, NVNtexture)
 834bed60 render_manager_base_destruct
-834bf030 texture_handle_object_release
-834bf260 conservative_raster
-834bf440 agl_point_size_set
-834bf460 agl_line_width_set
-834bf480 agl_rm_primitive_restart
+834bf030 agl::ReleaseHandleObject
+834bf260 agl::RenderManager::SetConservativeRaster
+834bf440 agl::record::SetPointSize
+834bf460 agl::record::SetLineWidth
+834bf480 agl::RenderManager::SetPrimitiveRestart
 834bf510 sampler_pool_check
-834bf650 texture_objects_log
-834bf750 desc_register_view
+834bf650 agl::LogTextureObjects
+834bf750 agl::RegisterTextureView
 834bf9b0 desc_id_release  # at 0 to the deferred list
 834bfb20 cull_geometry_store_address
 834c0030 agl_rm_pool_initialize  # nvnMemoryPoolInitialize; the manager is unused
 834c0050 agl_rm_buffer_initialize  # nvnBufferInitialize, counted per kind
-834c00a0 agl_rm_buffer_finalize
-834c0110 driver_queues_destruct
-834c0540 holder_submit
-834c0660 jobs_begin_list
+834c00a0 agl::RenderManager::FinalizeBuffer
+834c0110 agl::driver::DriverQueues::Destruct
+834c0540 agl::driver::DriverQueues::Submit
+834c0660 agl::driver::DriverQueues::BeginList
 834c0e00 star_field_draw
-834c1070 texture_sampler_refresh
-834c1e80 volume_mask_models_draw
-834c2000 volume_mask_view_end
-834c20a0 volume_mask_textures_alloc
-834c2430 volume_mask_textures_free
-834c2630 volume_mask_camera_set
-834c2730 volume_mask_targets_set
-834c28e0 volume_mask_depth_copy
-834c2ee0 volume_mask_shadow_reduce
-834c3570 volume_mask_layer_draw
-834c3b40 shader_constant_mtx34_set
-834c3ee0 volume_mask_layer_raymarch
-834c44a0 volume_mask_layer_resolve
-834c47d0 volume_mask_draw
+834c1070 agl::TextureSamplerData::Refresh
+834c1e80 gsys::DrawVolumeMaskModels
+834c2000 gsys::VolumeMask::EndView
+834c20a0 gsys::VolumeMask::AllocateTextures
+834c2430 gsys::VolumeMask::FreeTextures
+834c2630 gsys::SetVolumeMaskCamera
+834c2730 gsys::VolumeMask::SetTargets
+834c28e0 gsys::VolumeMask::CopyDepth
+834c2ee0 gsys::VolumeMask::ReduceShadow
+834c3570 gsys::VolumeMask::DrawLayer
+834c3b40 agl::record::SetConstantMatrix34
+834c3ee0 gsys::VolumeMask::RaymarchLayer
+834c44a0 gsys::VolumeMask::ResolveLayer
+834c47d0 gsys::VolumeMask::Draw
 834c8a60 agl_bloom_param_visit  # agl::BloomParam
 835187a0 ndsr_layer_update  # per frame; vtable only
 835187c0 ndsr_stage_update  # picks the network and ratio from the layer's config
 83518ac0 ndsr_stage_pass_scaled  # for a scale other than 1.0
 83518d40 ndsr_holder_release  # the NDSR holder's networks and texture ids
-83519420 sky_bake_on_demand
+83519420 gsys::BakeSky
 8351c280 sys_abort_budget  # aborts below zero
-8351cef0 ubo_object_invalidate
-8351d360 reduced_depth_draw
-8351dd30 shadow_reduced_release
-8351dda0 shadow_reduced_allocate
-83536e30 texdata_mgr_holder_destruct
-83536ec0 texdata_mgr_delete_instance
+8351cef0 agl::UniformBlock::InvalidateElement
+8351d360 agl::DepthBufferDraw::DrawFullFromHalf
+8351dd30 agl::DepthPyramid::Release
+8351dda0 agl::AllocateReducedShadow
+83536e30 agl::DestroyTextureDataMgrHolder
+83536ec0 agl::DeleteTextureDataMgr
 83536f30 texdata_replace_brti_copy
 83537030 texdata_release_memory
-83537100 texmem_take
-83537220 texdata_mgr_destruct
-83537290 texdata_shutdown
-83537580 texdata_replace_thread
+83537100 agl::TextureMemory::Take
+83537220 agl::TextureDataMgr::Finalize
+83537290 agl::TextureDataMgr::Shutdown
+83537580 agl::TextureDataMgr::OnReplaceMessage
 83537760 texheap_alloc_failed_evict
-83537810 texdata_from_texture_info_by_name
+83537810 agl::TextureDataMgr::AcquireFromInfo(const agl::TextureInfoArg &, agl::TextureListener *, agl::TextureDataMgr::Result *)
 83537870 texdata_slot_delayed_free  # a slot still referenced, to the delayed-free list
 83537a70 texdata_replace_make_request
 83537b20 texdata_replace_request_pool
 83537c50 texdata_replace_pool_finalize
 83537d90 texdata_replace  # swaps the content for a newly loaded BNTX
 83537e30 texdata_replace_start
-83537f20 texdata_pin_by_key
-83537fc0 texdata_unpin_by_key
+83537f20 agl::TextureDataMgr::Pin
+83537fc0 agl::TextureDataMgr::Unpin
 83538060 texdata_replace_request  # Replace step 1: new BRTI, request pool
 835381e0 texdata_replace_copy  # Replace step 2: calls texdata_replace
 83538390 texdata_replace_retire  # Replace step 3
 83538470 texdata_slot_delayed_free_run
-83538560 texheap_count_free_blocks
+83538560 agl::CompactibleHeap::CountFreeBlocks
 835385f0 texdata_replace_loop  # Replace requests and delayed slot frees
-83538ab0 texheap_reset_history
-83538b70 texheap_owner_tag
-83538d10 texheap_describe
+83538ab0 agl::CompactibleHeap::ResetHistory
+83538b70 agl::CompactibleHeap::SetOwner
+83538d10 agl::CompactibleHeap::Describe
 83539270 vfx_colour_writes_set  # (unused, command buffer, on)
 83539790 layer_list_memory_callback  # the layers' command buffers'; does nothing
-835397a0 layer_list_submit
-83539880 layer_lists_submit
+835397a0 agl::SubmitLayerList
+83539880 agl::driver::DriverQueues::SubmitLists
 83539990 gfx_immediate_wait  # waits for an immediate list; no caller asks for it
-83539bb0 render_buffer_clear_bound
-83539e90 blit_overlay
-8353a290 render_target_color_view_update
+83539bb0 agl::record::ClearBoundTarget
+83539e90 agl::DrawBlitOverlay
+8353a290 agl::RenderTargetColor::UpdateView
 8353a610 program_shaders_select  # a variation's shaders by its option values
-8353aa30 agl_dispatch_indirect
+8353aa30 agl::record::DispatchIndirect
 8353b0a0 sharcb_list_swap_c  # same code as sharcb_list_swap
 8353b1d0 sharcb_list_swap
 8353b240 sharcb_words_swap
@@ -2905,14 +2905,14 @@
 8353bb70 shader_archive_compile_infos_free  # (buffer) one a program, seven stages each
 8353bc00 shader_archive_sources_free  # (buffer) the source files
 8353c0b0 sharcb_list_swap_b  # sharcb_list_swap that keeps nothing
-8353c2d0 texture_cpu_invalidate
-8353c3a0 texture_level_copy_to
-8353c530 texture_level_copy
-8353c7d0 texture_levels_copy_draw
-8353c990 texture_compress_range
+8353c2d0 agl::TextureData::InvalidateCpuCache
+8353c3a0 gsys::CopyTextureLevelTo
+8353c530 gsys::CopyTextureLevel
+8353c7d0 agl::record::CompressCommonLevels
+8353c990 agl::record::CompressTextureRange
 8353cbc0 texture_levels_make  # a texture's lower mip levels
-8353d410 texdata_init_from_nvn  # (TextureData, NVNtexture) only for blit_overlay
-8353d560 texdata_cpu_copy_region
+8353d410 texdata_init_from_nvn  # (TextureData, NVNtexture) only for agl::DrawBlitOverlay
+8353d560 agl::CopyRegionByCpu
 8353da20 texdata_serialize_tga
 8353dd60 texdata_serialize_png
 8353e280 gfx_texture_format_texel_bytes
@@ -2926,123 +2926,123 @@
 8353e420 gfx_texture_format_byte11
 8353e450 agl_format_index_from_nvn  # 0 when the format has none
 8353e480 gfx_texture_format_byte13
-8353e5d0 uniform_block_bind
-8353f220 cube_target_end_drawing
-83540a00 shader_constant_word_set
-835483e0 sead_mtx34_make_r_idx
+8353e5d0 agl::UniformBlock::BindStageOfGame
+8353f220 agl::env::CubeTarget::EndDrawing
+83540a00 agl::record::SetConstantWord
+835483e0 sead::MakeRotationIdx
 8354c2e0 bloom_debug_draw
-8354c700 output_object_draw
+8354c700 agl::DrawOutputObject
 83550fc0 dof_level_draw
 83551120 dof_upsample_set
-835517e0 agl_vertex_buffer_destruct
-835518e0 agl_index_stream_destruct
-83551960 agl_index_stream_delete
-835521f0 agl_camera_model_draw
+835517e0 agl::VertexBuffer::Destruct
+835518e0 agl::IndexStream::Destruct
+83551960 agl::IndexStream::DestructAndDelete
+835521f0 agl::record::DrawCameraModel
 83552920 agl_frustum_lines_draw_inverse  # (holder, inverse view, projection, view, view projection, color, depth mode)
 83552d20 agl_frustum_lines_draw  # (holder, view, projection, view, view projection, unused, color, depth mode)
-83552f20 agl_imm_matrices_set
-83552fc0 agl_imm_line_draw
-835530a0 agl_shaded_shape_constants_set  # (holder, model, view, projection, color, ambient, up)
-83553290 agl_axes_draw
-835533e0 agl_light_direction_draw
-835538c0 agl_shaded_sphere_draw
-83553a00 agl_spot_light_draw
-83554550 agl_capsule_draw
-83554a50 agl_shaded_arrow_draw
-83554f30 agl_depth_visualize_draw
-835553c0 blit_debug
-83556320 agl_color_sphere_draw
-835564a0 agl_two_color_sphere_draw
-83556710 cube_face_draw
-83557920 agl_imm_point_draw
-835579e0 agl_constant_positions_set
-83557ab0 agl_imm_triangle_draw
-83557ed0 agl_imm_arc_begin
-83558040 agl_imm_arc_draw
-83558ab0 dta_check_leaks
+83552f20 agl::record::SetImmMatrices
+83552fc0 agl::record::DrawImmLine
+835530a0 agl::record::SetShadedShapeConstants  # (holder, model, view, projection, color, ambient, up)
+83553290 agl::record::DrawAxes
+835533e0 agl::record::DrawLightDirection
+835538c0 agl::record::DrawShadedSphere
+83553a00 agl::record::DrawSpotLight
+83554550 agl::record::DrawCapsule
+83554a50 agl::record::DrawShadedArrow
+83554f30 agl::record::DrawDepthVisualized
+835553c0 agl::DrawDebugBlit
+83556320 agl::record::DrawColorSphere
+835564a0 agl::record::DrawTwoColorSphere
+83556710 agl::env::DrawCubeFace
+83557920 agl::record::DrawImmPoint
+835579e0 agl::record::SetConstantPositions
+83557ab0 agl::record::DrawImmTriangle
+83557ed0 agl::record::BeginImmArc
+83558040 agl::record::DrawImmArc
+83558ab0 agl::CheckTextureLeaks
 83558c80 texture_mip_level_draw_2d_array
 83558d70 texture_mip_level_draw_3d
 83558e50 texture_mip_level_draw_cube
 83558f40 texture_mip_level_draw_cube_array
 835592b0 movie_color_constants  # (out, colour space 1..4) YUV to RGB
 83559360 movie_planes_draw  # full-screen from the Y and UV planes
-83559480 cube_array_face_blur_draw
+83559480 agl::env::DrawBlurredArrayFace
 835598a0 blit_convert
-83559c60 texture_compress_source_draw
-83562810 layer_debug_draw
-835632e0 layer_display_draw
-83563500 layer_display_restart
-83563850 render_dl_buffer_delete
-83564aa0 agl_uniform_buffer_bind
-83565190 agl_gpu_timestamp_set_destruct
-83565230 agl_gpu_timestamp_set_delete
-83565260 sun_shadow_box_light_fit
-835653f0 sun_shadow_sphere_light_fit
-835657b0 sun_shadow_box_record_bounds
-83565940 sun_shadow_sphere_record_bounds
-83565ac0 sun_shadow_box_bounds
-83565bf0 sun_shadow_sphere_bounds
-83565d60 sun_shadow_box_planes
-83565e40 sun_shadow_sphere_planes
-83565f10 sun_shadow_box_all
-83565f50 sun_shadow_sphere_all
-83565f90 record_caster_box_merge
+83559c60 agl::record::DrawCompressSource
+83562810 agl::DrawLayerDebug
+835632e0 agl::DrawLayerDisplay
+83563500 agl::RestartLayerDisplay
+83563850 agl::lyr::ListRecorder::Delete
+83564aa0 agl::BindUniformBuffer
+83565190 gsys::GpuTimestampSet::Destruct
+83565230 gsys::GpuTimestampSet::Delete
+83565260 gsys::SunShadow::TestBoxLightFit
+835653f0 gsys::SunShadow::TestSphereLightFit
+835657b0 gsys::SunShadow::TestBoxRecordBounds
+83565940 gsys::SunShadow::TestSphereRecordBounds
+83565ac0 gsys::SunShadow::TestBoxBounds
+83565bf0 gsys::SunShadow::TestSphereBounds
+83565d60 gsys::SunShadow::TestBoxPlanes
+83565e40 gsys::SunShadow::TestSpherePlanes
+83565f10 gsys::SunShadow::TestBoxAll
+83565f50 gsys::SunShadow::TestSphereAll
+83565f90 gsys::ShadowCascadeRecord::MergeCasterBox
 83566020 sun_shadow_bodies_clip  # every cascade's body clipped by the negated plane
-83566090 record_box_merge
-83566580 record_sphere_box
-835666b0 shadow_cascade_debug_draw
+83566090 gsys::ShadowCascadeRecord::MergeLightBox
+83566580 gsys::ShadowCascadeRecord::CalcSphereBox
+835666b0 gsys::ShadowCascadeRecord::DrawDebug
 83566c90 shadow_body_clip_frustum  # the unit cube through a matrix's inverse
 83566d00 shadow_body_clip_box_projected  # a box's corners through a 4x4 with the divide
 83566e20 shadow_body_clip_box_affine  # a box's corners through a 3x4
 83566fc0 shadow_body_clip_faces  # by the masked faces of an 8-corner box
-83567a60 shadow_body_debug_draw
+83567a60 gsys::DrawShadowBodyDebug
 83568010 pass_shadow_reduce_depth
 835688b0 sun_shadow_vsm_pass  # the cascades' depth into the RG32F "vsm" target, blurred
-835698a0 shadow_target_debug_draw
+835698a0 gsys::DrawShadowTargetDebug
 8356a8f0 sun_shadow_cascade_light_basis_type2  # up is (0, 0, 1)
 8356aa20 math_view_forward_dir  # -unit(row 2) of a 3x4 view
 8356aad0 math_up_choose  # up, or another axis when it is parallel to the direction
-8356ab60 shadow_frustum_debug_draw
-8356ae30 cull_query_result_read
-8356aff0 occl_query_box_bind
-8356b0b0 occl_query_box_draw
-8356b2a0 occl_query_sphere_bind
-8356b360 occl_query_sphere_draw
-8356b640 occl_query_cylinder_draw
-8356c550 agl_occlusion_query_destruct
+8356ab60 gsys::DrawShadowFrustumDebug
+8356ae30 gsys::ReadQueryResult
+8356aff0 agl::BoxQuery::Bind
+8356b0b0 agl::BoxQuery::Draw
+8356b2a0 agl::SphereQuery::Bind
+8356b360 agl::SphereQuery::Draw
+8356b640 agl::CylinderQuery::Draw
+8356c550 agl::OcclusionQuery::Destruct
 8356d390 cull_camera_aabb_test
 8356d490 cull_camera_aabb_test5  # without one plane; the second camera's test
-8356dd10 lens_flare_parameters
-8356dec0 shape_item_view_blocks_write
+8356dd10 gsys::LensFlare::GetParameters
+8356dec0 gsys::ViewBlockShapeItem::WriteViewBlocks
 83571420 agl_resource_disposer_dtor  # destroys the agl singleton with its heap
 83571530 agl_resource_dtor  # only from the disposer; also frees the NDSR networks and the memory pool
-835725b0 debug_object_draw_a
+835725b0 gsys::DrawDebugObject
 83572bb0 debug_object_draw_b
 83572be0 pass_shadow_copy
-83579320 view_helper_object78_draw
+83579320 gsys::DrawViewObject78
 8357aa80 pass_motion_blur
 8357e250 gsys_env_set_param_fields_visit
 835867c0 config_render_visit_params  # 337 settings: CreateLightMap, CreateDlss, CreateNdsr, ...
-8359f530 draw_shape_lod
+8359f530 gsys::DrawShapeLod
 8359f710 shape_has_sampler
-835a00b0 layer_capture_draw
+835a00b0 agl::DrawLayerCapture
 835a0a30 agl_multi_filter_reduce_init
 835a0ea0 agl_multi_filter_expand_init
 835a1520 agl_multi_filter_color_drift_init
 835a17d0 agl_multi_filter_trimming_init
 835a1ae0 agl_multi_filter_hdr_compose_init
-835a2090 layer_dither_draw
-835a5a20 object3100_view_end
-835ae660 model_init_heap_alloc
+835a2090 agl::DrawLayerDither
+835a5a20 gsys::LightPrePass::EndView
+835ae660 gsys::ModelInitHeap::AllocOwn
 835afb50 model_list_point_prepare
 835afcb0 group_calc_job  # per group: anim apply, then per node
-835b16b0 anim_controller_construct
+835b16b0 gsys::AnimController::Construct
 835b1fb0 model_instance_construct
 835b2190 cull_instance_lod_nibble_store  # (instance, lod, view)
-835b21f0 cull_instance_lod_flush
-835b2450 instance_ring_vector_write
+835b21f0 gsys::FlushInstanceLod
+835b2450 gsys::WriteRingVector
 835b3870 pass_gbuffer_begin
-835b4280 gbuffer_material_id_depth_draw
+835b4280 gsys::RenderTargetFormat::DrawMaterialIdDepth
 835b4890 gbuffer_bind
 835b49c0 gbuffer_shading_targets_begin  # (format, holder, kind) scene color target alone
 835b4a60 gbuffer_shading_targets_end  # (format, holder) also frees the material ID depth
@@ -3053,62 +3053,62 @@
 835b5860 model_bone_visible_get  # vtable +0x98
 835b5a50 model_unit_material_bool_set  # vtable +0xf8
 835b61f0 model_unit_shape_visible_set  # vtable +0x1c8; calls the unit's delegate on a change
-835b6260 model_shape_material_index
-835b6d70 model_anim_step
+835b6260 gsys::ModelUnit::GetShapeMaterialIndexOwn
+835b6d70 gsys::ModelUnit::StepAnimOwn
 835b8540 model_unit_pre_update  # vtable +0x2b0
-835b8550 model_unit_blocks_update  # (model, pipeline, views, count) also inlined in cull_cpu_shapes; vtable +0x2a8
-835b97a0 model_shape_spheres_update
-835b9b00 model_unit_block_update_default
-835b9f70 model_material_state_option
-835ba090 model_material_view_flag
+835b8550 model_unit_blocks_update  # (model, pipeline, views, count) also inlined in gsys::CullModel; vtable +0x2a8
+835b97a0 gsys::ModelUnit::UpdateShapeSpheresOwn
+835b9b00 gsys::ModelUnit::UpdateUnitsOwn
+835b9f70 gsys::ModelUnit::GetMaterialStateOptionOwn
+835ba090 gsys::ModelUnit::GetMaterialViewFlagOwn
 835ba170 model_unit_items_instance_count_set  # on every shape item; vtable +0x260
-835ba2e0 model_shape_item_get_b  # same code as model_shape_item_get; vtable +0x1f8
-835bc620 probe_objects_draw
+835ba2e0 model_shape_item_get_b  # same code as gsys::ModelUnit::GetShapeItemOwn; vtable +0x1f8
+835bc620 gsys::DrawProbeObjects
 835c1d10 cull_model_sphere_view_test  # (z, record, sphere, flags) near, side planes, occluder, then the second camera
-835c21b0 cull_cascade_mask_sphere
-835c2370 cull_cascade_mask_box
+835c21b0 gsys::CalcModelCascadeMaskSphere
+835c2370 gsys::CalcModelCascadeMaskBox
 835c2550 cull_cascade_mask_instance  # the cascade bits, for a per-view cull
 835c3140 draw_context_geometry_mode_set  # (ctx, item) only when it changed
-835c3bb0 sead_delegate_dummy_is_no_dummy_a  # returns false; pass_key_draw compares a slot with it
+835c3bb0 sead_delegate_dummy_is_no_dummy_a  # returns false; gsys::DrawPassKey compares a slot with it
 835c3be0 sead_delegate_dummy_is_no_dummy_c  # returns false
 835c3d30 record_heap_sort  # (records, n) ascending by the sort key
 83604070 sead_delegate_dummy_is_no_dummy_b  # returns false
-836063a0 shape_item_lod_test
-83607630 shape_item_sphere_get
+836063a0 gsys::ShapeItemOfGame::TestLodOwn
+83607630 gsys::ShapeItemOfGame::GetSphereOwn
 83607670 shape_item_part_box_get
 83607730 occl_gating_b
 83607840 draw_mesh_submesh_range_tris  # returns the triangle count
 83607c20 shape_occlusion_query_construct
 83607ce0 shape_occlusion_query_init  # (query, allocator, item, views)
 83607df0 shape_occlusion_query_index_stream  # (query, material, entry) the program's culled index block
-83607e80 occl_gating_c
+83607e80 gsys::ShapeOcclusionQuery::DrawIndexStream
 83607f40 draw_stored_list_restart  # (query, job, on)
 83607f60 draw_stored_list_indirect  # (query, job, view, k) DrawElementsIndirect
 83607fc0 occl_gating_a  # ResetCounter, ReportCounter
-83608040 agl_block_range_bind
+83608040 agl::record::BindBlockRange
 83608ad0 gsys_picture_settings_init
-83608e60 model_resource_find  # (list, &name) waits for its load
-83609bd0 env_set_typed_object_a  # (set, index) null past the type's count
-83609cd0 env_set_typed_object_b  # as env_set_typed_object_a for another type
-83609dd0 env_set_ambient_light
-83609ed0 env_set_typed_object_c  # as env_set_typed_object_a for another type
-83609fc0 env_set_typed_object_d  # as env_set_typed_object_a for another type
+83608e60 gsys::FindModelResource  # (list, &name) waits for its load
+83609bd0 gsys::GetEnvObjectA  # (set, index) null past the type's count
+83609cd0 gsys::GetEnvObjectB  # as gsys::GetEnvObjectA for another type
+83609dd0 gsys::GetEnvAmbientLight
+83609ed0 gsys::GetEnvObjectC  # as gsys::GetEnvObjectA for another type
+83609fc0 gsys::GetEnvObjectD  # as gsys::GetEnvObjectA for another type
 8360a1b0 pass_pre_deferred_xlu
 8360aa50 cull_cube_record_add  # for the env cube faces; returns the list or -1
 8360b600 pass_reflection
-8360c0a0 reflection_view_end
-8360c100 pass_reflection_channels
+8360c0a0 gsys::ReflectionTarget::EndView
+8360c100 gsys::Reflection::GetChannels
 8360d040 scene_stages_dtor
 8360d180 gbuffer_textures_set
 8360d380 pass_gbuffer_blend
 8360d430 pass_gbuffer_vfx  # effect draw methods 11, 12, 14, 15
-8360d6e0 pass_pre_deferred_begin
-8360d7b0 pass_pre_deferred_bind
-8360d820 pass_before_xlu  # G-buffer keys and shading, when there is no pre-deferred pass
+8360d6e0 gsys::BeginPreDeferred
+8360d7b0 gsys::BindPreDeferred
+8360d820 gsys::DrawBeforeXlu  # G-buffer keys and shading, when there is no pre-deferred pass
 8360d9b0 pass_depth_grid_late
 8360da30 pass_pre_deferred_depth
-8360daf0 pass_deferred_shading_begin
-8360dbe0 pass_deferred_shading_end
+8360daf0 gsys::BeginDeferredShading
+8360dbe0 gsys::EndDeferredShading
 8360dcd0 pass_silhouette
 8360de60 pass_extra_depth
 8360e020 pass_tone_target_gate
@@ -3118,53 +3118,53 @@
 8360e740 pass_key_gbuffer_xlu_seal  # "Model(GBuffer/XluSeal)"
 8360e870 pass_key_gbuffer_opa_blend  # "Model(GBuffer/Opa+AlphaMask/Blend)"
 8360e9a0 pass_key_gbuffer_xlu_to_opa  # "Model(GBuffer/XluToOpa)"
-8360f280 agl_filter_aa_history_get
-8360f3b0 agl_filter_aa_luma_draw
-8360f570 agl_filter_aa_draw_reduce
-8360f9a0 agl_filter_aa_draw_line_map
-83613830 vfx_view_has_method
-83613900 layer_3d_draw_method
+8360f280 agl::FilterAA::GetHistory
+8360f3b0 agl::FilterAA::DrawLuma
+8360f570 agl::FilterAA::DrawReduce
+8360f9a0 agl::FilterAA::DrawLineMap
+83613830 gsys::HasVfxMethod
+83613900 gsys::DrawLayer3D
 83614030 pass_visualize_opa_debug  # "Model(Visualize/Opa)"
 83614120 pass_pick_debug  # "Model(Pick/Opa|Xlu)"
-836143e0 debug_values_make
-836144b0 debug_clear_color_bytes  # the debug clear colour's bytes
-836189c0 pass_decals  # the decal drawer's, before the shading
-83618cb0 pass_decals_light  # the decal drawer's, into the light's target
+836143e0 gsys::MakeDebugValues
+836144b0 engine::debug_clear_color  # the debug clear colour's bytes
+836189c0 gsys::DrawViewItems  # the decal drawer's, before the shading
+83618cb0 gsys::DrawViewItemsLight  # the decal drawer's, into the light's target
 83618e70 pass_volume_mask
-836191a0 item_renderer_scene_unit_set  # (renderer, unit) the scene's material unit for its items
+836191a0 gsys::SetItemRendererSceneUnit  # (renderer, unit) the scene's material unit for its items
 8361aee0 radial_blur_draw
 8361b1a0 pass_radial_blur
 8361b770 radial_blur_begin
 8361b890 radial_blur_end
 8361c8b0 decal_drawer_item_draw  # (drawer, , view, depth target, ...) one decal
-8361e520 index_stream_draw_range
+8361e520 agl::record::DrawIndexRange
 8361ef90 pass_decal_ao
 8361fde0 cull_geometry_slot_alloc
 836206d0 ubo_cube_decode_write  # the scale gsys_cube_map samples are decoded by
 83620810 probe_capture_step4  # draws the light pre-pass; never in OoT, CreateLightPrePass is off
 836211c0 view_ctx_object_get
-83621ef0 smaa_draw
-836225e0 cascade_box_test
+83621ef0 gsys::SmaaSettings::Draw
+836225e0 gsys::SunShadowModule::TestCascadeBox
 83622b50 proj_shadow_items_bind  # each item's projector by ProjName
 83626d20 pass_shadow_mask_temp
 83626e70 pass_shadow_mask_temp_draw
-836273f0 render_job_report
+836273f0 gsys::ReportRenderJob
 836276a0 model_shader_set_delete
 83628800 model_unit_draw_items_count
 8363c470 cull_instances_view  # near, side planes, occluder, LOD, then the visible list
 83646ba0 cull_instances_view_e108  # view tests and cascade mask; same code as entries 96, 100, 104
-83647b20 cull_instances_view_e111
+83647b20 gsys::CullInstancesView111
 8364f5d0 cull_model_views_0  # the model view loop, one of 64 template entries
-836571f0 cull_model_views_19  # template entry 19; also inlined in cull_cpu_shapes
-8365b460 cull_model_views_27  # template entry 27; also inlined in cull_cpu_shapes
+836571f0 cull_model_views_19  # template entry 19; also inlined in gsys::CullModel
+8365b460 cull_model_views_27  # template entry 27; also inlined in gsys::CullModel
 8365d720 cull_model_views_31  # template entry 31
-83665810 cull_model_views_51  # template entry 51; also inlined in cull_cpu_shapes
-8366c1d0 model_cube_cull
-8366cb30 cull_cube_query_gate_off  # returns 0; cull_cpu_shapes compares with it
+83665810 cull_model_views_51  # template entry 51; also inlined in gsys::CullModel
+8366c1d0 gsys::ModelUnit::CullCubeFacesOwn
+8366cb30 cull_cube_query_gate_off  # returns 0; gsys::CullModel compares with it
 8366cb40 cull_query_rotate  # (model, query, view, count) reads the previous query block back, allocates a new one
 8366cdc0 cull_query_rotate_pair  # as cull_query_rotate, with twice the slots
 8366d170 cull_visible_list_add  # (mask, LOD) of an instance
-8366d570 cull_query_block_alloc
+8366d570 gsys::AllocQueryBlock
 83670280 draw_instance_loop
 836a8da0 draw_stored_list_begin  # geometry mode, material and primitive restart for the stored-list loops
 836a8e40 draw_instance_lod_list  # (item, job, ctx, lod) the LOD's precompiled list
@@ -3183,14 +3183,14 @@
 836c3a30 shading_set_textures_show  # the view's slots show the shading textures
 836c3b50 shading_set_textures_restore
 836c4ab0 reduced_target_end
-836cc8d0 pipeline_object3b68_ctor
-836cc9f0 pipeline_object3b68_create  # (object, view count, heap)
-836ccd80 snapshot_request_move
+836cc8d0 gsys::ConstructObject3b68
+836cc9f0 gsys::CreateObject3b68  # (object, view count, heap)
+836ccd80 gsys::MoveSnapshotRequest
 836ccdf0 pass_snapshot_models
-836cd3e0 snapshot_request_repeat
+836cd3e0 gsys::RepeatSnapshotRequest
 836ce750 gsys_system_task_post_draw
-836ce9d0 dta_pool_config_read
-836cf230 perf_item_draw
+836ce9d0 gsys::SystemTask::Prepare
+836cf230 gsys::DrawGpuTimesItem
 836cf4b0 gfx_graphics_init
 836cfac0 layer_item_method_nothing  # a layer item's method; the item's invoke skips it
 836cfdd0 sead_delegate_is_no_dummy  # returns true
@@ -3199,50 +3199,50 @@
 836d32d0 model_effect_draw  # a scene's effects drawn as a model item
 836d35c0 vfx_shader_program_callback_nothing  # the vfx system's default
 836d35d0 vfx_manager_bind_default
-836d39c0 vfx_compute_after
-836d4de0 model_effect_model_create
-836d50b0 model_effect_model_release
-836d5cd0 resource_source_make_allocator
-836d5f30 resource_source_reclaim
-836d6160 resource_source_release_allocator
-836d7aa0 resource_handle_is_load_done
-836d7e80 resource_handle_extension_get  # (out, handle) of its file's path; false: not loaded
-836db430 resource_second_job_of_tag
-836db580 resource_mgr_clear_caches
-836db800 resource_mgr_run_load_job
-836dc260 resource_mgr_find_unit_table
-836dc5b0 resource_mgr_fill_request
-836dca10 resource_mgr_discard_unit
-836dcb50 res_pack_path_make
+836d39c0 gsys::DispatchVfxAfter
+836d4de0 gsys::CreateEffectModel
+836d50b0 gsys::ReleaseEffectModel
+836d5cd0 engine::res::ResourceSource::MakeAllocator
+836d5f30 engine::res::ResourceSource::Reclaim
+836d6160 engine::res::ResourceSource::ReleaseAllocator
+836d7aa0 engine::res::Handle::IsLoadDone
+836d7e80 engine::res::GetPackExtension  # (out, handle) of its file's path; false: not loaded
+836db430 engine::res::RunSecondJobOfTag
+836db580 engine::res::ResourceMgr::ClearCaches
+836db800 engine::res::ResourceMgr::RunLoadJob
+836dc260 engine::res::ResourceMgr::FindUnitTableIndex
+836dc5b0 engine::res::ResourceMgr::FillRequest
+836dca10 engine::res::ResourceMgr::DiscardUnit
+836dcb50 engine::res::MakePackPath
 836dda20 thread_parallel_decomp_calc
 836ddd90 sead_szs_get_decomp_size  # (Yaz0 header)
 836ddda0 sead_szs_get_decomp_alignment  # (Yaz0 header) 0: none
 836dddb0 sead_szs_init_decomp_context  # (context, output)
 836de0b0 sead_szs_decomp
 836de140 sead_szs_load_status  # a decoder result as a load status, 0 good; same map as zstd_load_status
-836de2b0 sead_szs_decomp_from_device
-836decd0 res_pack_skip_check
-836e0860 res_extension_find
-836e2190 res_factories_rebuild
+836de2b0 sead::SzsDecompressor::TryDecompFromDevice
+836decd0 engine::res::CheckPackSkip
+836e0860 engine::res::FindExtension
+836e2190 engine::res::RebuildFactories
 836e2720 res_factory_names_sort
 836e2ce0 res_factory_name_compare  # -1, 0, 1
-836e3080 unit_tree_insert
-836e3d30 resource_file_size_table_find
-836e48f0 resource_unit_release
-836e4a50 resource_unit_queue_release
-836e4b00 resource_unit_take_heap
-836e4f20 resource_unit_submit_second
-836e50d0 resource_unit_make
-836e5fe0 resource_unit_try_paths
-836e6350 resource_unit_raise_priority
-836e6ca0 resource_unit_run_second_job
-836e8be0 job_queue_move_level
+836e3080 engine::res::InsertUnitNode
+836e3d30 engine::res::FileSizeTable::Find
+836e48f0 engine::res::ResourceUnit::Release
+836e4a50 engine::res::ResourceUnit::QueueRelease
+836e4b00 engine::res::ResourceUnit::TakeHeap
+836e4f20 engine::res::ResourceUnit::SubmitSecondJob
+836e50d0 engine::res::ResourceUnit::Make
+836e5fe0 engine::res::ResourceUnit::TryPaths
+836e6350 engine::res::ResourceUnit::RaisePriority
+836e6ca0 engine::res::ResourceUnit::RunSecondJob
+836e8be0 engine::JobQueue::MoveLevel
 836e8e80 job_queue_wake_thread  # (visitor, thread) wakes a thread that waits, except the visitor's own
-836e9140 thread_general_format_calc
-836e9890 job_settle_ticket
-836e9bf0 job_settle
-836e9e40 job_tell_group
-836ea180 job_finish_none
+836e9140 engine::JobThread::Calc
+836e9890 engine::PoolJob::SettleTicket
+836e9bf0 engine::Job::Settle
+836e9e40 engine::Job::TellGroup
+836ea180 engine::Job::FinishNone
 836f17a0 thread_audio_user_task_calc
 836f4410 thread_opus_decoder_calc
 836f51d0 thread_audio_framework_calc
@@ -3251,20 +3251,20 @@
 83794810 ui_button_set_enabled  # to its animation's end or start
 8379a800 pool_allocator_range_malloc  # (size, heap) a NumberLineAllocator callback
 8379a820 pool_allocator_range_free  # (memory, heap) a NumberLineAllocator callback
-839f4b50 block_holder_job_run
+839f4b50 gsys::BlockHolderJob::Run
 83a6a4e0 tera_node_attach  # (parent, index, child) only when the slot is free
 83a6a850 tera_visit_nodes_breadth_first
-83a6ac70 tera_polish_from_parent  # a quarter of the parent's GPU texture into the child's
-83a6af80 tera_polish_edges  # (node, holder, desc, mode, ..) nothing for mode 4
-83a6b210 terrain_polish_readback_caller
+83a6ac70 tera::PolishFromParent  # a quarter of the parent's GPU texture into the child's
+83a6af80 tera::PolishEdges  # (node, holder, desc, mode, ..) nothing for mode 4
+83a6b210 tera::ReadBackPolished
 83a6b480 tera_ground_material  # the two materials at a point and their weights
 83a6ce60 tera_cell_split  # (out, clamp, u, v, size u, size v) floor cell and fraction
 83a6d170 terrain_polish_readback
 83a6d390 gfx_immediate_context_begin  # a one-shot list for reading or writing texels
 83a6d420 gfx_immediate_context_end  # submits and waits
 83a6d490 agl_texel_region_bytes  # (w, h, d, format) in blocks for a compressed format
-83a6d540 terrain_read_texels
-83a6d8f0 terrain_write_texels
+83a6d540 agl::ReadTexels
+83a6d8f0 agl::WriteTexels
 83a6fec0 tera_height_bounds_rebuild  # through the resource type; 0 without one
 83a70b20 tera_descriptor_copy  # clones the resource type too
 83a71270 tera_height_bounds_layout  # HeightMapResource, vtable +0x48
@@ -3276,10 +3276,10 @@
 83a7a220 tera_deformable_flip  # swaps the current and the other record
 83ab6450 tera_height_sample_bounded  # (args, u, v) the eye's height clamped by one texel's bounds
 83ab6580 tera_height_sample  # (view, sampler, u, v) bilinear
-83ab97e0 stream_index_range_draw
-83ab9960 stream_index_range_draw_part
-83ac5cd0 tera_resource_data_moved
-83ac6650 stream_released_destroy  # (manager, group, notify) a null group means all
+83ab97e0 agl::record::StreamIndexRange::Draw
+83ab9960 agl::record::StreamIndexRange::DrawPartOwn
+83ac5cd0 tera::OnTextureMoved
+83ac6650 tera::StreamManager::DestroyReleased  # (manager, group, notify) a null group means all
 83ac67a0 tera_reset_layout_misses
 83ac6dd0 stream_find_texture  # (manager, lists, name, crc32)
 83ac7130 stream_post  # queues a load
@@ -3292,15 +3292,15 @@
 83ac87d0 tera_stream_free  # (manager, address) 0 when no heap holds it
 83ac90d0 draw_delegate_gate_slot30  # only for some views and flags
 83ac9fd0 tera_system_has_file
-83acb680 stream_primitive_restart_on
-83acb6a0 stream_primitive_restart_off
+83acb680 agl::record::EnablePrimitiveRestart
+83acb6a0 agl::record::DisablePrimitiveRestart
 83acbd40 model_stub_draw_nothing_c  # an item draw; at most takes and drops a read lock
 83acbdb0 model_stub_draw_nothing_d
 83acfb90 actor_baseproc_stage_late  # the second BaseProc step of stage C, with its join
 83ad0bf0 thread_baseproc_create_delete_calc
-83ad18e0 texres_retry_thread
-83ad1c90 texres_bind_anim_texture
-83ad1ea0 texres_anim_texture_release
+83ad18e0 agl::TexResMgr::OnRetryMessage
+83ad1c90 agl::TexResMgr::BindMaterialAnimTexture
+83ad1ea0 agl::TexResMgr::ReleaseMaterialAnimTexture
 83ad22d0 texres_fallback_alias  # a missing texture falls back; its name is queued for retry
 83ad27c0 texres_register_file  # acquires, replaces, aliases; also the default and error textures
 83ad5b50 probe_stream_table_refill_all
@@ -3311,30 +3311,30 @@
 83ad7e30 bake_data_model_index  # by Guid; vtable +0x20
 83ad7ec0 bake_data_material_st  # ? (data, out 16 bytes, model index, material name)
 83ad7f40 bake_records_fill
-83ad8050 bake_file_element_textures_take
-83ad8450 bake_file_textures_take
+83ad8050 gsys::BakeFileElement::TakeTextures
+83ad8450 gsys::BakeFile::TakeTextures
 83ae19b0 controller_params_default
-83af0640 actor_model_list
+83af0640 gsys::GetActorModels
 83af59c0 actor_calc_late_one_b  # same shape as actor_calc_late_one
 83af6150 actor_calc_late_one  # one actor after the physics; the player's ends the step
 83afa980 actor_info_fill_from_param
 83aff1f0 actor_baseproc_stage_node  # two actor_baseproc_stage_logic steps, then its own tail
 83b036a0 actor_preactor_display_update  # per frame: actor_display_judge for every slot
 83b044d0 actor_slot_preactor_bind  # a slot to its actor info and PreActorRenderInfo
-83b06a60 actor_preactor_type_model  # (manager, type) null unless loaded and ready
+83b06a60 game::PlacementManager::GetTypeModel  # (manager, type) null unless loaded and ready
 83b06da0 actor_preactor_types_pending
 83b08450 actor_preactor_model_build  # a type's model and its cull group
-83b09ff0 actor_preactor_instance_fade
-83b0a9e0 actor_preactor_render_update
-83b0cb20 actor_preactor_queue_push  # (queue, item) false for null or a full queue
+83b09ff0 game::PreActorRenderInfo::UpdateInstanceFade
+83b0a9e0 game::PreActorRenderer::Update
+83b0cb20 game::PushPreActorTask  # (queue, item) false for null or a full queue
 83b0d020 bake_module_scene_init  # virtual; probe storage and baked probes
-83b0d8c0 model_instance_bake_words_reset
+83b0d8c0 gsys::ModelInstance::ResetBakeWords
 83b0dc10 shape_bake_words_reset
-83b0dcd0 model_instance_bake_words_set
+83b0dcd0 gsys::ModelInstance::SetBakeWords
 83b0e050 shape_bake_words_set
 83b0e200 bake_entry_words_build
-83b0ea10 actor_preactor_bakes_update  # (bakes, list, slot, instance, model) a shown placement's bake words and probe point
-83b0ef50 actor_preactor_bakes_end  # frees what the placements not updated had
+83b0ea10 game::PreActorBakes::Update  # (bakes, list, slot, instance, model) a shown placement's bake words and probe point
+83b0ef50 game::PreActorBakes::EndFrame  # frees what the placements not updated had
 83b105e0 bake_texture_atlas_init  # "bake::TextureAtlas", filled at run time
 83b12260 bake_slot_model_lookup  # vtable +0x48
 83b12340 bake_slot_record_ref  # vtable +0x68
@@ -3346,25 +3346,25 @@
 83b171e0 camera_slot_holder
 83b17390 layer_camera_get  # (manager, layer index) or the default camera
 83b30a00 actor_model_group_param_name
-83b49e00 actor_model_group_init
+83b49e00 game::InitActorModelGroup
 83b4f6e0 actor_model_group_param_value  # returns a pointer
-83b50540 res_effect_model_request
+83b50540 gsys::RequestEffectModel
 83b525b0 module_stage_a_last_job_b  # the other job that ends stage A; light events
 83b5e5c0 event_movie_component_start  # plays the movie with its NDVE resource
 83b6b870 event_settings
 83b6e300 frame_seconds_from_ratio  # ratio / 60; also fills the frame-time object
 83b6e7b0 frame_step_getter_a
 83b6e9c0 frame_step_getter_b
-83b6ea90 frame_global_step
-83b6eb50 frame_timestamps_b
-83b6ef60 frame_rate_update_fixed
-83b6f160 frame_rate_apply
-83b6f250 frame_rate_next
+83b6ea90 agl::DisplayFrame::RunFrame
+83b6eb50 agl::DisplayFrame::ReadGpuTimestamps
+83b6ef60 agl::FrameRateController::UpdateFixed
+83b6f160 agl::FrameRateController::ApplyRate
+83b6f250 agl::FrameRateController::GetNextRate
 83b70320 layer_suspend_mask_collect  # SeqExecuteSuspend3DLayer and others
-83b71360 actor_placement_random
+83b71360 game::CalcPlacementRandom
 83b73dc0 lyr_hook_table_ctor_b  # takes the hook vtable
 83b73e50 lyr_hook_28
-83b73f10 lyr_hook_38
+83b73f10 gsys::RenderPipelineListener::OnViewJobOwn
 83b78630 model_unit_rank_inverted  # a rank's key test: a flag of the unit
 83b797e0 module_system_prepare  # boot's single-threaded part: modules, threads, Bootup pack
 83b7a2c0 module_bootup_pack_load
@@ -3372,7 +3372,7 @@
 83b7b340 heap_module_heaps_create  # also checks the budgets
 83b7bc70 module_system_task_draw
 83b7bff0 movie_module_update  # feeds the game's frame time to movie_frame_chooser
-83b7c020 movie_module_play  # a null NDVE resource: no upscaling
+83b7c020 hrhost::PlayMovie  # a null NDVE resource: no upscaling
 83b7c710 movie_player_update
 83b7c940 movie_player_create
 83b7ca00 movie_player_stop_request
@@ -3385,38 +3385,38 @@
 83b7e4c0 movie_player_set_ndve_resource
 83b7e600 movie_input_event_handler  # input thread: 1 read a sample, 2 submit, 3 acquire frames
 83b7f500 movie_player_renderer_init  # the NDVE renderer with a resource, else the plain one
-83b81a80 movie_renderer_destruct
-83b81b60 movie_renderer_finalize
-83b81bd0 movie_renderer_init
+83b81a80 game::MovieRenderer::Destruct
+83b81b60 game::MovieRenderer::Finalize
+83b81bd0 game::MovieRenderer::Init
 83b81df0 movie_frame_queue_fill
 83b81ea0 movie_frame_queue_pop  # pops n frames, copies the last one's NV12 planes
-83b82250 movie_renderer_copy_frame
+83b82250 game::MovieRenderer::CopyFrame
 83b82450 movie_renderer_draw_plain  # without NDVE; vtable only
 83b827e0 movie_media_source_client_open  # opens the file for nn::movie::MediaExtractor
 83b82cd0 movie_ndve_renderer_ctor
 83b82ea0 movie_ndve_renderer_setup  # NDVE stays off when its memory is above 70 MB
 83b83360 movie_renderer_draw_ndve  # with NDVE; vtable only
-83badcb0 resource_listener_find_source
+83badcb0 engine::res::ResourceListener::FindOwnSource
 83bb1520 zstd_dict_free
 83bb15b0 zstd_dict_load
-83bb4540 job_on_run_none
-83bb8da0 job_member_group_tell
+83bb4540 engine::PoolJob::OnRunNone
+83bb8da0 engine::JobMemberGroup::Tell
 83bca670 scene_params
 83bcbdb0 seq_apply_env_set_ui_exec  # SeqExecuteApplyEnvSet's second class: the UI scene by EnvSetName
-83be0230 frame_app_messages
+83be0230 agl::HandleAppMessages
 83be2200 tera_model_option_callback  # TeraTerrain and water shapes get tera_render_type, TeraRoute shapes route_render_type
 83bed740 elink_component_init  # also registers the local properties
 83befec0 elink_set_float_prop_by_name
 83bf0240 elink_set_float_prop_slot  # slot {s16 index, u16 which: bit 0 ELink, bit 1 SLink}
 83bf29b0 elink_instance_build  # plays the "Always" call
-83bf3ad0 vfx_elink_preactor_add  # (effect link manager, slot) an effect link instance for a placement
-83bf4030 vfx_elink_preactor_update  # after the frame's placements
+83bf3ad0 game::PreActorSlotObserver::Add  # (effect link manager, slot) an effect link instance for a placement
+83bf4030 game::PreActorSlotObserver::Update  # after the frame's placements
 83bf9db0 config_address_table_load  # System/AddressTable for the region and language
 83c61df0 libcxx_verbose_abort  # called with the message by the bad_optional and bad_variant aborts
-83c62a10 sys_nv_set_graphics_allocator
-83c62a20 sys_nv_initialize_graphics
-83c62a30 sys_mem_standard_allocator_construct
-83c62a40 sys_nv_set_graphics_devtools_allocator
+83c62a10 nv::SetGraphicsAllocator
+83c62a20 nv::InitializeGraphics
+83c62a30 nn::mem::ConstructSdkStandardAllocator
+83c62a40 nv::SetGraphicsDevtoolsAllocator
 83c62a50 sys_vi_initialize
 83c62a60 sys_vi_open_default_display
 83c62a70 sys_vi_create_layer
@@ -3429,13 +3429,13 @@
 83c62b10 sys_vi_set_layer_hdr_gamut  # nn::vi::SetLayerNextHdrContentGamutMetadata
 83c62b20 sys_vi_set_layer_hdr_tone_mapping  # nn::vi::SetLayerNextHdrToSdrToneMappingMetadata
 83c62b80 sys_vi_set_display_120hz_capability  # nn::vi::SetDisplay120HzRefreshRateCapability
-83c62f30 sys_image_jpeg_decoder_ctor
-83c62f40 sys_image_jpeg_set_image_data
-83c62f50 sys_image_jpeg_set_resolution_denominator
-83c62f60 sys_image_jpeg_analyze
-83c62f70 sys_image_jpeg_get_analyzed_dimension
-83c62f80 sys_image_jpeg_decode
-83c62f90 sys_image_jpeg_decoder_dtor
+83c62f30 nn::image::ConstructJpegDecoder
+83c62f40 nn::image::SetJpegImageData
+83c62f50 nn::image::SetJpegResolutionDenominator
+83c62f60 nn::image::AnalyzeJpegOfGame
+83c62f70 nn::image::GetJpegAnalyzedDimension
+83c62f80 nn::image::DecodeJpegOfGame
+83c62f90 nn::image::DestructJpegDecoder
 83f47554 gfx_format_swizzles  # 4 x u32 by agl format
 83f4848c gfx_nvn_formats  # u32 by agl format, 95 entries
 84eb0cf0 tera_size_hook  # object that changes the tera sizes
@@ -3465,11 +3465,11 @@
 8504ec40 libc_setjmp
 8504ed50 libc_longjmp
 85056160 module_nnmusl_init_dso  # from each module's DT_INIT: tests whether nnMain lies in the module
-850fdc80 mem_number_line_allocator_initialize
-850fe000 mem_number_line_allocator_initialize_b
-850fe050 mem_number_line_allocator_add_range
-85100720 mem_number_line_allocator_get_total_free_size
-85100960 mem_number_line_allocator_set_allocation_mode
+850fdc80 nn::mem::NumberLineAllocator::Initialize(engine::GuestCode, nn::mem::NumberLineAllocator::CallbackParam *, engine::GuestCode, nn::mem::NumberLineAllocator::CallbackParam *)
+850fe000 nn::mem::NumberLineAllocator::Initialize(engine::GuestCode, nn::mem::NumberLineAllocator::CallbackParam *, engine::GuestCode, nn::mem::NumberLineAllocator::CallbackParam *, bool)
+850fe050 nn::mem::NumberLineAllocator::AddRange
+85100720 nn::mem::NumberLineAllocator::GetTotalFreeSize
+85100960 nn::mem::NumberLineAllocator::SetAllocationMode
 85100f60 os_lock_busy_mutex
 85101010 os_try_lock_busy_mutex
 85101080 os_unlock_busy_mutex
@@ -3615,11 +3615,11 @@
 8575d480 libc_strncmp
 85774310 std_chrono_steady_clock_now
 857774a0 std_hash_memory
-85786920 std_cxx_atomic_notify_all
-85786980 std_libcpp_atomic_monitor
-857869d0 std_libcpp_atomic_wait
-857ec268 std_cxa_guard_acquire
-857ec2f0 std_cxa_guard_release
+85786920 engine::AtomicNotifyAll
+85786980 engine::AtomicMonitor
+857869d0 engine::AtomicWait
+857ec268 engine::cxa_guard_acquire
+857ec2f0 engine::cxa_guard_release
 857ecdf0 std_cxa_pure_virtual
 857f1880 libc_unwind_cursor_jumpto  # libunwind's UnwindCursor
 857f49c0 libc_unw_getcontext

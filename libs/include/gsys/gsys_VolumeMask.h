@@ -125,32 +125,32 @@ struct VolumeMask {
 
     /// A view's mask from the depth: its textures, the depth's copy and reduction, each layer drawn (by cascades or
     /// marched) and resolved, then (unless kept) the textures freed
-    GUEST_REPLACE(volume_mask_draw) void Draw(agl::DrawHolder& holder, u32 viewSlot, const agl::TextureSamplerData& depth);
+    GUEST_REPLACE() void Draw(agl::DrawHolder& holder, u32 viewSlot, const agl::TextureSamplerData& depth);
 
     /// The view's textures for its layers that are on: each one's own, and its level's depth when there is none yet (with
     /// zcull memory for a drawn layer); with a shadow level, the shadow's copy sampled with its comparison
-    GUEST_REPLACE(volume_mask_textures_alloc) void AllocateTextures(agl::DrawHolder& holder, u32 viewSlot);
+    GUEST_REPLACE() void AllocateTextures(agl::DrawHolder& holder, u32 viewSlot);
     /// The depth at each level that has one: drawn from the view's depth at the first level it fits in at least twice,
     /// then each from the one above (a temporary texture where a level has none)
-    GUEST_REPLACE(volume_mask_depth_copy) void CopyDepth(agl::DrawHolder& holder, u32 viewSlot, const agl::TextureSamplerData& depth);
+    GUEST_REPLACE() void CopyDepth(agl::DrawHolder& holder, u32 viewSlot, const agl::TextureSamplerData& depth);
     /// With a shadow level: the shadow halved into temporary textures while it is more than twice the copy's size each
     /// way, then into the copy, each cascade a layer
-    GUEST_REPLACE(volume_mask_shadow_reduce) void ReduceShadow(agl::DrawHolder& holder, u32 viewSlot);
+    GUEST_REPLACE() void ReduceShadow(agl::DrawHolder& holder, u32 viewSlot);
     /// The layer's texture from the shadow, raymarched from its start to its end over its level's depth
-    GUEST_REPLACE(volume_mask_layer_raymarch) void RaymarchLayer(agl::DrawHolder& holder, u32 viewSlot, u32 layer);
+    GUEST_REPLACE() void RaymarchLayer(agl::DrawHolder& holder, u32 viewSlot, u32 layer);
     /// The layer's texture from the shadow, its slices drawn from the farthest in, added by their alpha, against its
     /// level's depth
-    GUEST_REPLACE(volume_mask_layer_draw) void DrawLayer(agl::DrawHolder& holder, u32 viewSlot, u32 layer);
+    GUEST_REPLACE() void DrawLayer(agl::DrawHolder& holder, u32 viewSlot, u32 layer);
     /// The layer's texture blurred into its output, across and then down through a temporary texture
-    GUEST_REPLACE(volume_mask_layer_resolve) void ResolveLayer(agl::DrawHolder& holder, u32 viewSlot, u32 layer);
+    GUEST_REPLACE() void ResolveLayer(agl::DrawHolder& holder, u32 viewSlot, u32 layer);
     /// The view's buffer draws into the color and the depth texture (each may be null: none), the depth target with the
     /// zcull memory and at the layer; its size is theirs
-    GUEST_REPLACE(volume_mask_targets_set) void SetTargets(u32 viewSlot, const agl::TextureData* pColor, const agl::TextureData* pDepth,
+    GUEST_REPLACE() void SetTargets(u32 viewSlot, const agl::TextureData* pColor, const agl::TextureData* pDepth,
                                                            const agl::GPUMemAddress& zcull, u32 depthLayer);
     /// The view's held outputs given back, at its end
-    GUEST_REPLACE(volume_mask_view_end) void EndView(u32 viewSlot);
+    GUEST_REPLACE() void EndView(u32 viewSlot);
     /// The view's textures given back (its layers' and their levels' depths, the shadow's copy)
-    GUEST_REPLACE(volume_mask_textures_free) void FreeTextures(u32 viewSlot);
+    GUEST_REPLACE() void FreeTextures(u32 viewSlot);
 };
 static_assert(NN_OFFSETOF(VolumeMask, shadowLevel) == 0x208);
 static_assert(NN_OFFSETOF(VolumeMask, raymarches) == 0x20e);

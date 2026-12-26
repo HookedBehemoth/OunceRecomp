@@ -117,9 +117,9 @@ struct ResolutionControl {
     s32 raiseDelay = 0;                // +0x1c4
     s32 lowerDelay = 0;                // +0x1c8
 
-    /// Each frame (dynres_config_update)
-    GUEST_REPLACE(dynres_config_update) ResolutionChoice Update(const ResolutionFrame& now);
-    /// The next choice starts over (the half of dynres_fixed_flag that is the control's)
+    /// Each frame
+    GUEST_REPLACE() ResolutionChoice Update(const ResolutionFrame& now);
+    /// The next choice starts over (the half of gsys::RestartResolution that is the control's)
     void ForgetLevel();
     /// The levels and the waits of a set (nothing for a set with too many levels)
     void SetLevels(const ResolutionModesParam& modes, s32 index);
@@ -154,13 +154,13 @@ static_assert(NN_OFFSETOF(ResolutionControl, levelCapacity) == 0x1b8);
 static_assert(NN_OFFSETOF(ResolutionControl, modeIndex) == 0x1c0);
 static_assert(NN_OFFSETOF(ResolutionControl, raiseDelay) == 0x1c4);
 
-/// The scene's sizes that the 3D's scale is taken from, and the levels of the choice (display_base_resolution)
-GUEST_REPLACE(display_base_resolution) void SetBaseResolution(RmScene& scene, s32 modeIndex);
-/// The next choice starts over, and the level of detail's offset is the parameter's again (dynres_fixed_flag)
-GUEST_REPLACE(dynres_fixed_flag) void RestartResolution(RmScene& scene);
+/// The scene's sizes that the 3D's scale is taken from, and the levels of the choice
+GUEST_REPLACE() void SetBaseResolution(RmScene& scene, s32 modeIndex);
+/// The next choice starts over, and the level of detail's offset is the parameter's again
+GUEST_REPLACE() void RestartResolution(RmScene& scene);
 
-/// The scene's update before its pictures (scene_resolution_update)
-GUEST_REPLACE(scene_resolution_update) void UpdateScene(RmScene& scene, bool isPaused);
+/// The scene's update before its pictures
+GUEST_REPLACE() void UpdateScene(RmScene& scene, bool isPaused);
 
 /// The main pipeline's upscaling as the scene asks for it: the network, its ratio and options, or the filter in its place
 /// (ndsr_stage_settings)

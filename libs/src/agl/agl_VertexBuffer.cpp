@@ -74,7 +74,6 @@ void VertexBuffer::Destruct() {
     ReleaseBuffer();
 }
 
-// agl_vertex_buffer_setup
 void VertexBuffer::SetUp(const GPUMemAddress& address, u64 newStride, u64 byteCount) {
     if (memory.pPool != nullptr) ReleaseBuffer();
     memory = address;
@@ -89,7 +88,6 @@ void VertexBuffer::SetUp(const GPUMemAddress& address, u64 newStride, u64 byteCo
 
 void VertexBuffer::FlushRange(u64, u64) const {}   // (f_80904f10 flushes the CPU's cache; the CPU and the GPU have one copy)
 
-// agl_vertex_array_setup_states
 void VertexArray::SetUpStates() {
     for (nn::gfx::VertexAttribState& state : attributeStates) state = {};
     for (nn::gfx::VertexStreamState& state : streamStates) state = {};
@@ -107,7 +105,6 @@ void VertexArray::SetUpStates() {
     flags = flags | Flag::StatesMade;
 }
 
-// agl_vertex_array_init
 void VertexArray::Initialize(s32 newBufferCount, sead::Heap* pHeap) {
     if (newBufferCount >= 1) {
         const u64 listSize = static_cast<u64>(static_cast<u32>(newBufferCount)) * sizeof(*ppBuffers);
@@ -125,7 +122,6 @@ void VertexArray::Initialize(s32 newBufferCount, sead::Heap* pHeap) {
     flags = (flags & ~(Flag::StatesMade | Flag::OwnsBuffers)) | Flag::OwnsBuffers;
 }
 
-// agl_vertex_array_set_attribute
 void VertexArray::SetAttribute(s32 index, const VertexBuffer* pBuffer, s8 element) {
     if (index == -1) return;
     Attribute& attribute = attributes[index];
@@ -157,7 +153,6 @@ void VertexArray::SetAttribute(s32 index, const VertexBuffer* pBuffer, s8 elemen
     attribute.stream = static_cast<s8>(place);
 }
 
-// agl_vertex_array_destruct
 void VertexArray::Destruct() {
     pVirtuals = engine::pVertexArrayVirtuals;
     for (Attribute& attribute : attributes) attribute.pBuffer = nullptr;
@@ -195,7 +190,6 @@ void IndexStream::DestructAndDelete() {
     engine::heap_delete(this, AllocationSize);
 }
 
-// agl_index_buffer_setup
 void IndexStream::SetUp(const GPUMemAddress& address, nn::gfx::IndexType newIndexType, u32 count) {
     if (memory.pPool != nullptr) ReleaseBuffer();
     memory = address;
@@ -233,10 +227,8 @@ void FreeSets(sead::Buffer<T>& sets) {
 
 }  // namespace
 
-// agl_vertex_buffer_sets_free
 void FreeVertexBufferSets(sead::Buffer<VertexBufferSet>* pSets) { FreeSets(*pSets); }
 
-// agl_index_stream_sets_free
 void FreeIndexStreamSets(sead::Buffer<IndexStreamSet>* pSets) { FreeSets(*pSets); }
 
 }  // namespace agl

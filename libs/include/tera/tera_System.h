@@ -268,7 +268,7 @@ static_assert(NN_OFFSETOF(StreamTexture, key) == 0xd8);
 static_assert(sizeof(StreamTexture) == StreamTexture::kDataOffset);
 
 // A heap that the memory of textures is in (the engine's own; its vtable not labelled: +0x28 and +0x38 as
-// stream_heaps_remove calls them)
+// tera::StreamManager::RemoveHeaps calls them)
 struct GUEST_CLASS() StreamHeap {
     GUEST_VIRTUAL(0x28) void unk_28();
     // (the heap holding the others: the storage of one of them given back)
@@ -304,8 +304,8 @@ struct GUEST_CLASS() StreamHeap {
 };
 static_assert(NN_OFFSETOF(StreamHeap, first) == 0x1ed8);
 
-// A heap that the textures themselves are in (the engine's own; its vtable not labelled: +0x20 as stream_heaps_remove
-// calls it)
+// A heap that the textures themselves are in (the engine's own; its vtable not labelled: +0x20 as
+// tera::StreamManager::RemoveHeaps calls it)
 struct GUEST_CLASS() StreamFrameHeap {
     GUEST_VIRTUAL(0x20) void unk_20();
     GUEST_VIRTUAL(0x38) void* Alloc(u64 size, s32 align, u32 a, u32 b, u32 c);
@@ -349,7 +349,7 @@ static_assert(NN_OFFSETOF(StreamHeapsTiming, unk_40) == 0x40);
 static_assert(sizeof(StreamHeapsTiming) == 0x60);
 
 // The shown scenes' resources marked to be looked at again, with isRefresh their textures' streaming refreshed
-GUEST_CALL(tera_shown_scenes_invalidate) void InvalidateShownScenes(GraphicsConfig* pGraphics, bool isRefresh);
+GUEST_CALL() void InvalidateShownScenes(GraphicsConfig* pGraphics, bool isRefresh);
 
 // A name shared by the jobs and textures that use it
 struct StreamName {
@@ -542,10 +542,10 @@ struct TileFile {
 };
 static_assert(NN_OFFSETOF(TileFile, packed_size) == 0x10);
 
-// Makes the texture and copies the texels to the GPU (the end of terrain_tile_load)
+// Makes the texture and copies the texels to the GPU (the end of tera::StreamManager::LoadTile)
 void UploadTexels(const StreamLoad& load, const Descriptor& desc, const u8* texels);
-/// A resource's stream texture was moved: its data over the new memory (tera_resource_data_moved; the owner is not read)
-GUEST_REPLACE(tera_resource_data_moved) void OnTextureMoved(void* owner, const StreamNotice& notice);
+/// A resource's stream texture was moved: its data over the new memory (tera::OnTextureMoved; the owner is not read)
+GUEST_REPLACE() void OnTextureMoved(void* owner, const StreamNotice& notice);
 
 // Decodes a texture's texels; false for a format without a decoder
 bool DecodeTexels(u8* out, const u8* file, const Descriptor& desc);
@@ -635,9 +635,9 @@ public:
 // Loads the texture files of the tera resources and frees their memory.
 struct StreamManager {
     using TextureLists = sead::OffsetList<StreamTexture>[0x100];
-    /// Made ready (stream_manager_init): its heap, the memory files are unpacked in, the jobs and names, its thread, the
+    /// Made ready: its heap, the memory files are unpacked in, the jobs and names, its thread, the
     /// present textures' queue, the owners' map and the compactions' movers and work areas
-    GUEST_REPLACE(stream_manager_init) void Initialize(const StreamManagerArg& arg);
+    GUEST_REPLACE() void Initialize(const StreamManagerArg& arg);
 
     sead::Heap* heap;                        // +0x00
     u64 reserved_08;
@@ -759,18 +759,18 @@ struct StreamManager {
     void RetireTexture(StreamTexture* texture, StreamNoticeFlag noticeFlags);
 
     // Loads a terrain texture from its file (of the path, which is not read); false when its node is gone or the file is bad
-    GUEST_REPLACE(terrain_tile_load) bool LoadTile(StreamLoad& load, const char* const& path, const u8* file);
+    GUEST_REPLACE() bool LoadTile(StreamLoad& load, const char* const& path, const u8* file);
 
-    // A group of heaps taken away (stream_heaps_remove): after the drop lock (polled), the timing of the group closed, a
+    // A group of heaps taken away: after the drop lock (polled), the timing of the group closed, a
     // compaction of its heaps finished, its textures dropped and destroyed, the group unlinked, its heaps and memory
     // ended and the object freed; then the sums of the heaps' use made again and the shown scenes' resources marked
-    GUEST_REPLACE(stream_heaps_remove) bool RemoveHeaps(StreamHeaps* group);
+    GUEST_REPLACE() bool RemoveHeaps(StreamHeaps* group);
     // The compactions running finished (the engine's)
-    GUEST_CALL(stream_compaction_drain) void DrainCompaction();
+    GUEST_CALL() void DrainCompaction();
     // The jobs and present textures of a group retired (the engine's)
-    GUEST_CALL(stream_heaps_drop_textures) void DropTexturesOf(StreamHeaps* group);
+    GUEST_CALL() void DropTexturesOf(StreamHeaps* group);
     // The released textures in a group's heaps destroyed (all with a null group), told first with isNotify
-    GUEST_CALL(stream_released_destroy) void DestroyReleased(StreamHeaps* group, bool isNotify);
+    GUEST_CALL() void DestroyReleased(StreamHeaps* group, bool isNotify);
 
     // The shared names
     const char* AcquireName(const char* text, u32 hash);
@@ -866,7 +866,7 @@ struct System {
     StreamManager* streams;         // +0x080
     u8 unk_088[0x90 - 0x88];
     u8 busy;                        // +0x090: the terrain does not draw
-    // A scene's levels' modes (tera_scene_init): a level below the third count is 3, below the second 2, below the
+    // A scene's levels' modes (tera::Scene::Init): a level below the third count is 3, below the second 2, below the
     // first 1, else 0
     u8 level_count_1;               // +0x091
     u8 level_count_2;               // +0x092
@@ -912,9 +912,9 @@ struct System {
     bool IsTerrainDrawn() const;
     /// The worker's targets end: the holder's target popped, the textures drawn into waited for, the stand-ins
     /// compressed into their textures and given back, the slots emptied
-    GUEST_REPLACE(tera_targets_end) void EndTargets(agl::DrawHolder& holder);
+    GUEST_REPLACE() void EndTargets(agl::DrawHolder& holder);
     /// The worker's slot shows the texture's layer and level (flags 1: the targets begun; 2: kept apart)
-    GUEST_CALL(tera_targets_set) void SetTarget(agl::DrawHolder& holder, const agl::TextureData* pTexture, u32 level, u32 layer,
+    GUEST_CALL() void SetTarget(agl::DrawHolder& holder, const agl::TextureData* pTexture, u32 level, u32 layer,
                                                 u32 slot, u32 flags);
 
     static System& GetInstance();

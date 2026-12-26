@@ -15,7 +15,7 @@ struct EnvWhiteBalance {
     /// The matrix of the temperature and the tint
     void CalcRows();
     /// Makes the matrix again and writes the next copy of the block
-    GUEST_REPLACE(scene_white_balance_update) void Update();
+    GUEST_REPLACE() void Update();
 
     u8 reserved00[0x10] = {};
     agl::UniformBlock block;                    // +0x10

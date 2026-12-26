@@ -78,7 +78,7 @@ struct ProgramTextures {
 
     /// An entry's texture of the material at its location: nothing when the material has no texture or view there,
     /// or the view's id or the sampler's is none
-    GUEST_REPLACE(shape_model_texture_bind) void BindMaterialTexture(agl::DrawHolder& holder, const Material& material,
+    GUEST_REPLACE() void BindMaterialTexture(agl::DrawHolder& holder, const Material& material,
                                                                      s32 entry) const;
 
     const Samplers* pSamplers = nullptr;   // +0x000
@@ -93,7 +93,7 @@ static_assert(NN_OFFSETOF(ProgramTextures, count) == 0x308);
 /// The shape's program slot in the context's pass
 s32 GetProgramSlot(const JobContext& ctx, const SetupShapeItem& item);
 /// The item's material for the context's pass; false: the shape has no program there
-GUEST_REPLACE(draw_material_bind) bool BindMaterial(JobContext& ctx, const SetupShapeItem& item);
+GUEST_REPLACE() bool BindMaterial(JobContext& ctx, const SetupShapeItem& item);
 
 /// The item's textures and blocks for a program (a program slot's pProgramObject; nothing without one), of the model's
 /// first view and a view's own shape blocks: the material's two scene textures, the textures (the system's in place of

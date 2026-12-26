@@ -78,8 +78,8 @@ constexpr s32 kEnabledBit = 4;
 }  // namespace AnimFlag
 
 struct AnimController {
-    /// Empty, at rate 1 and enabled (anim_controller_construct)
-    GUEST_REPLACE(anim_controller_construct) void Construct();
+    /// Empty, at rate 1 and enabled
+    GUEST_REPLACE() void Construct();
 
     const void* pVtable = nullptr;           // +0x00: engine::pAnimControllerVtable
     const ModelUnit* pOwner = nullptr;       // +0x08: the model that steps the frames
@@ -138,7 +138,7 @@ constexpr s32 kAddOffsetBit = 8;
 void StepModelAnim(ModelUnit& model, f32 timeStep);
 /// The controller's three lists stepped on the model by timeStep times its rate (the lists of another model only
 /// applied), when it is enabled
-GUEST_REPLACE(model_anim_controller_step) void StepAnimController(AnimController* pController, ModelUnit* pModel, f32 timeStep);
+GUEST_REPLACE() void StepAnimController(AnimController* pController, ModelUnit* pModel, f32 timeStep);
 void UpdateModelShapeSpheres(ModelUnit& model);
 
 /// The units' default block update (the billboard and LOD words, the unit placements, the shapes' instance lists and
@@ -148,19 +148,19 @@ void UpdateModelBlocks(ModelUnit& m, const ModelView* pViews, s32 count, ModelEv
 void UpdateModelUnits(ModelUnit& m);
 
 /// The material set's pass bits from the model's materials
-GUEST_REPLACE(model_shape_pass_bits_build) void BuildShapePassBits(PassMaterialSet* pSet, ModelUnit* pModel);
+GUEST_REPLACE() void BuildShapePassBits(PassMaterialSet* pSet, ModelUnit* pModel);
 
 /// A model's manager, as its second base (the model's +0x80: the model manager's +8, model_mgr_ctor)
 struct GUEST_CLASS(vt_model_manager_lists) ModelManagerLink {
     /// The model's shapes into the shadow lists, bit 0 set when a list took it (the cull runs the class's own inline)
-    GUEST_VIRTUAL_DEFAULT(0x10, model_mgr_shadow_lists_submit, SubmitShadowListsOwn) u32 SubmitShadowLists(ModelUnit& model);
+    GUEST_VIRTUAL_DEFAULT(0x10, SubmitShadowListsOwn) u32 SubmitShadowLists(ModelUnit& model);
     /// The class's own (gsys_LocalShadowCasters.cpp): the sign value's update (kSignUpdate, with the scene's +0xb90
     /// object); with the model's local shadow (the scene's first, or its second with ModelShadowFlag::kSecondShadow)
     /// enabled, its light pass list (kLightCaster, unless modeA or modeB has bit 0) and its casters' list
     /// (kDepthShadowCaster, unless kSkipCasters: AddCastersByModeA when modeA's bit 0 or modeB is set, else
     /// AddCastersByModeC with ModelInfoCastFlag::CastersByModeC unless modeC is 1 with modeD's bit 0, or modeC is not 1);
     /// then the scene's shape list (kSceneShapeList: every shape, and the result 1) and material list
-    GUEST_REPLACE(model_mgr_shadow_lists_submit) u32 SubmitShadowListsOwn(ModelUnit& model);
+    GUEST_REPLACE() u32 SubmitShadowListsOwn(ModelUnit& model);
 };
 
 namespace ShapeCullFlag {
@@ -277,7 +277,7 @@ void CullCpuShapesBlocks(ModelUnit& m, const RenderPipeline& pipeline, const Mod
 
 /// One model's cull for the views: its preparation (event, pass bits, animation, spheres, instances), the view loop,
 /// its cube faces, the shadow lists, the views' shape lists and, when anything took it, its blocks
-GUEST_REPLACE(cull_cpu_shapes)
+GUEST_REPLACE()
 void CullModel(ModelUnit& model, u32 flags, ModelView* pViews, u32 viewCount, const RenderPipeline& pipeline, u32 arena);
 
 }  // namespace gsys

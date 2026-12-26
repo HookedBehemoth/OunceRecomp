@@ -143,12 +143,12 @@ struct LensFlareOcclusion {
     Points points;                       // +0x0b8
 
     View& GetView(u32 view) const { return pViews[view < viewCount ? view : 0u]; }
-    /// The views and the points (lens_flare_occlusion_init)
-    GUEST_REPLACE(lens_flare_occlusion_init) void Initialize(u32 newViewCount, sead::Heap* pHeap);
+    /// The views and the points
+    GUEST_REPLACE() void Initialize(u32 newViewCount, sead::Heap* pHeap);
     /// (f_809ed4d0)
     void Draw(agl::DrawHolder& holder, u32 view, agl::RenderTarget& depth);
     /// The view's block: its rows and values, then flushed, when the occlusion is on
-    GUEST_REPLACE(lens_flare_occlusion_block_write) void WriteBlock(u32 view);
+    GUEST_REPLACE() void WriteBlock(u32 view);
 
 private:
     void AllocateViews(s32 count, sead::Heap* pHeap);
@@ -279,8 +279,7 @@ struct LensFlare {
 
     const View& GetView(u32 view) const { return pViews[view < viewCount ? view : 0u]; }
     /// Its parameter object as the flares' class (a view block item's owner is one too); null: it has none
-    /// (lens_flare_parameters)
-    GUEST_REPLACE(lens_flare_parameters) const Parameters* GetParameters() const;
+    GUEST_REPLACE() const Parameters* GetParameters() const;
     /// (f_809d0690)
     void Draw(agl::DrawHolder& holder, u32 view, agl::RenderBuffer& buffer, const agl::Viewport& viewport,
               const LensFlareOcclusion& hidden);

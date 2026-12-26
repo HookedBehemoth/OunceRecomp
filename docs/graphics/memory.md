@@ -21,8 +21,8 @@ How the game's GPU memory is backed on a PC, and why that is safe. The classes, 
 ## Why direct-mapped uniform memory needs no tracking
 
 - **Two copies.** A dynamic block has two copies, and its owner flips to the other one right before it writes. Static models
-  have one. There is no central flip: `ubo_view_copy_flip` does the views, others flip inline.
-- **One frame behind.** `frame_end_wait_and_gate` waits for the previous frame's fence before it opens the next frame. So
+  have one. There is no central flip: `gsys::LocalShadowManager::BeginFrame` does the views, others flip inline.
+- **One frame behind.** `agl::DisplayFrame::EndWaitAndGate` waits for the previous frame's fence before it opens the next frame. So
   frame N + 1 writes a copy that only frame N − 1 read.
 - **Flushes are no signal.** The game never flushes these blocks.
 - **Reads of mapped memory are slow:** 24 MB/s, against 22 GB/s for writes. Code that reads a block back on the CPU costs

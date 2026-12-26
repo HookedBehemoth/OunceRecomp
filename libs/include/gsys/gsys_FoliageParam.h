@@ -215,6 +215,6 @@ struct FoliageMossRecord {
 static_assert(sizeof(FoliageMossRecord) == 0x20);
 
 // Packs a texture's record (index past the table: its first; no texture: the default, white)
-GUEST_REPLACE(vegetation_tex_record_pack) void PackFoliageTexRecord(const FoliageTexTable& table, FoliageTexRecord* pOut, u32 index);
+GUEST_REPLACE() void PackFoliageTexRecord(const FoliageTexTable& table, FoliageTexRecord* pOut, u32 index);
 
 }  // namespace gsys

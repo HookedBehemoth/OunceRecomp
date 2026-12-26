@@ -6,7 +6,7 @@
 
 namespace nn::gfx {
 
-/// nn::gfx's device over NVN, as sead's graphics makes it (desc_pools_create)
+/// nn::gfx's device over NVN, as sead's graphics makes it (agl::GraphicsDevice::CreateDescriptorPools)
 class Device {
 public:
     /// What the NVN device supports (Feature_*)
@@ -24,7 +24,7 @@ static_assert(NN_OFFSETOF(Device, isInitialized) == 0x3008);
 static_assert(NN_OFFSETOF(Device, features) == 0x300c);
 static_assert(sizeof(Device) == 0x3018);
 
-/// The NVN device's features (Device::Feature_*) (gfx_device_features)
-GUEST_REPLACE(gfx_device_features) u32 GetDeviceFeatures(const NvnDeviceObject* pNvnDevice);
+/// The NVN device's features (Device::Feature_*)
+GUEST_REPLACE() u32 GetDeviceFeatures(const NvnDeviceObject* pNvnDevice);
 
 }  // namespace nn::gfx

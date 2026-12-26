@@ -16,7 +16,8 @@ namespace gsys {
 /// Names of files
 using FoliageNames = agl::utl::ParamValueList<const char*>;
 
-// ---- The foliage load's resource bindings (vegetation_res_lists_load) -----------------------------------------------
+// ---- The foliage load's resource bindings (gsys::VegetationManager::LoadResLists)
+// -----------------------------------------------
 //
 // The load asks for its files through a batch of bindings it keeps on its stack: a reference (8 bytes, in the
 // manager's lists or made in a heap) takes a node of the batch, the node an entry, and the entry's binder asks the
@@ -51,9 +52,9 @@ static_assert(sizeof(FoliageResPath) == 0x10);
 // The engine's binder of a resource (0x20 bytes): its ticket while the file loads, then the resource
 struct FoliageResBinder {
     // The load of the path asked for, unless the binder holds a resource already (f_801b4870)
-    GUEST_CALL(res_binder_request) void Request(const FoliageResPath& path);
+    GUEST_CALL() void Request(const FoliageResPath& path);
     // Waits for the ticket of a binder that loads, then makes the resource's load final (f_801ac7e0)
-    GUEST_CALL(res_binder_wait) void Wait();
+    GUEST_CALL() void Wait();
 
     u32 state = 0;                                // +0x00
     u32 reserved04 = 0;
@@ -84,7 +85,7 @@ static_assert(sizeof(FoliageResRef) == 0x8);
 struct FoliageResBindNode {
     // The node let go: its entry's count down (the last one waits for the entry's ticket and releases its resource),
     // the node back to the batch (f_80a6a7c0)
-    GUEST_CALL(res_bind_node_release) void Release();
+    GUEST_CALL() void Release();
 
     FoliageResRef* pOwner = nullptr;          // +0x00
     FoliageResBindEntry* pEntry = nullptr;    // +0x08
@@ -99,8 +100,8 @@ struct FoliageResBatch {
 
     // Its arrays and rings made empty (f_80fd72f0), and let go: the entries' tickets waited for and their resources
     // released (f_8071d890)
-    GUEST_CALL(res_bind_batch_init) void Init();
-    GUEST_CALL(res_bind_batch_finalize) void Finalize();
+    GUEST_CALL() void Init();
+    GUEST_CALL() void Finalize();
 
     // The reference takes a node (it keeps its own) and the node a free entry; the entry's first node asks for the
     // path
@@ -171,8 +172,8 @@ struct FoliageFileList {
 
     // The folder's files found and asked for, with the heap (f_8037f030); their handles unloaded (kept: left to a
     // later load of the same files) and the list let go (f_801a9790)
-    GUEST_CALL(res_file_list_load) void Load(sead::Heap* pHeap);
-    GUEST_CALL(res_file_list_release) void Release(bool keep);
+    GUEST_CALL() void Load(sead::Heap* pHeap);
+    GUEST_CALL() void Release(bool keep);
 
     const char* pFolder = nullptr;      // +0x00
     const char* pExtension = nullptr;   // +0x08
@@ -189,7 +190,7 @@ struct VegetationManager;
 
 // The impostor info file's records written to the node tree's member (a ShootBranch's when isBranch); false when the
 // file is not of version 2 (f_80cb2690)
-GUEST_CALL(vegetation_impostor_info_pack) bool PackImpostorInfo(agl::ShaderStorageBlock* const* ppNodeTree,
+GUEST_CALL() bool PackImpostorInfo(agl::ShaderStorageBlock* const* ppNodeTree,
                                                                  VegetationManager* pManager,
                                                                  engine::res::BinaryResource* pInfo, s32 member,
                                                                  bool isBranch);

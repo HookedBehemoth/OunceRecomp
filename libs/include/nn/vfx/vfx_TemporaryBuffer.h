@@ -18,10 +18,10 @@ public:
     static constexpr u64 ViewBlockSize = 0x210;
 
     /// copyCount copies in a part of a memory pool (the game's also takes a name, which it does not use)
-    GUEST_REPLACE(vfx_buffer_init) void Init(const nn::gfx::Device* pDevice, nn::gfx::MemoryPool* pMemoryPool, u32 poolType, s64 poolOffset, u64 size, s32 copyCount,
+    GUEST_REPLACE() void Init(const nn::gfx::Device* pDevice, nn::gfx::MemoryPool* pMemoryPool, u32 poolType, s64 poolOffset, u64 size, s32 copyCount,
               u32 usage);
     /// f_812bcca0
-    GUEST_REPLACE(vfx_temporary_buffer_finalize) void Finalize();
+    GUEST_REPLACE() void Finalize();
     bool IsValid() const { return m_IsValid == 1; }
     void Release() {}   // vfx_ring_buffer_release: ends a Map
     u8* Map(s32 copy) const;
@@ -82,7 +82,7 @@ struct CoreMemoryPool {
 
     /// Over the memory, labelled with the name. Its role is Shared: the CPU's setters and the compute programs write
     /// Vfx's buffers, and the CPU reads some back
-    GUEST_REPLACE(vfx_memory_pool_init) void Init(const nn::gfx::Device* pDevice, u32 poolProperty, u8* pMemory, u64 size, const char* pName);
+    GUEST_REPLACE() void Init(const nn::gfx::Device* pDevice, u32 poolProperty, u8* pMemory, u64 size, const char* pName);
 };
 static_assert(NN_OFFSETOF(CoreMemoryPool, info) == 0x120);
 

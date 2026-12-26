@@ -123,6 +123,6 @@ static_assert(NN_OFFSETOF(EnvCa8View, bilateralEdgeKernel) == 0x328);
 static_assert(NN_OFFSETOF(EnvCa8View, bilateralSlice) == 0x348);
 
 /// f_80493950: the record's exposure and tone curve blocks of one view (EnvCa8::Update)
-GUEST_REPLACE(blocks_tone_curve) void UpdateToneCurve(EnvCa8View& object, u32 viewIndex);
+GUEST_REPLACE() void UpdateToneCurve(EnvCa8View& object, u32 viewIndex);
 
 }  // namespace gsys

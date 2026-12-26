@@ -212,14 +212,14 @@ struct LightProbeStorage {
     const LightProbeMeta* pMeta;                 // +0x3b0
 
     /// False when it was made before, and (all undone) when there is no memory or a count is 0
-    GUEST_REPLACE(gpu_calc_block_create) bool Create(const LightProbeStorageSetup& setup, sead::Heap* pHeap);
+    GUEST_REPLACE() bool Create(const LightProbeStorageSetup& setup, sead::Heap* pHeap);
     /// Undoes Create: the levels' arrays, the requests, the memory and the cells given back, the made flag cleared
-    GUEST_CALL(gpu_calc_block_finalize) void Finalize();
+    GUEST_CALL() void Finalize();
     /// A frame's start: the requests a frame older, the places of those due given back (the probes' thread told of
     /// each), the cells into the other copy of their block
-    GUEST_REPLACE(probe_calc_stream_write) void Update();
+    GUEST_REPLACE() void Update();
     /// A loaded cell's probes and nodes into their places (the probes' thread; the second argument unused)
-    GUEST_REPLACE(probe_bake_records_write) void WriteCell(const LightProbeFile* pUnused, const LightProbeCellData& cell,
+    GUEST_REPLACE() void WriteCell(const LightProbeFile* pUnused, const LightProbeCellData& cell,
                                                            const LightProbeFile& file);
 
 private:

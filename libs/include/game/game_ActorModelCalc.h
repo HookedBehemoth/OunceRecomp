@@ -1,5 +1,5 @@
 #pragma once
-// The actor's model calc of the frame (actor_model_calc): which of its parts run (the calc flags of the frame), the
+// The actor's model calc of the frame (game::CalcActorModel): which of its parts run (the calc flags of the frame), the
 // components' steps, its state request, the model switch and the actor's post-calc (f_800c34e0's)
 
 #include "engine/engine_Boundary.h"
@@ -36,7 +36,7 @@ struct ActorCalcFlags {
 };
 static_assert(NN_OFFSETOF(ActorCalcFlags, pTable) == 0x10);
 
-/// actor_model_calc's argument (its callers': actor_calc_main, actor_baseproc_post_phys_job)
+/// game::CalcActorModel's argument (its callers': actor_calc_main, actor_baseproc_post_phys_job)
 struct ActorCalcArgs {
     f32 altStep;                    // +0x0: passed on after the rate (the frame timer's frameTime in its place)
     f32 rate;                       // +0x4: the components' step (the frame timer's stepRatio in its place)
@@ -52,22 +52,22 @@ struct ActorCalcRates {
 };
 
 /// The actor's model calc of the frame
-GUEST_REPLACE(actor_model_calc) void CalcActorModel(ActorFadeOwner& actor, const ActorCalcArgs& args);
+GUEST_REPLACE() void CalcActorModel(ActorFadeOwner& actor, const ActorCalcArgs& args);
 
 // The game's functions it calls (the request functions' kinds: see ActorFadeOwner::requestState)
-GUEST_CALL(actor_post_calc) void CalcActorPost(ActorFadeOwner& actor, const ActorCalcArgs& args);
+GUEST_CALL() void CalcActorPost(ActorFadeOwner& actor, const ActorCalcArgs& args);
 
 /// A request to delete the actor, to sleep, to stop, each for a reason (kind): whether it is the first (of A: whether it is
 /// one now). The proc threads look at them later. A is refused while the actor has uses of the kind's sort
-GUEST_REPLACE(actor_request_a) bool RequestActorA(ActorFadeOwner& actor, s32 kind);
-GUEST_REPLACE(actor_request_b) bool RequestActorB(ActorFadeOwner& actor, s32 kind);
-GUEST_REPLACE(actor_request_c) bool RequestActorC(ActorFadeOwner& actor, s32 kind);
+GUEST_REPLACE() bool RequestActorA(ActorFadeOwner& actor, s32 kind);
+GUEST_REPLACE() bool RequestActorB(ActorFadeOwner& actor, s32 kind);
+GUEST_REPLACE() bool RequestActorC(ActorFadeOwner& actor, s32 kind);
 /// B, left in the request word of an active actor whose body defers requests
-GUEST_REPLACE(actor_request_d) bool RequestActorD(ActorFadeOwner& actor, s32 kind);
+GUEST_REPLACE() bool RequestActorD(ActorFadeOwner& actor, s32 kind);
 
 /// An event left for the actor by its hash, with a value (a later one replaces it); nothing for an actor this thread may not
 /// use now, or for one that sleeps (state 3 or 6) and does not listen then. Whether it was left
-GUEST_REPLACE(actor_event_send) bool SendActorEvent(ActorFadeOwner& actor, u32 hash, s32 value);
+GUEST_REPLACE() bool SendActorEvent(ActorFadeOwner& actor, u32 hash, s32 value);
 /// Takes an event: whether there was one
 bool TakeActorEvent(ActorFadeOwner& actor, u32 hash);
 /// The event that shows the model again, taken, and EventSent with it (actor_calc_sync_flag)
@@ -519,7 +519,7 @@ struct ActorLinkedPartB {
     u8 reserved000[0x37];
     ActorLinkedPartBFlag flags;                         // +0x037
     u8 reserved038[0x5b8 - 0x38];
-    ActorOpaqueComponent copyTarget[1];                 // +0x5b8: actor_part_b_apply's
+    ActorOpaqueComponent copyTarget[1];                 // +0x5b8: game::ApplyLinkedPartB's
     u8 reserved5b9[0x7d0 - 0x5b9];
     ActorLinkedPartState state;                         // +0x7d0
     u8 reserved7d8[0x7f4 - 0x7d8];
@@ -584,16 +584,16 @@ void ResetModelSwitch(ActorModelSwitch& modelSwitch);
 void CalcComponent220(ActorComponent220& component);
 
 // The components' steps (the game's)
-GUEST_CALL(actor_part_list_step_a) void StepPartListA(ActorPartList* pParts);
-GUEST_CALL(actor_part_list_step_b) void StepPartListB(ActorPartList* pParts);
-GUEST_CALL(actor_part_list_step_c) void StepPartListC(ActorPartList* pParts);
-GUEST_CALL(actor_part_list_step_d) void StepPartListD(ActorPartList* pParts);
-GUEST_CALL(actor_part_list_step_e) void StepPartListE(ActorPartList* pParts);
-GUEST_CALL(actor_component200_calc) void CalcComponent200(ActorComponent200* pComponent, const ActorCalcRates* pRates);
-GUEST_CALL(actor_component420_calc) void CalcComponent420(ActorOpaqueComponent* pComponent, const ActorCalcRates* pRates);
-GUEST_CALL(actor_event_link_event) ActorLinkEvent GetEventLinkEvent(ActorEventLink* pLink);
-GUEST_CALL(actor_part_b_apply) void ApplyLinkedPartB(ActorOpaqueComponent* pTarget);
-GUEST_CALL(actor_link_unit_view_bit0) void UpdateActorLinkUnit(ActorLinkUnits* pUnits, ActorRecord* pRecord);
-GUEST_CALL(actor_model_state_update) void UpdateActorModelState(ActorFadeModel* pModel, const ActorCalcRates* pRates);
+GUEST_CALL() void StepPartListA(ActorPartList* pParts);
+GUEST_CALL() void StepPartListB(ActorPartList* pParts);
+GUEST_CALL() void StepPartListC(ActorPartList* pParts);
+GUEST_CALL() void StepPartListD(ActorPartList* pParts);
+GUEST_CALL() void StepPartListE(ActorPartList* pParts);
+GUEST_CALL() void CalcComponent200(ActorComponent200* pComponent, const ActorCalcRates* pRates);
+GUEST_CALL() void CalcComponent420(ActorOpaqueComponent* pComponent, const ActorCalcRates* pRates);
+GUEST_CALL() ActorLinkEvent GetEventLinkEvent(ActorEventLink* pLink);
+GUEST_CALL() void ApplyLinkedPartB(ActorOpaqueComponent* pTarget);
+GUEST_CALL() void UpdateActorLinkUnit(ActorLinkUnits* pUnits, ActorRecord* pRecord);
+GUEST_CALL() void UpdateActorModelState(ActorFadeModel* pModel, const ActorCalcRates* pRates);
 
 }  // namespace game

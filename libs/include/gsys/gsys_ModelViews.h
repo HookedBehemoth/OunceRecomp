@@ -158,7 +158,7 @@ struct QueryBlock : QueryBlockHead, agl::cull::OcclusionQueryReports {
 
     /// Its own report memory, `rows` rows of `slots` reports, none issued, in a GPU memory block of the heap (null:
     /// the thread's current heap) (gsys_ModelInstanceInit.cpp)
-    GUEST_REPLACE(occlusion_query_alloc) void Allocate(sead::Heap* pHeap, s32 rows, s32 slots);
+    GUEST_REPLACE() void Allocate(sead::Heap* pHeap, s32 rows, s32 slots);
     /// The report buffer (+0x50) made anew over the reports' range: the one it had finalized, each counted as the render
     /// manager's query buffers (inlined where the engine makes it)
     void MakeBuffer();
@@ -301,13 +301,13 @@ struct ModelInstance {
 
     /// The instance's opacity (the shape block's member 9) into its next copy; InstanceClassBit::SeeThrough under 1,
     /// else Opaque, and ModelInstanceFlag::kContext under 1
-    GUEST_REPLACE(model_instance_opacity_set) void SetOpacity(f32 opacity);
+    GUEST_REPLACE() void SetOpacity(f32 opacity);
     /// A number from 0 to 1 of its own
     void SetSeed(f32 seed, const nn::g3d::ShapeMemberTable& table);
     /// The words of its baked lighting, (0, words, 0), into the bake files' instance row of its next copy
-    GUEST_REPLACE(model_instance_bake_words_set) void SetBakeWords(const BakeWords& words);
+    GUEST_REPLACE() void SetBakeWords(const BakeWords& words);
     /// SetBakeWords of BakeWords::None twice: no baked record
-    GUEST_REPLACE(model_instance_bake_words_reset) void ResetBakeWords();
+    GUEST_REPLACE() void ResetBakeWords();
 };
 static_assert(sizeof(ModelInstance) == 0x98);
 static_assert(NN_OFFSETOF(ModelInstance, pViewRecords) == 0x08);
@@ -550,17 +550,17 @@ static_assert(NN_OFFSETOF(ModelCubeFaceSet, pKeyLists) == 0x218);
 /// A block of `slots` query slots of the pool: the ring's next block, its slots from the cursor (from the start
 /// when they would pass the capacity; the pool marked overflowed where they reach what the GPU may still be reading),
 /// none issued, its report buffer made anew, issued this frame
-GUEST_REPLACE(cull_query_block_alloc) QueryBlock& AllocQueryBlock(QueryPool& pool, s32 slots);
+GUEST_REPLACE() QueryBlock& AllocQueryBlock(QueryPool& pool, s32 slots);
 /// The 64-bit report of a query's slot (its row and slot), its cache lines dropped first when its pool is CPU-cached;
 /// whether it is not zero
-GUEST_REPLACE(cull_query_result_read) bool ReadQueryResult(const QueryBlock& block, u64& result, s32 row, s32 slot);
+GUEST_REPLACE() bool ReadQueryResult(const QueryBlock& block, u64& result, s32 row, s32 slot);
 /// With ModelInstanceFlag::kLodChanged: the LOD nibbles (+0x6c) into the shape block's member 8 of the instance's
 /// current copy, flushed, that copy's members marked current and the others outdated, the flag cleared
-GUEST_REPLACE(cull_instance_lod_flush) void FlushInstanceLod(ModelInstance& inst);
+GUEST_REPLACE() void FlushInstanceLod(ModelInstance& inst);
 
 /// The arena's cursor past the list's entries (0x28 bytes each), aligned to 64 bytes; the current core's low-water mark
 /// of what is left (a list with no entries: nothing)
-GUEST_REPLACE(cull_arena_commit) void CommitCullArena(const ModelVisibleList& list, s32 arena);
+GUEST_REPLACE() void CommitCullArena(const ModelVisibleList& list, s32 arena);
 
 void ChooseInstanceLod(InstanceViewRecord& rec, const LodQuery& query);
 void StoreModelInstanceLodNibble(ModelInstance& inst, u8 lod, u32 view, u32 parity);
@@ -572,10 +572,10 @@ u32 CullModelCubeFaces(ModelUnit& model, ModelCubeFaceSet& set, bool box);
 
 void TestModelSphereView(f32 viewZ, ModelViewRecord& rec, const f32 sphere[4], u32 cullFlags);
 /// The record's cascade bits (with its cascade test) from the view's sun shadow of the pipeline's shadow module
-GUEST_REPLACE(cull_cascade_mask_sphere)
+GUEST_REPLACE()
 void CalcModelCascadeMaskSphere(f32 screenSize, ModelViewRecord& rec, const SunShadowModule& shadows,
                                 const f32 sphere[4], u32 arena);
-GUEST_REPLACE(cull_cascade_mask_box)
+GUEST_REPLACE()
 void CalcModelCascadeMaskBox(f32 screenSize, ModelViewRecord& rec, const SunShadowModule& shadows, const f32 box[6],
                              u32 arena);
 /// The instances' cull's: the plane test inline, whatever the shadow's class functions
@@ -587,10 +587,10 @@ void CalcModelCascadeMaskInstance(f32 screenSize, ModelViewRecord& rec, const Su
 u32 CallModelInstancesView(u32 entry, const ModelUnit& model, ModelViewRecord& record, s32 count,
                            const RenderPipeline& pipeline, u32 flags, s32 arena);
 /// The entries the game reaches, libs' in the game's place: entry 79 and entry 111
-GUEST_REPLACE(cull_cpu_occlusion_reader) bool CullInstancesView79(const ModelUnit& model, ModelViewRecord& record,
+GUEST_REPLACE() bool CullInstancesView79(const ModelUnit& model, ModelViewRecord& record,
                                                                   s32 count, const RenderPipeline& pipeline, u32 flags,
                                                                   s32 arena);
-GUEST_REPLACE(cull_instances_view_e111) bool CullInstancesView111(const ModelUnit& model, ModelViewRecord& record,
+GUEST_REPLACE() bool CullInstancesView111(const ModelUnit& model, ModelViewRecord& record,
                                                                   s32 count, const RenderPipeline& pipeline, u32 flags,
                                                                   s32 arena);
 

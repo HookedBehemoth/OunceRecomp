@@ -46,7 +46,7 @@ belongs there only when no function that libs leaves to the game reads it.
 
 ### Known differences
 
-- `vfx_system_swap`: the heaps' pages (`x0+0x600->+0x1b8`): they are libs' `DefaultMemoryPoolHeap`, whose C++ virtual table the game's
+- `nn::vfx::System::Swap`: the heaps' pages (`x0+0x600->+0x1b8`): they are libs' `DefaultMemoryPoolHeap`, whose C++ virtual table the game's
   body cannot call, so only the port locks and swaps them. Open: whether game code that libs leaves to the game reaches
   these virtual functions (the getters `f_81277610` and `f_81277620` have 11 more callers).
 
@@ -56,7 +56,7 @@ A function whose game body makes a system call (a memory pool's creation, a wait
 `ounce statecmp` compares what its calls leave in two whole runs of a test, one from a commit before the port:
 
 ```sh
-ounce statecmp oot --label agl_memory_pool_create --ref <commit>^ --test kokiri \
+ounce statecmp oot --label agl::GPUMemBlockBase::CreateOwnPool --ref <commit>^ --test kokiri \
     --dump x0:0x40 --dump 'x0+0x10->:agl::MemoryPool' --follow 1:0x118
 ```
 

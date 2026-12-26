@@ -49,10 +49,10 @@ static_assert(sizeof(ResBinaryShaderArchiveData) == ResBinaryShaderArchiveData::
 
 class ResBinaryShaderArchive {
 public:
-    /// shader_sharcb_load: the code's pool (flags 0x62, a host pool) and buffer made on the first set-up, the file's
+    /// the code's pool (flags 0x62, a host pool) and buffer made on the first set-up, the file's
     /// words put in the host's order once, and its stage records' reflection lists made pointers (on the first set-up
     /// only when resolvePointers says so); true
-    GUEST_REPLACE(shader_sharcb_load) bool SetUp(bool resolvePointers);
+    GUEST_REPLACE() bool SetUp(bool resolvePointers);
 
     ResBinaryShaderArchiveData* pData = nullptr;
 };
@@ -64,19 +64,19 @@ public:
     static constexpr u32 CreateFlag_Bit2 = 1u << 2;   // m_Flags bit 0
     static constexpr u32 CreateFlag_Bit3 = 1u << 3;   // m_Flags bit 2
 
-    /// Its constructor (shader_archive_construct): in the disposers of the heap that holds it, with no archive and no program
-    GUEST_REPLACE(shader_archive_construct) void Construct();
-    /// sharcb_programs_build: the binary archive set up, its programs made from the heap (null: the thread's current
+    /// Its constructor: in the disposers of the heap that holds it, with no archive and no program
+    GUEST_REPLACE() void Construct();
+    /// the binary archive set up, its programs made from the heap (null: the thread's current
     /// heap), each program's variations built and given their kind, stage records and code address; then every program and
     /// variation marked to be made and resolved. The game sets the source archive up too when agl's source compile is on
     /// (no-shader-source-compile)
-    GUEST_REPLACE(sharcb_programs_build) void CreateWithOption(ResBinaryShaderArchiveData* pBinary, void* pSource,
+    GUEST_REPLACE() void CreateWithOption(ResBinaryShaderArchiveData* pBinary, void* pSource,
                                                                u32 flags, sead::Heap* pHeap);
-    /// sharcb_programs_destroy (the destructors' body): each program destroyed, the last first, and their memory freed; the
-    /// binary archive's code buffer and pool finalized and the archive forgotten; +0x44 cleared
-    GUEST_REPLACE(sharcb_programs_destroy) void Destroy();
-    /// The index of the program of the name, -1: none (shader_program_find_by_name)
-    GUEST_REPLACE(shader_program_find_by_name) s32 FindProgram(const char* const* ppName) const;
+    /// agl::ShaderProgramArchive::Destroy (the destructors' body): each program destroyed, the last first, and their
+    /// memory freed; the binary archive's code buffer and pool finalized and the archive forgotten; +0x44 cleared
+    GUEST_REPLACE() void Destroy();
+    /// The index of the program of the name, -1: none
+    GUEST_REPLACE() s32 FindProgram(const char* const* ppName) const;
     /// The program of the name, null: none
     const ShaderProgram* GetProgram(const char* const* ppName) const {
         const s32 index = FindProgram(ppName);

@@ -48,7 +48,7 @@ void Wait(DrawHolder& holder, u32 order) {
         .Barrier(takesL2 ? order | kTextures | nn::gfx::BarrierBit_InvalidateL2Cache : order | kTextures);
 }
 
-/// A level of the texture on the whole viewport (texture_mip_level_draw_2d)
+/// A level of the texture on the whole viewport (agl::record::DrawTextureLevel2d)
 void DrawTextureLevel(DrawHolder& holder, f32 level, const TextureDraw& draw) {
     constexpr u32 kVariation_Level = 2;
     const ShaderProgram& program = *GetSystemProgramVariations(SystemShaderProgram::Texture).GetVariation(kVariation_Level);

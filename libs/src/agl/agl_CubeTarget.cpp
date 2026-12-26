@@ -41,7 +41,7 @@ void ClearTargets(RenderBuffer& buffer) {
     buffer.SetRenderTargetDepth(nullptr);
 }
 
-/// The texture on the sphere mesh through the matrix, in the colour, with the bound program (agl_texture_sphere_draw's)
+/// The texture on the sphere mesh through the matrix, in the colour, with the bound program (agl::env::DrawTextureSphere's)
 void DrawTextureSphereWith(DrawHolder& holder, const ShaderProgram& program, TextureSamplerData& sampler,
                            const nn::util::MatrixRowMajor4x4f& matrix, const nn::util::Float4& color) {
     constexpr u8 kSwizzledBit = 1u << 0;
@@ -267,8 +267,8 @@ void ApplyBlurState(DrawHolder& holder) {
     record::Apply(state, holder);
 }
 
-/// A face of a cube's level, blurred in one direction: of a cube or of an array (cube_face_blur_draw; of an array
-/// cube_array_face_blur_draw)
+/// A face of a cube's level, blurred in one direction: of a cube or of an array (agl::env::DrawBlurredCubeFace; of an array
+/// agl::env::DrawBlurredArrayFace)
 void DrawBlurredFaceOf(DrawHolder& holder, bool isArray, f32 amount, TextureSamplerData& source, u32 cube, u32 level, u32 face,
                        const nn::util::Float2& direction) {
     constexpr u8 kSwizzledBit = 1u << 0;
@@ -325,7 +325,7 @@ void DrawBlurredArrayFace(f32 amount, DrawHolder& holder, TextureSamplerData& so
     DrawBlurredFaceOf(holder, true, amount, source, cube, level, face, direction == kDirection_Side ? kBlurSide : kBlurDown);
 }
 
-/// To the side into the temporary cube, then down into this one (cube_target_blur_with)
+/// To the side into the temporary cube, then down into this one
 void CubeTarget::BlurWith(DrawHolder& holder, TextureSamplerData& source, TextureSamplerData& temporary, u32 sourceCube, u32 sourceLevel,
                           u32 toCube, u32 toLevel, f32 amount) {
     for (u32 side = 0; side < kFaceCount; side++) {

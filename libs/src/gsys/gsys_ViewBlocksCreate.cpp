@@ -1,4 +1,4 @@
-// A view's uniform blocks, cameras and texture tables, made with the view (ubo_view_env_blocks_create). The objects are
+// A view's uniform blocks, cameras and texture tables, made with the view (gsys::CreateViewBlocks). The objects are
 // the engine's, made in place as its inlined constructors make them: the game's code reads them too.
 #include <new>
 

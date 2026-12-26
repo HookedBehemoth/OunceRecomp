@@ -20,14 +20,14 @@ enum class LinearDepthPoint : s32 {
     All = 5,           // all the sizes the entry asks for, made again
 };
 
-/// The half (isQuarter: the quarter) size, those of its depths the mask has; those not made yet are allocated (pass_nld_level)
-GUEST_REPLACE(pass_nld_level) void DrawReducedDepth(RenderPassConfig& config, agl::DrawHolder& holder, u32 viewSlot, DepthSizeFlag mask, bool usesSecondSampler, bool isQuarter,
+/// The half (isQuarter: the quarter) size, those of its depths the mask has; those not made yet are allocated
+GUEST_REPLACE() void DrawReducedDepth(RenderPassConfig& config, agl::DrawHolder& holder, u32 viewSlot, DepthSizeFlag mask, bool usesSecondSampler, bool isQuarter,
                       bool fromLinear);
-/// The sizes the view's entry asks for (pass_nld_levels)
-GUEST_REPLACE(pass_nld_levels) void DrawLinearDepths(RenderPassConfig& config, agl::DrawHolder& holder, u32 viewSlot);
+/// The sizes the view's entry asks for
+GUEST_REPLACE() void DrawLinearDepths(RenderPassConfig& config, agl::DrawHolder& holder, u32 viewSlot);
 /// The view's depths the point asks for, and the view's texture table slots of the full and half linear depth set to
-/// them (linear_depth_steps)
-GUEST_REPLACE(linear_depth_steps) void DrawLinearDepthSteps(RenderPipelineDeferred& deferred, agl::DrawHolder& holder,
+/// them
+GUEST_REPLACE() void DrawLinearDepthSteps(RenderPipelineDeferred& deferred, agl::DrawHolder& holder,
                                                            LinearDepthPoint point, RmViewRecord& view);
 
 }  // namespace gsys

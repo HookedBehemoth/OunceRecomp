@@ -54,7 +54,7 @@ f32 CalcCoverage(const CameraAlphaItem& item, const u8* pResults, const CameraAl
     return share > filled ? share : filled;
 }
 
-constexpr u32 kSetupFlags = 0x101;   // pass_rt_setup's: color 0 and depth, cleared
+constexpr u32 kSetupFlags = 0x101;   // agl::record::SetUpTargets's: color 0 and depth, cleared
 
 void DrawMesh(agl::DrawHolder& holder, const agl::IndexStream& mesh) {
     agl::record::DrawIndices(mesh, holder, mesh.primitive, 1);

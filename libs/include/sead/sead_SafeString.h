@@ -58,7 +58,7 @@ public:
     }
 
     /// SafeString::findIndex (f_809d78c0): where the string first holds the other, or -1
-    GUEST_REPLACE(sead_string_find_index) s32 findIndex(const SafeString& other) const {
+    GUEST_REPLACE() s32 findIndex(const SafeString& other) const {
         const s32 length = calcLength();
         const s32 otherLength = other.calcLength();
         for (s32 i = 0; i <= length - otherLength; ++i) {

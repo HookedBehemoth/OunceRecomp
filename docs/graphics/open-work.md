@@ -18,7 +18,7 @@ Graphics questions that are still open. What the game's functions are that libs 
 
 - **A name in neither `Tex` nor `UnifyTex`** (known: `Mt_Body_Item_Navigation_DestinationPoint_Rgh`).
   `texres_request_retry_dummy` gives `DummyTextureForEvent` (grey) only when the bind argument's byte +0x1d is set;
-  otherwise `g3d_res_bind_textures` stops at that name and every later texture of the file stays unbound. Who sets the byte
+  otherwise `agl::TexResMgr::BindResTextures` stops at that name and every later texture of the file stays unbound. Who sets the byte
   for model files is not read.
 
 ## Windows

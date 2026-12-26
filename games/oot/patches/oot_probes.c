@@ -51,7 +51,7 @@ uint32_t hos_movie_frames(uint64_t player);
    strict aliasing (ounce/builder host_fl, unlike the lifted code's -fno-strict-aliasing): the structs are may_alias. */
 #define GUEST(type, addr) ((type *)A64_PTR(addr))
 
-/* display_scale_mode_select's configuration (f_806702e0): a scale table per profile, (x, y) for modes 0..2 */
+/* gsys::DisplaySettings::Update's configuration (f_806702e0): a scale table per profile, (x, y) for modes 0..2 */
 typedef struct __attribute__((may_alias)) { float mode[3][2]; } OotScaleTable;
 typedef struct __attribute__((may_alias)) {
     uint8_t _0[724];
@@ -61,7 +61,7 @@ typedef struct __attribute__((may_alias)) {
 } OotScaleConfig;
 _Static_assert(offsetof(OotScaleConfig, profile0) == 724 && offsetof(OotScaleConfig, profile1) == 724 + 520, "profiles");
 
-/* the graphics configuration dta_pool_config_read reads (f_836ce9d0, x19) */
+/* the graphics configuration gsys::SystemTask::Prepare reads (f_836ce9d0, x19) */
 typedef struct __attribute__((may_alias)) {
     uint8_t _0[1464];
     uint64_t rt_pool_size;   /* +1464: 0x13100000 as shipped */
@@ -107,7 +107,7 @@ uint32_t oot_display_refresh(uint64_t config) { return scene_mode(config, 0x100)
 
 /* The world frozen (test-only: the scenario's freeze and unfreeze, oot_scenario.c; DEVIATION(world-freeze)): both
    steps 0, so game logic runs each frame but advances nothing, and the actors still hand their models to the walk lists
-   (actor_model_calc), which skipping their update would empty. Taken at the global step, the frame's first divide, so
+   (game::CalcActorModel), which skipping their update would empty. Taken at the global step, the frame's first divide, so
    that a frame's two steps agree whenever the scenario asks (it asks in Link's update, mid-frame) */
 volatile int hos_oot_freeze_asked;
 static int frozen;
@@ -268,11 +268,11 @@ PATCH_AT(0x803ce170, word(0xa94026a8), before, none, hos_oot_freeze_wm_reset, as
 /* While frozen, the counters and the stack bytes a frame takes from what ran before it, so that the frozen world draws
    the same frame each time (DEVIATION(world-freeze)):
    - the foliage's frame count (FoliageCullContext +0x2a40, the foliage block's FrameCount, which its shaders sway the
-     plants by): cull_frame_begin adds one each frame; held, it adds one to the count of the freeze's first frame, so
+     plants by): gsys::FoliageCullContext::BeginFrame adds one each frame; held, it adds one to the count of the freeze's first frame, so
      each frozen frame is the one the game drew after the freeze. Taken in its caller (the virtual f_805879d0, x0 the
      context), which libs' port and the game's body (debug.orig) both pass through;
    - the game's stack images it uploads whole with bytes it never writes (no value of theirs is the game's; libs'
-     ports write 0 there, as libs' blocks_ssao_view and ubo_view_small_block_write do): ubo_shadow_cascade_write's
+     ports write 0 there, as libs' gsys::Ssao::UpdateView and agl::ViewFrustumCluster::WriteBlock do): ubo_shadow_cascade_write's
      camera-block m25 (0x4b0 bytes at sp+0x88, the local lights' 14 entries of 0x40 at +0x170 written only for the
      lights there); zeroed at its prologue's end */
 PATCH_AT(0x805879d4, word(0xaa0203e1), before, none, hos_oot_freeze_foliage, as(x0, ctx)) {   /* mov x1, x2 */
@@ -459,7 +459,7 @@ typedef struct __attribute__((may_alias)) { uint64_t vtable; uint8_t _0[8]; uint
 _Static_assert(offsetof(OotLifeActor, resource) == 16, "resource");
 typedef struct __attribute__((may_alias)) { uint8_t _0[88]; char name[8]; } OotActorResource;   /* "Player" for Link */
 _Static_assert(offsetof(OotActorResource, name) == 88, "name");
-typedef struct __attribute__((may_alias)) {   /* GameDataMgr: its bools, as f_8022d9c0 (gamedata_get_bool) reads them */
+typedef struct __attribute__((may_alias)) {   /* GameDataMgr: its bools, as f_8022d9c0 (hrhost::guest::GetGameDataBool) reads them */
     uint8_t _0[16];
     uint32_t bool_count;   /* +16 */
     uint8_t _1[4];

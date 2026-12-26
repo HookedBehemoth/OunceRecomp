@@ -123,7 +123,6 @@ u16 SamplerDesc::GetHash() const {
     return static_cast<u16>(~crc);
 }
 
-// sampler_desc_from_nvn
 void SamplerDesc::SetFromSampler(const nn::gfx::SamplerState* pSampler) {
     using nn::gfx::MinFilter;
     const nn::gfx::SamplerState& state = *pSampler;
@@ -258,7 +257,8 @@ void TextureSamplerData::Show(const TextureData& texture) {
     dirty |= Dirty_Texture;
 }
 
-// (gpu_mem_block_new, gpu_storage_cpu_flush, texture_sampler_set and the local texture's end are inlined in the game)
+// (agl::NewGPUMemBlock, agl::TextureData::FlushCpuCache, agl::TextureSamplerData::Show and the local texture's end are
+// inlined in the game)
 void TextureSamplerData::CreateRgba16Float(sead::Heap* pHeap, u16 width, u16 height) {
     constexpr u8 kSwizzle_Rgba[4] = {static_cast<u8>(nn::gfx::NvnTextureSwizzle::R), static_cast<u8>(nn::gfx::NvnTextureSwizzle::G),
                                      static_cast<u8>(nn::gfx::NvnTextureSwizzle::B), static_cast<u8>(nn::gfx::NvnTextureSwizzle::A)};

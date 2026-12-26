@@ -337,7 +337,6 @@ void SystemSettings::Initialize(sead::Heap* pHeap) {
     }
 }
 
-// gsys_arenas_reset
 void Arenas::Reset(bool split) {
     constexpr u32 kSplitAlignment = 0x40;
     const u32 size = split ? memorySize / Count & ~(kSplitAlignment - 1) : memorySize;

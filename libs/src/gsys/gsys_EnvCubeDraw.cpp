@@ -273,7 +273,7 @@ void FilterCube(CubeEntry& entry, agl::DrawHolder& holder) {
     agl::record::FreeTexture(pOwn);
 }
 
-/// pass_cubemap_filter_caller
+/// gsys::FilterCubeMap
 void Filter(CubeEntry& entry, agl::DrawHolder& holder) {
     if ((entry.pUnit->unitLinkPrev | entry.pUnit->unitLinkNext) == 0) return;
     if (!IsFilterTranslated(entry)) {

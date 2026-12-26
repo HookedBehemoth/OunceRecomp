@@ -238,11 +238,11 @@ struct GUEST_CLASS() ActorFadeOwner {
     GUEST_VIRTUAL(0xe8) void OnDeleteRefused();
     GUEST_VIRTUAL(0xf0) void OnSleepRequested(s32 kind);
     GUEST_VIRTUAL(0x100) void OnStopRequested(s32 kind);
-    /// the request of the frame for actor_request_a (true: one, its kind in *pKind)
+    /// the request of the frame for game::RequestActorA (true: one, its kind in *pKind)
     GUEST_VIRTUAL(0x118) bool GetRequestA(s32* pKind);
-    /// the same for actor_request_b
+    /// the same for game::RequestActorB
     GUEST_VIRTUAL(0x120) bool GetRequestB(s32* pKind);
-    /// the same for actor_request_d (actor_request_b while it sleeps)
+    /// the same for game::RequestActorD (game::RequestActorB while it sleeps)
     GUEST_VIRTUAL(0x128) bool GetRequestD(s32* pKind);
     /// told when the frame's flag 0xfd709f05 is not set, while awake
     GUEST_VIRTUAL(0x210) void OnCalcUnflagged();
@@ -272,7 +272,7 @@ struct GUEST_CLASS() ActorFadeOwner {
     sead::TreeMap<ActorEventKey, s32> events;   // +0x468
     nn::os::MutexType eventMutex;             // +0x488
     u32 flags4a8;                             // +0x4a8: bit 0: the record's link to update; 12: an event was sent or taken
-    u32 request;                              // +0x4ac: bits 0..1 the request function (actor_request_a..c), 2..5 its kind;
+    u32 request;                              // +0x4ac: bits 0..1 the request function (game::RequestActorA..c), 2..5 its kind;
                                               // 12..15 how many model units are linked
     u8 reserved4b0[0x518 - 0x4b0];
     u8 flags518;                              // +0x518: bits 0..3: a model-only frame still checks ActorCalcFlag::Skip
@@ -349,7 +349,7 @@ __attribute__((weak)) extern const ActorFadeGameState* const s_pActorFadeGameSta
 
 /// The fade's step of the frame: the target mode moves the fade toward the parameter's target, the visibility mode
 /// toward the blocks' coverage (and writes the blocks' transforms every eighth frame while it fades), the delegated
-/// mode only writes the blocks (actor_model_fade_update_delegated); then the model's alpha (actor_model_fade_update)
-GUEST_REPLACE(actor_model_fade_update) void UpdateActorModelFade(ActorModelFade& fade, const f32& frameRate);
+/// mode only writes the blocks (actor_model_fade_update_delegated); then the model's alpha
+GUEST_REPLACE() void UpdateActorModelFade(ActorModelFade& fade, const f32& frameRate);
 
 }  // namespace game

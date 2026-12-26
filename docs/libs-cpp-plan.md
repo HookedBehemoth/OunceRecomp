@@ -82,13 +82,13 @@ All of them, with their addresses: the `guest_call` rows of `work/oot/boundary.t
 
 | Area | Calls | In a frame (how often: kokiri; hyrule_field) | Seldom or loading | Not seen there | Instructions | What stands in the way |
 |---|---|---|---|---|---|---|
-| The actors' step | 15 | 10 (287; 155) | 2 | 3 | 12,011 | `actor_model_state_update` (6,482 instructions) writes models and materials: nothing. `actor_post_calc` (3,051) is the actor's own step. The part lists, the components and the bodies' velocities reach the physics, the sound and the game data, which libs does not hold |
+| The actors' step | 15 | 10 (287; 155) | 2 | 3 | 12,011 | `game::UpdateActorModelState` (6,482 instructions) writes models and materials: nothing. `game::CalcActorPost` (3,051) is the actor's own step. The part lists, the components and the bodies' velocities reach the physics, the sound and the game data, which libs does not hold |
 | The placements' models | 9 | 4 (24; 134) | 5 | 0 | 2,348 | The queue and the effect links need the memory and the resources |
 | The frame's passes | 60 | 0 (0; 0) | 10 | 50 | 5,923 | Nothing for those that draw. The emission's ray cast rests on the physics' queries |
 | The pipeline's making | 44 | 1 (1; 9) | 30 | 13 | 6,197 | The memory: nearly all of them allocate |
-| The frame loop and the system | 21 | 6 (6; 6) | 12 | 3 | 1,813 | `frame_app_messages` and the task manager start the game's own tasks |
+| The frame loop and the system | 21 | 6 (6; 6) | 12 | 3 | 1,813 | `agl::HandleAppMessages` and the task manager start the game's own tasks |
 | The memory | 19 | 1 (0; 3) | 15 | 3 | 3,025 | Its state is the game's: both sides allocate from the same heaps, so a port replaces the heap classes (`GUEST_REPLACE`), not only the calls |
-| The resources | 30 | 5 (1; 12) | 16 | 9 | 7,904 | The memory (also `resource_handle_resource`, which the bake lights' and other areas' ports call). The loading threads' jobs run the game's own readers |
+| The resources | 30 | 5 (1; 12) | 16 | 9 | 7,904 | The memory (also `engine::res::Handle::GetResource`, which the bake lights' and other areas' ports call). The loading threads' jobs run the game's own readers |
 | The foliage's making | 15 | 0 (0; 0) | 11 | 4 | 1,768 | The memory and the resources |
 | The terrain's streaming | 13 | 0 (0; 0) | 5 | 8 | 1,650 | The memory. The three polish passes draw: nothing |
 | Byml and parameters | 6 | 0 (0; 0) | 5 | 1 | 654 | Nothing: `agl_Parameter.h` reads byml already |
@@ -100,13 +100,13 @@ All of them, with their addresses: the `guest_call` rows of `work/oot/boundary.t
 
 Those of a frame, the most frequent first:
 
-- The actors' step: `actor_model_state_update`, `actor_post_calc`, `actor_component200_calc`, `actor_component420_calc`, `actor_part_b_apply`, `actor_part_list_step_a`, `actor_part_list_step_b`, `actor_part_list_step_c`, `actor_part_list_step_d`, `actor_part_list_step_e`.
-- The placements' models: `vfx_elink_preactor_add`, `actor_preactor_bakes_update`, `actor_preactor_info_loaded`, `actor_preactor_type_model`.
-- The pipeline's making: `cull_group_node_add`.
-- The frame loop and the system: `frame_app_messages`, `frame_proc_calc`, `frame_proc_reset`, `frame_task_mgr_pre`, `frame_variable_refresh`, `sead_method_tree_call`.
-- The memory: `sead_frame_heap_create_b`.
-- The resources: `resource_handle_extension_get`, `zstd_get_frame_header`, `resource_mgr_update`, `sead_file_device_try_close`, `zstd_decompress_multi_frame`.
-- The C++ library: `std_cxx_atomic_notify_all`.
+- The actors' step: `game::UpdateActorModelState`, `game::CalcActorPost`, `game::CalcComponent200`, `game::CalcComponent420`, `game::ApplyLinkedPartB`, `game::StepPartListA`, `game::StepPartListB`, `game::StepPartListC`, `game::StepPartListD`, `game::StepPartListE`.
+- The placements' models: `game::PreActorSlotObserver::Add`, `game::PreActorBakes::Update`, `game::PreActorRenderInfo::IsLoadFinished`, `game::PlacementManager::GetTypeModel`.
+- The pipeline's making: `gsys::ModelGroup::AddNode`.
+- The frame loop and the system: `agl::HandleAppMessages`, `agl::DisplayFrame::ProcCalc`, `agl::DisplayFrame::ProcReset`, `sead::TaskMgr::BeforeFrame`, `agl::DisplayFrame::RequestRefreshRate`, `engine::sead_method_tree_call`.
+- The memory: `engine::res::MakeFrameHeap`.
+- The resources: `engine::res::GetPackExtension`, `sead::GetZstdFrameHeader`, `hrhost::guest::UpdateResourceMgr`, `sead::FileDevice::TryClose`, `sead::DecompressZstdFrames`.
+- The C++ library: `engine::AtomicNotifyAll`.
 
 The run's log counts them (`frame spine: call back`, `libs/src/guest/guest_CallCounts.cpp`).
 

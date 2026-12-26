@@ -20,7 +20,7 @@ __attribute__((weak)) extern const SinCosSample cSinCosTable[];
 
 /// The rotation by the angle indices (2^32 a turn) about x, then y, then z, from the table; no translation (sead's
 /// Matrix34 makeRIdx)
-GUEST_REPLACE(sead_mtx34_make_r_idx) void MakeRotationIdx(nn::util::MatrixRowMajor4x3f* pOut, u32 x, u32 y, u32 z);
+GUEST_REPLACE() void MakeRotationIdx(nn::util::MatrixRowMajor4x3f* pOut, u32 x, u32 y, u32 z);
 
 inline nn::util::MatrixRowMajor4x3f MakeRotationIdx(u32 x, u32 y, u32 z) {
     nn::util::MatrixRowMajor4x3f out;

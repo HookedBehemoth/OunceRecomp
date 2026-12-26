@@ -46,6 +46,6 @@ static_assert(NN_OFFSETOF(ThreadRequestLog, pathCount) == 0x1910);
 __attribute__((weak)) extern const nn::os::TlsSlot s_RequestLogSlot;
 
 /// Keeps the path's hash in the thread's log, when it has one
-GUEST_REPLACE(texres_note_requested_path) void NoteRequestedPath(const sead::SafeString& path);
+GUEST_REPLACE() void NoteRequestedPath(const sead::SafeString& path);
 
 }  // namespace agl

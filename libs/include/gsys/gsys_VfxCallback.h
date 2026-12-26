@@ -254,7 +254,7 @@ struct VfxGsysState {
     PointerRing<const nn::util::Float4> points;          // +0xf2e8: the points posted since the last update
 
     /// f_8048fee0: fills a view's block
-    GUEST_REPLACE(blocks_effects_view) void UpdateViewBlock(u32 viewIndex, const RmViewShadowWords* pLightSet, const EnvView& view);
+    GUEST_REPLACE() void UpdateViewBlock(u32 viewIndex, const RmViewShadowWords* pLightSet, const EnvView& view);
 
 private:
     void UpdateMatrixHistory(VfxViewBlock& block, const EnvCameraRecord& camera, f32 frameStep);
@@ -443,7 +443,7 @@ public:
     bool CheckRendererDraw(nn::vfx::Renderer* pRenderer, nn::vfx::RenderInfo& info) override;
     void OnProgramBind(nn::gfx::CommandBuffer*, nn::vfx::Renderer*, void*, nn::vfx::RenderInfo&) override {}
     void OnProgramBindArgs(nn::gfx::CommandBuffer*, nn::vfx::Renderer*, void*, nn::vfx::CallbackDrawArgs&) override {}
-    GUEST_REPLACE(vfx_gsys_renderer_bind) void OnRendererBind(nn::gfx::CommandBuffer* pCmd, nn::vfx::Renderer* pRenderer,
+    GUEST_REPLACE() void OnRendererBind(nn::gfx::CommandBuffer* pCmd, nn::vfx::Renderer* pRenderer,
                                                               nn::vfx::RenderInfo& info) override;
     void OnRendererBindArgs(nn::gfx::CommandBuffer*, nn::vfx::Renderer*, s32, u64, nn::vfx::CallbackDrawArgs&) override {}
     void OnPassBind(nn::gfx::CommandBuffer* pCmd, nn::vfx::Renderer* pRenderer, s32 drawPass, u64 passBit,

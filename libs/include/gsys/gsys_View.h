@@ -232,7 +232,7 @@ void WriteViewCameraMembers(const RenderViewCamera& camera, const nn::util::Matr
 /// Copies members srcFirst..srcLast of one block to another's members from dstFirst
 void CopyBlockMembers(const agl::UniformBlock& src, const agl::UniformBlock& dst, const BlockMemberCopyArgs& args);
 void WriteViewBlockClocks(const agl::UniformBlock& block, const SceneClocks& clocks, u32 frameCounter);
-/// Copies the main view's clock phases into another view's block (ubo_view_pool_write, ubo_view_camera_write).
+/// Copies the main view's clock phases into another view's block (gsys::RmViewRecord::WriteViewPool, ubo_view_camera_write).
 /// UpdateViewPoolClocks takes view 0's record past the count; the main view itself is left alone.
 void CopyViewClocks(const agl::UniformBlock& mainBlock, const agl::UniformBlock& viewBlock);
 void UpdateViewPoolClocks(const RenderViewCamera* pCameras, s32 cameraCount, u32 view);

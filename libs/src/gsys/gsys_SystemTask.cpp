@@ -1,4 +1,4 @@
-// gsys's system task's prepare (dta_pool_config_read): the graphics systems made at boot, in the game's order
+// gsys's system task's prepare (gsys::SystemTask::Prepare): the graphics systems made at boot, in the game's order
 #include "gsys/gsys_SystemTask.h"
 
 #include <cstring>
@@ -117,7 +117,7 @@ void SystemTask::Prepare() {
         pRenderer->pController = static_cast<u32>(controllerIndex) < controllers.count ? controllers.ppItems[controllerIndex] : nullptr;
     }
 
-    // The "Perf" item, each display's first and last: the GPU's times (perf_item_draw on the task)
+    // The "Perf" item, each display's first and last: the GPU's times (gsys::DrawGpuTimesItem on the task)
     auto* const pItem = static_cast<agl::lyr::LayerItem*>(agl::detail::AllocHeapMemory(pTaskHeap, sizeof(agl::lyr::LayerItem), kAlignment));
     sead::ConstructDisposer(reinterpret_cast<sead::IDisposer*>(pItem), nullptr, sead::DisposerNullHeap::HoldingHeap);
     pItem->call.method.function = reinterpret_cast<uintptr_t>(engine::addresses.pGpuTimesItemDraw);

@@ -233,7 +233,6 @@ void BuildVariations(ShaderProgram& program, const char* pName, const u8* pOptio
 
 }  // namespace
 
-// shader_sharcb_load
 bool ResBinaryShaderArchive::SetUp(bool resolvePointers) {
     constexpr nn::gfx::NvnMemoryPoolFlags CodePoolFlags = nn::gfx::NvnMemoryPoolFlags::CpuUncached |
                                                           nn::gfx::NvnMemoryPoolFlags::GpuCached |
@@ -294,7 +293,6 @@ bool ResBinaryShaderArchive::SetUp(bool resolvePointers) {
 
 __attribute__((weak)) extern const unsigned char s_ShaderProgramArchiveVirtuals[];
 
-// shader_archive_construct
 void ShaderProgramArchive::Construct() {
     auto* const pDisposer = reinterpret_cast<sead::IDisposer*>(disposer);
     sead::ConstructDisposer(pDisposer, nullptr, sead::DisposerNullHeap::HoldingHeap);
@@ -312,7 +310,6 @@ void ShaderProgramArchive::Construct() {
     sourceList78.setBuffer(0, nullptr);
 }
 
-// sharcb_programs_build
 void ShaderProgramArchive::CreateWithOption(ResBinaryShaderArchiveData* pBinary, void*, u32 createFlags,
                                             sead::Heap* pHeap) {
     constexpr u64 StageSlotOffsets[2] = {0, 0x10};   // stages[0], stages[1]
@@ -411,7 +408,6 @@ void ShaderProgramArchive::CreateWithOption(ResBinaryShaderArchiveData* pBinary,
     }
 }
 
-// sharcb_programs_destroy
 void ShaderProgramArchive::Destroy() {
     if (pSource != nullptr) engine::Fatal("agl: a shader archive with a source archive");   // DEVIATION(no-shader-source-compile)
     pSource = nullptr;

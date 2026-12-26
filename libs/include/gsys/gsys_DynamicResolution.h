@@ -116,15 +116,15 @@ struct GpuTimestampSet {
     void Clear(u32 index);
     /// Memory for 16 bytes a report times count times 3 ("agl::perf::GPUTimeStampArray"), a buffer over it, and each
     /// array's count reports (on the heap, null: the thread's), each at its 16 bytes of the memory in turn; an array
-    /// whose reports could not be had keeps its own, placed the same (agl_gpu_timestamp_array)
+    /// whose reports could not be had keeps its own, placed the same (gsys::GpuTimestampSet::Create)
     /// Made in its memory: its class, the arrays empty (agl_gpu_timestamp_set_construct)
     void Construct();
-    GUEST_REPLACE(agl_gpu_timestamp_array) void Create(s32 count, sead::Heap* pHeap);
+    GUEST_REPLACE() void Create(s32 count, sead::Heap* pHeap);
     /// The destructor's body: its table (top's first word), the three arrays' reports freed, the buffer finalized
     /// (not counted) and the memory block ended
-    GUEST_REPLACE(agl_gpu_timestamp_set_destruct) void Destruct();
-    /// Destruct, then the object's 0xc0 bytes given back (agl_gpu_timestamp_set_delete, its table's slot 1)
-    GUEST_REPLACE(agl_gpu_timestamp_set_delete) void Delete();
+    GUEST_REPLACE() void Destruct();
+    /// Destruct, then the object's 0xc0 bytes given back (gsys::GpuTimestampSet::Delete, its table's slot 1)
+    GUEST_REPLACE() void Delete();
 };
 static_assert(NN_OFFSETOF(GpuTimestampSet, top) == 0x08);
 static_assert(NN_OFFSETOF(GpuTimestampSet, end) == 0x38);
@@ -171,8 +171,8 @@ struct GpuTimes {
     f32 reserved70[4] = {};                 // (95, 2, 0.03 and 0.05 when made; no reader in the game)
 
     GpuTime& Get(u32 index) { return times[index < 2 ? index : 0]; }
-    /// The frame's turn: the time of the reports two frames back, and the sets passed on (gpu_times_update)
-    GUEST_REPLACE(gpu_times_update) void Update();
+    /// The frame's turn: the time of the reports two frames back, and the sets passed on
+    GUEST_REPLACE() void Update();
 };
 static_assert(NN_OFFSETOF(GpuTimes, flags) == 0x48);
 static_assert(NN_OFFSETOF(GpuTimes, frameCount) == 0x4c);
@@ -196,8 +196,8 @@ struct GpuTimesItemOwner {
 static_assert(NN_OFFSETOF(GpuTimesItemOwner, pSettings) == 0xd0);
 
 /// The "Perf" layer item, drawn before the layers (step 0) and after them (step 1): the default slots bound, the
-/// tiled cache, and the GPU's timestamps of the frame (perf_item_draw)
-GUEST_REPLACE(perf_item_draw) void DrawGpuTimesItem(GpuTimesItemOwner& owner, agl::lyr::LayerStep& step);
+/// tiled cache, and the GPU's timestamps of the frame
+GUEST_REPLACE() void DrawGpuTimesItem(GpuTimesItemOwner& owner, agl::lyr::LayerStep& step);
 
 /// A frame's state (0x588 bytes)
 struct DynamicResolutionFrame {

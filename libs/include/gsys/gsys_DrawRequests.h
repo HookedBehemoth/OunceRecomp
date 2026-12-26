@@ -33,8 +33,8 @@ struct DrawRequestQueue {
     u32 readCount = 0;                 // +0x1c
     sead::PtrArray<DrawRequest> taken{};   // +0x20
 
-    /// Takes the requests written so far and draws them in their order (prepare_requests)
-    GUEST_REPLACE(prepare_requests) void Draw(agl::DrawHolder& holder);
+    /// Takes the requests written so far and draws them in their order
+    GUEST_REPLACE() void Draw(agl::DrawHolder& holder);
 };
 static_assert(NN_OFFSETOF(DrawRequestQueue, pRequests) == 0x10);
 static_assert(NN_OFFSETOF(DrawRequestQueue, taken) == 0x20);

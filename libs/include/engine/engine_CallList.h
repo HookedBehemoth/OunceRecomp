@@ -226,11 +226,11 @@
     ENGINE_ADDRESS(pPlayPolicyOnetime) /* g3d's play policies, an animation frame's function (AnimFrameCtrl) */ \
     ENGINE_ADDRESS(pPlayPolicyLoop) \
     ENGINE_ADDRESS(pShaderCompileMutexFinalize) /* the shader compile lock's destructor (the exit's) */ \
-    ENGINE_ADDRESS(pGpuTimesItemDraw) /* perf_item_draw: the "Perf" layer item's method */ \
+    ENGINE_ADDRESS(pGpuTimesItemDraw) /* gsys::DrawGpuTimesItem: the "Perf" layer item's method */ \
     ENGINE_ADDRESS(pEmptyItemMethod) /* a layer item's method that does nothing */ \
-    ENGINE_ADDRESS(pLayer3dDrawMethod) /* layer_3d_draw_method: the 3D layer's item method, translated here (gsys::DrawLayer3D) */ \
+    ENGINE_ADDRESS(pLayer3dDrawMethod) /* gsys::DrawLayer3D: the 3D layer's item method, translated here */ \
     ENGINE_ADDRESS(pVfxNoCallback) /* the effects' callback before kind 4 that does nothing */ \
-    ENGINE_ADDRESS(pWaterEffectsWait) /* job_sync_water_wait: the effects' callback before the water (gsys::WaitForEffectLists) */ \
+    ENGINE_ADDRESS(pWaterEffectsWait) /* gsys::WaitForEffectLists: the effects' callback before the water */ \
     ENGINE_ADDRESS(pFoliageShapeDraw) /* draw_delegate_gate_slot58: the foliage drawer's shape draw (FoliageDrawer::DrawShape) */ \
     /* Code of the game that libs stores where the game's code calls it */ \
     ENGINE_ADDRESS(pGraphicsAllocate) /* the graphics library's allocator functions (nv::SetGraphicsAllocator's) */ \
@@ -240,7 +240,7 @@
     ENGINE_ADDRESS(pDevtoolsFree) \
     ENGINE_ADDRESS(pDevtoolsReallocate) \
     ENGINE_ADDRESS(pPresentThreadMethod) /* the Presentation Thread's member function (its delegate's) */ \
-    ENGINE_ADDRESS(pModelTextureChanged) /* model_texture_changed: translated here (gsys::OnModelTextureChanged) */ \
+    ENGINE_ADDRESS(pModelTextureChanged) /* gsys::OnModelTextureChanged: translated here */ \
     ENGINE_ADDRESS(pGraphicsDeviceNoOp) /* the graphics device's delegate's method, which does nothing */ \
 
 // Addresses in the game's image that its global offset table holds, one a line

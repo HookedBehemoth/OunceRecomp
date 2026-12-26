@@ -1,5 +1,5 @@
-# Hyrule Field left for Kakariko Village and entered again: the foliage's load (vegetation_res_lists_load,
-# cull_scene_blocks_init, the placement files, the parameter and task blocks) runs on each way in, and the field's foliage
+# Hyrule Field left for Kakariko Village and entered again: the foliage's load (gsys::VegetationManager::LoadResLists,
+# gsys::FoliageScene::Load, the placement files, the parameter and task blocks) runs on each way in, and the field's foliage
 # is drawn from what the second load made. The pictures are compared on hyrule_field's spot on the bridge after the
 # return, at noon
 wait_until in_play 60

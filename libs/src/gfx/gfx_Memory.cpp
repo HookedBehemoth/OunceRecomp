@@ -77,7 +77,6 @@ bool IsThere(const vk::MemoryPool* pPool, const char* pWhat) {
 
 }  // namespace
 
-// gfx_memory_pool_init
 void MemoryPool::Init(const Device*, const MemoryPoolInfoData& info, const PoolMaker& maker) {
     constexpr u32 NotNvnFlag = 0x10000;
     m_pHandle = &m_Pool;
@@ -88,7 +87,6 @@ void MemoryPool::Init(const Device*, const MemoryPoolInfoData& info, const PoolM
     m_IsInitialized = 1;
 }
 
-// gfx_memory_pool_map
 void* MemoryPool::Map() const {
     if (!IsThere(m_pHandle, "the CPU's address")) return nullptr;
     if (!m_pHandle->IsInitialized()) host::Fatal("gfx: the CPU's address of memory pool %p, which has ended", static_cast<const void*>(m_pHandle));
@@ -102,7 +100,6 @@ void MemoryPool::Finalize() {
     m_IsInitialized = 0;
 }
 
-// gfx_memory_pool_set_debug_label
 void MemoryPool::SetDebugLabel(const Device*, const char*) {}   // (f_812be270 labels it for a debugger: the renderer names a pool by its maker)
 
 void MemoryPool::Finalize(vk::MemoryPool* pPool) {
@@ -115,7 +112,6 @@ nvn::MemoryPoolFlags MemoryPool::GetFlags(const vk::MemoryPool* pPool) {
 
 u64 MemoryPool::GetGpuAddress(const vk::MemoryPool* pPool) { return IsThere(pPool, "the GPU address") ? pPool->GetGpuAddress() : 0; }
 
-// gfx_memory_pool_attach
 void MemoryPool::Attach(vk::MemoryPool* pNativePool, void* pMemory) {
     m_pHandle = pNativePool;
     m_pMemory = pMemory;

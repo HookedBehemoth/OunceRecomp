@@ -519,7 +519,7 @@ void TestSettingsParents() {
 }
 
 /// The points of the lens flares' occlusion, and a uniform block's layout of every member type: the bytes the game's
-/// functions (lens_flare_points_write, ubo_object_init, ubo_object_add_member) write under `re emu`
+/// functions (lens_flare_points_write, agl::UniformBlock::Declare, agl::UniformBlock::AddMember) write under `re emu`
 void TestLensFlarePoints() {
     using Points = gsys::LensFlareOcclusion::Points;
     struct Case {

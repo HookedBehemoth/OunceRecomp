@@ -2,7 +2,7 @@
 // a job taken by a thread (f_801b5b60, f_836e8be0, f_801bf3f0, f_836e8e80, f_801c2630, f_801be320, f_801c26c0,
 // f_80036550, f_80d98ff0, f_801b5590, f_801bf890, f_801bf640, f_801be400); a job queued
 // from its description (f_801bca90); whether this thread runs a job (f_80b7e970); the engine queue's own lock
-// (job_queue_lock_own, job_queue_unlock_own) and sead::Thread's send (sead_thread_send_message)
+// (engine::JobQueue::LockOwn, engine::JobQueue::UnlockOwn) and sead::Thread's send (engine::JobThread::SendThreadMessage)
 #include <initializer_list>
 
 #include "engine/engine_Job.h"

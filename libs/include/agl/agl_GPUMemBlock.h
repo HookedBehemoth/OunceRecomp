@@ -10,10 +10,12 @@
 #include "sead/sead_SafeString.h"
 
 // agl's GPU memory: an NVN memory pool with its CPU mapping (MemoryPool), the heap pools gsys allocates from
-// (MemoryPoolHeap, made by gpu_pool_create), and a block of such a pool (GPUMemBlockBase), as OoT's code lays them out:
+// (MemoryPoolHeap, made by agl::detail::MemoryPoolHeapGroup::CreateBlock), and a block of such a pool
+// (GPUMemBlockBase), as OoT's code lays them out:
 //  - f_834be840 initializes a MemoryPool: nvnMemoryPoolInitialize on +0x00, the nvnMemoryPoolMap pointer to +0x100,
 //    the NVN flags | 0x80000000 to +0x108, a serial to +0x10c;
-//  - gpu_pool_create makes a MemoryPoolHeap: its storage +0x18, block list +0x20 (node offset +0x34 = 0x20), size
+//  - agl::detail::MemoryPoolHeapGroup::CreateBlock makes a MemoryPoolHeap: its storage +0x18, block list +0x20 (node
+//  offset +0x34 = 0x20), size
 //    +0x38, its MemoryPool at +0x40 (whose owner +0x110 is the heap), its group's list nodes +0x158 and +0x168, a name
 //    at +0x178;
 //  - f_834bbc80 sets a block up: memory +0x08, pool +0x10, size +0x30, flag 8 at +0x3a, and links it into the heap.
@@ -34,16 +36,17 @@ namespace agl::detail {
 class MemoryPoolHeap;
 struct GPUMemLayoutAssert;
 
-/// What a pool is asked for (ubo_heap_block_alloc's, on its stack, for gpu_pool_create and f_834be840): the NVN flags,
-/// the unit a heap pool's blocks are counted in, whether the block may share a heap pool
+/// What a pool is asked for (agl::detail::MemoryPoolHeapMgr::AllocBlock's, on its stack, for
+/// agl::detail::MemoryPoolHeapGroup::CreateBlock and f_834be840): the NVN flags, the unit a heap pool's blocks are
+/// counted in, whether the block may share a heap pool
 struct MemoryPoolRequest {
     u64 nvnFlags = 0;      // +0x00: the low 32 bits (f_834be840 stores the 8 bytes, the high 4 then overwritten)
     u64 unit = 0;          // +0x08
     bool shares = false;   // +0x10
 };
 
-/// A block's memory attributes (agl_memory_pool_create's and ubo_heap_block_alloc's last word) that pick the pool's flags
-/// beyond the settings' masks (MemoryPoolFlagsOf)
+/// A block's memory attributes (agl::GPUMemBlockBase::CreateOwnPool's and agl::detail::MemoryPoolHeapMgr::AllocBlock's
+/// last word) that pick the pool's flags beyond the settings' masks (MemoryPoolFlagsOf)
 /// (the attribute words stay u32: the settings' masks and a block's kind hold bits these do not name)
 enum class MemoryAttribute : u32 {
     None = 0,
@@ -54,8 +57,8 @@ enum class MemoryAttribute : u32 {
     SyncEvents = 1u << 11,     // agl::driver::QueueArray(SyncEvent)'s words
 };
 NN_UTIL_ENUM_FLAGS(MemoryAttribute)
-/// The NVN flags of a pool for a block's attributes, as agl_memory_pool_create and ubo_heap_block_alloc compute them
-/// (agl_GPUMemBlock.cpp)
+/// The NVN flags of a pool for a block's attributes, as agl::GPUMemBlockBase::CreateOwnPool and
+/// agl::detail::MemoryPoolHeapMgr::AllocBlock compute them (agl_GPUMemBlock.cpp)
 u32 MemoryPoolFlagsOf(u32 attributes);
 
 /// An NVN memory pool and its CPU mapping.
@@ -81,7 +84,7 @@ public:
     void Initialize(void* pStorage, u64 size, const MemoryPoolRequest& request, const nn::gfx::PoolMaker& maker);
     /// The same with the builder's flags and the flags kept given apart (agl_GPUMemBlock.cpp)
     void Make(void* pStorage, u64 size, u32 builderFlags, u32 flags, const nn::gfx::PoolMaker& maker);
-    /// The fields after the NVN pool cleared, as agl_memory_pool_create clears them before it makes the pool
+    /// The fields after the NVN pool cleared, as agl::GPUMemBlockBase::CreateOwnPool clears them before it makes the pool
     void Reset() {
         m_pCpuAddress = nullptr;
         m_Flags = 0;
@@ -91,8 +94,8 @@ public:
     /// Its NVN pool finalized, the serial and Flag::Initialized cleared (the pool's end, inlined in the game)
     void Finalize();
 
-    /// A virtual pool of the size (dta_virtual_pool_create): no storage, the flags' kinds beyond the CPU's with Virtual and
-    /// CPU no access (0x201), the flags with Flag::Initialized, the next serial
+    /// A virtual pool of the size (agl::GPUMemBlockBase::CreateVirtualPool): no storage, the flags' kinds beyond the
+    /// CPU's with Virtual and CPU no access (0x201), the flags with Flag::Initialized, the next serial
     void MakeVirtual(u64 size, u32 flags);
     /// The flags word as it is (the NVN flags and Flag::Initialized)
     u32 GetFlags() const { return m_Flags; }
@@ -117,7 +120,8 @@ private:
 };
 static_assert(sizeof(MemoryPool) == 0x118);
 
-/// gpu_pool_create's flags: no sharing, and the peak kept (bits 1 and 3: the heap manager's, not read there)
+/// agl::detail::MemoryPoolHeapGroup::CreateBlock's flags: no sharing, and the peak kept (bits 1 and 3: the heap
+/// manager's, not read there)
 enum class MemoryPoolCreateFlag : u32 {
     None = 0,
     Private = 1u << 0,
@@ -133,16 +137,17 @@ enum class MemoryPoolHeapGroupFlag : u32 {
 };
 NN_UTIL_ENUM_FLAGS(MemoryPoolHeapGroupFlag)
 
-/// The heap pools of one heap (0x90 bytes, a sead::IDisposer: the heap's end destroys it), which gpu_pool_create carves
-/// blocks from
+/// The heap pools of one heap (0x90 bytes, a sead::IDisposer: the heap's end destroys it), which
+/// agl::detail::MemoryPoolHeapGroup::CreateBlock carves blocks from
 class MemoryPoolHeapGroup {
 public:
     using Flag = MemoryPoolHeapGroupFlag;
 
-    /// The group of the heap, listed among its disposers, with no pool (inlined in gpu_pool_group_lock)
+    /// The group of the heap, listed among its disposers, with no pool (inlined in
+    /// agl::detail::MemoryPoolHeapMgr::LockGroup)
     void Construct(sead::Heap* pHeap);
     /// Its pools finalized and destroyed, not freed, and itself out of its owner's list and of its heap's disposers
-    GUEST_REPLACE(gpu_pool_group_destruct) void Destruct();
+    GUEST_REPLACE() void Destruct();
     bool IsEmpty() const { return m_Pools.empty(); }
     void SetListed(bool isListed) { m_Flags = nn::util::WithFlags(m_Flags, Flag::Listed, isListed); }
 
@@ -153,15 +158,15 @@ public:
     /// Given back when the heap's lock is enabled
     void UnlockIfEnabled();
 
-    /// The block's range given back to its heap pool (gpu_pool_group_block_free): the pool unlinked, finalized and
+    /// The block's range given back to its heap pool: the pool unlinked, finalized and
     /// freed when it holds no block any more. Whether that left the group without a pool
-    GUEST_REPLACE(gpu_pool_group_block_free) bool FreeBlock(GPUMemBlockBase& block);
-    /// A block of the request's pool (gpu_pool_create), under the group's lock when the heap's is enabled: where the
+    GUEST_REPLACE() bool FreeBlock(GPUMemBlockBase& block);
+    /// A block of the request's pool, under the group's lock when the heap's is enabled: where the
     /// group and the request let it share and the flags do not forbid it, the pool of the request's NVN flags with room
     /// that has the fewest free units left; else a new pool of the size (at least the minimum, in pages) over storage of
     /// the heap, of one block, bumped blocks or a range heap's blocks (MemoryPoolHeap), added to the group's lists. With
     /// MemoryPoolCreateFlag::TrackPeak the group's most used bytes kept. Its low bit: whether the block got memory
-    GUEST_REPLACE(gpu_pool_create) u32 CreateBlock(GPUMemBlockBase& block, u64 poolSize, s32 poolAlignment, u64 size,
+    GUEST_REPLACE() u32 CreateBlock(GPUMemBlockBase& block, u64 poolSize, s32 poolAlignment, u64 size,
                                                    s32 alignment, u64 minPoolSize, const MemoryPoolRequest& request,
                                                    const char* pName, MemoryPoolCreateFlag flags);
 
@@ -183,7 +188,8 @@ private:
     friend struct GPUMemLayoutAssert;
 };
 
-/// The heap pools' owner's flags (bits 2 to 4 beyond these: gpu_pool_create's flags 2, 4 and 8)
+/// The heap pools' owner's flags (bits 2 to 4 beyond these: agl::detail::MemoryPoolHeapGroup::CreateBlock's flags 2, 4
+/// and 8)
 enum class MemoryPoolHeapMgrFlag : u8 {
     None = 0,
     OwnPools = 1u << 0,   // a block takes a pool of its own, made over memory of the block's heap right after the block's
@@ -191,26 +197,29 @@ enum class MemoryPoolHeapMgrFlag : u8 {
 };
 NN_UTIL_ENUM_FLAGS(MemoryPoolHeapMgrFlag)
 
-/// The gsys GPU heap's pools' owner (s_pMemoryPoolHeapMgr): the pool groups by heap (gpu_pool_group_lock finds them),
-/// how its blocks take pools, and a count of the pools made, each pool's serial
+/// The gsys GPU heap's pools' owner (s_pMemoryPoolHeapMgr): the pool groups by heap
+/// (agl::detail::MemoryPoolHeapMgr::LockGroup finds them), how its blocks take pools, and a count of the pools made,
+/// each pool's serial
 struct MemoryPoolHeapMgr {
     using Flag = MemoryPoolHeapMgrFlag;
-    /// Its flags' bits 2 to 4 are gpu_pool_create's flags 2, 4 and 8: shifted down by PoolFlagsShift, then masked
+    /// Its flags' bits 2 to 4 are agl::detail::MemoryPoolHeapGroup::CreateBlock's flags 2, 4 and 8: shifted down by
+    /// PoolFlagsShift, then masked
     static constexpr u8 PoolFlagsShift = 1;
     static constexpr MemoryPoolCreateFlag PoolFlagsOfMgr = static_cast<MemoryPoolCreateFlag>(0xeu);
 
-    /// The block memory of the size (the request's alignment and attributes, ubo_heap_block_alloc): with Flag::OwnPools
-    /// a pool of its own after the block's memory in the heap, else a block of a pool of the heap's group
-    /// (gpu_pool_create, which takes the name, the minimum pool size or else the owner's, and the pool flags beyond the
-    /// owner's bits). Whether the block got memory
-    GUEST_REPLACE(ubo_heap_block_alloc) bool AllocBlock(GPUMemBlockBase& block, sead::Heap* pHeap, u64 size, s32 alignment,
+    /// The block memory of the size (the request's alignment and attributes,
+    /// agl::detail::MemoryPoolHeapMgr::AllocBlock): with Flag::OwnPools a pool of its own after the block's memory in
+    /// the heap, else a block of a pool of the heap's group (agl::detail::MemoryPoolHeapGroup::CreateBlock, which takes
+    /// the name, the minimum pool size or else the owner's, and the pool flags beyond the owner's bits). Whether the
+    /// block got memory
+    GUEST_REPLACE() bool AllocBlock(GPUMemBlockBase& block, sead::Heap* pHeap, u64 size, s32 alignment,
                                                         u32 attributes, u64 minPoolSize, const char* pName, MemoryPoolCreateFlag poolFlags);
     /// The heap's group, found by its heap in the sorted list or made and added, locked when the heap's lock is enabled
-    /// (gpu_pool_group_lock; the owner's own lock +0x08 held meanwhile)
-    GUEST_REPLACE(gpu_pool_group_lock) MemoryPoolHeapGroup* LockGroup(sead::Heap* pHeap);
-    /// The heap's group taken out of the list and destroyed when it has no pool left (gpu_pool_group_remove_empty);
+    /// (agl::detail::MemoryPoolHeapMgr::LockGroup; the owner's own lock +0x08 held meanwhile)
+    GUEST_REPLACE() MemoryPoolHeapGroup* LockGroup(sead::Heap* pHeap);
+    /// The heap's group taken out of the list and destroyed when it has no pool left;
     /// whether it was
-    GUEST_REPLACE(gpu_pool_group_remove_empty) bool RemoveEmptyGroup(sead::Heap* pHeap);
+    GUEST_REPLACE() bool RemoveEmptyGroup(sead::Heap* pHeap);
     /// A group that goes with its heap taken out of the list, under the owner's lock (inlined or f_834bd600)
     void RemoveGroup(const MemoryPoolHeapGroup& group);
 
@@ -244,47 +253,48 @@ __attribute__((weak)) extern MemoryPoolHeapMgr* s_pMemoryPoolHeapMgr;
 enum class MemoryPoolHeapFlag : u32 {
     None = 0,
     NoBlockSize = 1u << 0,        // made for blocks of no size
-    /// The empty functions of the storage (gpu_pool_storage_attach, gpu_pool_storage_detach) skipped: gpu_pool_create's
-    /// pools all have it, so those are never called
+    /// The empty functions of the storage (gpu_pool_storage_attach, gpu_pool_storage_detach) skipped:
+    /// agl::detail::MemoryPoolHeapGroup::CreateBlock's pools all have it, so those are never called
     SkipStorageCalls = 1u << 1,
     HasRoom = 1u << 2,            // a block may still go in (in the group's m_PoolsWithRoom)
     NotShared = 1u << 3,          // made for a block that could not share
 };
 NN_UTIL_ENUM_FLAGS(MemoryPoolHeapFlag)
 
-/// A heap pool: storage blocks are carved from, the MemoryPool over it. gpu_pool_create makes it of one of three
-/// classes: for one block (vt_gpu_pool_heap, 0x180 bytes), for blocks bumped from its start (vt_gpu_pool_heap_fixed,
-/// MemoryPoolHeapFixed: where the heap cannot give a block's memory back alone) or for blocks of a range heap of its
-/// own (vt_gpu_pool_heap_ranged, MemoryPoolHeapRanged).
+/// A heap pool: storage blocks are carved from, the MemoryPool over it. agl::detail::MemoryPoolHeapGroup::CreateBlock
+/// makes it of one of three classes: for one block (vt_gpu_pool_heap, 0x180 bytes), for blocks bumped from its start
+/// (vt_gpu_pool_heap_fixed, MemoryPoolHeapFixed: where the heap cannot give a block's memory back alone) or for blocks
+/// of a range heap of its own (vt_gpu_pool_heap_ranged, MemoryPoolHeapRanged).
 class GUEST_CLASS(vt_gpu_pool_heap, vt_gpu_pool_heap_fixed, vt_gpu_pool_heap_ranged) MemoryPoolHeap {
 public:
     using Flag = MemoryPoolHeapFlag;
 
     /// A block's memory (the alignment's magnitude); Flag::HasRoom kept as what is left allows
     GUEST_VIRTUAL(0x0) void* Alloc(u64 size, u32 alignment);
-    /// Whether a block of the size fits (the ranged class's gpu_pool_ranged_can_alloc, which gpu_pool_create inlines,
-    /// keeps the largest block and the free units of the alignment it was last asked)
+    /// Whether a block of the size fits (the ranged class's gpu_pool_ranged_can_alloc, which
+    /// agl::detail::MemoryPoolHeapGroup::CreateBlock inlines, keeps the largest block and the free units of the
+    /// alignment it was last asked)
     GUEST_VIRTUAL(0x8) bool CanAlloc(u64 size, u32 alignment);
     /// A block of its taken back (its node and its range); whether it holds none any more and may go
     GUEST_VIRTUAL(0x10) bool FreeBlock(GPUMemBlockBase& block);
     /// The bytes it has left
     GUEST_VIRTUAL(0x18) u64 GetFreeSize();
-    /// What gpu_pool_create picks the fullest pool by (the ranged class's gpu_pool_ranged_free_units: the largest
-    /// block's records' worth; the others' 0)
+    /// What agl::detail::MemoryPoolHeapGroup::CreateBlock picks the fullest pool by (the ranged class's
+    /// gpu_pool_ranged_free_units: the largest block's records' worth; the others' 0)
     GUEST_VIRTUAL(0x20) u64 GetFreeUnits();
 
     /// The destructor of its class (its memory is the caller's to free)
     GUEST_VIRTUAL(0x48) void Destruct();
 
-    /// Its blocks cleared (gpu_mem_block_clear) and the list emptied, its NVN pool finalized when made, and its storage
-    /// given back to the group's heap (gpu_pool_heap_finalize)
-    GUEST_REPLACE(gpu_pool_heap_finalize) void Finalize();
+    /// Its blocks cleared (agl::GPUMemBlockBase::Reset) and the list emptied, its NVN pool finalized when made, and its
+    /// storage given back to the group's heap
+    GUEST_REPLACE() void Finalize();
 
     void* GetStorage() const { return m_pStorage; }
     u64 GetSize() const { return m_Size; }
     MemoryPool& GetMemoryPool() { return m_MemoryPool; }
     MemoryPoolHeapFlag GetFlags() const { return m_Flags; }
-    /// The group that made it (gpu_pool_create)
+    /// The group that made it (agl::detail::MemoryPoolHeapGroup::CreateBlock)
     MemoryPoolHeapGroup* GetGroup() const { return m_pGroup; }
     /// The block linked at the end of its list (f_834bbc80)
     void LinkBlock(GPUMemBlockBase& block);
@@ -292,7 +302,8 @@ public:
 protected:
     friend class MemoryPoolHeapGroup;
 
-    /// The fields gpu_pool_create gives each new pool, vt_gpu_pool_heap's table and the MemoryPool made over the storage
+    /// The fields agl::detail::MemoryPoolHeapGroup::CreateBlock gives each new pool, vt_gpu_pool_heap's table and the
+    /// MemoryPool made over the storage
     void Make(MemoryPoolHeapGroup* pGroup, void* pStorage, u64 size, u64 blockSize, const MemoryPoolRequest& request);
 
     const void* m_pVirtuals = nullptr;   // +0x00
@@ -321,7 +332,7 @@ class MemoryPoolHeapFixed : public MemoryPoolHeap {
 };
 
 /// A ranged heap pool's heap of offsets in its range (a sead heap of the game's class vt_gpu_pool_range_heap,
-/// gpu_pool_range_heap_construct, from offset 0x100000, a record of 0x20 bytes for each block after its 0xe0 bytes)
+/// agl::detail::ConstructPoolRangeHeap, from offset 0x100000, a record of 0x20 bytes for each block after its 0xe0 bytes)
 class GUEST_CLASS(vt_gpu_pool_range_heap) PoolRangeHeap {
 public:
     /// sead's getMaxAllocatableSize: the largest block one allocation at the alignment could get
@@ -334,9 +345,9 @@ public:
     /// Its offsets start here (so that 0 is no block)
     static constexpr u64 Start = 0x100000;
 };
-/// The range heap made in place (gpu_pool_range_heap_construct): (name, place, its bytes with the records, the first
+/// The range heap made in place: (name, place, its bytes with the records, the first
 /// offset, the range's size, whether its lock is enabled, the heap it belongs to)
-GUEST_CALL(gpu_pool_range_heap_construct) PoolRangeHeap* ConstructPoolRangeHeap(const char* const* ppName, void* pPlace,
+GUEST_CALL() PoolRangeHeap* ConstructPoolRangeHeap(const char* const* ppName, void* pPlace,
                                                                                u64 size, u64 start, u64 rangeSize,
                                                                                bool enableLock, void* pParent);
 
@@ -362,7 +373,7 @@ struct GPUMemAddress;
 /// A GPU memory block's flags
 enum class GPUMemBlockFlag : u8 {
     None = 0,
-    PoolInPlace = 1u << 0,      // its pool lies in the caller's memory (agl_memory_pool_create)
+    PoolInPlace = 1u << 0,      // its pool lies in the caller's memory (agl::GPUMemBlockBase::CreateOwnPool)
     OwnsPool = 1u << 1,         // its pool is its own, given back with it
     /// Free gives back only the pool it owns and clears it: the memory is not its own to give back (cleared with the
     /// block's pool; who sets it was not found)
@@ -399,7 +410,7 @@ public:
 
     /// The block's memory, its size and its pool (f_834bbc80): with a pool, Flag::HasPool, the pool's range flushed and the
     /// block linked at the head of the pool's heap's list
-    GUEST_REPLACE(gpu_mem_block_set_up) void SetUp(void* pMemory, u64 size, detail::MemoryPool* pMemoryPool);
+    GUEST_REPLACE() void SetUp(void* pMemory, u64 size, detail::MemoryPool* pMemoryPool);
     /// No memory, pool or kind, and of the flags only the ones beyond the pool's (as the game ends a block's memory)
     void Clear() {
         m_Size = 0;
@@ -416,41 +427,41 @@ public:
         if (pMemoryPool != nullptr) m_Flags = m_Flags | Flag::HasPool;
     }
     /// The pool the block owns (Flag::OwnsPool) finalized and given back (f_80f6cbb0)
-    GUEST_REPLACE(gpu_mem_block_own_pool_free) void FreeOwnPool();
-    /// The pool it owns given back and the block cleared (gpu_mem_block_clear: a heap pool's blocks at its end)
-    GUEST_REPLACE(gpu_mem_block_clear) void Reset();
-    /// A virtual pool of the size over the physical block's start (dta_virtual_pool_create, agl's DynamicTextureAllocator's
-    /// pool record): the block's memory the physical block's, a pool of its own (Flag::OwnsPool) from the heap (null: the
-    /// thread's), its flags from the attributes, the physical pool mapped into it in the storage class. Nothing for size 0
-    GUEST_REPLACE(dta_virtual_pool_create) void CreateVirtualPool(u64 size, void* pHeap, u32 attributes,
+    GUEST_REPLACE() void FreeOwnPool();
+    /// The pool it owns given back and the block cleared (agl::GPUMemBlockBase::Reset: a heap pool's blocks at its end)
+    GUEST_REPLACE() void Reset();
+    /// A virtual pool of the size over the physical block's start (agl::GPUMemBlockBase::CreateVirtualPool, agl's
+    /// DynamicTextureAllocator's pool record): the block's memory the physical block's, a pool of its own
+    /// (Flag::OwnsPool) from the heap (null: the thread's), its flags from the attributes, the physical pool mapped
+    /// into it in the storage class. Nothing for size 0
+    GUEST_REPLACE() void CreateVirtualPool(u64 size, void* pHeap, u32 attributes,
                                                                   const GPUMemAddress& physical, u32 storageClass);
-    /// The block's memory given back (gpu_mem_block_free): a block of a heap pool's range to its pool's group, else its
+    /// The block's memory given back: a block of a heap pool's range to its pool's group, else its
     /// pool's NVN pool finalized and the memory deleted unless it lies in the caller's place or the block's own pool;
     /// the pool it owns given back too, then the block cleared. With Flag::MemoryNotOwned only its own pool and the clearing
-    GUEST_REPLACE(gpu_mem_block_free) void Free();
-    /// Free when the block has memory or is linked in a heap's list (gfx_memory_pool_finalize_b)
-    GUEST_REPLACE(gfx_memory_pool_finalize_b) void Release();
+    GUEST_REPLACE() void Free();
+    /// Free when the block has memory or is linked in a heap's list
+    GUEST_REPLACE() void Release();
     /// The block's end (its destructor): the class's virtuals stored, the block released and the pool it owns given back.
     /// The derived classes' destructors are the same code (their own table's store dropped): vt_gpu_mem_block's and the
     /// occlusion queries' report block's
-    GUEST_REPLACE(agl_memory_pool_destruct) GUEST_REPLACE(gpu_mem_block_destruct)
-    GUEST_REPLACE(occlusion_query_memory_destruct) void Destruct();
-    /// The nn::gfx view of its pool (agl_memory_pool_attach_gfx_pool): the NVN pool, and the memory of the pool's heap or the
+    GUEST_REPLACE() void Destruct();
+    /// The nn::gfx view of its pool (hrhost::guest::BindMemoryPool): the NVN pool, and the memory of the pool's heap or the
     /// block's
     void AttachPoolTo(nn::gfx::MemoryPool& view) const;
     /// The pool it owns finalized when made and its object given back, the block's fields left as they are
     /// (FreeOwnPool's work, which a deleting destructor ends with before the object goes)
     void DeleteOwnPool();
-    /// Memory for copies times the request's size (ubo_object_block_alloc): the pool it owned given back and the block
+    /// Memory for copies times the request's size: the pool it owned given back and the block
     /// cleared, then with a size a block of the GPU heap's owner (MemoryPoolHeapMgr::AllocBlock) on the request's heap or
     /// the thread's, the request's kind taken when it got one. Whether it got memory (true for size 0). (The copies a whole
     /// register: the game multiplies all of x2)
-    GUEST_REPLACE(ubo_object_block_alloc) bool Allocate(const GPUMemBlockDesc& desc, s64 copies);
-    /// A pool of the block's own in place (agl_memory_pool_create): the pool it owned given back, the block cleared, and
+    GUEST_REPLACE() bool Allocate(const GPUMemBlockDesc& desc, s64 copies);
+    /// A pool of the block's own in place: the pool it owned given back, the block cleared, and
     /// with a size its memory and a pool over it at the place (the next multiple of 8), its flags from the attributes
     void CreateOwnPool(u64 size, u8* pMemory, u8* pPoolPlace, u32 attributes, const nn::gfx::PoolMaker& maker);
     /// The game's own calls: agl's pools are both the CPU's and the GPU's
-    GUEST_REPLACE(agl_memory_pool_create) void CreateOwnPool(u64 size, void* pMemory, void* pPoolPlace, u32 attributes) {
+    GUEST_REPLACE() void CreateOwnPool(u64 size, void* pMemory, void* pPoolPlace, u32 attributes) {
         CreateOwnPool(size, static_cast<u8*>(pMemory), static_cast<u8*>(pPoolPlace), attributes,
                       {nn::gfx::PoolRole::Shared, "agl_memory_pool_create"});
     }
@@ -479,16 +490,16 @@ NN_UTIL_ENUM_FLAGS(ResourceHeapMemoryFlag)
 /// The memory of a pair of compactible heaps over one pool of its own (f_80f6d830 makes it: the terrain's "Terrain GPU
 /// Res" and "Terrain Host Res" heaps): its range, an nn::gfx view of its agl pool, the block and the pool's place
 struct ResourceHeapMemory {
-    /// The block's own pool over the range (CPU-cached), an nn::gfx view of it, and Flag::PoolMade (agl_res_memory_pool_create;
-    /// the pool's role Host: never bound)
-    GUEST_REPLACE(agl_res_memory_pool_create) void CreatePool();
+    /// The block's own pool over the range (CPU-cached), an nn::gfx view of it, and Flag::PoolMade
+    /// (agl::ResourceHeapMemory::CreatePool; the pool's role Host: never bound)
+    GUEST_REPLACE() void CreatePool();
 
     using Flag = ResourceHeapMemoryFlag;
 
     u64 start = 0;                     // +0x000: the range's first byte
     u64 size = 0;                      // +0x008
     nn::gfx::MemoryPool gfxPool;       // +0x010
-    GPUMemBlockBase block;             // +0x130: the game's (agl_memory_pool_construct)
+    GPUMemBlockBase block;             // +0x130: the game's (hrhost::guest::ConstructMemoryPool)
     u8 poolPlace[0x120] = {};          // +0x170: its pool's place (a detail::MemoryPool), zeroed before
     Flag flags = Flag::None;           // +0x290
 };
@@ -501,9 +512,9 @@ static_assert(NN_OFFSETOF(ResourceHeapMemory, flags) == 0x290);
 struct GUEST_CLASS(vt_gpu_mem_block) GameGPUMemBlock : GPUMemBlockBase {
     /// One made in the heap (null: the thread's), without memory
     static GameGPUMemBlock* New(void* pHeap);
-    /// The deleting destructor (gpu_mem_block_delete): GPUMemBlockBase's end (its table stored), the pool it owns deleted
+    /// The deleting destructor: GPUMemBlockBase's end (its table stored), the pool it owns deleted
     /// without the block's fields cleared, then the object's 0x40 bytes freed
-    GUEST_REPLACE(gpu_mem_block_delete) void Delete();
+    GUEST_REPLACE() void Delete();
 };
 
 /// A request for a block's memory
@@ -531,12 +542,13 @@ namespace detail {
 vk::MemoryPool* GetNativePool(MemoryPool* pPool, u32 poolSerial);
 }  // namespace detail
 
-/// GPUMemBlockBase::Allocate, then the block takes the request's kind, memory or none (ubo_object_block_alloc_b)
-GUEST_REPLACE(ubo_object_block_alloc_b) void AllocGPUMemBlockOfKind(GPUMemBlockBase& block, const GPUMemBlockDesc& desc,
+/// GPUMemBlockBase::Allocate, then the block takes the request's kind, memory or none
+GUEST_REPLACE() void AllocGPUMemBlockOfKind(GPUMemBlockBase& block, const GPUMemBlockDesc& desc,
                                                                  s32 copies);
 
 /// A place in GPU memory: the pool with the offset in it, and the block it was taken as. Copied member by member, as
-/// the game copies it (dta_alloc_b, texture_sampler_show_default): the four bytes after poolSerial are left as they were
+/// the game copies it (agl::TextureData::Place, agl::TextureSamplerData::ShowDefault): the four bytes after poolSerial
+/// are left as they were
 struct GPUMemAddress {
     u64 offset = 0;                              // +0x00: in the pool
     u32 poolSerial = 0;                          // +0x08
@@ -559,17 +571,17 @@ struct GPUMemAddress {
     }
 
     // For the game's own callers: nothing, the CPU and the GPU have one copy (docs/graphics/memory.md)
-    GUEST_REPLACE(agl_span_flush) void FlushCpuCache(u64 size) const;
-    GUEST_REPLACE(agl_span_invalidate) void InvalidateCpuCache(u64 size) const;
+    GUEST_REPLACE() void FlushCpuCache(u64 size) const;
+    GUEST_REPLACE() void InvalidateCpuCache(u64 size) const;
 };
 static_assert(sizeof(GPUMemAddress) == 0x20);
 static_assert(NN_OFFSETOF(GPUMemAddress, pPool) == 0x10);
 
 /// A new block object of the request's heap (null: the thread's) with memory for one copy, and its place. Without
 /// memory the block stays, of the request's kind, its place without a pool
-GUEST_REPLACE(gpu_mem_block_new) GPUMemAddress NewGPUMemBlock(const GPUMemBlockDesc& desc);
+GUEST_REPLACE() GPUMemAddress NewGPUMemBlock(const GPUMemBlockDesc& desc);
 /// The same for a texture's storage: without memory the block goes again, and so does the place's
-GUEST_REPLACE(texdata_block_alloc) GPUMemAddress NewTextureBlock(const GPUMemBlockDesc& desc);
+GUEST_REPLACE() GPUMemAddress NewTextureBlock(const GPUMemBlockDesc& desc);
 
 inline u64 GPUMemBlockBase::GetMemoryPoolOffset() const {
     const detail::MemoryPoolHeap* pHeap = m_pMemoryPool != nullptr ? m_pMemoryPool->GetHeap() : nullptr;

@@ -95,10 +95,10 @@ public:
     /// Before the frame's placements
     void BeginFrame(BakeConfigFlag configFlags);
     /// A displayed placement's words and probe point into the record of the frame's list (the game's)
-    GUEST_CALL(actor_preactor_bakes_update) void Update(u32 list, ActorSlot* pSlot, gsys::ModelInstance* pInstance,
+    GUEST_CALL() void Update(u32 list, ActorSlot* pSlot, gsys::ModelInstance* pInstance,
                                                         const gsys::ModelUnit* pModel);
     /// After the frame's placements: what the placements not updated had is given back (the game's)
-    GUEST_CALL(actor_preactor_bakes_end) void EndFrame();
+    GUEST_CALL() void EndFrame();
     /// libs' ports of Update and EndFrame (not connected)
     void UpdateOwn(u32 list, ActorSlot* pSlot, gsys::ModelInstance* pInstance, const gsys::BakeModelObject* pModel);
     void EndFrameOwn();

@@ -60,19 +60,19 @@ struct BakeRecordRange {
 
     /// The element's records into the buffer at the first record, flushed when they all fit (the place, the element
     /// and the textures' handles there); false when it could not, or they did not fill the element's count
-    GUEST_REPLACE(probe_storage_records_write) bool WriteRecords(const BakeRecordSource& source) const;
+    GUEST_REPLACE() bool WriteRecords(const BakeRecordSource& source) const;
     /// The element's textures requested by name and their handles with the source's sampler made; false when one
     /// could not be (those requested before it given back), when it has them already or has more than HandleCount
-    GUEST_REPLACE(bake_records_textures_request) bool RequestTextures(const BakeRecordSource& source);
+    GUEST_REPLACE() bool RequestTextures(const BakeRecordSource& source);
     /// The first count of the element's textures given back (all of them for 0) and their handles cleared
-    GUEST_CALL(bake_records_textures_release) void ReleaseTextures(u32 count);
+    GUEST_CALL() void ReleaseTextures(u32 count);
 
     const BakeDataElement* pElement = nullptr;   // +0x08
     const BakeRecordBuffer* pBuffer = nullptr;   // +0x10
     nn::gfx::DescriptorHandle handles[HandleCount] = {};   // +0x18: the element's textures'
     s32 firstRecord = 0;                         // +0x28
     u8 isPlaced = 0;                             // +0x2c
-    u8 hasHandles = 0;                           // +0x2d: bit 0: bake_records_textures_request made them
+    u8 hasHandles = 0;                           // +0x2d: bit 0: gsys::BakeRecordRange::RequestTextures made them
 };
 static_assert(NN_OFFSETOF(BakeRecordRange, firstRecord) == 0x28);
 static_assert(sizeof(BakeRecordRange) == 0x30);

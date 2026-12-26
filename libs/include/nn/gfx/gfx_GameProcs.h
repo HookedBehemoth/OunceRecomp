@@ -5,8 +5,8 @@
 namespace nn::gfx {
 
 /// The game's NVN proc slots filled, each with what engine::GetNvnProc has for its name: 735 names in the game's order, not
-/// the slots' (nvn_procs_load, which only sead_framework_graphics_init calls: with the driver's getter, before the device is
-/// made and after)
+/// the slots' (nvn_procs_load, which only agl::DisplayFrame::InitializeGraphicsSystem calls: with the driver's getter,
+/// before the device is made and after)
 void LoadGameProcs();
 
 }  // namespace nn::gfx

@@ -14,8 +14,8 @@ Labels are in `games/oot/labels.txt`; the frame object is `agl::DisplayFrame`
 
 | Step | What | Whose |
 |---|---|---|
-| `frame_global_step` | refresh rate, the global step, system messages, then the body | libs `RunFrame`; the rate update (vt +0x128) and `frame_app_messages` are the game's |
-| calc: `frame_proc_calc` | the task manager's tasks and the root task's calc tree; its centre is `module_calc` | game |
+| `agl::DisplayFrame::RunFrame` | refresh rate, the global step, system messages, then the body | libs `RunFrame`; the rate update (vt +0x128) and `agl::HandleAppMessages` are the game's |
+| calc: `agl::DisplayFrame::ProcCalc` | the task manager's tasks and the root task's calc tree; its centre is `module_calc` | game |
 | `WaitPresentAcquire` | waits for the previous present, acquires the window texture; the host's pacing acts here | libs |
 | draw: `ProcDraw` | records the gate primary, calls the layer lists, composes; sends the frame to the Presentation Thread | libs |
 | `EndWaitAndGate` | the frame-end callback, the previous frame's fence, the window or vsync, then the gate's signal | libs; the callback (`frame_end_stage_kick`) is the game's |
@@ -41,7 +41,7 @@ thread's loop is sead's, the game's.
 
 | Phase | Boundary |
 |---|---|
-| a frame | entry of `frame_global_step` |
+| a frame | entry of `agl::DisplayFrame::RunFrame` |
 | the frame's CPU work ends | the gate's signal at the end of `EndWaitAndGate` |
 | a job stage | entry and return of `job_graph_run_and_join` on the main thread |
 | one render job | `gsys::RecordRenderJob` |

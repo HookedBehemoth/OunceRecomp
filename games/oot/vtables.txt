@@ -3,10 +3,10 @@
 # it. Lower case, digits, underscores, a vt_ prefix; every address and label once. ounce tool boundary resolves
 # GUEST_CLASS by it; the lift checks each GUEST_VIRTUAL's slot in that vtable and in those derived from it.
 8489a2d8 vt_vfx_standard_heap   # nn::vfx::StandardHeap's HeapBase vtable (+0x10 Free f_814e6880, +0x30 Allocate f_814e6800): gsys' VfxSystem heaps
-84c16950 vt_present_thread_call       # the Presentation Thread's call (sead::Delegate2<agl::DisplayFrame, sead::Thread*, s64>; +0 invoke frame_present_call_invoke): sead::ThreadCall
-84c28850 vt_model_init_heap     # the model unit's making's heap (+0 model_init_heap_alloc): gsys::ModelInitHeap
-84c28cc8 vt_model_unit          # the engine's model unit (+0 model_unit_type_cast, +0x78 model_bone_world_matrix_get): gsys::ModelUnit
-84c77c80 vt_stream_index_range # a range of an index stream the terrain's stream tables draw (+0x28 stream_index_range_draw, +0x30 stream_index_range_draw_part)
+84c16950 vt_present_thread_call       # the Presentation Thread's call (sead::Delegate2<agl::DisplayFrame, sead::Thread*, s64>; +0 invoke sead::ThreadCall::InvokeMember): sead::ThreadCall
+84c28850 vt_model_init_heap     # the model unit's making's heap (+0 gsys::ModelInitHeap::AllocOwn): gsys::ModelInitHeap
+84c28cc8 vt_model_unit          # the engine's model unit (+0 gsys::ModelUnit::CastOwn, +0x78 model_bone_world_matrix_get): gsys::ModelUnit
+84c77c80 vt_stream_index_range # a range of an index stream the terrain's stream tables draw (+0x28 agl::record::StreamIndexRange::Draw, +0x30 agl::record::StreamIndexRange::DrawPartOwn)
 84c81020 vt_model_owner         # an actor's model owner (its unit's +0x8; +0x100 its model, f_80713fc0): gsys::VfxModelOwner
 84c172c8 vt_sead_heap_a         # a sead heap class's (+0x30 tryAlloc f_809df950, +0x38 free f_803b44e0): agl's grow heap, the sun shadow's, ui2d's constants'
 84c17400 vt_sead_heap_b         # another sead heap class's (+0x30 tryAlloc f_834921a0): the resources' allocators
@@ -14,8 +14,8 @@
 84c56688 vt_phys_world_space    # a world key's space (+0x18 lock f_81211350, +0x20 unlock f_81213110; +0xe0 its hknpWorld): gsys::PhysWorldSpace
 848d51b0 vt_hknp_world          # hknpWorld (+0xf8 whether a body id is valid, f_817fba50): gsys::HknpWorld
 8499fba0 vt_phys_ray_query      # a ray query (+0x20 its world key f_804e9bd0, +0x68 phys_query_reset, +0x70 phys_query_cast, +0x78 f_81232ed0): gsys::PhysRayQuery
-84c51540 vt_query_frame_heap    # frame_heap_create's heap (+0x10 its destructor f_8387e420): gsys::QueryFrameHeap
-84c288a0 vt_model_group         # model_group_create's group (+0 a bone handle valid f_80120b30, +8 the bone's matrix f_80120a70): gsys::VfxBoneModel
+84c51540 vt_query_frame_heap    # gsys::CreateQueryFrameHeap's heap (+0x10 its destructor f_8387e420): gsys::QueryFrameHeap
+84c288a0 vt_model_group         # gsys::CreateModelGroup's group (+0 a bone handle valid f_80120b30, +8 the bone's matrix f_80120a70): gsys::VfxBoneModel
 84baadb0 vt_scene_light_point   # a point light, pool 0 (+0x20 its cast f_831ec340, +0x30 its pool index f_831ec450): gsys::VfxLight
 84bab3e8 vt_scene_light_spot    # a spot light, pool 1 (+0x20 f_831ee3e0, +0x30 f_831ee4f0): gsys::VfxLight
 84baa7c8 vt_scene_light_line    # a line light, pool 2 (+0x20 f_831e85f0, +0x30 f_831e8670): gsys::VfxLight
@@ -27,27 +27,27 @@
 84baa980 vt_scene_light_list_c  # another (+0x20 for each f_803678e0): gsys::SceneLightList
 84baa9d0 vt_scene_light_list_d  # another (+0x20 for each f_80368a60): gsys::SceneLightList
 84baaa20 vt_scene_light_list_e  # another (+0x20 for each f_80367290): gsys::SceneLightList
-84c83f80 vt_display_frame             # the game's frame (sead's framework; +0 cast f_83b6ec10, +0xf8 f_805902b0 (frame_present_submit), +0x100 frame_queue_present, +0x108 f_8348ca50 (clears its frame buffer), +0x118 frame_timestamps_b): agl::DisplayFrame
-84c1ff98 vt_render_buffer             # agl::RenderBuffer, a sead frame buffer (+0x20 pass_set_rt_b, +0x28 draw_target_end, +0x30 f_83539c70, +0x38 f_83539aa0 clear; the window blit's derives): agl::RenderBuffer
+84c83f80 vt_display_frame             # the game's frame (sead's framework; +0 cast f_83b6ec10, +0xf8 f_805902b0 (agl::DisplayFrame::SubmitPresent), +0x100 agl::DisplayFrame::Present, +0x108 f_8348ca50 (clears its frame buffer), +0x118 agl::DisplayFrame::ReadGpuTimestamps): agl::DisplayFrame
+84c1ff98 vt_render_buffer             # agl::RenderBuffer, a sead frame buffer (+0x20 agl::record::BeginTargets, +0x28 agl::record::PopTarget, +0x30 f_83539c70, +0x38 f_83539aa0 clear; the window blit's derives): agl::RenderBuffer
 84c17078 vt_window_frame_buffer       # sead's frame buffer of the window (the frame's +0x110; +0x20 f_8348fb00, +0x28 f_8348fb60, +0x30 f_8348fc10): agl::RenderBuffer
-84c201c0 vt_uniform_block             # agl::UniformBlock (+0x28 ubo_alignment_get, +0x50 uniform_block_bind): agl::UniformBlock
-84c1aab0 vt_shader_storage_block      # agl::ShaderStorageBlock (+0x10 ssb_flush_for_read, +0x28 ssb_alignment_get, +0x50 ssb_bind_stage, +0x58 storage_block_barrier): agl::UniformBlock, agl::ShaderStorageBlock
-84c1fff0 vt_render_target_color       # agl::RenderTargetColor (+0x10 render_target_color_texture_changed, +0x18 render_target_color_view_update): agl::RenderTarget
-84c20020 vt_render_target_depth       # agl::RenderTargetDepth (+0x10 render_target_depth_texture_changed, +0x18 render_target_depth_view_update): agl::RenderTarget
+84c201c0 vt_uniform_block             # agl::UniformBlock (+0x28 ubo_alignment_get, +0x50 agl::UniformBlock::BindStageOfGame): agl::UniformBlock
+84c1aab0 vt_shader_storage_block      # agl::ShaderStorageBlock (+0x10 agl::ShaderStorageBlock::RecordFlushForRead, +0x28 ssb_alignment_get, +0x50 agl::ShaderStorageBlock::BindStageOfGame, +0x58 agl::ShaderStorageBlock::RecordBarrier): agl::UniformBlock, agl::ShaderStorageBlock
+84c1fff0 vt_render_target_color       # agl::RenderTargetColor (+0x10 render_target_color_texture_changed, +0x18 agl::RenderTargetColor::UpdateView): agl::RenderTarget
+84c20020 vt_render_target_depth       # agl::RenderTargetDepth (+0x10 agl::RenderTargetDepth::MeasureZcull, +0x18 agl::RenderTargetDepth::UpdateView): agl::RenderTarget
 84c33918 vt_layer_profiler_listener   # the layer profiler's listener (every slot returns; +0x8 a worker's section ended, +0x18 a section ended): agl::lyr::LayerProfilerListener
-84c2bb18 vt_layer_item_delegate       # a layer item's delegate (+0 layer_3d_delegate_invoke): agl::lyr::LayerItemCall
+84c2bb18 vt_layer_item_delegate       # a layer item's delegate (+0 agl::lyr::LayerItemCall::InvokeMethod): agl::lyr::LayerItemCall
 84c1b2e8 vt_cube_filter_curve         # the cube filter's roughness curve (+0 f_834c55c0, +0x8 f_834c55d0 false): agl::CubeFilterCurve
 84babe38 vt_depth_work_listener_none  # the depth buffer's work listener that is none (+0 f_831f59a0, +0x10 f_831f59b0 false): agl::DepthWorkListener
-84c77b08 vt_tera_residency_filler     # the terrain's residency filler (+0 tera_residency_fill): tera::ResidencyFiller
+84c77b08 vt_tera_residency_filler     # the terrain's residency filler (+0 tera::ResidencyFiller::FillOwn): tera::ResidencyFiller
 84bfbc18 vt_tera_view_block_writer    # the terrain module's writer of more view block values (+0 f_833981b0 nothing; f_80eee030 puts it at the module's +0x3e0, f_80945fd0 at a scene's +0x1e40): tera::ViewBlockWriter
 84c78140 vt_tera_drawer_unit          # the terrain drawer's unit, a scene's view slot (+0 its run-time cast, f_83ac9520 a thunk of f_83ac95e0): tera::SceneView
 84ba9708 vt_texres_member_call        # the texture manager's member call that is not set (+0 f_831e0420, +0x8 f_831e0430 false): agl::TextureMemberCall
 84ba96d0 vt_texres_retry_call_none    # the texture manager's retry call before gfx_system_init sets it (+0x8 f_831e03e0 false): agl::TextureMemberCall
 84ba9af8 vt_texres_retry_call         # the texture manager's retry call (+0 texres_retry_call_invoke, +0x8 f_831e0410 true): agl::TextureMemberCall
-84ba9740 vt_texres_owner_base         # the texture manager's own asker before texres_init (+0x18 f_809ee350): agl::TexResOwner
+84ba9740 vt_texres_owner_base         # the texture manager's own asker before agl::TexResMgr::Initialize (+0x18 f_809ee350): agl::TexResOwner
 84c79830 vt_texres_owner              # the texture manager's own asker (+0 f_83ad2690 a Replace done, +0x18 f_809ee350): agl::TexResOwner
 84c28ae8 vt_texture_user_delegate     # a texture's user (a delegate; +0 f_8055a210 invoke): agl::TextureUser
-84c188d0 vt_sead_delegate_thread      # sead::DelegateThread (+0x8 f_80e6fae0 delete, +0x10 sead_thread_send_message, +0x28 f_8069af30 start, +0x40 f_80e6f940 quit and wait): sead::Thread
+84c188d0 vt_sead_delegate_thread      # sead::DelegateThread (+0x8 f_80e6fae0 delete, +0x10 engine::JobThread::SendThreadMessage, +0x28 f_8069af30 start, +0x40 f_80e6f940 quit and wait): sead::Thread
 84c421e0 vt_ui_texture_allocator      # the 2D library's texture memory (+0x10 f_809345a0 allocate, +0x18 f_80934590 its forwarder, +0x28 f_8072af50 free): ui2d::TextureAllocator
 84c41fb0 vt_ui_texture_registrar      # the 2D library's texture ids (+0x10 f_80a2c970 register, +0x18 f_837999a0 unregister): ui2d::TextureRegistrar
 8489b260 vt_ui_font                   # a font of sheets (+0xa8 f_8156f5a0 a sheet, +0xe0 f_8156f900 their count): ui2d::Font
@@ -74,40 +74,40 @@
 84c2ea98 vt_view_work_item_d    # another (+0x48 f_836211b0): gsys::ViewWorkItem
 84c2ec88 vt_view_work_item_e    # another (+0x48 f_836122d0): gsys::ViewWorkItem
 84c2ede0 vt_view_work_item_f    # another (+0x48 f_836229c0): gsys::ViewWorkItem
-84c227d0 vt_layer_job           # a layer to record (+0x10 its run, job_scheduler_sibling): gsys::LayerJob
+84c227d0 vt_layer_job           # a layer to record (+0x10 its run, gsys::LayerJob::Run): gsys::LayerJob
 84c2a1a8 vt_shape_occlusion_query # a shape's occlusion query (+0x8 its deleting destructor): gsys::ShapeOcclusionQueryOfGame
-84c2a130 vt_shape_item          # a model's shape item (+0x58 its draw, draw_occlusion_helper): gsys::ShapeItemOfModel
-84c324d0 vt_instanced_shape_item  # an instanced model's (+0x58 draw_occlusion_gated_b): gsys::ShapeItemOfInstances
-84c29760 vt_delegate_shape_item # a delegate's item (+0x58 draw_shape): gsys::ShapeItemOfCallback
-84c29678 vt_owner_shape_item    # an item its model draws (+0x58 draw_owner_shape_item): gsys::ShapeItemOfOwner
+84c2a130 vt_shape_item          # a model's shape item (+0x58 its draw, gsys::DrawShapeItem): gsys::ShapeItemOfModel
+84c324d0 vt_instanced_shape_item  # an instanced model's (+0x58 gsys::DrawInstancedItem): gsys::ShapeItemOfInstances
+84c29760 vt_delegate_shape_item # a delegate's item (+0x58 gsys::DrawDelegateItem): gsys::ShapeItemOfCallback
+84c29678 vt_owner_shape_item    # an item its model draws (+0x58 gsys::DrawOwnerItem): gsys::ShapeItemOfOwner
 84bab5c0 vt_stub_model_blend    # a model without shapes whose item sets a blend state (+0x1e8 model_stub_shape_count, +0x308 model_stub_blend_draw): gsys::BlendStubModel
 84bab8e0 vt_stub_model_a        # one whose item draws nothing (+0x1e8 model_stub_shape_count, +0x308 model_stub_draw_nothing_a): gsys::EmptyStubModelA
 84b44a90 vt_stub_model_b        # another (+0x308 model_stub_draw_nothing_b): gsys::EmptyStubModelB
 84c78b50 vt_stub_model_c        # another (+0x308 model_stub_draw_nothing_c): gsys::EmptyStubModelC
 84c78e70 vt_stub_model_d        # another (+0x308 model_stub_draw_nothing_d): gsys::EmptyStubModelD
 84c36d70 vt_effect_model        # a scene's effects as a model (+0x1e8 model_stub_shape_count, +0x308 model_effect_draw): gsys::EffectsAsModel
-84c2a3e8 vt_pipeline_model      # a render pipeline as a model (+0x1e8 model_stub_shape_count, +0x308 occl_grid_item_callback): gsys::PipelineAsModel
+84c2a3e8 vt_pipeline_model      # a render pipeline as a model (+0x1e8 model_stub_shape_count, +0x308 gsys::DrawPipelineItem): gsys::PipelineAsModel
 84b41d18 vt_foliage_drawer      # the foliage drawers' base (+0x10, +0x18 pure; +0x60 vegetation_drawer_dispatch_none, which every drawer keeps): gsys::FoliageCtxObject
-84c82f20 vt_demo_sequence       # a demo's sequence (+0x40 whether it ends, seq_demo_is_ending): gsys::DemoSequence
-84b41610 vt_demo_sequence_a     # another demo sequence class (+0x40 seq_demo_is_ending): gsys::DemoSequence
+84c82f20 vt_demo_sequence       # a demo's sequence (+0x40 whether it ends, gsys::DemoSequence::IsEndingOwn): gsys::DemoSequence
+84b41610 vt_demo_sequence_a     # another demo sequence class (+0x40 gsys::DemoSequence::IsEndingOwn): gsys::DemoSequence
 84c180f0 vt_res_root            # the engine's resource root class (+0x18 delete f_8086a9e0, +0x20 load alignment f_80c76db0): engine::res::Resource
 84c372e8 vt_res_binary          # the engine's binary file resource (+0x48 create f_836d7870, +0x58 set up f_836d7890): engine::res::BinaryResource
 84c88698 vt_res_binary_b        # a binary file resource class of the game's (+0x48 create f_83bb56e0, +0x58 set up f_83bb5ed0): engine::res::BinaryResource
 84c2e420 vt_res_pack            # the pack resource class (+0x30 find file f_8034ad80): engine::res::PackResource
 84c88718 vt_res_unit_heap       # a load request's heap (+0x10 finalize f_809ddc10, +0x20 copy size f_83bb5240, +0x28 copy f_83bb5250): engine::res::UnitHeap
-84bbe098 vt_res_listener        # the game's resource listener (+0x70 resource_listener_find_source, +0xa8 status f_810a81d0, +0xb0 request f_83badd40): engine::res::ResourceListener
+84bbe098 vt_res_listener        # the game's resource listener (+0x70 engine::res::ResourceListener::FindOwnSource, +0xa8 status f_810a81d0, +0xb0 request f_83badd40): engine::res::ResourceListener
 84c37a08 vt_res_unit_size_call  # a unit's path call: the file's size (f_8096a790): engine::res::UnitPathCall
 84c37a40 vt_res_unit_load_call  # a unit's path call: the file read (f_80524e70): engine::res::UnitPathCall
 84c37a78 vt_res_unit_find_call  # a unit's path call: whether the file is there (f_836e7280): engine::res::UnitPathCall
-84c37d30 vt_job                 # the engine's job (+0x20 prepare f_836e9e20, +0x30 job_tell_group, +0x40 job_finish_none, +0x48 f_804351e0): engine::Job
-84c885d8 vt_job_pool            # a pool's job (+0x30 job_pool_run, +0x40 job_settle_ticket, +0x50 job_on_run_none): engine::PoolJob
-84c37830 vt_res_handle_job      # the "Unload(ForSync)" job, a pool's job (+0x50 job_release_handle): engine::res::HandleJob
-84c37be8 vt_job_thread          # a job queue's thread (+0x10 sead_thread_send_message): engine::JobThread
-84c87a88 vt_res_thread          # the resource manager's loading thread (+0x10 sead_thread_send_message): engine::JobThread
-84c37ae0 vt_job_queue           # the job queue (+0x20 job_queue_lock_own, +0x28 job_queue_unlock_own): engine::JobQueue
-84c37438 vt_job_function_group  # a job group's function delegate (job_function_group_tell): engine::JobGroup
-84c889c0 vt_job_member_group    # a job group's member function delegate (job_member_group_tell): engine::JobGroup
-84c37528 vt_res_load_group      # the resource manager's member groups (resource_load_group_tell): engine::ResourceLoadGroup
+84c37d30 vt_job                 # the engine's job (+0x20 prepare f_836e9e20, +0x30 engine::Job::TellGroup, +0x40 engine::Job::FinishNone, +0x48 f_804351e0): engine::Job
+84c885d8 vt_job_pool            # a pool's job (+0x30 engine::PoolJob::Run, +0x40 engine::PoolJob::SettleTicket, +0x50 engine::PoolJob::OnRunNone): engine::PoolJob
+84c37830 vt_res_handle_job      # the "Unload(ForSync)" job, a pool's job (+0x50 engine::res::HandleJob::ReleaseHandle): engine::res::HandleJob
+84c37be8 vt_job_thread          # a job queue's thread (+0x10 engine::JobThread::SendThreadMessage): engine::JobThread
+84c87a88 vt_res_thread          # the resource manager's loading thread (+0x10 engine::JobThread::SendThreadMessage): engine::JobThread
+84c37ae0 vt_job_queue           # the job queue (+0x20 engine::JobQueue::LockOwn, +0x28 engine::JobQueue::UnlockOwn): engine::JobQueue
+84c37438 vt_job_function_group  # a job group's function delegate (engine::JobFunctionGroup::Tell): engine::JobGroup
+84c889c0 vt_job_member_group    # a job group's member function delegate (engine::JobMemberGroup::Tell): engine::JobGroup
+84c37528 vt_res_load_group      # the resource manager's member groups (engine::ResourceLoadGroup::Tell): engine::ResourceLoadGroup
 84b449b0 vt_job_member_delegate # another member function delegate of the message (f_800ffda0): engine::JobGroup
 84c37488 vt_job_run_function    # a job's run listener, a function delegate (f_836dda80): engine::JobRunListener
 84c374d8 vt_res_unit_done_listener # the units' load jobs' done listener (f_801bd4e0): engine::JobDoneListener
@@ -119,7 +119,7 @@
 84c52050 vt_phys_shape_sphere   # a physics shape class of kind 0 (+0x10 its kind, f_83884c90): gsys::PhysicsShape
 84c51968 vt_phys_shape_capsule  # a physics shape class of kind 1 (+0x10 its kind, f_8024dd00): gsys::PhysicsShape
 84c51f90 vt_phys_shape_k2       # a physics shape class of kind 2 (+0x10 its kind, f_8024dd10): gsys::PhysicsShape
-84c517e8 vt_phys_shape_box      # a physics shape class of kind 3 (+0x10 its kind, f_803a5f60; +0x38 phys_box_shape_default_radius): gsys::PhysicsShape
+84c517e8 vt_phys_shape_box      # a physics shape class of kind 3 (+0x10 its kind, f_803a5f60; +0x38 game::BoxColliderShape::CalcDefaultRadius): gsys::PhysicsShape
 84c51d28 vt_phys_shape_k4       # a physics shape class of kind 4 (+0x10 its kind, f_838836e0): gsys::PhysicsShape
 84c51c68 vt_phys_shape_k5       # a physics shape class of kind 5 (+0x10 its kind, f_83882f40): gsys::PhysicsShape
 84c51a28 vt_phys_shape_k6       # a physics shape class of kind 6 (+0x10 its kind, f_8024c3f0): gsys::PhysicsShape
@@ -149,7 +149,7 @@
 84c1ff40 vt_render_buffer_b      # a render buffer class (+0 its run-time cast f_83539c80, as vt_render_buffer's): sead::FrameBuffer
 84c16ca0 vt_sead_task_base       # sead::TaskBase, the tasks' root (+0 its run-time cast f_8348e000): sead::TaskBase
 84c16c00 vt_sead_method_tree_mgr # sead::MethodTreeMgr, the frame's calc and draw trees (its +0x40; +0 its run-time cast f_8348ddb0, the draw tree tag's type; +0x30 pauseAll f_80f48010): sead::MethodTreeMgr
-84c36a18 vt_gsys_system_task     # gsys's system task (+0x50 its prepare dta_pool_config_read): gsys::SystemTask
+84c36a18 vt_gsys_system_task     # gsys's system task (+0x50 its prepare gsys::SystemTask::Prepare): gsys::SystemTask
 84c17508 vt_sead_heap            # sead::Heap, the heaps' root (+0x10 its run-time cast f_83493000): sead::HeapRoot
 84c18188 vt_res_factory          # the resource factories' root (+0x10 its run-time cast f_8349e940): engine::res::Factory
 84c16470 vt_sead_file_device     # sead::FileDevice, the file devices' root (+0 its run-time cast f_8348b520): sead::FileDevice
@@ -163,22 +163,22 @@
 84c36cd0 vt_delegate_b           # a member function delegate (+0 f_80eba8a0 its call, +0x10 f_836d3130 true): engine::FunctionObject
 84c36d20 vt_delegate_c           # a member function delegate (+0 f_836d3190 its call, +0x10 f_836d3110 true): engine::FunctionObject
 84c780a0 vt_delegate_d           # a member function delegate of the effects (+0 f_83ac9690 its call, +0x10 f_82c01780 true): engine::FunctionObject
-84c78010 vt_tera_move_comparator  # the tera manager's compaction movers' comparator (stream_manager_init sets it at a mover's +0x68; +0 f_83ac8f70 compares the u32 at +0x10 of two jobs' work): agl::HeapMoveComparator
+84c78010 vt_tera_move_comparator  # the tera manager's compaction movers' comparator (tera::StreamManager::Initialize sets it at a mover's +0x68; +0 f_83ac8f70 compares the u32 at +0x10 of two jobs' work): agl::HeapMoveComparator
 84baa028 vt_gpu_mem_block       # agl's GPU memory block as the engine makes it in place (+0 f_8093f380 its destructor, +8 f_8093f430 the deleting one): agl::GameGPUMemBlock
-84c85aa0 vt_movie_renderer      # the movie player's plain renderer (+0 movie_renderer_destruct, +0x10 movie_renderer_finalize, +0x18 movie_renderer_draw_plain): game::MovieRenderer
+84c85aa0 vt_movie_renderer      # the movie player's plain renderer (+0 game::MovieRenderer::Destruct, +0x10 game::MovieRenderer::Finalize, +0x18 movie_renderer_draw_plain): game::MovieRenderer
 84c30448 vt_model_event_handler  # the model unit's own event handler at its +0x90 (model_unit_construct; +0 f_8366cb20 drops the event, +0x10 cull_cube_query_gate_off: none listens): gsys::ModelEventHandler
-84c7cff8 vt_model_event_delegate  # the pre-actor model's event handler (actor_preactor_model_build; +0 f_800ac070 calls its member function, +8 f_83b0a4e0 its copy, +0x10 model_event_delegate_listens): gsys::ModelEventHandler
+84c7cff8 vt_model_event_delegate  # the pre-actor model's event handler (actor_preactor_model_build; +0 f_800ac070 calls its member function, +8 f_83b0a4e0 its copy, +0x10 gsys::ModelEventHandler::DelegateListens): gsys::ModelEventHandler
 84babc00 vt_scene_lod_owner     # the scene's LOD owner part, a model's +0x88 (+0 f_831f48b0 the scene's LOD rule, +8 f_831f4d80 the entry the cull calls, which runs +0 inline when it holds it): gsys::SceneLodSettings
-84c1ab20 vt_gpu_pool_heap       # a heap pool of one block as gpu_pool_create makes it (+0 Alloc f_809df4a0, +0x18 GetFreeSize, +0x20 GetFreeUnits): agl::detail::MemoryPoolHeap
+84c1ab20 vt_gpu_pool_heap       # a heap pool of one block as agl::detail::MemoryPoolHeapGroup::CreateBlock makes it (+0 Alloc f_809df4a0, +0x18 GetFreeSize, +0x20 GetFreeUnits): agl::detail::MemoryPoolHeap
 84c1abe8 vt_gpu_pool_heap_fixed # a heap pool of bumped blocks (+0 Alloc f_834bd930, +8 CanAlloc f_834bd990, +0x18 f_834bda30): agl::detail::MemoryPoolHeapFixed
 84c1ac50 vt_gpu_pool_heap_ranged # a heap pool of a range heap's blocks (+0 f_834bdaa0, +8 gpu_pool_ranged_can_alloc, +0x20 gpu_pool_ranged_free_units): agl::detail::MemoryPoolHeapRanged
-84c1acb8 vt_gpu_pool_range_heap # a ranged heap pool's sead heap of offsets (gpu_pool_range_heap_construct): agl::detail::PoolRangeHeap
+84c1acb8 vt_gpu_pool_range_heap # a ranged heap pool's sead heap of offsets (agl::detail::ConstructPoolRangeHeap): agl::detail::PoolRangeHeap
 84c7a298 vt_bake_data_element   # bkdat DataElement (bake_data_element_parse): +0x70 its record total (+0x84, f_80861430), +0x88 bake_records_fill
 84c7d598 vt_bake_record_source  # the bake-records manager's second base, at its +0x08 (primary vtable 0x84c7d550): +0x00 its record buffer (f_80c4e9e0, +0x10 of the manager), +0x10 bake_records_first_index
-84bab508 vt_model_manager_lists  # the model manager's second base (model_mgr_ctor; at its +8, a model's +0x80): +0x10 model_mgr_shadow_lists_submit: gsys::ModelManagerLink
-84b46a68 vt_actor_judge         # the placements' judge (J: [[0x84eb1888]]; +0x48 actor_display_judge, +0x50 actor_judge_slot_opacity): game::ActorJudge
+84bab508 vt_model_manager_lists  # the model manager's second base (model_mgr_ctor; at its +8, a model's +0x80): +0x10 gsys::ModelManagerLink::SubmitShadowListsOwn: gsys::ModelManagerLink
+84b46a68 vt_actor_judge         # the placements' judge (J: [[0x84eb1888]]; +0x48 actor_display_judge, +0x50 game::ActorJudge::CalcSlotOpacity): game::ActorJudge
 84c1f558 vt_smaa_descriptors    # the NDSR network table's ids (its +0xd8; +0x10 a texture's id f_80de87b0, +0x18 one given back, +0x20 a sampler's f_80eb3380): gsys::SmaaDescriptors
-84c847f0 vt_render_pipeline_listener # the render pipeline's listener (+0x3b60), the 3D layer's hooks (work/assets/native/engine-layers.md 6.1; +0x10 the build's end lyr_hook_alloc, +0x30 lyr_hook_30_gpu_timing, +0x38 lyr_hook_38, +0x40 a frame event, +0x48 a view event, +0x90 the items changed): gsys::RenderPipelineListener
+84c847f0 vt_render_pipeline_listener # the render pipeline's listener (+0x3b60), the 3D layer's hooks (work/assets/native/engine-layers.md 6.1; +0x10 the build's end lyr_hook_alloc, +0x30 gsys::RenderPipelineListener::OnFrameJobOwn, +0x38 gsys::RenderPipelineListener::OnViewJobOwn, +0x40 a frame event, +0x48 a view event, +0x90 the items changed): gsys::RenderPipelineListener
 84c27948 vt_capture_filter      # a capture's "reduce" filter (+0x58 its draw f_835a09c0); the seven other kinds' follow, 0x90 apart: agl::CaptureFilter
 84b590a8 vt_probe_stream_state  # the probes' streaming's wanted levels (+0x10 probe_stream_wanted_levels): gsys::ProbeStreamState
 84c79c00 vt_probe_ahead_state   # the same of a probe stream's own two states (+0x10 f_83ad56f0): gsys::ProbeStreamState

@@ -6,9 +6,9 @@ their layouts. The engine side: [gsys: models](../../../libs/docs/gsys-models.md
 
 ## Lifetime
 
-`model_resource_create` 0x804558a0 loads the file; `model_group_create` makes an actor's group, `model_unit_init` a unit;
-`cull_group_node_add` joins them, and `model_instance_setup` finishes the unit after it joined. `f_8051b820` creates and
-joins in one call and appends the node inline. `model_group_scene_notify` shows a group, `render_pipeline_group_remove`
+`model_resource_create` 0x804558a0 loads the file; `gsys::CreateModelGroup` makes an actor's group, `gsys::InitModelUnit` a unit;
+`gsys::ModelGroup::AddNode` joins them, and `model_instance_setup` finishes the unit after it joined. `f_8051b820` creates and
+joins in one call and appends the node inline. `gsys::OnGroupSceneSet` shows a group, `gsys::RemoveSceneGroup`
 hides it.
 
 - Creation runs on the loader threads, the actor-creation threads and the main thread, in any stage (C-run). Setters run on
@@ -38,13 +38,13 @@ Bone modifiers and IK then change single bones through the slots +0x50..+0x80.
 Game logic decides whether a model draws:
 
 - **The walk lists** `[L+0x3248 + 0x10·k]`: a group draws only in a frame in which game code adds it
-  (`model_group_walk_list_add` and nine inlined copies; the main one is in `actor_model_calc`). Nothing tests distance or
+  (`model_group_walk_list_add` and nine inlined copies; the main one is in `game::CalcActorModel`). Nothing tests distance or
   view there. An actor that skips its post-physics calc adds nothing. A full list drops the group.
 - **View bit 0 of w`[mu+8]`** (the main view), all ones at construction. Its writers:
   - `model_component_visibility_apply`, `model_component_entry_visible_set` (the model component's show and hide);
-  - `actor_model_state_update`, from the actor's draw state D+0xe5 (`model_draw_state_visible_set`);
+  - `game::UpdateActorModelState`, from the actor's draw state D+0xe5 (`model_draw_state_visible_set`);
   - `duplicated_model_setup`, which hides the original behind its "%s_Child%d" copies;
-  - `actor_link_unit_view_bit0`, for linked units;
+  - `game::UpdateActorLinkUnit`, for linked units;
   - `f_804295a0`, for placement unit sets (the carriage).
 - An instance has its own bit: +0x86 bit 0, with its views at +0x70.
 
@@ -52,4 +52,4 @@ Game logic decides whether a model draws:
 
 - Who sets g+0x241 bit 2, and whether stage C's setters run before or after the world pass.
 - Who drives the bones of Npc_Navi, Enemy_Peahat and Enemy_ReDead beyond the sources above.
-- Who writes the holder entry's byte +8, without which `actor_model_calc` does not add a group.
+- Who writes the holder entry's byte +8, without which `game::CalcActorModel` does not add a group.

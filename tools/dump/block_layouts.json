@@ -1,5 +1,5 @@
 {
- "description": "Uniform block member layouts recovered from the game's agl::UniformBlock member lists (ubo_object_add_member). Offsets are bytes from the block start; field offsets are relative to their member. conf: C confirmed (writer + shader), W writer disassembly only, I inferred. A \"bytes\" key records what the debug.blockdump capture (blocks_sage, blocks_kokiri) showed; a C on such a field means the bytes agree.",
+ "description": "Uniform block member layouts recovered from the game's agl::UniformBlock member lists (agl::UniformBlock::AddMember). Offsets are bytes from the block start; field offsets are relative to their member. conf: C confirmed (writer + shader), W writer disassembly only, I inferred. A \"bytes\" key records what the debug.blockdump capture (blocks_sage, blocks_kokiri) showed; a C on such a field means the bytes agree.",
  "types": {
   "1": "int",
   "2": "uint",
@@ -17,7 +17,7 @@
    "slot": "c3 (vertex models)",
    "declared_size": 13552,
    "bound_size": 13568,
-   "layout_source": "f_80c57410 ubo_context_layout_init",
+   "layout_source": "f_80c57410 gsys::InitializeViewBlockLayout",
    "members": [
     {
      "index": 0,
@@ -26,7 +26,7 @@
      "offset": 0,
      "size": 224,
      "name": "matrices",
-     "writer": "ubo_view_camera_write,ubo_view_pool_write",
+     "writer": "ubo_view_camera_write,gsys::RmViewRecord::WriteViewPool",
      "fields": [
       {
        "offset": 0,
@@ -373,7 +373,7 @@
      "offset": 1056,
      "size": 8,
      "name": "view_index",
-     "writer": "ubo_model_scene_view_write",
+     "writer": "gsys::RmViewRecord::WriteSceneView",
      "fields": [
       {
        "offset": 0,
@@ -408,7 +408,7 @@
      "offset": 1072,
      "size": 16,
      "name": "channel_select",
-     "writer": "ubo_model_scene_view_write",
+     "writer": "gsys::RmViewRecord::WriteSceneView",
      "fields": [],
      "bytes": "(1,0,0,0) every view"
     },
@@ -428,7 +428,7 @@
      "offset": 1920,
      "size": 64,
      "name": "view_flags",
-     "writer": "ubo_view_camera_write,ubo_view_pool_write",
+     "writer": "ubo_view_camera_write,gsys::RmViewRecord::WriteViewPool",
      "fields": [
       {
        "offset": 0,
@@ -455,7 +455,7 @@
      "offset": 1984,
      "size": 352,
      "name": "m19_default_identity",
-     "writer": "ubo_model_scene_view_write,f_8007b3c0",
+     "writer": "gsys::RmViewRecord::WriteSceneView,f_8007b3c0",
      "fields": [],
      "bytes": "16 zero bytes, 3x4 identity at +0x10; then (0,0,0,1) x18 (Kokiri main view, Sage Room shadow views) or, in the Sage Room main view only, a debug colour table: per-view data (I: f_8007b3c0); the default elsewhere",
      "note": "name kept for the generated header; the bytes key has the reading"
@@ -478,7 +478,7 @@
      "offset": 2368,
      "size": 144,
      "name": "light_cluster_grid",
-     "writer": "ubo_view_camera_write,ubo_model_scene_view_write",
+     "writer": "ubo_view_camera_write,gsys::RmViewRecord::WriteSceneView",
      "fields": [
       {
        "offset": 0,
@@ -720,7 +720,7 @@
    "slot": "c6 (vertex models FS), c4 Foliage mesh",
    "declared_size": 1824,
    "bound_size": 16960,
-   "layout_source": "f_80c5b2b0 ubo_view_env_blocks_create (tail size from creation config)",
+   "layout_source": "f_80c5b2b0 gsys::CreateViewBlocks (tail size from creation config)",
    "members": [
     {
      "index": 0,
@@ -729,7 +729,7 @@
      "offset": 0,
      "size": 16,
      "name": "ambient_light",
-     "writer": "ubo_env_block_write",
+     "writer": "gsys::RmViewRecord::WriteEnvBlock",
      "fields": [
       {
        "offset": 0,
@@ -748,7 +748,7 @@
      "offset": 16,
      "size": 48,
      "name": "hemisphere_light",
-     "writer": "ubo_env_block_write",
+     "writer": "gsys::RmViewRecord::WriteEnvBlock",
      "fields": [
       {
        "offset": 0,
@@ -779,7 +779,7 @@
      "offset": 64,
      "size": 96,
      "name": "directional_lights",
-     "writer": "ubo_env_block_write",
+     "writer": "gsys::RmViewRecord::WriteEnvBlock",
      "fields": [
       {
        "offset": 0,
@@ -819,7 +819,7 @@
      "offset": 160,
      "size": 192,
      "name": "range_entries",
-     "writer": "ubo_env_block_write",
+     "writer": "gsys::RmViewRecord::WriteEnvBlock",
      "fields": [
       {
        "offset": 0,
@@ -863,7 +863,7 @@
      "offset": 352,
      "size": 12,
      "name": "hemisphere_vector",
-     "writer": "ubo_env_block_write",
+     "writer": "gsys::RmViewRecord::WriteEnvBlock",
      "fields": [],
      "bytes": "(0,1,0) world, C",
      "conf": "C"
@@ -875,7 +875,7 @@
      "offset": 368,
      "size": 12,
      "name": "dir0_view_vector",
-     "writer": "ubo_env_block_write",
+     "writer": "gsys::RmViewRecord::WriteEnvBlock",
      "fields": [
       {
        "offset": 0,
@@ -893,7 +893,7 @@
      "offset": 384,
      "size": 12,
      "name": "dir1_view_vector",
-     "writer": "ubo_env_block_write",
+     "writer": "gsys::RmViewRecord::WriteEnvBlock",
      "fields": [],
      "bytes": "unit, world space; m2[1].dir = view3x3 * m6, C",
      "conf": "C"
@@ -914,7 +914,7 @@
      "offset": 496,
      "size": 32,
      "name": "global_1a68",
-     "writer": "ubo_env_block_write",
+     "writer": "gsys::RmViewRecord::WriteEnvBlock",
      "fields": []
     },
     {
@@ -924,7 +924,7 @@
      "offset": 528,
      "size": 16432,
      "name": "procedural",
-     "writer": "ubo_env_block_write memcpy of ubo_env_user_data (0x630 B procedural struct)",
+     "writer": "gsys::RmViewRecord::WriteEnvBlock memcpy of ubo_env_user_data (0x630 B procedural struct)",
      "fields": [
       {
        "offset": 0,
@@ -1341,7 +1341,7 @@
    "slot": "c5 of volume_fog STEP 0/2 (c3 of STEP 1/3)",
    "declared_size": 14816,
    "bound_size": 14848,
-   "layout_source": "f_80b64d80 (ubo_object_add_member 0x14, 1, 0x39e0, 0x10 at fog+0x11c8); members from the sharcb reflection",
+   "layout_source": "f_80b64d80 (agl::UniformBlock::AddMember 0x14, 1, 0x39e0, 0x10 at fog+0x11c8); members from the sharcb reflection",
    "members": [
     {
      "index": 0,
@@ -1740,7 +1740,7 @@
   }
  },
  "system_textures": {
-  "source": "name table g_84c274d0 (slot i = name i), bound by draw_material_bind for i<30; types from the translator over Model/model stages",
+  "source": "name table g_84c274d0 (slot i = name i), bound by gsys::BindMaterial for i<30; types from the translator over Model/model stages",
   "slots": [
    {
     "slot": 0,
@@ -2993,7 +2993,7 @@
    ]
   },
   "dummies": {
-   "source": "CPU-uploaded (T) 4x4 textures the engine binds where a feature is absent. A-D are agl_primitive_texture's (f_809e9300) White2D/Zero2D/Black2D/Black2DArray: descriptor ids 256+i and images #(4+i) for primitive index i, dimensions matching (I, strong); fills read from the code (C). E is water_volume_init (f_80c5f1e0, C by format, size and fill).",
+   "source": "CPU-uploaded (T) 4x4 textures the engine binds where a feature is absent. A-D are agl::detail::InitializePrimitiveTextures's (f_809e9300) White2D/Zero2D/Black2D/Black2DArray: descriptor ids 256+i and images #(4+i) for primitive index i, dimensions matching (I, strong); fills read from the code (C). E is water_volume_init (f_80c5f1e0, C by format, size and fill).",
    "0x63571800": "White2D (primitive 7, id 263, image #11): RGBA8 (255,255,255,255). projection0/1, gbuffer_albedo, static_depth_shadow in some programs",
    "0x63571a00": "Zero2D (primitive 10, id 266, image #14): RGBA8 (0,0,0,0). normal_modify (Sage)",
    "0x41cb1a00": "Black2D (primitive 2, id 258, image #6): RGBA8 (0,0,0,255). gbuffer_shadow, sssss (Kokiri)",
@@ -3445,7 +3445,7 @@
   "size": 192,
   "fields": {
    "0x00": "4 luminance sums (0 in the captures)",
-   "0x10": "float4 scene+0xdb0 (= env 0x380 = 2^-ExposureValue) x exposure obj +0x3a8; C (bytes, code: exposure_light_readback)",
+   "0x10": "float4 scene+0xdb0 (= env 0x380 = 2^-ExposureValue) x exposure obj +0x3a8; C (bytes, code: gsys::SceneShadingAnalyzer::Update)",
    "0x20": "same C",
    "0x30": "sky SH L0 rgb (w 0): sky_analyze adds 0.282095 c x 4pi/1024; C (reproduced in 6 captures, ambient_record.py)",
    "0x40": "sky SH L1 y (up) term rgb: 0.488603 d.y c; C",
@@ -3456,7 +3456,7 @@
    "0x8c": "its luminance 0.2989 r + 0.5866 g + 0.1144 b; C",
    "0x90": "0"
   },
-  "writer": "exposure_light_readback f_80357060 (+0x10/+0x20, zeroes +0x30..+0x8f each frame); the GPU adds +0x30..+0x6c (sky_analyze 499dbfd0721d2858) and +0x80..+0x8c (cube_map_probe_analyze ab7699ee7f536755)",
+  "writer": "gsys::SceneShadingAnalyzer::Update f_80357060 (+0x10/+0x20, zeroes +0x30..+0x8f each frame); the GPU adds +0x30..+0x6c (sky_analyze 499dbfd0721d2858) and +0x80..+0x8c (cube_map_probe_analyze ab7699ee7f536755)",
   "binding": "gsys_user1 storage buffer (0xc0 bound), one address in both captures"
  },
  "reference_sage_room": {
@@ -4857,7 +4857,7 @@
   }
  },
  "sky": {
-  "c12_c15": "not sky blocks: for the non-archive (agl/vfx/sky) programs sysbind_system binds the view's gsys_context at c12 (UBO location 9) and gsys_environment at c15 (location 12), c7 the per-view small block (location 4). C: same GPU addresses as model c3 / c6 in both captures",
+  "c12_c15": "not sky blocks: for the non-archive (agl/vfx/sky) programs gsys::BindVfxSystemResources binds the view's gsys_context at c12 (UBO location 9) and gsys_environment at c15 (location 12), c7 the per-view small block (location 4). C: same GPU addresses as model c3 / c6 in both captures",
   "lut_pass": {
    "program": "37178ba042499af8",
    "codes": [
@@ -4865,7 +4865,7 @@
     "5638f0cfa2897d74"
    ],
    "targets": "two 256x256 RGBA16F (passes 1 and 2), fullscreen triangle (3 indices, a0 RGBA16F stride 16)",
-   "texture": "256x32x16 RGBA16F 3D, CPU-uploaded (the skybin LUT, sky_lut_copy), LINEAR_MIPMAP_LINEAR, CLAMP_TO_EDGE",
+   "texture": "256x32x16 RGBA16F 3D, CPU-uploaded (the skybin LUT, gsys::CopySkyTables), LINEAR_MIPMAP_LINEAR, CLAMP_TO_EDGE",
    "c3": "0xc0 B: LUT/target dimensions and reciprocals (256 64 1/256 1/64; 64 64; 256 256; 64 64; 32 ...; 8 ...; 16 ...; +0x80 6360 6420)",
    "c4": "the atmosphere block (below)",
    "scenes": "both (the Sage Room makes the LUTs but draws no sky)"
@@ -4908,7 +4908,7 @@
    "0xe0": "1 1 -1 0",
    "addresses": "0x62997c00 main view, 0x62998100 cube face"
   },
-  "producer": "not found (the blocks are not written by sysbind_system; the LUT sets come from scene_render_objects_create / sky_lut_scene_load)"
+  "producer": "not found (the blocks are not written by gsys::BindVfxSystemResources; the LUT sets come from scene_render_objects_create / sky_lut_scene_load)"
  },
  "sun_shadow": {
   "cascade_map": {
@@ -4920,7 +4920,7 @@
    "layers": 3,
    "clear_depth": 1.0,
    "conf": "C (texdump2_sage img #2078, uncovered texels exactly 1.0)",
-   "size_source": "pass_sun_shadow_quality_init table entry 3 (docked 1600); scene config DepthShadowTexWidth 1024 unused"
+   "size_source": "gsys::SunShadowQuality::Init table entry 3 (docked 1600); scene config DepthShadowTexWidth 1024 unused"
   },
   "cascade_draws": {
    "pass_slot": "depthshadow (8); falls back to zonly for most materials (same program as the main depth prepass)",
@@ -5785,7 +5785,7 @@
  },
  "ambient_probe": {
   "sky_analyze_light_block": {
-   "where": "exposure object +0x150 (64 B), c3 of sky_analyze; written by exposure_light_readback 0x80357a38..0x80357a64 from P = [scene+0xc98]",
+   "where": "exposure object +0x150 (64 B), c3 of sky_analyze; written by gsys::SceneShadingAnalyzer::Update 0x80357a38..0x80357a64 from P = [scene+0xc98]",
    "fields": {
     "0x00": "float3 -normalize(P+0x6c0): direction to the main light (= -env m5) C",
     "0x0c": "P+0xaf0 (1 in every capture)",

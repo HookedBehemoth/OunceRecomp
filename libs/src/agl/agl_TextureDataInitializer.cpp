@@ -132,7 +132,8 @@ void Decode(nn::image::JpegDecoder& decoder, TextureData& texture, sead::Heap* p
 
 }  // namespace
 
-// (gpu_mem_block_new, gpu_storage_cpu_flush, the releases of the rows' id and the decoded block are inlined in the game)
+// (agl::NewGPUMemBlock, agl::TextureData::FlushCpuCache, the releases of the rows' id and the decoded block are inlined
+// in the game)
 void InitializeTextureFromJpg(TextureData& texture, sead::Heap* pHeap, const void* pData, u64 size, bool isConverted,
                               sead::Heap* pWorkHeap, bool isSrgb) {
     if (pWorkHeap == nullptr) pWorkHeap = s_pScratchHeap->pHeap;
@@ -145,7 +146,7 @@ void InitializeTextureFromJpg(TextureData& texture, sead::Heap* pHeap, const voi
     nn::image::DestructJpegDecoder(&decoder);
 }
 
-// (gfx_texture_info_init is inlined in the game, and for one level texdata_block_alloc)
+// (gfx_texture_info_init is inlined in the game, and for one level agl::NewTextureBlock)
 bool CreateTexture2D(TextureData& texture, sead::Heap* pHeap, u32 alignment, TextureFormat format, u16 width, u16 height, s32 levels,
                      DynamicTextureShapeFlag flags, bool isCleared, bool isLinear) {
     texture.format = format;

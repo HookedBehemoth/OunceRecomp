@@ -169,7 +169,6 @@ void InitializeState(RasterizerState* pState, const Device*, const RasterizerSta
     pState->m_Reserved2c = 1;   // ready
 }
 
-// gfx_vertex_state_init
 void InitializeState(VertexState* pState, const Device*, const VertexStateInfo& info, const Shader* pShader) {
     pState->m_StreamCount = info.bufferCount;
     auto* pStreams = const_cast<VertexStreamState*>(pState->m_pStreams);

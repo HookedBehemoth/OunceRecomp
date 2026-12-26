@@ -7,7 +7,7 @@ named. `re emu` runs one call; a script that needs more (stand-ins that act, man
     import emu
     e = emu.Emu.of("oot")
     out = e.buf(16)
-    e.hook("ubo_object_block_alloc_b", lambda e: 1)       # its body replaced: x0 = the result (None: as it was)
+    e.hook("agl::AllocGPUMemBlockOfKind", lambda e: 1)       # its body replaced: x0 = the result (None: as it was)
     r = e.call("agl_vertex_pack", out, e.buf(struct.pack("<3f", 1, 2, 3)), ...)   # ints to x0.., floats to s0..
     e.read(out, 16), r.x0, r.s0, r.writes                 # writes: [(address, bytes)] outside the stack
 """

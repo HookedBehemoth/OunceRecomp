@@ -60,7 +60,7 @@ void DeclareViewBlock(agl::UniformBlock& block, sead::Heap* pHeap, u64 extraSize
     for (u32 i = 0; i < kSingleMembers; i++) block.AddMember(1, kVec4Words, kVec4Type, kVec4Alignment);
     for (u32 i = 0; i < kMaterialMembers; i++) block.AddMember(Scene::kMaterialCount, kVec4Words, kVec4Type, kVec4Alignment);
     block.AddMember(kTileMemberCount, kVec4Words, kVec4Type, kVec4Alignment);
-    // (the engine's ubo_object_add_member: a raw member's words and alignment from its bytes)
+    // (the engine's agl::UniformBlock::AddMember: a raw member's words and alignment from its bytes)
     if (extraSize != 0) block.AddMember(1, static_cast<u16>(extraSize >> 2), kRawType, kRawAlignment);
 }
 

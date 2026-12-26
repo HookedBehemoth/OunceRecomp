@@ -83,7 +83,7 @@ struct LightPrePass {
     View* pViews = nullptr;                       // +0x20
 
     /// The view's texture is given back and its state ended
-    GUEST_REPLACE(object3100_view_end) void EndView(u32 viewSlot);
+    GUEST_REPLACE() void EndView(u32 viewSlot);
 };
 static_assert(NN_OFFSETOF(LightPrePass, flags) == 0x0c);
 static_assert(NN_OFFSETOF(LightPrePass, pViews) == 0x20);
@@ -219,12 +219,12 @@ struct RenderTargetFormat {
     void FreeTextures();
     /// The material ID of the set's G-buffer (the kind's channel's component) drawn as its buffer's depth, into the
     /// kind's texture, made again when the buffer's size changed and then cleared
-    GUEST_REPLACE(gbuffer_material_id_depth_draw) void DrawMaterialIdDepth(agl::DrawHolder& holder, s32 setIndex,
+    GUEST_REPLACE() void DrawMaterialIdDepth(agl::DrawHolder& holder, s32 setIndex,
                                                                            MaterialIdDepth kind);
 
     /// The next copy of the merge block: channel 2's clear colour, the merge colours, the depth range's minimum and
     /// the view's values, flushed; the values kept
-    GUEST_REPLACE(gbuffer_merge_block_write) void WriteMergeBlock(const MergeViewParams& view);
+    GUEST_REPLACE() void WriteMergeBlock(const MergeViewParams& view);
 };
 static_assert(NN_OFFSETOF(RenderTargetFormat, drawn) == 0x10);
 static_assert(NN_OFFSETOF(RenderTargetFormat, merged) == 0x5a8);
@@ -470,9 +470,9 @@ struct RenderPassConfig {
     u8 reserved34[8] = {};
     u32 reducedQuatChannelByte8 = 0;              // +0x3c
 
-    /// The view's targets given back, those that it has; none counts as made in the frame any more (view_targets_free)
-    GUEST_REPLACE(view_targets_free) void FreeTargets(u32 viewSlot, ViewTarget targets) const;
-    GUEST_REPLACE(wait_view_depth) void WaitDepthEvent(agl::DrawHolder& holder, u32 viewIndex) const;
+    /// The view's targets given back, those that it has; none counts as made in the frame any more
+    GUEST_REPLACE() void FreeTargets(u32 viewSlot, ViewTarget targets) const;
+    GUEST_REPLACE() void WaitDepthEvent(agl::DrawHolder& holder, u32 viewIndex) const;
     u8 reserved40[4] = {};
     agl::TextureFormat reducedChannelByte = agl::TextureFormat::Invalid;   // +0x44: the water and reduced keys' channel 0 byte
     u8 reserved45[3] = {};
@@ -900,7 +900,7 @@ struct ReflectionTarget {
     ReflectionTargetFlag sizeFlags = ReflectionTargetFlag::None;  // +0x1d0
 
     /// The view's reflection texture is given back
-    GUEST_REPLACE(reflection_view_end) void EndView(u32 viewSlot);
+    GUEST_REPLACE() void EndView(u32 viewSlot);
     u8 reserved1d4[0x248 - 0x1d4] = {};
     f32 fadeEnd = 0.0f;                           // +0x248: where the reflection is gone, and where it is whole (guesses)
     u8 reserved24c[0x268 - 0x24c] = {};
@@ -929,7 +929,7 @@ static_assert(NN_OFFSETOF(ReflectionTarget, pRecords) == 0x1c8);
 static_assert(NN_OFFSETOF(ReflectionTarget, formatIndex) == 0x2e8);
 static_assert(NN_OFFSETOF(ReflectionTarget, scaleX) == 0x330);
 
-/// The reflection target's format (pass_reflection_channels)
+/// The reflection target's format (gsys::Reflection::GetChannels)
 u32 GetReflectionTargetFormat(const ReflectionTarget& target);
 
 class RenderPipeline;
@@ -951,15 +951,16 @@ struct GUEST_CLASS(vt_render_pipeline_listener) RenderPipelineListener {
     // The game's object (the 3D layer's hooks, its slots lyr_hook_*): its slots called through the boundary, as the game
     // calls them
 
-    /// A frame's job `index` (+0x30): by default (lyr_hook_30_gpu_timing), with ListenerJobFlag::Notify, the core's handlers told
-    GUEST_VIRTUAL_DEFAULT(0x30, lyr_hook_30_gpu_timing, OnFrameJobOwn) void OnFrameJob(u32 stage, RenderPipeline& pipeline,
+    /// A frame's job `index` (+0x30): by default (gsys::RenderPipelineListener::OnFrameJobOwn), with
+    /// ListenerJobFlag::Notify, the core's handlers told
+    GUEST_VIRTUAL_DEFAULT(0x30, OnFrameJobOwn) void OnFrameJob(u32 stage, RenderPipeline& pipeline,
                                                                                        s32 index);
     void OnFrameJobOwn(u32 stage, RenderPipeline& pipeline, s32 index) {
         if (NN_UTIL_HAS_ANY(jobFlags, ListenerJobFlag::Notify)) NotifyFrameJob(stage, pipeline, index);
     }
-    /// A view phase's listener job `index` (0..0x1f) (+0x38): by default (lyr_hook_38), with ListenerJobFlag::Notify, the core's
-    /// handlers told
-    GUEST_VIRTUAL_DEFAULT(0x38, lyr_hook_38, OnViewJobOwn) void OnViewJob(u32 stage, RenderPipeline& pipeline,
+    /// A view phase's listener job `index` (0..0x1f) (+0x38): by default (gsys::RenderPipelineListener::OnViewJobOwn),
+    /// with ListenerJobFlag::Notify, the core's handlers told
+    GUEST_VIRTUAL_DEFAULT(0x38, OnViewJobOwn) void OnViewJob(u32 stage, RenderPipeline& pipeline,
                                                                           RmViewRecord& view, u32 index);
     void OnViewJobOwn(u32 stage, RenderPipeline& pipeline, RmViewRecord& view, u32 index) {
         if (NN_UTIL_HAS_ANY(jobFlags, ListenerJobFlag::Notify)) NotifyViewJob(stage, pipeline, view, index);
@@ -1261,7 +1262,7 @@ static_assert(NN_OFFSETOF(ViewHelperOptions, hdr) == 0x940);
 static_assert(NN_OFFSETOF(ViewHelperOptions, colorCorrection) == 0x960);
 
 /// The post object's view textures are given back, the ten of the view (the second slot is not read)
-GUEST_REPLACE(post60_view_end) void EndPost60View(EnvPost1a48& post, u32 viewSlot, u32 unused);
+GUEST_REPLACE() void EndPost60View(EnvPost1a48& post, u32 viewSlot, u32 unused);
 
 /// RenderViewHelper::flags58
 enum class RenderViewHelperFlag : u8 {
@@ -1649,10 +1650,10 @@ struct ViewWorkEnd {
     /// The mask by the flags and the mode
     void UpdateMask();
     /// The view's part of the update (from view_bias_table_update)
-    GUEST_REPLACE(render_view_debug_settings) void BeginView(RmViewRecord& view);
+    GUEST_REPLACE() void BeginView(RmViewRecord& view);
     /// The view's current debug target from its setup: its camera's frustum, the view's slot and target size, no
     /// blocks yet, and (with requests) the debug distance's depth in the frustum's range
-    GUEST_REPLACE(debug_view_write) void WriteView(const RmViewRecord& view, const RenderPipelineDeferred& deferred);
+    GUEST_REPLACE() void WriteView(const RmViewRecord& view, const RenderPipelineDeferred& deferred);
     /// The debug draws after the opaque models (pass_visualize_opa_debug)
     void DrawOpaque(agl::DrawHolder& holder, RmViewRecord& view) const;
     /// The debug draws after the translucent models (pass_visualize_debug)
@@ -1907,7 +1908,7 @@ public:
     u8 viewTurnFrame = 0;                         // +0x1b90: counted up each frame
     u8 viewTurnPeriod = 0;                        // +0x1b91: 0, 1: every view every frame
     u8 reserved1b92[0x1d58 - 0x1b92] = {};
-    u8 ndsrLayer[0x2050 - 0x1d58] = {};           // +0x1d58: a SmaaLayer (its draw: ndsr_layer_draw)
+    u8 ndsrLayer[0x2050 - 0x1d58] = {};           // +0x1d58: a SmaaLayer (its draw: gsys::SmaaLayer::Draw)
     const ToneMappingGate* pToneGate = nullptr;   // +0x2050
     agl::FilterAA frameFilter;                    // +0x2058: the filter of the output (agl's anti-aliasing filter)
     u8 reserved2e20[0x2ea8 - 0x2e20] = {};
@@ -2070,7 +2071,7 @@ public:
     void CreateViewClaims(s32 count, sead::Heap* pHeap);
     /// The pipeline's build (gsys_RenderPipelineBuild.cpp): its objects, work items, storage blocks, views, its own
     /// unit and group, the scene's material unit, the vfx queues and the job list
-    GUEST_REPLACE(job_list_build_b) void Build(const PipelineBuildArgs& args, SetupAllocContext& context);
+    GUEST_REPLACE() void Build(const PipelineBuildArgs& args, SetupAllocContext& context);
 
     /// The pipeline's queue setup (the build's first phase; gsys_RenderPipelineSetup.cpp): the views' unused vfx
     /// queues, the environment objects' storage blocks and frame start
@@ -2165,7 +2166,7 @@ public:
     /// recordCount / recordsPerJob jobs, at most maxJobs, each an equal share of the records, the last also the
     /// remainder; each gets an entry, its cost hint by the key's job hint mode, and a pointer.
     void CutQueueJobs(const void* pPass, RenderQueue* pQueue, const RenderPassKey* pKey);
-    /// The schedulers' claim: the next job to run (render_job_record), or null when all are claimed.
+    /// The schedulers' claim: the next job to run (gsys::RecordRenderJob), or null when all are claimed.
     const RenderJobEntry* NextJob();
 };
 static_assert(NN_OFFSETOF(RenderPipeline, viewCount) == 0x130);
@@ -2372,7 +2373,7 @@ struct RenderPipelineManager {
     void Construct();
     /// A group that ends (its destructor's first step): the listener told, the group out of the manager's lists and out of
     /// its pipeline's lists of the frame
-    GUEST_REPLACE(render_pipeline_manager_group_end) void OnGroupEnd(ModelGroup* pGroup);
+    GUEST_REPLACE() void OnGroupEnd(ModelGroup* pGroup);
 
     /// One thread's run of the calc: the pipelines' frame and view starts, then the model groups and the cull. coreSlot:
     /// the core index's TLS slot.

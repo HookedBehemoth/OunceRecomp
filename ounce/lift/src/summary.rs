@@ -2599,7 +2599,7 @@ mod tests {
         const SLOT: u32 = 0xf9401907; // ldr x7, [x8, #0x30]
         const BR: u32 = 0xd61f00e0; // br x7
         const ADR: u32 = 0x10000008; // adr x8, .
-        // (stream_index_range_draw's: the vtable, the slot, x8 written again, the branch)
+        // (agl::record::StreamIndexRange::Draw's: the vtable, the slot, x8 written again, the branch)
         assert!(slot_of(&[VT, SLOT, ADR, BR], &line(4), &[]));
         // ldr x8, [x8, #0x30]; br x8 after the vtable
         assert!(slot_of(&[VT, 0xf9401908, 0xd61f0100], &line(3), &[]));

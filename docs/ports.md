@@ -14,7 +14,7 @@ bool Init(const char* pName) override;   // f_8087fec0
 s32 GetPriority() const;                 // the modules' order: smaller first (f_8124df90)
 /// f_81299720: the frame's vertices
 void CalcVertices();
-/// The holder's job ends (frame_list_end_submit)
+/// The holder's job ends (agl::EndComputeList)
 void End(DrawHolder& holder);
 ~~~
 

@@ -1,6 +1,6 @@
 #pragma once
-// What the render pipeline's build (job_list_build_b) gives the game's code: its arguments, the objects it makes in
-// place and the engine functions it calls (not ported).
+// What the render pipeline's build (gsys::RenderPipeline::Build) gives the game's code: its arguments, the objects it
+// makes in place and the engine functions it calls (not ported).
 
 #include "engine/engine_Boundary.h"
 #include "nn/types.h"
@@ -25,7 +25,7 @@ struct EnvFileName;
 struct PictureSettings;
 struct ResourceNameArg;
 
-/// The build's arguments (job_list_build_b's x1)
+/// The build's arguments (gsys::RenderPipeline::Build's x1)
 struct PipelineBuildArgs {
     static constexpr s32 MaxBufferTypes = 128;
 
@@ -78,7 +78,7 @@ struct ViewWork1c8Arg {
 };
 static_assert(NN_OFFSETOF(ViewWork1c8Arg, unk18) == 0x18);
 
-/// The probes' capture's arguments (constructed by probe_capture_arg_init)
+/// The probes' capture's arguments (constructed by gsys::InitProbeCaptureArg)
 struct ProbeCaptureArg {
     s32 viewCount;                        // +0x00
     u8 reserved04[0x24];
@@ -97,7 +97,7 @@ struct ProbeCaptureArg {
 static_assert(NN_OFFSETOF(ProbeCaptureArg, pObject38e0) == 0x38);
 static_assert(NN_OFFSETOF(ProbeCaptureArg, probeClusters) == 0x58);
 
-/// The vfx queue set's name and pipeline (vfx_queue_set_create's x2)
+/// The vfx queue set's name and pipeline (gsys::VfxQueueSet::Create's x2)
 struct VfxQueueSetName {
     const char* pName = nullptr;
     RenderPipeline* pPipeline = nullptr;
@@ -113,49 +113,49 @@ struct GUEST_CLASS(vt_render_pipeline_listener) RenderPipelineListenerOfGame {
     GUEST_VIRTUAL(0x10) void OnBuilt(RenderPipeline& pipeline, const PipelineBuildArgs& args);
 };
 
-GUEST_CALL(env_set_create) void CreateEnvObjectSet(EnvObjectSet* pSet, const EnvBufferCounts* pCounts, sead::Heap* pHeap);
-GUEST_CALL(env_set_link_object) void LinkEnvObject(EnvObjectSet* pSet, EnvObject* pObject);
+GUEST_CALL() void CreateEnvObjectSet(EnvObjectSet* pSet, const EnvBufferCounts* pCounts, sead::Heap* pHeap);
+GUEST_CALL() void LinkEnvObject(EnvObjectSet* pSet, EnvObject* pObject);
 /// An object of a type by its index in the type (null past the type's count)
-GUEST_CALL(env_set_typed_object_a) EnvObject* GetEnvObjectA(EnvObjectSet* pSet, u32 index);
-GUEST_CALL(env_set_typed_object_b) EnvObject* GetEnvObjectB(EnvObjectSet* pSet, u32 index);
-GUEST_CALL(env_set_ambient_light) EnvObject* GetEnvAmbientLight(EnvObjectSet* pSet, u32 index);
-GUEST_CALL(env_set_fog) EnvObject* GetEnvFog(EnvObjectSet* pSet, u32 index);
-GUEST_CALL(env_set_typed_object_c) EnvObject* GetEnvObjectC(EnvObjectSet* pSet, u32 index);
-GUEST_CALL(env_set_typed_object_d) EnvObject* GetEnvObjectD(EnvObjectSet* pSet, u32 index);
-GUEST_CALL(env_set_shadow_entry) EnvObject* GetEnvShadowEntry(EnvObjectSet* pSet, u32 index);
-GUEST_CALL(env_set_typed_object_e) EnvObject* GetEnvObjectE(EnvObjectSet* pSet, u32 index);
-GUEST_CALL(env_set_typed_object_f) EnvObject* GetEnvObjectF(EnvObjectSet* pSet, u32 index);
+GUEST_CALL() EnvObject* GetEnvObjectA(EnvObjectSet* pSet, u32 index);
+GUEST_CALL() EnvObject* GetEnvObjectB(EnvObjectSet* pSet, u32 index);
+GUEST_CALL() EnvObject* GetEnvAmbientLight(EnvObjectSet* pSet, u32 index);
+GUEST_CALL() EnvObject* GetEnvFog(EnvObjectSet* pSet, u32 index);
+GUEST_CALL() EnvObject* GetEnvObjectC(EnvObjectSet* pSet, u32 index);
+GUEST_CALL() EnvObject* GetEnvObjectD(EnvObjectSet* pSet, u32 index);
+GUEST_CALL() EnvObject* GetEnvShadowEntry(EnvObjectSet* pSet, u32 index);
+GUEST_CALL() EnvObject* GetEnvObjectE(EnvObjectSet* pSet, u32 index);
+GUEST_CALL() EnvObject* GetEnvObjectF(EnvObjectSet* pSet, u32 index);
 
-GUEST_CALL(pipeline_env_files_create) void CreateEnvFiles(void* pObject, const EnvFileSetup* pSetup, EnvObjectSet* pSet,
+GUEST_CALL() void CreateEnvFiles(void* pObject, const EnvFileSetup* pSetup, EnvObjectSet* pSet,
                                                           sead::Heap* pHeap);
-GUEST_CALL(pipeline_env_file_add) void AddEnvFile(void* pObject, EnvFileName* pName, EnvBufferCounts* pCounts, s32 count,
+GUEST_CALL() void AddEnvFile(void* pObject, EnvFileName* pName, EnvBufferCounts* pCounts, s32 count,
                                                   sead::Heap* pHeap);
-GUEST_CALL(pipeline_queue_build_create) void CreateQueueBuild(void* pObject, RenderPipeline* pPipeline, u32 queueCount,
+GUEST_CALL() void CreateQueueBuild(void* pObject, RenderPipeline* pPipeline, u32 queueCount,
                                                               s32 listCapacity, s32 drawListCapacity, s32 unk,
                                                               s32 viewCount, SetupAllocContext* pContext);
-GUEST_CALL(pipeline_object3b68_ctor) void ConstructObject3b68(void* pObject);
-GUEST_CALL(pipeline_object3b68_create) void CreateObject3b68(void* pObject, s32 viewCount, sead::Heap* pHeap);
-GUEST_CALL(pipeline_object3b70_ctor) void ConstructObject3b70(void* pObject);
-GUEST_CALL(pipeline_object3b70_create) void CreateObject3b70(void* pObject, s32 viewCount, s32 unk, sead::Heap* pHeap);
-GUEST_CALL(cull_geometry_mgr_ctor) void ConstructGeometryCullingMgr(void* pObject);
-GUEST_CALL(gpu_result_block_a_create) void CreateGeometryCullingMemory(void* pObject, const u32* pArg,
+GUEST_CALL() void ConstructObject3b68(void* pObject);
+GUEST_CALL() void CreateObject3b68(void* pObject, s32 viewCount, sead::Heap* pHeap);
+GUEST_CALL() void ConstructObject3b70(void* pObject);
+GUEST_CALL() void CreateObject3b70(void* pObject, s32 viewCount, s32 unk, sead::Heap* pHeap);
+GUEST_CALL() void ConstructGeometryCullingMgr(void* pObject);
+GUEST_CALL() void CreateGeometryCullingMemory(void* pObject, const u32* pArg,
                                                                       SetupAllocContext* pContext);
-GUEST_CALL(view_work_1c8_create) void CreateViewWork1c8(void* pItem, const ViewWork1c8Arg* pArg, SetupAllocContext* pContext);
-GUEST_CALL(probe_capture_arg_init) void InitProbeCaptureArg(ProbeCaptureArg* pArg);
-GUEST_CALL(probe_capture_create) void CreateProbeCapture(void* pObject, const ProbeCaptureArg* pArg,
+GUEST_CALL() void CreateViewWork1c8(void* pItem, const ViewWork1c8Arg* pArg, SetupAllocContext* pContext);
+GUEST_CALL() void InitProbeCaptureArg(ProbeCaptureArg* pArg);
+GUEST_CALL() void CreateProbeCapture(void* pObject, const ProbeCaptureArg* pArg,
                                                          SetupAllocContext* pContext);
-GUEST_CALL(shadow_module_init) void InitSunShadowModule(SunShadowModule* pModule, s32 viewCount, EnvObjectSet* pSet,
+GUEST_CALL() void InitSunShadowModule(SunShadowModule* pModule, s32 viewCount, EnvObjectSet* pSet,
                                                         void* pItem1c8, SetupAllocContext* pContext);
-GUEST_CALL(view_helper_create) void CreateViewHelper(RenderViewHelper* pHelper, const u32* pArg, SetupAllocContext* pContext);
-GUEST_CALL(item_renderer_create) void CreateItemRenderer(ViewItemRenderer* pRenderer, const u32* pArg, EnvObjectSet* pSet,
+GUEST_CALL() void CreateViewHelper(RenderViewHelper* pHelper, const u32* pArg, SetupAllocContext* pContext);
+GUEST_CALL() void CreateItemRenderer(ViewItemRenderer* pRenderer, const u32* pArg, EnvObjectSet* pSet,
                                                          SetupAllocContext* pContext);
-GUEST_CALL(scene_stages_init) void InitSceneStages(void* pStages, const u32* pArg, SetupAllocContext* pContext);
-GUEST_CALL(view_records_create) void CreateViewRecords(s32* pViewCount, s32 count, sead::Heap* pHeap);
-GUEST_CALL(pipeline_effects_create) void CreatePipelineEffects(PipelineEffects* pEffects, sead::Heap* pHeap, void* pFile);
-GUEST_CALL(pipeline_unit_init) void InitPipelineUnit(RenderPipeline* pPipeline, s32 kind, s32 viewCount,
+GUEST_CALL() void InitSceneStages(void* pStages, const u32* pArg, SetupAllocContext* pContext);
+GUEST_CALL() void CreateViewRecords(s32* pViewCount, s32 count, sead::Heap* pHeap);
+GUEST_CALL() void CreatePipelineEffects(PipelineEffects* pEffects, sead::Heap* pHeap, void* pFile);
+GUEST_CALL() void InitPipelineUnit(RenderPipeline* pPipeline, s32 kind, s32 viewCount,
                                                      SetupAllocContext* pContext);
-GUEST_CALL(model_resource_find) const void* FindModelResource(PictureSettings* pList, const ResourceNameArg* pName);
-GUEST_CALL(item_renderer_scene_unit_set) void SetItemRendererSceneUnit(ViewItemRenderer* pRenderer, const void* pUnit);
-GUEST_CALL(job_list_capacity) void SetJobListCapacity(u32* pEntryLimit, s32 count, sead::Heap* pHeap);
+GUEST_CALL() const void* FindModelResource(PictureSettings* pList, const ResourceNameArg* pName);
+GUEST_CALL() void SetItemRendererSceneUnit(ViewItemRenderer* pRenderer, const void* pUnit);
+GUEST_CALL() void SetJobListCapacity(u32* pEntryLimit, s32 count, sead::Heap* pHeap);
 
 }  // namespace gsys

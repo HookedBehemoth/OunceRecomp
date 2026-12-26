@@ -523,10 +523,10 @@ public:
 
     /// The draw of its kind (vtable +0x2b8; the base's f_81252340 draws nothing)
     virtual void Draw(nn::gfx::CommandBuffer*, RenderInfo&) {}
-    /// What comes before every draw (vfx_renderer_draw_setup); false: no draw
+    /// What comes before every draw; false: no draw
     bool SetupDraw(nn::gfx::CommandBuffer* pCmd, RenderInfo& info);
-    /// The same as the game's function, the command buffer first (vfx_renderer_draw_setup)
-    GUEST_REPLACE(vfx_renderer_draw_setup) static bool SetupDraw(nn::gfx::CommandBuffer* pCmd, Renderer& renderer, RenderInfo& info);
+    /// The same as the game's function, the command buffer first
+    GUEST_REPLACE() static bool SetupDraw(nn::gfx::CommandBuffer* pCmd, Renderer& renderer, RenderInfo& info);
     /// The draw modules' draw events, each over its list (vtable +0x500 to +0x528; the modules' +0x340 to +0x368):
     /// the checks stop at the first false and say true for none
     void PrepareModules(RenderInfo& info);
@@ -645,8 +645,7 @@ public:
     bool HasStartEvent() const override { return true; }          // f_81292110
     bool HasCalcEvent() const override { return true; }           // f_81292120
     bool HasParticleInitEvent() const override { return true; }   // f_81292130
-    /// vfx_particle_renderer_inst_draw
-    GUEST_REPLACE(vfx_particle_renderer_inst_draw) bool DrawParticles(nn::gfx::CommandBuffer* pCmd, RenderInfo& info);
+    GUEST_REPLACE() bool DrawParticles(nn::gfx::CommandBuffer* pCmd, RenderInfo& info);
     void SortParticles(SortRuns& runs, s32* pOutCount, RenderInfo& info);
     // f_81291390 (vfx_ParticleMatrix.cpp): the particle's emitter matrix by the follow type (columns); particle
     // indexes the attribute records

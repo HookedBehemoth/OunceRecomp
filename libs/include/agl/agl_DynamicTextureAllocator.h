@@ -281,10 +281,10 @@ struct DynamicTextureShape {
             if ((h > 1 ? h : 1u) == (hAbove > 1 ? hAbove : 1u)) return level;
         }
     }
-    /// A linear texture's row bytes (texdata_shape_linear_stride): the width times its format's texel bytes (the format
+    /// A linear texture's row bytes: the width times its format's texel bytes (the format
     /// found by its NVN number in the agl format table, the first for none), rounded up to the device's linear texture
     /// stride alignment
-    GUEST_REPLACE(texdata_shape_linear_stride) u32 GetLinearStride() const;
+    GUEST_REPLACE() u32 GetLinearStride() const;
 };
 static_assert(NN_OFFSETOF(DynamicTextureShape, swizzle) == 0x20);
 static_assert(sizeof(DynamicTextureShape) == 0x28);
@@ -352,15 +352,15 @@ struct TextureData {
     u8 reservedbb[5] = {};
 
     /// Registers the texture again when its memory or shape changed, or (isForced) its format may be compressed; with a
-    /// view in any case, under a new id (desc_reregister)
-    GUEST_REPLACE(desc_reregister) void Reregister(const vk::TextureView* pView, bool isForced);
+    /// view in any case, under a new id
+    GUEST_REPLACE() void Reregister(const vk::TextureView* pView, bool isForced);
     u32 GetWidth() const;
     u32 GetHeight() const;
     /// The memory as the CPU sees it: null without a block, its pool or the pool's mapping (inlined in the game)
     u8* GetCpuAddress() const;
     // For the game's own callers: nothing, the CPU and the GPU have one copy (docs/graphics/memory.md)
-    GUEST_REPLACE(texture_cpu_invalidate) void InvalidateCpuCache(u64 offset, u64 size) const;
-    GUEST_REPLACE(gpu_storage_cpu_flush) void FlushCpuCache(u64 offset, u64 size) const;
+    GUEST_REPLACE() void InvalidateCpuCache(u64 offset, u64 size) const;
+    GUEST_REPLACE() void FlushCpuCache(u64 offset, u64 size) const;
     /// The other's texture, and a reference of its registration; the one had before is given back
     void Show(const TextureData& texture);
     /// The texture over the memory; registered again when the memory or the shape changed, and (isForced) in any case when
@@ -368,10 +368,10 @@ struct TextureData {
     void SetMemory(const GPUMemAddress& newMemory, bool isForced);
     static constexpr u32 Place_NotRegistered = 1u << 0;   // the memory taken as it is
     static constexpr u32 Place_NotForced = 1u << 1;
-    /// The texture over the memory, as Place_* say (dta_alloc_b)
-    GUEST_REPLACE(dta_alloc_b) void Place(const GPUMemAddress& newMemory, u32 placeFlags);
+    /// The texture over the memory, as Place_* say
+    GUEST_REPLACE() void Place(const GPUMemAddress& newMemory, u32 placeFlags);
     /// Another texture's description, registered as it is: a file's (its memory without a block)
-    GUEST_REPLACE(texdata_show_res_texture) void Show(const nn::gfx::ResTexture& texture);
+    GUEST_REPLACE() void Show(const nn::gfx::ResTexture& texture);
     /// A reference of its registration given back
     void Unregister();
     /// A texture of the format it has, without memory (gfx_texture_info_init)
@@ -419,7 +419,7 @@ struct DynamicTexture : TextureData {
     /// A texture of the key without memory (texdata_init_from_desc)
     void Initialize(const DynamicTextureKey& newKey);
     /// The format's own component order again
-    GUEST_REPLACE(dta_resize_a) void ResetSwizzle();
+    GUEST_REPLACE() void ResetSwizzle();
 
 private:
     void SetUpStorage();
@@ -476,7 +476,7 @@ struct DynamicTextureAllocator {
     /// (agl_DynamicTexturePlaces.h). caller: DynamicTextureRequest::caller
     DynamicTexture* Allocate(DrawHolder* pHolder, const DynamicTextureDesc& desc, u32 allocFlags, u64 caller);
     /// Parks the texture, or releases it
-    GUEST_REPLACE(dta_free) void Free(DynamicTexture& texture);
+    GUEST_REPLACE() void Free(DynamicTexture& texture);
 
 private:
     DynamicTexture* AllocateNew(DrawHolder* pHolder, const DynamicTextureRequest& request);

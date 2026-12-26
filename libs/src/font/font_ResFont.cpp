@@ -1,4 +1,4 @@
-// A font file's texture (font_res_texture_init, font_res_finalize)
+// A font file's texture (nn::font::ResFont::InitializeTexture, nn::font::ResFont::Finalize)
 #include "nn/font/font_ResFont.h"
 
 namespace nn::font {

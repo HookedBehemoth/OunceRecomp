@@ -44,9 +44,9 @@ static_assert(sizeof(DelegateOfGame) == 0x20);
 struct DescriptorPool;
 
 /// The graphics device's fields the recording and submits read
-/// The device's part from +0x30, an object of the game's own: its gate functions take it (frame_gate_primary,
-/// f_83490800). The queue, the primary command buffer, the frame ring's counters, fences and events, the
-/// pools and their locks. (The offsets in the comments are the device's: this one's are 0x30 less.)
+/// The device's part from +0x30, an object of the game's own: its gate functions take it
+/// (agl::PrimaryQueue::BeginPrimaryGate, f_83490800). The queue, the primary command buffer, the frame ring's counters,
+/// fences and events, the pools and their locks. (The offsets in the comments are the device's: this one's are 0x30 less.)
 struct PrimaryQueue {
     static constexpr u32 RingCount = 2;
 
@@ -96,12 +96,12 @@ struct PrimaryQueue {
 
     /// The queue, the window's textures when the argument's size is positive, the ring's two events, the primary
     /// command buffer and a 32-byte mapped counter buffer a frame, the shader scratch memory and the ring's fences, from
-    /// the heap (sead_device_queue_pools)
-    GUEST_REPLACE(sead_device_queue_pools) void Create(NvnDeviceObject* pDevice, const DescriptorPool* pTexturePool,
+    /// the heap
+    GUEST_REPLACE() void Create(NvnDeviceObject* pDevice, const DescriptorPool* pTexturePool,
                                                         const DescriptorPool* pSamplerPool, const PrimaryQueueArg& arg,
                                                         sead::Heap* pHeap);
-    GUEST_REPLACE(frame_gate_primary) void BeginPrimaryGate();                // frame_gate_primary
-    GUEST_REPLACE(primary_signal) void SignalPrimaryEvent();              // f_83490800
+    GUEST_REPLACE() void BeginPrimaryGate();
+    GUEST_REPLACE() void SignalPrimaryEvent();              // f_83490800
     vk::Buffer* GetRecordCounterBuffer() const { return pCounterBuffers[recordIndex < RingCount ? recordIndex : 0u]; }
     u8* GetWaitCounterData() const { return pCounterData[waitIndex < RingCount ? waitIndex : 0u]; }
     nn::gfx::Sync& GetRecordFence() const { return *pFences[recordIndex < RingCount ? recordIndex : 0u]; }
@@ -151,21 +151,21 @@ static_assert(sizeof(GraphicsDeviceHead) == 0x30);
 struct GraphicsDevice : GraphicsDeviceHead, PrimaryQueue {
     /// The draw context locked: the callback with true when there is one, else the lock's mutex (sead's Graphics
     /// lockDrawContext)
-    GUEST_REPLACE(gfx_device_lock_draw_context) void LockDrawContext();
+    GUEST_REPLACE() void LockDrawContext();
     /// Unlocked: the callback with false, else the lock's mutex (unlockDrawContext)
-    GUEST_REPLACE(gfx_device_unlock_draw_context) void UnlockDrawContext();
+    GUEST_REPLACE() void UnlockDrawContext();
     /// The draw context's lock callback (lock: true, unlock: false)
     GUEST_CODE() static void CallDrawLockCallback(engine::GuestCode code, bool lock);
     /// The nn::gfx device, the texture and sampler pools in a memory pool of their own from the heap, and the default
-    /// sampler, registered first (desc_pools_create, a virtual function of sead's graphics)
-    GUEST_REPLACE(desc_pools_create) void CreateDescriptorPools(void* pHeap);
+    /// sampler, registered first (agl::GraphicsDevice::CreateDescriptorPools, a virtual function of sead's graphics)
+    GUEST_REPLACE() void CreateDescriptorPools(void* pHeap);
 };
 static_assert(sizeof(GraphicsDevice) == 0x30 + sizeof(PrimaryQueue));
 static_assert(sizeof(GraphicsDevice) == 0x2b0);
 /// The engine's graphics device (agl_DisplayFrameInit.cpp sets it)
 __attribute__((weak)) extern GraphicsDevice* s_pGraphicsDevice;
 
-/// The primary queue's making's argument (sead_framework_graphics_init's: sead_device_queue_pools)
+/// The primary queue's making's argument (agl::DisplayFrame::InitializeGraphicsSystem's: agl::PrimaryQueue::Create)
 struct PrimaryQueueArg {
     u8 reserved00[0x18] = {};      // (the queue's and the primary command buffer's memory sizes on the console)
     u32 scratchMemoryScale = 0;    // +0x18: the shader scratch memory, times the NVN device's recommended factor
@@ -192,7 +192,7 @@ static_assert(sizeof(PrimaryQueueArg) == 0x58);
 /// The framework's name the primary queue's making keeps ("sead::GameFrameworkOunce")
 __attribute__((weak)) extern const char* s_pFrameworkName;
 
-/// The graphics device's making's argument (sead_framework_graphics_init's)
+/// The graphics device's making's argument (agl::DisplayFrame::InitializeGraphicsSystem's)
 struct GraphicsDeviceArg {
     NvnDeviceObject* pNvnDevice = nullptr;   // +0x0
     s32 textureCount = 0;         // +0x8: the texture pool's descriptors
@@ -204,7 +204,7 @@ static_assert(NN_OFFSETOF(GraphicsDeviceArg, debugEnabled) == 0x11);
 
 /// The device made in its memory: its class, the arg's NVN device and texture count, 0x1000 samplers, the pools'
 /// locks, its delegate; the NVN device's window origin upper left and its depth mode the arg's (and the engine's)
-GUEST_REPLACE(gfx_device_construct) void ConstructGraphicsDevice(GraphicsDevice* pDevice, const GraphicsDeviceArg& arg);
+GUEST_REPLACE() void ConstructGraphicsDevice(GraphicsDevice* pDevice, const GraphicsDeviceArg& arg);
 /// The made device's set-up with the heap: its draw context's lock and, under it, its descriptors' pools
 /// (gfx_device_setup)
 void SetupGraphicsDevice(GraphicsDevice* pDevice, sead::Heap* pHeap);
@@ -311,8 +311,8 @@ struct SamplerDesc {
 
     static constexpr u16 Flag_Compare = 1u << 0;
     u16 GetHash() const;
-    /// The description of a sampler; the flags only Flag_Compare (sampler_desc_from_nvn)
-    GUEST_REPLACE(sampler_desc_from_nvn) void SetFromSampler(const nn::gfx::SamplerState* pSampler);
+    /// The description of a sampler; the flags only Flag_Compare
+    GUEST_REPLACE() void SetFromSampler(const nn::gfx::SamplerState* pSampler);
     bool IsSame(const SamplerDesc& other) const;
     /// A new sampler's: opaque black outside, linear, clamped to the edge, every level up to the fifteenth
     static SamplerDesc MakeDefault();
@@ -450,7 +450,7 @@ struct RenderManager {
     s32 registeredCount = 0;      // +0xa68
     u8 reserveda6c[4] = {};
     sead::FixedSafeString<0x40> reserveda70;   // ("Default" when made; no reader in the game)
-    char* pLogFilter = nullptr;   // +0xac0: the name texture_objects_log looks for in the textures' names (a buffer)
+    char* pLogFilter = nullptr;   // +0xac0: the name agl::LogTextureObjects looks for in the textures' names (a buffer)
     s32 logFilterSize = 0;        // +0xac8: its buffer's size
     char logFilterText[0x100] = {};   // +0xacc: that buffer ("untitiled", as the engine has it)
     u8 reservedbcc[4] = {};
@@ -502,15 +502,15 @@ struct RenderManager {
     /// Made in its memory: its queues without a queue, no object of any kind, its flags; it is the device's delegate's
     /// object and gives the device its draw lock callback, both functions that do nothing
     void Construct();
-    /// The manager's objects (agl_driver_mgr_dl): an untitled list of its own, the slot and default blocks (16 vectors
+    /// The manager's objects: an untitled list of its own, the slot and default blocks (16 vectors
     /// each, zero), the storage classes of each format and sample count and the list of the different ones, the samplers,
     /// the textures, their handles and objects from the device's next ids on, the immediate list's and the copy list's
     /// command memory, the uses' records and their buffer; then the driver's queues
-    GUEST_REPLACE(agl_driver_mgr_dl) void Initialize(const RenderManagerArg& arg, sead::Heap* pHeap, sead::Heap* pTimestampHeap);
+    GUEST_REPLACE() void Initialize(const RenderManagerArg& arg, sead::Heap* pHeap, sead::Heap* pTimestampHeap);
     /// The buffer over a range of the pool, counted as an object of the kind (agl_rm_buffer_initialize)
     void InitializeBuffer(vk::Buffer* pBuffer, const vk::MemoryPool* pPool, s64 offset, u64 size, s32 kind);
     /// The buffer's end, and it is no longer counted as an object of the kind
-    GUEST_REPLACE(agl_rm_buffer_finalize) void FinalizeBuffer(vk::Buffer* pBuffer, s32 kind);
+    GUEST_REPLACE() void FinalizeBuffer(vk::Buffer* pBuffer, s32 kind);
 
     /// The immediate list (+0x500), which one holder at a time records into
     lyr::LayerList& GetImmediateList();
@@ -522,9 +522,9 @@ struct RenderManager {
         const u32 index = static_cast<u32>(id) - firstTextureId;
         return pTextures[index < textureCount ? index : 0u];
     }
-    GUEST_REPLACE(conservative_raster) void SetConservativeRaster(DrawHolder& holder, u32 mode, u32 bits) const;
+    GUEST_REPLACE() void SetConservativeRaster(DrawHolder& holder, u32 mode, u32 bits) const;
     /// The holder's primitive restart: on with the index, off for index 0
-    GUEST_REPLACE(agl_rm_primitive_restart) void SetPrimitiveRestart(DrawHolder& holder, u32 restartIndex) const;
+    GUEST_REPLACE() void SetPrimitiveRestart(DrawHolder& holder, u32 restartIndex) const;
 };
 static_assert(NN_OFFSETOF(RenderManager, driverQueues) == 0x28);
 static_assert(NN_OFFSETOF(RenderManager, barrierFlags) == 0x9cc);
@@ -623,10 +623,10 @@ struct DrawHolder {
     void Detach();
     /// Records into the list (none: no list), which it takes from the one it had
     void SetList(lyr::CommandList* pNewList);
-    GUEST_REPLACE(cull_pass_mark) void SetRecordingMode(u8 mode);
+    GUEST_REPLACE() void SetRecordingMode(u8 mode);
     /// Ends the immediate list, and lets the render manager's go. The operands are the engine's, not used: where the
     /// memory the list took is written, and a wait; every caller gives none
-    GUEST_REPLACE(gfx_immediate_end) void EndImmediate(u64* pCommandUsed, u64* pControlUsed, bool waits);
+    GUEST_REPLACE() void EndImmediate(u64* pCommandUsed, u64* pControlUsed, bool waits);
 
     void* pVtable = nullptr;              // +0x000
     u8 stateKind = 0;                     // +0x008: 2: live
@@ -672,6 +672,6 @@ static_assert(NN_OFFSETOF(DrawHolder, flags) == 0x187);
 static_assert(NN_OFFSETOF(DrawHolder, nvnCommands) == 0x188);
 
 /// RenderManager::BeginImmediate as the game calls it
-GUEST_REPLACE(gfx_immediate_begin) void BeginImmediateList(DrawHolder& holder);
+GUEST_REPLACE() void BeginImmediateList(DrawHolder& holder);
 
 }  // namespace agl

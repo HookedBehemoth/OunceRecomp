@@ -12,7 +12,7 @@ int hos_fps_max(void);                  /* (libs/src/ounce/ounce_Presents.cpp) *
 int hos_pace_rate(void);                /* (libs/src/ounce/ounce_Presents.cpp) */
 
 /* The game's frame rate under a variable refresh. While the cap is above 60 the runtime reports one (libs/src/ounce/ounce_Presents.cpp), and
-   every rate the game asks for goes through frame_variable_refresh (f_804fc0f0: the frame-rate controller's each frame, the
+   every rate the game asks for goes through agl::DisplayFrame::RequestRefreshRate (f_804fc0f0: the frame-rate controller's each frame, the
    movies' and a menu's): from 40 up it makes the rate the limiter's (+0xfc) and the layer's
    (SetLayerExtendedSwapInterval, which the runtime paces to). The controller's rate is at most 60, so frames were paced
    to 60 at a cap of 120 or a 144 Hz display's VSync. Game time follows the frames' own time above 60

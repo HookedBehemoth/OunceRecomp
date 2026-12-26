@@ -81,10 +81,10 @@ constexpr s32 TexelPath_CopyCoherent = 1;
 /// The bytes of a region's texels of a format (blocks of a block compressed one)
 s64 CalcTexelBytes(s32 width, s32 height, s32 depth, u32 format);
 /// The region's texels into pOut
-GUEST_REPLACE(terrain_read_texels) void ReadTexels(void* pOut, const TextureData& texture, const TexelRegion& region,
+GUEST_REPLACE() void ReadTexels(void* pOut, const TextureData& texture, const TexelRegion& region,
                                                    s32 path);
 /// The texels into the texture's region
-GUEST_REPLACE(terrain_write_texels) void WriteTexels(const TextureData& texture, const TexelRegion& region,
+GUEST_REPLACE() void WriteTexels(const TextureData& texture, const TexelRegion& region,
                                                      const void* pTexels, s32 path);
 /// A region of one level of a texture: NVN's copy region (texels: offsets and size), then the level
 struct TexelLevelRegion {
@@ -101,13 +101,12 @@ static_assert(sizeof(TexelLevelRegion) == 0x1c);
 /// into the buffer (as ReadTexels does) and written from it, as many rows of whole blocks at once as it holds, then the region
 /// flushed. False, with nothing copied, without a source, a buffer or its size, when the sizes or formats differ, a
 /// region is outside its level, the buffer holds no row of blocks or a texture cannot be read or written by the CPU
-/// (texdata_cpu_copy_region)
-GUEST_REPLACE(texdata_cpu_copy_region) bool CopyRegionByCpu(const TextureData& texture, const TexelLevelRegion& region,
+GUEST_REPLACE() bool CopyRegionByCpu(const TextureData& texture, const TexelLevelRegion& region,
                                                              const TextureData* pSource, const TexelLevelRegion& sourceRegion,
                                                              void* pBuffer, u64 bufferSize);
 /// The texels of a whole level (its layers, or its slices of a 3D texture) into the texture through NVN's texel write,
-/// then flushed (texdata_write_texels: a member function whose object, the first argument, it does not read)
-GUEST_REPLACE(texdata_write_texels) void WriteLevelTexels(const void* pUnused, const TextureData& texture,
+/// then flushed (agl::WriteLevelTexels: a member function whose object, the first argument, it does not read)
+GUEST_REPLACE() void WriteLevelTexels(const void* pUnused, const TextureData& texture,
                                                           const void* pTexels, u32 level);
 
 }  // namespace agl

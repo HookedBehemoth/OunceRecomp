@@ -129,7 +129,7 @@ struct ShapeBlock {
 
     nn::util::Float4 worldMtx[3] = {};   // +0x00: the rows of the 4x3 world matrix
     s32 vertexSkinCount = 0;             // +0x30
-    u32 seed = 0;                        // +0x34: the LOD seed (shape_block_lod_seed_write); at first the resource's +0x5e
+    u32 seed = 0;                        // +0x34: the LOD seed (gsys::WriteShapeBlockLodSeed); at first the resource's +0x5e
     u8 reserved38[0x08] = {};            // +0x38
     u8 userArea[Size - 0x40] = {};       // +0x40
 };

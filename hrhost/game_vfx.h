@@ -17,13 +17,13 @@ struct RuntimeManagerInfo;
 
 namespace hrhost {
 
-/// vfx_runtime_mgr_init(manager, info): RuntimeManager::Initialize with the info's factory made the host's standard one
-GUEST_REPLACE(vfx_runtime_mgr_init) bool InitVfxRuntime(nn::vfx::RuntimeManager& manager, const nn::vfx::RuntimeManagerInfo& info);
-/// vfx_runtime_mgr_set_factory(manager, factory): RuntimeManager::SetModuleFactory with the factory made gsys's (the host's)
-GUEST_REPLACE(vfx_runtime_mgr_set_factory) void SetVfxModuleFactory(nn::vfx::RuntimeManager& manager, nn::vfx::ModuleFactory* pFactory);
-/// vfx_system_register_callbacks(system, objects, count): the game's callback objects (gsys' one) made the host's,
+/// hrhost::InitVfxRuntime(manager, info): RuntimeManager::Initialize with the info's factory made the host's standard one
+GUEST_REPLACE() bool InitVfxRuntime(nn::vfx::RuntimeManager& manager, const nn::vfx::RuntimeManagerInfo& info);
+/// hrhost::SetVfxModuleFactory(manager, factory): RuntimeManager::SetModuleFactory with the factory made gsys's (the host's)
+GUEST_REPLACE() void SetVfxModuleFactory(nn::vfx::RuntimeManager& manager, nn::vfx::ModuleFactory* pFactory);
+/// hrhost::RegisterVfxCallbacks(system, objects, count): the game's callback objects (gsys' one) made the host's,
 /// keeping what the game made in them; then the system's lists of them built
-GUEST_REPLACE(vfx_system_register_callbacks) void RegisterVfxCallbacks(nn::vfx::System& system, nn::vfx::CallbackObject** ppObjects,
+GUEST_REPLACE() void RegisterVfxCallbacks(nn::vfx::System& system, nn::vfx::CallbackObject** ppObjects,
                                                                       u64 count);
 
 }  // namespace hrhost

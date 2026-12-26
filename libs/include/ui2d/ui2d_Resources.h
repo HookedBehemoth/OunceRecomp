@@ -112,7 +112,7 @@ struct ShaderParams {
     static constexpr s32 OptionsInWord = 32;
 
     /// The frame's buffer gets the options that changed (nn::g3d::ShadingModelObj's, as 3D materials do; f_80451ba0)
-    GUEST_REPLACE(shader_params_update) void Update(s32 bufferIndex);
+    GUEST_REPLACE() void Update(s32 bufferIndex);
 
     /// The size of the block in the buffer; 0: none
     u16 GetBlockSize() const;

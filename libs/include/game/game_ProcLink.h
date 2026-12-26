@@ -129,20 +129,20 @@ struct ProcLink {
     void Touch() const;
     /// Refers to the proc, counted for the uses: the old link released, then linked to the proc unless it is going away.
     /// Whether it refers to a proc that is alive
-    GUEST_REPLACE(event_set_link) bool SetProc(Proc* pProc, u16 newUses);
+    GUEST_REPLACE() bool SetProc(Proc* pProc, u16 newUses);
     /// Refers to what `source` refers to
-    GUEST_REPLACE(event_copy_link) bool CopyFrom(const ProcLink& source, u16 newUses = 0);
+    GUEST_REPLACE() bool CopyFrom(const ProcLink& source, u16 newUses = 0);
     /// TakeProc under the holder's lock (unless IsProcThread): the proc, or null. *ppUseLock: the holder's use lock
     /// when the game asks for it to be held while the proc is used, else null
     Proc* Acquire(nn::os::MutexType** ppUseLock);
     /// The link released
-    GUEST_REPLACE(event_release_link) void Release();
+    GUEST_REPLACE() void Release();
     /// The proc of TakeProc under the holder's lock, null also when the holder's use lock would have to be held
     Proc* TakeProcWithoutUse(Proc* pUser);
     /// The linked proc for pUser (null: the proc whose job this thread runs), or null. While procs' jobs run, only when
     /// the proc has no job in the step that runs or its order to pUser is set; *pNeedsUseLock is set when the holder's use
     /// lock must be held while it is used
-    GUEST_REPLACE(event_acquire_link) Proc* TakeProc(Proc* pUser, u8* pNeedsUseLock);
+    GUEST_REPLACE() Proc* TakeProc(Proc* pUser, u8* pNeedsUseLock);
 
 private:
     friend class ProcHandle;

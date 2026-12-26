@@ -39,8 +39,8 @@ struct CubeFilter {
     /// Every level from the one before it (pass_cubemap_filter_mips)
     void MakeLevels(const CubeFilterJob& job) const;
     /// Every level from 1 on from GGX samples of the cube around each direction, the roughness the level's share of the
-    /// levels (through the curve when it is on); its class's second virtual function (pass_cubemap_filter_b)
-    GUEST_REPLACE(pass_cubemap_filter_b) void Blur(const CubeFilterJob& job) const;
+    /// levels (through the curve when it is on); its class's second virtual function
+    GUEST_REPLACE() void Blur(const CubeFilterJob& job) const;
 };
 static_assert(NN_OFFSETOF(CubeFilter, levelCount) == 0x08);
 static_assert(NN_OFFSETOF(CubeFilter, sampleCount) == 0x0c);
@@ -48,8 +48,8 @@ static_assert(NN_OFFSETOF(CubeFilter, firstSampleCount) == 0x10);
 static_assert(NN_OFFSETOF(CubeFilter, curve) == 0x18);
 
 /// The cube's levels from firstLevel to before levelEnd, each from the one before it: CubemapMipmap's variation for the
-/// cube's kind, all six faces of a level drawn at once (pass_cubemap_filter)
-GUEST_REPLACE(pass_cubemap_filter) void MakeCubeLevels(TextureSamplerData& cube, DrawHolder& holder, u32 cubeIndex, u32 firstLevel,
+/// cube's kind, all six faces of a level drawn at once
+GUEST_REPLACE() void MakeCubeLevels(TextureSamplerData& cube, DrawHolder& holder, u32 cubeIndex, u32 firstLevel,
                                                        u32 levelEnd);
 
 }  // namespace agl::env

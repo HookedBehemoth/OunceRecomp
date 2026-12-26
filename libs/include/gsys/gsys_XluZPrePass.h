@@ -18,9 +18,9 @@ static_assert(NN_OFFSETOF(XluZPrePassGroups, flags) == 0x38);
 /// Which of the cameras the models are drawn for
 enum class XluZPrePassCamera : u32 { First = 0, Second = 1, Third = 2 };
 
-/// The depth of a view's translucent models, one material group after the other (pass_xlu_zprepass). itemMask: the first
+/// The depth of a view's translucent models, one material group after the other. itemMask: the first
 /// queue's records, and the second queue's of the last step
-GUEST_REPLACE(pass_xlu_zprepass) void DrawXluZPrePass(const XluZPrePassGroups& groups, agl::DrawHolder& holder, RmViewRecord& view, u32 itemMask, bool isQuiet,
+GUEST_REPLACE() void DrawXluZPrePass(const XluZPrePassGroups& groups, agl::DrawHolder& holder, RmViewRecord& view, u32 itemMask, bool isQuiet,
                      PassInlineArg* pInlineArg, XluZPrePassCamera camera);
 
 }  // namespace gsys

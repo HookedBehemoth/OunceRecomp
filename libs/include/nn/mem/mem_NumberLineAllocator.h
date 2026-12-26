@@ -24,17 +24,17 @@ public:
     };
 
     /// An empty line in memory of the callback's. Fatal when it has one or when it gets no memory for a range
-    GUEST_REPLACE(mem_number_line_allocator_initialize) void Initialize(MallocCallback mallocFunc, CallbackParam* pMallocParam,
+    GUEST_REPLACE() void Initialize(MallocCallback mallocFunc, CallbackParam* pMallocParam,
                                                                         FreeCallback freeFunc, CallbackParam* pFreeParam);
     /// The same, and whether its functions take the mutex
-    GUEST_REPLACE(mem_number_line_allocator_initialize_b) void Initialize(MallocCallback mallocFunc, CallbackParam* pMallocParam,
+    GUEST_REPLACE() void Initialize(MallocCallback mallocFunc, CallbackParam* pMallocParam,
                                                                           FreeCallback freeFunc, CallbackParam* pFreeParam,
                                                                           bool isThreadSafe);
     /// The numbers from first on, below last, free to give out; false when some were added before or there is no memory
-    GUEST_REPLACE(mem_number_line_allocator_add_range) bool AddRange(s32 first, s32 last);
+    GUEST_REPLACE() bool AddRange(s32 first, s32 last);
     /// The numbers its free ranges hold, summed over its free lists in their chain's order
-    GUEST_REPLACE(mem_number_line_allocator_get_total_free_size) s32 GetTotalFreeSize() const;
-    GUEST_REPLACE(mem_number_line_allocator_set_allocation_mode) void SetAllocationMode(AllocationMode allocationMode);
+    GUEST_REPLACE() s32 GetTotalFreeSize() const;
+    GUEST_REPLACE() void SetAllocationMode(AllocationMode allocationMode);
 
 private:
     GUEST_CODE(pool_allocator_range_malloc) static void* CallMalloc(engine::GuestCode mallocFunc, u64 size, CallbackParam* pParam);

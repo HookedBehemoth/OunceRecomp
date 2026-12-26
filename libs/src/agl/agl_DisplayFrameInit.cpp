@@ -16,7 +16,7 @@
 #include "sead/sead_SafeString.h"
 #include "vk/vk_Device.h"
 
-// sead's GameFrameworkNx::initializeGraphicsSystem as the game has it (sead_framework_graphics_init)
+// sead's GameFrameworkNx::initializeGraphicsSystem as the game has it (agl::DisplayFrame::InitializeGraphicsSystem)
 
 namespace agl {
 

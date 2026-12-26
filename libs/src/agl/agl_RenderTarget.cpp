@@ -44,13 +44,10 @@ void MakeTargetView(RenderTarget& target, s32 levels) {
 
 }  // namespace
 
-// render_target_color_view_update
 void RenderTargetColor::UpdateView() { MakeTargetView(*this, 1); }
 
-// render_target_depth_view_update
 void RenderTargetDepth::UpdateView() { MakeTargetView(*this, 0); }
 
-// render_target_depth_texture_changed
 void RenderTargetDepth::MeasureZcull() {
     zcullAlignment = static_cast<u32>(vk::GetDeviceInteger(nn::gfx::DeviceInfo::ZcullSaveRestoreAlignment));
     zcullSize = 0;   // (the renderer keeps no such storage)

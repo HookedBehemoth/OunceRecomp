@@ -71,8 +71,8 @@ struct ListEvent {
     /// Its number and value are to be taken again
     void Begin();
     bool IsOfThisFrame() const;
-    GUEST_REPLACE(list_event_signal) void Signal(DrawHolder& holder);
-    GUEST_REPLACE(list_event_wait) void Wait(DrawHolder& holder);
+    GUEST_REPLACE() void Signal(DrawHolder& holder);
+    GUEST_REPLACE() void Wait(DrawHolder& holder);
 
 private:
     void Take();

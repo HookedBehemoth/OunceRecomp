@@ -19,10 +19,10 @@ struct RasterizerStateInfo;
 struct VertexStateInfo;
 
 /// The states made from their infos (gfx_StateInfo.cpp), declared before the classes that befriend them
-GUEST_REPLACE(gfx_depth_stencil_state_init) void InitializeState(DepthStencilState* pState, const Device* pDevice,
+GUEST_REPLACE() void InitializeState(DepthStencilState* pState, const Device* pDevice,
                                                                 const DepthStencilStateInfo& info);
-GUEST_REPLACE(gfx_blend_state_init) void InitializeState(BlendState* pState, const Device* pDevice, const BlendStateInfo& info);
-GUEST_REPLACE(gfx_rasterizer_state_init) void InitializeState(RasterizerState* pState, const Device* pDevice,
+GUEST_REPLACE() void InitializeState(BlendState* pState, const Device* pDevice, const BlendStateInfo& info);
+GUEST_REPLACE() void InitializeState(RasterizerState* pState, const Device* pDevice,
                                                              const RasterizerStateInfo& info);
 
 class BlendState {

@@ -3,7 +3,7 @@ vtable	address	slots	size	allocated
 vt_vfx_standard_heap	8489a2d8	15	-	-
 vt_present_thread_call	84c16950	3	0x20	f_8348d250
 vt_model_init_heap	84c28850	3	-	-
-vt_model_unit	84c28cc8	102	0x308	scene_stages_init
+vt_model_unit	84c28cc8	102	0x308	gsys::InitSceneStages
 vt_stream_index_range	84c77c80	16	0x38	terrain_streams_create
 vt_model_owner	84c81020	46	-	-
 vt_sead_heap_a	84c172c8	34	-	-
@@ -27,9 +27,9 @@ vt_scene_light_list_d	84baa9d0	8	-	-
 vt_scene_light_list_e	84baaa20	8	-	-
 vt_display_frame	84c83f80	39	-	-
 vt_render_buffer	84c1ff98	9	-	-
-vt_window_frame_buffer	84c17078	9	0x30	window_frame_buffer_create
-vt_uniform_block	84c201c0	11	0x88	agl_driver_mgr_dl,f_80c56600,f_80d032a0
-vt_shader_storage_block	84c1aab0	12	0x90	agl_driver_mgr_dl
+vt_window_frame_buffer	84c17078	9	0x30	agl::CreateWindowFrameBuffer
+vt_uniform_block	84c201c0	11	0x88	agl::RenderManager::Initialize,f_80c56600,f_80d032a0
+vt_shader_storage_block	84c1aab0	12	0x90	agl::RenderManager::Initialize
 vt_render_target_color	84c1fff0	4	-	-
 vt_render_target_depth	84c20020	4	-	-
 vt_layer_profiler_listener	84c33918	7	0xb8	agl_layer_profiler_create
@@ -45,7 +45,7 @@ vt_texres_retry_call	84ba9af8	5	-	-
 vt_texres_owner_base	84ba9740	5	-	-
 vt_texres_owner	84c79830	5	-	-
 vt_texture_user_delegate	84c28ae8	3	0x20	f_835b3260
-vt_sead_delegate_thread	84c188d0	16	0xe0	agl_texture_heap_create,f_809dd2f0,f_80b15d80,f_80e1f010,f_80ed6a60,f_80ed6f00,f_80ed7a70,f_80ed7dc0,f_80ed86d0,f_80ed87d0,f_80ed8880,f_80ed8a60,f_80ed8ee0,f_80f84710,f_83b7e4d0,f_83b809d0,movie_media_source_client_open,movie_player_init,probe_bake_load,stream_manager_init,texres_init
+vt_sead_delegate_thread	84c188d0	16	0xe0	agl::TextureDataMgr::InitializeHeap,f_809dd2f0,f_80b15d80,f_80e1f010,f_80ed6a60,f_80ed6f00,f_80ed7a70,f_80ed7dc0,f_80ed86d0,f_80ed87d0,f_80ed8880,f_80ed8a60,f_80ed8ee0,f_80f84710,f_83b7e4d0,f_83b809d0,movie_media_source_client_open,movie_player_init,probe_bake_load,tera::StreamManager::Initialize,agl::TexResMgr::Initialize
 vt_ui_texture_allocator	84c421e0	6	-	-
 vt_ui_texture_registrar	84c41fb0	4	-	-
 vt_ui_font	8489b260	31	-	-

@@ -63,9 +63,9 @@ public:
     static constexpr u64 AllocationSize = 0x98;
     /// The base class's destructor body: its table; the slot flags and the report memory given back where it owns
     /// them, the report buffer finalized where it is made
-    GUEST_REPLACE(agl_occlusion_query_destruct) void Destruct();
+    GUEST_REPLACE() void Destruct();
     /// Its deleting destructor: the same (the memory's release inlined), and the object given back
-    GUEST_REPLACE(agl_occlusion_query_delete) void DestructAndDelete();
+    GUEST_REPLACE() void DestructAndDelete();
 };
 static_assert(sizeof(OcclusionQuery) == 0x80);
 
@@ -75,8 +75,8 @@ public:
     f32 radius;                   // +0x8c
     f32 height;                   // +0x90
 
-    GUEST_REPLACE(occl_query_cylinder_bind) void Bind(DrawHolder& holder, const UniformBlock& viewBlock) const;
-    GUEST_REPLACE(occl_query_cylinder_draw) void Draw(DrawHolder& holder, const UniformBlock& objectsBlock, s32 index) const;
+    GUEST_REPLACE() void Bind(DrawHolder& holder, const UniformBlock& viewBlock) const;
+    GUEST_REPLACE() void Draw(DrawHolder& holder, const UniformBlock& objectsBlock, s32 index) const;
 };
 static_assert(sizeof(CylinderQuery) == 0x98);
 
@@ -85,8 +85,8 @@ public:
     nn::util::Float3 min;         // +0x80
     nn::util::Float3 max;         // +0x8c
 
-    GUEST_REPLACE(occl_query_box_bind) void Bind(DrawHolder& holder, const UniformBlock& viewBlock) const;
-    GUEST_REPLACE(occl_query_box_draw) void Draw(DrawHolder& holder, const UniformBlock& objectsBlock, s32 index) const;
+    GUEST_REPLACE() void Bind(DrawHolder& holder, const UniformBlock& viewBlock) const;
+    GUEST_REPLACE() void Draw(DrawHolder& holder, const UniformBlock& objectsBlock, s32 index) const;
 };
 static_assert(sizeof(BoxQuery) == 0x98);
 
@@ -95,8 +95,8 @@ public:
     nn::util::Float3 center;      // +0x80
     f32 radius;                   // +0x8c
 
-    GUEST_REPLACE(occl_query_sphere_bind) void Bind(DrawHolder& holder, const UniformBlock& viewBlock) const;
-    GUEST_REPLACE(occl_query_sphere_draw) void Draw(DrawHolder& holder, const UniformBlock& objectsBlock, s32 index) const;
+    GUEST_REPLACE() void Bind(DrawHolder& holder, const UniformBlock& viewBlock) const;
+    GUEST_REPLACE() void Draw(DrawHolder& holder, const UniformBlock& objectsBlock, s32 index) const;
 };
 static_assert(sizeof(SphereQuery) == 0x90);
 
@@ -123,8 +123,8 @@ struct VisibilityQuery {
     u8 viewIndex = 0;                             // +0x21
     SlotState slots[3] = {};                      // +0x22
 
-    /// occl_query_result_read: a frame on; the result of the first slot whose report is ready
-    GUEST_REPLACE(occl_query_result_read) void ReadResult();
+    /// a frame on; the result of the first slot whose report is ready
+    GUEST_REPLACE() void ReadResult();
 
 private:
     u64 ReadReport(u32 slot) const;
@@ -156,9 +156,9 @@ struct OcclusionQuerySet {
     u8 reservedb5[3] = {};
 
     // The block's other copy, every shape written into it
-    GUEST_REPLACE(blocks_shape_block) void UpdateObjects();
+    GUEST_REPLACE() void UpdateObjects();
     // f_80684b20: the queries of the view (each reset and reported when report is set); false with no queries
-    GUEST_REPLACE(occlusion_queries) bool Draw(DrawHolder& holder, u32 viewIndex, bool report);
+    GUEST_REPLACE() bool Draw(DrawHolder& holder, u32 viewIndex, bool report);
     // f_8360a9b0: the same against the depth drawn so far, when the queries are on
     bool DrawTests(DrawHolder& holder, u32 viewIndex);
 };

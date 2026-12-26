@@ -5,7 +5,7 @@
 
 namespace gsys {
 
-/// An arena's slot, by arena and by core: a visible list's entries start at its arena's cursor (cull_arena_commit moves
+/// An arena's slot, by arena and by core: a visible list's entries start at its arena's cursor (gsys::CommitCullArena moves
 /// it past them), a render job's scratch at its core's
 struct ArenaSlot {
     u32 unk00 = 0;        // +0x00: read from the next slot: added to the scratch size
@@ -41,7 +41,7 @@ struct Arenas {
 
     /// Each arena over the memory again (split: a sixth of it each, aligned down to 0x40; else the whole of it each),
     /// what they used kept
-    GUEST_REPLACE(gsys_arenas_reset) void Reset(bool split);
+    GUEST_REPLACE() void Reset(bool split);
 };
 static_assert(NN_OFFSETOF(Arenas, arenas) == 0x08);
 static_assert(NN_OFFSETOF(Arenas, pMemory) == 0x98);

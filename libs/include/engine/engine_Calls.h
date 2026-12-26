@@ -50,7 +50,7 @@ __attribute__((weak)) extern unsigned char pGraphicsDeviceVtable[];     // sead'
 __attribute__((weak)) extern unsigned char pGraphicsDelegateVtable[];   // its delegate's class
 __attribute__((weak)) extern unsigned char pWindowFrameBufferVtable[];  // sead's frame buffer of the window (agl::WindowFrameBuffer)       // the delegate's method (code that returns)
 __attribute__((weak)) extern GuestCode pNvnProcSlots[];             // the game's NVN proc slots (pfn_nvn*, 735)
-// (sead_framework_graphics_init's: the presentation thread's delegate's class)
+// (agl::DisplayFrame::InitializeGraphicsSystem's: the presentation thread's delegate's class)
 __attribute__((weak)) extern unsigned char pPresentDelegateVtable[];
 __attribute__((weak)) extern unsigned char pDriverQueuesVtable[];     // agl::driver's queues'
 __attribute__((weak)) extern unsigned char pCopyListVtable[];         // agl::lyr::CopyList's (the render manager's copy list)
@@ -129,7 +129,7 @@ __attribute__((weak)) extern unsigned char pEmptyDepthListener[];
 __attribute__((weak)) extern unsigned char pEmptySmaaOutput[];
 __attribute__((weak)) extern unsigned char pMemberCallbackVirtuals[];
 __attribute__((weak)) extern gsys::GpuTimes* pGpuTimes;
-__attribute__((weak)) extern unsigned char pPerfItemDelegateVtable[];     // the "Perf" layer item's delegate's (slot 0 dynres_gpu_timestamps)
+__attribute__((weak)) extern unsigned char pPerfItemDelegateVtable[];     // the "Perf" layer item's delegate's (slot 0 agl::lyr::LayerItemCall::InvokeGpuTimesItem)
 __attribute__((weak)) extern unsigned char pLayerItemVtable[];            // agl::lyr::LayerItem's
 __attribute__((weak)) extern unsigned char pLayerRendererArgVtable[];     // agl::lyr::LayerRenderer::InitArg's
 /// sead::ControllerMgr's instance (+0x178 the controllers' count, +0x180 the controllers)
@@ -196,9 +196,9 @@ __attribute__((weak)) extern unsigned char pModelEventHandlerVtable[];   // a mo
 __attribute__((weak)) extern unsigned char pModelUnitVtable[];   // gsys::ModelUnit's
 __attribute__((weak)) extern unsigned char pModelUnitVtableC0[];   // gsys::ModelUnit's at +0xc0
 __attribute__((weak)) extern unsigned char pModelUnitVtable170[];   // gsys::ModelUnit's at +0x170
-__attribute__((weak)) extern unsigned char pModelGroupVtable[];   // gsys::ModelGroup's (model_group_create)
+__attribute__((weak)) extern unsigned char pModelGroupVtable[];   // gsys::ModelGroup's (gsys::CreateModelGroup)
 __attribute__((weak)) extern unsigned char pModelGroupSecondaryVtable[];   // gsys::ModelGroup's second base's
-__attribute__((weak)) extern unsigned char pAnimControllerVtable[];   // gsys::AnimController's (anim_controller_construct)
+__attribute__((weak)) extern unsigned char pAnimControllerVtable[];   // gsys::AnimController's (gsys::AnimController::Construct)
 __attribute__((weak)) extern unsigned char pModelInitHeapVtable[];   // the model unit's making's heap's (gsys::ModelInitHeap)
 __attribute__((weak)) extern unsigned char pDrawBlockSetVtable[];   // a view's LOD block's blocks' set's (gsys::DrawBlockSet, the block's +0x90)
 __attribute__((weak)) extern unsigned char pVfxQueueSetBaseVtable[];   // the vfx queue set's base's
@@ -263,10 +263,10 @@ ENGINE_SYSTEM_LIST(ENGINE_CALL)
 #undef ENGINE_CALL
 
 // Functions of the game not translated yet, called through the boundary (docs/boundary.md)
-GUEST_CALL(debug_clear_color_bytes) const u8* debug_clear_color(void* pDebug);
-GUEST_CALL(sead_method_tree_call) void sead_method_tree_call(sead::MethodTreeNode* pNode);
-GUEST_CALL(heap_alloc_ptr) void* heap_alloc(u64 size, void* pHeap, s32 align);
-GUEST_CALL(heap_new_in_heap) void* heap_new(u64 size, void* pHeap, s32 align);
+GUEST_CALL() const u8* debug_clear_color(void* pDebug);
+GUEST_CALL() void sead_method_tree_call(sead::MethodTreeNode* pNode);
+GUEST_CALL() void* heap_alloc(u64 size, void* pHeap, s32 align);
+GUEST_CALL() void* heap_new(u64 size, void* pHeap, s32 align);
 /// heap_new of the size rounded up to the alignment (nn::mem::AlignedAllocateWith), and that size: of the heap as its
 /// caller holds it
 template <typename Heap, typename T>
@@ -274,14 +274,14 @@ nn::mem::AlignedAllocation AlignedAllocate(Heap* pHeap, T size, u64 alignment) {
     return nn::mem::AlignedAllocateWith(size, alignment,
                                         [&](u64 rounded, u64 align) { return heap_new(rounded, pHeap, static_cast<s32>(align)); });
 }
-GUEST_CALL(heap_malloc) void* heap_malloc(u64 size);   // the game's malloc
-GUEST_CALL(heap_free) void heap_free(void* pMemory);   // the game's free
-GUEST_CALL(heap_operator_delete_size) void heap_delete(void* pObject, u64 size);   // the game's sized operator delete
+GUEST_CALL() void* heap_malloc(u64 size);   // the game's malloc
+GUEST_CALL() void heap_free(void* pMemory);   // the game's free
+GUEST_CALL() void heap_delete(void* pObject, u64 size);   // the game's sized operator delete
 // A guarded static's start and end (libc++abi's): the start is non-zero when the caller makes the static
-GUEST_CALL(std_cxa_guard_acquire) s32 cxa_guard_acquire(u64* pGuard);
-GUEST_CALL(std_cxa_guard_release) void cxa_guard_release(u64* pGuard);
+GUEST_CALL() s32 cxa_guard_acquire(u64* pGuard);
+GUEST_CALL() void cxa_guard_release(u64* pGuard);
 // A static's destructor registered for the exit (the game's __cxa_atexit): 0, or -1 when its table is full
-GUEST_CALL(std_cxa_atexit) s32 cxa_atexit(const void* pFunction, void* pObject, const void* pDsoHandle);
+GUEST_CALL() s32 cxa_atexit(const void* pFunction, void* pObject, const void* pDsoHandle);
 __attribute__((weak)) extern const unsigned char pDsoHandle[];   // the executable's DSO handle, as its statics register
 
 struct Addresses {

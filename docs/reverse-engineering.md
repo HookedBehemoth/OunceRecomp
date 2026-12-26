@@ -17,7 +17,7 @@ label, which costs no rebuild, whenever an analysis identifies it:
 
 - A label is our description, not the game's or the SDK's name, and never C++ mangling. Use lower case, digits and
   underscores, with a subsystem prefix first; the file's header lists the prefixes. Each label is unique.
-- A label says what is known and no more. When a role is all you know, say the role (`report_reader_a`,
+- A label says what is known and no more. When a role is all you know, say the role (`agl::DepthBufferEx::ReadDepthGrid`,
   `_caller`). Mark a doubt, or notes that disagree, with `# ?`.
 - The address must be a function's entry in this lift. A mid-function site names the function that contains it, with
   the site in the note.

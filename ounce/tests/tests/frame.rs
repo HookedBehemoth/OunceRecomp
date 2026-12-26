@@ -77,7 +77,7 @@ fn dlss_math() {
 
 /// A frame-rate cap above 60 steps the game by the frames' own time: the engine's two step divides (oot_probes.c: the
 /// At probe hos_oot_frame_step_probe, as the lifter scans it, and oot_frame_step, which libs' agl::DisplayFrame::RunFrame
-/// asks for in place of frame_global_step's) take the time frame_rate.c publishes while the
+/// asks for in place of agl::DisplayFrame::RunFrame's) take the time frame_rate.c publishes while the
 /// cap is above 60; at 60 the bits stay 0 (the lifted code as shipped, a long unpaced stretch repaying bounded debt); at 30
 /// the engine's rate follows the frames down to 30. Above 60 the rate the game asks of its limiter and the layer
 /// (frame_rate.c oot_vrr_rate) is the cap, whatever its controller's; at 60 and 30 the controller's own.

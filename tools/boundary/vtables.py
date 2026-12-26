@@ -41,9 +41,9 @@ DEPTH = 8
 ALLOCATORS = {
     "_Znwm": 0, "_Znam": 0, "_ZnwmRKSt9nothrow_t": 0, "_ZnamRKSt9nothrow_t": 0, "_ZnwmSt11align_val_t": 0,
     "_ZnamSt11align_val_t": 0, "_ZnwmSt11align_val_tRKSt9nothrow_t": 0, "_ZnamSt11align_val_tRKSt9nothrow_t": 0,
-    "malloc": 0, "heap_malloc": 0, "heap_operator_new_size": 0, "heap_operator_new_array_size": 0,
-    "heap_new_in_heap": 0, "heap_alloc_ptr": 0,
-    "sead_heap_try_alloc": 1, "aligned_alloc": 1, "heap_aligned_alloc": 1,
+    "malloc": 0, "engine::heap_malloc": 0, "heap_operator_new_size": 0, "heap_operator_new_array_size": 0,
+    "engine::heap_new": 0, "engine::heap_alloc": 0,
+    "sead_heap_try_alloc": 1, "aligned_alloc": 1, "sead::AlignedAlloc": 1,
 }
 
 

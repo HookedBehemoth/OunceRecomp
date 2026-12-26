@@ -8,10 +8,10 @@
 #include "sead/sead_Framework.h"
 
 // agl's render targets as OoT's code reads them (a target's texture is an agl::TextureData, agl_DynamicTextureAllocator.h):
-//  - RenderTargetColor / RenderTargetDepth (draw_set_render_targets): the target's texture id at +0x70, the
+//  - RenderTargetColor / RenderTargetDepth (agl::record::SetTargets): the target's texture id at +0x70, the
 //    NVNtextureView the render target binding passes at +0xc8, a pending view update at +0xd8 (its high bit a lock),
 //    the layer at +0xdc and the mip level at +0xde the update sets on that view (virtual +0x18 otherwise).
-//  - RenderBuffer (draw_set_render_targets): eight color targets at +0x20, the depth target at +0x60.
+//  - RenderBuffer (agl::record::SetTargets): eight color targets at +0x20, the depth target at +0x60.
 
 namespace agl {
 
@@ -56,7 +56,7 @@ public:
     TextureFormat GetFormat() const { return texture.format; }
 
     /// Draws into the texture's level and layer
-    GUEST_REPLACE(depth_target_set) GUEST_REPLACE(render_target_color_show) void Show(const TextureData& newTexture, u32 newLevel, u32 newLayer);
+    GUEST_REPLACE() void Show(const TextureData& newTexture, u32 newLevel, u32 newLayer);
     /// What the target's class keeps of the texture, after it has changed
     void TellTextureChanged();
 
@@ -74,31 +74,31 @@ public:
 class GUEST_CLASS(vt_render_target_color) RenderTargetColor : public RenderTarget {
 public:
     GUEST_VIRTUAL_IS(0x10, render_target_color_texture_changed) bool HasOwnTextureChanged() const;
-    GUEST_VIRTUAL_IS(0x18, render_target_color_view_update) bool HasOwnViewUpdate() const;
-    /// Its NVN view made again: its level alone and its layer (render_target_color_view_update, the class's slot +0x18)
-    GUEST_REPLACE(render_target_color_view_update) void UpdateView();
+    GUEST_VIRTUAL_IS(0x18, agl::RenderTargetColor::UpdateView) bool HasOwnViewUpdate() const;
+    /// Its NVN view made again: its level alone and its layer (agl::RenderTargetColor::UpdateView, the class's slot +0x18)
+    GUEST_REPLACE() void UpdateView();
 
     // The engine's (f_809ec680): the target's view of the texture at the mip level and layer
     void ApplyTextureData(const TextureData* pData, u32 mipLevel, u32 layer);
 };
 class GUEST_CLASS(vt_render_target_depth) RenderTargetDepth : public RenderTarget {
 public:
-    GUEST_VIRTUAL_IS(0x10, render_target_depth_texture_changed) bool HasOwnTextureChanged() const;
-    GUEST_VIRTUAL_IS(0x18, render_target_depth_view_update) bool HasOwnViewUpdate() const;
-    /// Its NVN view made again: every level from its level on, and its layer (render_target_depth_view_update, the
+    GUEST_VIRTUAL_IS(0x10, agl::RenderTargetDepth::MeasureZcull) bool HasOwnTextureChanged() const;
+    GUEST_VIRTUAL_IS(0x18, agl::RenderTargetDepth::UpdateView) bool HasOwnViewUpdate() const;
+    /// Its NVN view made again: every level from its level on, and its layer (agl::RenderTargetDepth::UpdateView, the
     /// class's slot +0x18)
-    GUEST_REPLACE(render_target_depth_view_update) void UpdateView();
-    /// What the GPU's skip memory of its new texture needs: its alignment and size (render_target_depth_texture_changed,
+    GUEST_REPLACE() void UpdateView();
+    /// What the GPU's skip memory of its new texture needs: its alignment and size (agl::RenderTargetDepth::MeasureZcull,
     /// the class's slot +0x10)
-    GUEST_REPLACE(render_target_depth_texture_changed) void MeasureZcull();
+    GUEST_REPLACE() void MeasureZcull();
 
     // The engine's (f_80264e70): the target's view of the texture (its size, dimension and level)
     void ApplyTextureData(const TextureData* pData, u32 mipLevel, u32 layer);
 
     /// On memory that holds nothing yet; pNewVirtuals: the class's
     void Initialize(const void* pNewVirtuals, u32 newLevel, u32 newLayer);
-    /// A color target of the texture's level and layer, on memory that holds nothing yet (color_target_init)
-    GUEST_REPLACE(color_target_init) void InitializeColor(const TextureData& newTexture, u32 newLevel, u32 newLayer);
+    /// A color target of the texture's level and layer, on memory that holds nothing yet
+    GUEST_REPLACE() void InitializeColor(const TextureData& newTexture, u32 newLevel, u32 newLayer);
     /// A depth target's memory for what the GPU skips
     void SetZcullMemory(const GPUMemAddress& newMemory);
 
@@ -114,8 +114,8 @@ public:
     static constexpr s32 ColorTargetCount = 8;
 
     /// The frame buffer's functions the frame's draw calls (agl::DisplayFrame::ProcDraw): its targets bound on the
-    /// holder (pass_set_rt_b), the holder's target popped (draw_target_end), its picture copied to the window (the
-    /// window blit's pass_final_blit)
+    /// holder (agl::record::BeginTargets), the holder's target popped (agl::record::PopTarget), its picture copied to
+    /// the window (the window blit's agl::WindowBlit::Draw)
     GUEST_VIRTUAL(0x20) void BindFrame(DrawHolder& holder) const;
     GUEST_VIRTUAL(0x28) void UnbindFrame(DrawHolder& holder) const;
     GUEST_VIRTUAL(0x30) void CopyToWindow(DrawHolder& holder, BlitWindow& window) const;
@@ -146,7 +146,7 @@ public:
     void Barrier(JobHolder& holder, u64 bits) const;
     // The engine's (virtual +0x28 there, inlined in some callers): the holder's render buffer stack popped
     void End(JobHolder& holder) const;
-    // The engine's (draw_set_render_targets): the targets bound
+    // The engine's (agl::record::SetTargets): the targets bound
     void Bind(JobHolder& holder, u32 arg2, u32 arg3) const;
 
     void SetVtable(const void* pVtable) { m_pVtable = pVtable; }

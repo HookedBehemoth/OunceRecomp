@@ -10,16 +10,15 @@ namespace gsys {
 void DrawSkyTables(RmSkyGround& sky, agl::DrawHolder& holder, u32 viewSlot);
 
 /// The sky's baked textures, when they are asked for and the view's fog is on, under the sky's lock
-/// (sky_bake_on_demand_gate)
-GUEST_REPLACE(sky_bake_on_demand_gate) void BakeSkyOnDemand(RmSkyGround& sky, agl::DrawHolder& holder, u32 viewSlot);
+GUEST_REPLACE() void BakeSkyOnDemand(RmSkyGround& sky, agl::DrawHolder& holder, u32 viewSlot);
 /// The sky's own textures baked again (Bruneton's precomputed scattering): the transmittance, then single scattering
 /// and its irradiance in temporary textures, then each further order of scattering added; with Flag_FillTables the
-/// scattering and the irradiance one colour after all (sky_bake_on_demand)
-GUEST_REPLACE(sky_bake_on_demand) void BakeSky(RmSkyGround& sky, agl::DrawHolder& holder, u32 viewSlot);
+/// scattering and the irradiance one colour after all
+GUEST_REPLACE() void BakeSky(RmSkyGround& sky, agl::DrawHolder& holder, u32 viewSlot);
 
 /// The three tables from a file's parts, each in its texture's storage layout, written back from the CPU's cache; the
-/// dimensions block written. False, and nothing done, when a part is not its texture's size (sky_lut_copy)
-GUEST_REPLACE(sky_lut_copy) bool CopySkyTables(RmSkyGround& sky, const void* pPart238, u64 size238, const void* pPart330,
+/// dimensions block written. False, and nothing done, when a part is not its texture's size
+GUEST_REPLACE() bool CopySkyTables(RmSkyGround& sky, const void* pPart238, u64 size238, const void* pPart330,
                                                u64 size330, const void* pPart428, u64 size428);
 
 /// What draws a sky model: its program
@@ -42,8 +41,8 @@ static_assert(NN_OFFSETOF(SkyModel, colorB) == 0x150);
 static_assert(NN_OFFSETOF(SkyModel, intensity) == 0x178);
 
 /// The sky as a model: the sphere around the camera, at 0.95 of the far distance turned inside out, in the colours times
-/// their intensity; depth tested (less or equal) unless depthTestOff (sky_model_draw)
-GUEST_REPLACE(sky_model_draw) void DrawSkyModel(const SkyModelDraw& draw, agl::DrawHolder& holder, const sead::Frustum& frustum,
+/// their intensity; depth tested (less or equal) unless depthTestOff
+GUEST_REPLACE() void DrawSkyModel(const SkyModelDraw& draw, agl::DrawHolder& holder, const sead::Frustum& frustum,
                                                 const SkyModel& model, u32 depthTestOff);
 
 /// What a sky is drawn for

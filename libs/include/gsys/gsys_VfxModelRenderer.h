@@ -19,20 +19,20 @@ nn::vfx::RendererResource* CreateVfxModelResource(nn::vfx::InitContext* pContext
 
 struct VfxSceneModel;   // gsys_VfxCallback.h
 
-/// An effect model's resource entry (res_effect_model_request): +0x14 its model's index in the scene's pool
+/// An effect model's resource entry (gsys::RequestEffectModel): +0x14 its model's index in the scene's pool
 struct EffectModelResource {
     u8 reserved00[0x14];
     u32 modelIndex;   // +0x14
 };
 
-/// res_effect_model_request: the resources' entry of (archive, model), else a free one of 64 with its load started; null
+/// the resources' entry of (archive, model), else a free one of 64 with its load started; null
 /// when none is free
-GUEST_CALL(res_effect_model_request) const EffectModelResource* RequestEffectModel(void* pResources, const char* pArchive,
+GUEST_CALL() const EffectModelResource* RequestEffectModel(void* pResources, const char* pArchive,
                                                                                    const char* pModel, const char* pUser,
                                                                                    bool flag);
-/// model_effect_model_create: a model instance of the pool (by its index, a name or null), null when none is left
-GUEST_CALL(model_effect_model_create) VfxSceneModel* CreateEffectModel(void* pPool, u32 modelIndex, const char* pName);
-/// model_effect_model_release: the instance back to the pool
-GUEST_CALL(model_effect_model_release) void ReleaseEffectModel(void* pPool, VfxSceneModel* pModel);
+/// a model instance of the pool (by its index, a name or null), null when none is left
+GUEST_CALL() VfxSceneModel* CreateEffectModel(void* pPool, u32 modelIndex, const char* pName);
+/// the instance back to the pool
+GUEST_CALL() void ReleaseEffectModel(void* pPool, VfxSceneModel* pModel);
 
 }  // namespace gsys

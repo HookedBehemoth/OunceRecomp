@@ -181,7 +181,7 @@ static_assert(sizeof(LocalShadowDepthTarget) == 0x238);
 /// A local depth shadow light (L). The size is a lower bound: the last member ends at +0x864.
 struct GUEST_CLASS(vt_local_shadow_light) LocalShadowLight {
     u8 reserved000[0x100] = {};
-    u8 reserved100[8] = {};                      // +0x100: pass_local_shadow_depth takes &this[+0x100] (the map target)
+    u8 reserved100[8] = {};                      // +0x100: gsys::LocalShadowMap::Begin takes &this[+0x100] (the map target)
     LightCamera camera = {};                     // +0x108
     LightProjection projection;                  // +0x198
     nn::util::MatrixRowMajor4x4f shadowMatrix = {};   // +0x248: bias x P x V (world to the map), the block's cShadowMatrix
@@ -466,11 +466,11 @@ struct LocalShadowMap {
     LocalShadowMapState state = LocalShadowMapState::None;   // +0x4f0
     u8 reserved4f1[7] = {};
 
-    /// The map is drawn to (pass_local_shadow_depth), and no longer (f_802b7db0)
-    GUEST_REPLACE(pass_local_shadow_depth) void Begin(agl::DrawHolder& holder, bool isCleared);
+    /// The map is drawn to, and no longer (f_802b7db0)
+    GUEST_REPLACE() void Begin(agl::DrawHolder& holder, bool isCleared);
     void End(agl::DrawHolder& holder);
     /// The sampler's handle into *pTextureHandle, when there is one (its changes registered first)
-    GUEST_REPLACE(local_shadow_handle_write) void WriteTextureHandle();
+    GUEST_REPLACE() void WriteTextureHandle();
     /// The camera and projection from the box and the direction (engine function, not ported: f_8122c190)
     void UpdateCamera();
 };
@@ -607,7 +607,7 @@ struct LocalShadowManager {
     /// The frame's start: the other copy of the casters' views' blocks, empty queues (listed in the pipeline), the
     /// lights without casters, the mode and the scene's bias for it. The sun decides the mode outside (with
     /// kDgnLocalDepthAoWithIntensity).
-    GUEST_REPLACE(ubo_view_copy_flip) void BeginFrame(RenderPipeline& pipeline, const EnvLightState* pSun);
+    GUEST_REPLACE() void BeginFrame(RenderPipeline& pipeline, const EnvLightState* pSun);
     /// The view of every light from `first` on, `step` apart: its camera and its block (none while modeA or modeB is on)
     void UpdateLightViews(s32 first, s32 step);
     /// The casters' view. The first call after modeA or modeB went on sets its camera on the casters' box.
@@ -622,7 +622,7 @@ struct LocalShadowManager {
     /// The casters that can change added to the two stored maps (pass_local_shadow_updatable)
     void DrawUpdatableMaps(agl::DrawHolder& holder, u32 viewSlot);
     /// Every light's visibility read back
-    GUEST_REPLACE(render_light_visibility_readback) void ReadLightVisibility();
+    GUEST_REPLACE() void ReadLightVisibility();
 
     /// The lights' depth maps, and their shadows in the view's mask (pass_local_shadow)
     void Draw(agl::DrawHolder& holder, RmViewRecord& view, RenderPipeline& pipeline, const LocalShadowViewCamera& camera,
@@ -641,12 +641,12 @@ struct LocalShadowManager {
     /// The casters' per-shape depth bias (the casters key's draw delegate: draw_bias_per_shape)
     void DrawBiasPerShape(const PassShapeDraw& draw);
     /// The same of the stored maps (f_806ae3a0)
-    GUEST_REPLACE(static_shadow_bias) void DrawStaticBiasPerShape(const PassShapeDraw& draw);
+    GUEST_REPLACE() void DrawStaticBiasPerShape(const PassShapeDraw& draw);
     void DrawLight(const LocalShadowLightSlot& slot, agl::JobHolder* pHolder, const LocalShadowEntryInputs& in,
                    LocalShadowTargets* pTargets);
 
-    /// The model's light caster shapes into its light's pass list (model_mgr_shadow_lists_submit's light part): the
-    /// model's light (its slot by ModelInfo::localShadowLight, its pass list by the index over
+    /// The model's light caster shapes into its light's pass list (gsys::ModelManagerLink::SubmitShadowListsOwn's light
+    /// part): the model's light (its slot by ModelInfo::localShadowLight, its pass list by the index over
     /// kLocalShadowLightsPerList) when the light has kBoxUpdated and neither kNoBox4 nor kNoBox9, its world box meets
     /// the cull camera's box, is inside the camera's planes and passes the occluder, and has an intensity and a
     /// distance fade; then each shape with ShadowListPassFlag::kLightCaster takes a record (at most kMaxRecords), the
@@ -654,15 +654,16 @@ struct LocalShadowManager {
     /// time, a place in the casters' light list. Returns 1 when a shape went in and the sign value is not 0 or NaN
     /// (with kSignToLight).
     u32 AddLightCasters(ModelUnit& model, const ModelInfo& info);
-    /// The casters' list body (model_lds_casters_add_a and model_lds_casters_add_b after their gates): each shape of the model whose
-    /// material has pass flag bit `passFlagBit` takes a record (at most kMaxRecords, counted even when refused) and goes
-    /// into the casters' list; when one went, the model goes into the casters' models (when there is room). Returns
-    /// 1 when a shape went in.
+    /// The casters' list body (gsys::LocalShadowManager::AddCastersByModeA and
+    /// gsys::LocalShadowManager::AddCastersByModeC after their gates): each shape of the model whose material has pass
+    /// flag bit `passFlagBit` takes a record (at most kMaxRecords, counted even when refused) and goes into the
+    /// casters' list; when one went, the model goes into the casters' models (when there is room). Returns 1 when a
+    /// shape went in.
     u32 AddCasterShapes(ModelUnit& model, s32 passFlagBit);
     /// AddCasterShapes when modeA or modeB has bit 0 set, else 0
-    GUEST_REPLACE(model_lds_casters_add_a) u32 AddCastersByModeA(ModelUnit& model, s32 passFlagBit);
+    GUEST_REPLACE() u32 AddCastersByModeA(ModelUnit& model, s32 passFlagBit);
     /// AddCasterShapes when modeC is 1 and modeD's bit 0 is clear, else 0
-    GUEST_REPLACE(model_lds_casters_add_b) u32 AddCastersByModeC(ModelUnit& model, s32 passFlagBit);
+    GUEST_REPLACE() u32 AddCastersByModeC(ModelUnit& model, s32 passFlagBit);
 
     /// A light of the type from a free slot, its environment object enabled: its index, NoLight when there is none
     s32 CreateLight(const void* arg, u32 arg2, s32 type, const void* arg4);
@@ -864,7 +865,7 @@ struct LightCameraInput {
 
 // ---- the light's draw: the engine functions it calls (not ported) --------------------------------------------------
 
-/// The light's map as the render target (pass_local_shadow_depth on the light's +0x100, mode 1: set and cleared)
+/// The light's map as the render target (gsys::LocalShadowMap::Begin on the light's +0x100, mode 1: set and cleared)
 void BeginLocalShadowMap(LocalShadowLight* pLight, agl::JobHolder* pHolder, s32 mode);
 /// The map target's pop off the holder's target stack (the target's virtual function)
 void PopLocalShadowMapTarget(LocalShadowDepthTarget* pTarget, agl::JobHolder* pHolder);
@@ -873,7 +874,7 @@ void PublishLocalShadowMapHandle(LocalShadowLight* pLight);
 /// The resolve's barrier, viewport, scissor, depth range and the mask target (the frame buffer's): returns the mask
 /// target's size words
 ResolveTargetSize BeginLocalShadowResolve(LocalShadowTargets* pTargets, agl::JobHolder* pHolder);
-/// The blend / depth state (draw_state_blend, with the light's AO scale)
+/// The blend / depth state (agl::record::Apply, with the light's AO scale)
 void SetLocalShadowBlendState(const agl::DrawState& state, agl::JobHolder* pHolder, f32 aoScale);
 /// The resolve program's bind, and its textures (the light's depth map with its compare sampler, the linear depth)
 void BindLocalShadowResolveProgram(const LocalShadowResolveProgram* pProgram, agl::JobHolder* pHolder);
@@ -901,7 +902,7 @@ void FillLocalShadowBlock(LocalShadowBlock* pBlock, const LocalShadowLight& ligh
                           const ResolveTargetSize& size);
 
 // ---- the casters' lists ------------------------------------------------------------------------------------------
-// model_mgr_shadow_lists_submit (ModelManagerLink::SubmitShadowListsOwn, gsys_ShapeCull.h; cull_cpu_shapes inlines the
+// gsys::ModelManagerLink::SubmitShadowListsOwn (gsys_ShapeCull.h; gsys::CullModel inlines the
 // same code): a model's shapes into its local shadow's light pass list and casters' list, and into the scene's shape
 // and material lists. The records' and the queues' counters are taken by relaxed atomic adds (the cull's workers run
 // it at once), the light's sign bits set and cleared by atomic ors and ands.
@@ -939,10 +940,10 @@ static_assert(NN_OFFSETOF(RecordPool, capacity) == 0x08);
 static_assert(NN_OFFSETOF(RecordPool, pRecords) == 0x10);
 
 /// The model's sign value (ModelInfo::shadowSign) from the scene's +0xb90 object
-GUEST_CALL(model_scene_b90_update) void UpdateModelShadowSign(const EnvB90* pSource, ModelUnit& model);
+GUEST_CALL() void UpdateModelShadowSign(const EnvB90* pSource, ModelUnit& model);
 /// Each kSceneMaterialList shape of the model takes a record (state with the model's LOD nibble) into the scene's
 /// material list. Returns 1 when one went in.
-GUEST_REPLACE(model_scene_b08_shapes_add) u32 AddSceneMaterialShapes(EnvB08& list, ModelUnit& model);
+GUEST_REPLACE() u32 AddSceneMaterialShapes(EnvB08& list, ModelUnit& model);
 
 // ---- layout checks -----------------------------------------------------------------------------------------------
 
@@ -1055,12 +1056,12 @@ struct LocalShadowLayoutAssert {
 };
 
 /// The casters key's draw delegate as the game makes it: its object at +0x08, and a call of DrawBiasPerShape built into
-/// its function (shadow_bias_call)
+/// its function (gsys::ShadowBiasCall::Invoke)
 struct ShadowBiasCall {
     const void* pVirtuals = nullptr;
     LocalShadowManager* pShadows = nullptr;   // +0x08
 
-    GUEST_REPLACE(shadow_bias_call) void Invoke(const PassShapeDraw& draw) const;
+    GUEST_REPLACE() void Invoke(const PassShapeDraw& draw) const;
 };
 static_assert(NN_OFFSETOF(ShadowBiasCall, pShadows) == 0x08);
 

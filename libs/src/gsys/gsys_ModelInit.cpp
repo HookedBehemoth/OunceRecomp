@@ -119,7 +119,7 @@ void InitMaterials(ModelUnit& unit, MaterialTextures* pTextures, MaterialTexture
 
 /// Each shape's item (made when it has none) with its LOD limit and paths, its owner's view caches rebuilt; the unit's
 /// LOD count, then with submesh paths and the record's view lists the items' per-view lists and run buffers
-/// (model_unit_init's, after the instance set)
+/// (gsys::InitModelUnit's, after the instance set)
 void InitShapeItems(ModelUnit& unit, const ModelInitRecord& record, SetupAllocContext& context) {
     const u32 count = unit.shapeCount;   // (read once)
     const bool viewLists = record.viewLists != 0;

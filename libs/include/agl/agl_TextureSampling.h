@@ -12,12 +12,12 @@ namespace agl {
 /// From a class's table to its first virtual function
 inline constexpr usize kVirtualTableHeader = 0x10;
 
-/// The sampler's id, a new one when no equal one is registered; 0xffff: none is left (sampler_desc_register)
-GUEST_REPLACE(sampler_desc_register) u16 RegisterSampler(RenderManager& manager, const SamplerDesc& desc, const char* pName);
+/// The sampler's id, a new one when no equal one is registered; 0xffff: none is left
+GUEST_REPLACE() u16 RegisterSampler(RenderManager& manager, const SamplerDesc& desc, const char* pName);
 /// The same at one place of the list, when that is not used (f_80ce3570); under the manager's lock
 s32 RegisterSamplerAt(RenderManager& manager, u32 index, const SamplerDesc& desc, u16 hash, const char* pName);
 /// Gives up a sampler's id
-GUEST_REPLACE(sampler_release) void ReleaseSampler(s16& samplerId);
+GUEST_REPLACE() void ReleaseSampler(s16& samplerId);
 
 /// TextureSamplerData::dirty: what of the sampler is registered again
 enum class SamplerDirtyFlag : u32 {
@@ -52,21 +52,21 @@ struct TextureSamplerData : TextureData {
 
     /// A sampler's first state, on memory that holds nothing yet
     void InitializeState();
-    /// A new sampler of the texture: its first state, then the texture shown (texture_sampler_init)
-    GUEST_REPLACE(texture_sampler_init) void Initialize(const TextureData& texture);
-    /// Samples the texture (texture_sampler_set)
-    GUEST_REPLACE(texture_sampler_set) void Show(const TextureData& texture);
+    /// A new sampler of the texture: its first state, then the texture shown
+    GUEST_REPLACE() void Initialize(const TextureData& texture);
+    /// Samples the texture
+    GUEST_REPLACE() void Show(const TextureData& texture);
     /// A new half-float RGBA 2D texture of the size with every level down to 1x1, on a block of its own of the heap,
-    /// written back from the CPU's cache and sampled (texture_sampler_create_rgba16f: the sky's lookup tables)
-    GUEST_REPLACE(texture_sampler_create_rgba16f) void CreateRgba16Float(sead::Heap* pHeap, u16 width, u16 height);
-    /// Samples the graphics system's black texture, when there is one (texture_sampler_show_default)
-    GUEST_REPLACE(texture_sampler_show_default) void ShowDefault();
+    /// written back from the CPU's cache and sampled (agl::TextureSamplerData::CreateRgba16Float: the sky's lookup tables)
+    GUEST_REPLACE() void CreateRgba16Float(sead::Heap* pHeap, u16 width, u16 height);
+    /// Samples the graphics system's black texture, when there is one
+    GUEST_REPLACE() void ShowDefault();
     /// Registers again what changed (f_802a6d70)
-    GUEST_REPLACE(texture_sampler_update) void Update(u32 bits);
+    GUEST_REPLACE() void Update(u32 bits);
     /// The same when something changed, once among the threads
     bool Refresh() { return Refresh(dirty, *this); }
-    /// The same with the word of what changed kept apart (texture_sampler_refresh)
-    GUEST_REPLACE(texture_sampler_refresh) static bool Refresh(u32& dirtyWord, TextureSamplerData& sampler);
+    /// The same with the word of what changed kept apart
+    GUEST_REPLACE() static bool Refresh(u32& dirtyWord, TextureSamplerData& sampler);
     bool HasIds() const { return textureId != NoTexture && samplerId != NoSampler; }
     nn::gfx::DescriptorHandle GetHandle() const;
 
@@ -132,12 +132,12 @@ struct TextureImage : TextureData {
     static constexpr u32 Dirty_Texture = 1u << 2;
 
     /// Writes the texture's level and layer (f_802b2020)
-    GUEST_REPLACE(texture_image_show) void Show(const TextureData& texture, u32 newLevel, u32 newLayer);
+    GUEST_REPLACE() void Show(const TextureData& texture, u32 newLevel, u32 newLayer);
 };
 static_assert(NN_OFFSETOF(TextureImage, imageId) == 0xc8);
 
-/// Binds the image at the location's slots, counted from the first slot (texview_mip_chain_register)
-GUEST_REPLACE(texview_mip_chain_register) bool BindImage(TextureImage& image, DrawHolder& holder, u32 location, s32 firstSlot);
+/// Binds the image at the location's slots, counted from the first slot
+GUEST_REPLACE() bool BindImage(TextureImage& image, DrawHolder& holder, u32 location, s32 firstSlot);
 
 /// SystemTextureTable::Slot::flags
 enum class SystemTextureSlotFlag : u8 {
@@ -183,12 +183,12 @@ struct SystemTextureTable {
     u32 reserved44c = 0;
     Table* pTables = nullptr;                           // +0x450
 
-    GUEST_REPLACE(system_texture_table_write) void Write(u32 table);
+    GUEST_REPLACE() void Write(u32 table);
 };
 static_assert(NN_OFFSETOF(SystemTextureTable, slots) == 0x180);
 static_assert(NN_OFFSETOF(SystemTextureTable, pTables) == 0x450);
 
-/// The engine's primitive textures, one fill value each (agl_primitive_texture)
+/// The engine's primitive textures, one fill value each (agl::detail::InitializePrimitiveTextures)
 enum class PrimitiveTexture : s32 {
     Black1D, Black1DArray, Black2D, Black2DArray, Black3D, BlackCube, BlackCubeArray,
     White2D, WhiteCube, WhiteCubeArray,

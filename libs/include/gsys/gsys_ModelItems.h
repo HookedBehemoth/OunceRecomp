@@ -82,11 +82,11 @@ struct InstanceElementRef {
 static_assert(sizeof(InstanceElementRef) == 0x20);
 
 /// Every copy of the instance's element at the origin (WriteShapeBlockDefaults), none out of date
-GUEST_REPLACE(model_instance_elements_init) void InitInstanceElements(const InstanceElementRef& ref, s32 skinCount,
+GUEST_REPLACE() void InitInstanceElements(const InstanceElementRef& ref, s32 skinCount,
                                                                       s32 index, u32 serial);
 /// The instances of an array: their uniform block (a copy count of elements each), view records and spheres (or
 /// queries of their own), in one allocation of the context's heap; each at the origin
-GUEST_REPLACE(instance_array_init) void InitModelInstances(ModelInstance* pFirst, s32 count, const ModelInstanceParams& params,
+GUEST_REPLACE() void InitModelInstances(ModelInstance* pFirst, s32 count, const ModelInstanceParams& params,
                                                           SetupAllocContext* pCtx);
 
 /// A shape block's members of a shape or an instance at the origin

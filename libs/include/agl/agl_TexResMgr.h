@@ -271,7 +271,7 @@ struct TextureRetryCall : TextureMemberCall {
 
 /// What the bind asks for the names of a file's textures, when it is set (the manager's own is none)
 struct GUEST_CLASS(vt_texres_member_call) TextureNameResolverCall : TextureMemberCall {
-    /// The names of the file's texture (g3d_res_unbind_textures)
+    /// The names of the file's texture (agl::TexResMgr::Rollback)
     GUEST_VIRTUAL(0x0) void Resolve(sead::BufferedSafeString& name, const char** ppFileName, const char** ppTextureName,
                                     const ResFileTex* pFile) const;
 };
@@ -305,7 +305,7 @@ static_assert(sizeof(SystemTexture) == 0x18);
 
 /// The manager's own asker: a request with it counts the bytes a Replace brings (TexResMgr::replacedBytes)
 struct GUEST_CLASS(vt_texres_owner_base, vt_texres_owner) TexResOwner : ReplaceOwner {
-    /// Before it is set again (texres_init: the constructor's table's, which does nothing)
+    /// Before it is set again (agl::TexResMgr::Initialize: the constructor's table's, which does nothing)
     GUEST_VIRTUAL(0x18) void Reset();
 
     const void* pVirtuals = nullptr;   // +0x00
@@ -342,14 +342,14 @@ static_assert(NN_OFFSETOF(SystemTextureSource, alignment) == 0x58);
 static_assert(NN_OFFSETOF(SystemTextureSource, flags64) == 0x64);
 static_assert(NN_OFFSETOF(SystemTextureSource, format) == 0xb8);
 
-/// What texres_init makes a system texture of (texres_make_system_texture's argument)
+/// What agl::TexResMgr::Initialize makes a system texture of (texres_make_system_texture's argument)
 struct SystemTextureArg {
     const char* pName = nullptr;      // +0x00
     const SystemTextureSource* pInfo = nullptr;   // +0x08: a texture to make it of; else its file is loaded
 };
 static_assert(sizeof(SystemTextureArg) == 0x10);
 
-/// texres_init's argument (gfx_system_init's)
+/// agl::TexResMgr::Initialize's argument (gfx_system_init's)
 struct TexResMgrArg {
     sead::Heap* pHeap = nullptr;                  // +0x00: the name-lock pools'; the develop heap's parent without one
     void* pDevice = nullptr;                      // +0x08
@@ -435,31 +435,31 @@ struct TexResMgr {
     /// A texture by name: one in memory, or its file, loaded and registered. With the flag a failure is not the last
     /// word: the retry call makes the request.
     static constexpr u32 RequestFlag_Retry = 1u << 0;
-    GUEST_REPLACE(texres_request) TextureRequestResult Request(const TexRequest& req, u32 flags);
+    GUEST_REPLACE() TextureRequestResult Request(const TexRequest& req, u32 flags);
     TexData* RequestTexture(const TexRequest& req, u32 flags) { return Request(req, flags).pTexture; }
     /// The alias of a missing texture to the fallback texture; notes the name for the retry thread when it keeps them
     TexData* FindFallbackAlias(const TexNameKey& key);
-    /// texres_release on the texture data manager
+    /// agl::TextureDataMgr::Release on the texture data manager
     void ReleaseTexture(const TexNameKey& key, TextureListener* pListener);
     /// A texture given back with the one the unify table gives its name, when that is another; whether both were known
-    GUEST_REPLACE(texres_release_with_unified) bool ReleaseWithUnified(const TexNameKey& key, TextureListener* pListener);
-    GUEST_REPLACE(texres_bind_anim_texture) u32 BindMaterialAnimTexture(const ResMaterialAnim* pAnim, s32 index, const ResFileTex* pFile, TextureListener* pListener,
+    GUEST_REPLACE() bool ReleaseWithUnified(const TexNameKey& key, TextureListener* pListener);
+    GUEST_REPLACE() u32 BindMaterialAnimTexture(const ResMaterialAnim* pAnim, s32 index, const ResFileTex* pFile, TextureListener* pListener,
                                 u8 secondRequest, u64 arg40, u64 dummyOwner);
     /// Releases what a bind bound, and the texture that failed (agl_TextureRollback.cpp; the engine passes a copy of the
     /// argument's first 0x38 bytes)
     /// argument's first 0x38 bytes). bound is unsigned: the engine's unbinds of a whole file pass -1
-    GUEST_REPLACE(g3d_res_unbind_textures) void Rollback(const BindTexturesArg& arg, u32 bound);
-    /// texres_anim_texture_release: the texture an animation's entry was bound to
-    GUEST_REPLACE(texres_anim_texture_release) void ReleaseMaterialAnimTexture(const ResMaterialAnim* pAnim, s32 index, const ResFileTex* pFile, TextureListener* pListener);
-    /// texres_init: the device, the folder, the system textures, the develop heap, retry thread and ring (with a
+    GUEST_REPLACE() void Rollback(const BindTexturesArg& arg, u32 bound);
+    /// the texture an animation's entry was bound to
+    GUEST_REPLACE() void ReleaseMaterialAnimTexture(const ResMaterialAnim* pAnim, s32 index, const ResFileTex* pFile, TextureListener* pListener);
+    /// the device, the folder, the system textures, the develop heap, retry thread and ring (with a
     /// fallback name) and the name-lock pools
-    GUEST_REPLACE(texres_init) void Initialize(const TexResMgrArg& arg);
+    GUEST_REPLACE() void Initialize(const TexResMgrArg& arg);
 
-    /// g3d_res_bind_textures: 1, or 0 after a texture that could not be bound (and the rollback)
-    GUEST_REPLACE(g3d_res_bind_textures) u32 BindResTextures(const BindTexturesArg& arg);
+    /// 1, or 0 after a texture that could not be bound (and the rollback)
+    GUEST_REPLACE() u32 BindResTextures(const BindTexturesArg& arg);
     /// The retry thread's member function (f_83ad18e0, a sead delegate's: the thread, then its message): on a missing name's message, the oldest missing name requested
     /// again as a Replace (agl_TextureRetry.cpp)
-    GUEST_REPLACE(texres_retry_thread) void OnRetryMessage(sead::Thread* pThread, s64 message);
+    GUEST_REPLACE() void OnRetryMessage(sead::Thread* pThread, s64 message);
 
 private:
     bool IsNameResolverEnabled() const;
@@ -570,7 +570,7 @@ static_assert(NN_OFFSETOF(TexResMgrHolder, pMgr) == 0x08);
 __attribute__((weak)) extern TexResMgrHolder* s_pTexResMgrHolder;
 
 /// A texture given back by its name (the name's key made, then TexResMgr::ReleaseWithUnified); whether it was
-GUEST_REPLACE(texres_release_by_name) bool ReleaseTextureByName(TexResMgr* pMgr, const char* const& pName, TextureListener* pListener);
+GUEST_REPLACE() bool ReleaseTextureByName(TexResMgr* pMgr, const char* const& pName, TextureListener* pListener);
 
 /// The loaded file's texture into the texture data manager, for the request's name (agl_TextureRequest.cpp). error is
 /// the resource system's: 1 to 4 a file; 7 and 0xc the fallback texture; 0xf nothing; any other the error texture.
@@ -583,15 +583,15 @@ __attribute__((weak)) extern const engine::res::Factory s_TextureLoadTarget;
 
 // ---- engine calls (not ported) ----
 
-/// sead::Thread's constructor (thread_sead_construct)
-GUEST_CALL(thread_sead_construct) void ConstructThread(void* pThread, const sead::SafeString& name, sead::Heap* pHeap, s32 priority, s32 blockType, s64 quitMessage,
+/// sead::Thread's constructor
+GUEST_CALL() void ConstructThread(void* pThread, const sead::SafeString& name, sead::Heap* pHeap, s32 priority, s32 blockType, s64 quitMessage,
                      s32 stackSize, s32 messageQueueSize);
 /// sead::Thread::setAffinity
-GUEST_CALL(sead_thread_set_affinity) void SetThreadAffinity(void* pThread, const u32& cores);
+GUEST_CALL() void SetThreadAffinity(void* pThread, const u32& cores);
 /// The code of the retry thread's call (a code pointer: f_83ad18e0, which is OnRetryMessage)
 const void* GetRetryThreadFunction();
 
-/// The engine's objects texres_init names: the retry thread's member call's table, the thread's table
+/// The engine's objects agl::TexResMgr::Initialize names: the retry thread's member call's table, the thread's table
 /// (sead::DelegateThread) and the manager's owner's table
 __attribute__((weak)) extern const u8 s_RetryThreadCallVirtuals[];
 __attribute__((weak)) extern const u8 s_DelegateThreadVirtuals[];

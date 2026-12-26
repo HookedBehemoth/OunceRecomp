@@ -416,7 +416,7 @@ struct DrawView {
     Mutex mutex;                       // +0x580
     DrawViewFlag flags;                         // +0x5a0
 
-    // What its residency is made with (tera_scene_init's)
+    // What its residency is made with (tera::Scene::Init's)
     struct ResidencyArgs {
         sead::Heap* heap;
         s32 node_capacity;
@@ -424,9 +424,9 @@ struct DrawView {
     };
 
     /// Its defaults: the parameters, the ranges, the meshes
-    GUEST_CALL(tera_view_init) void Init();
+    GUEST_CALL() void Init();
     /// Its residency (+0xe0) from the heap, with its stages, and the ranges' defaults
-    GUEST_CALL(tera_view_residency_init) void InitResidency(const ResidencyArgs& args);
+    GUEST_CALL() void InitResidency(const ResidencyArgs& args);
 
     // The grid meshes of a resolution: the patch and the seams, each also with half the cells.
     static void SelectMeshes(GridMesh** meshes, u32 resolution);
@@ -440,7 +440,7 @@ struct DrawView {
     void Refresh(Scene& scene, const f32 eye[3], bool reset);
     bool Update(f32 rangeScale, Scene& scene, const f32 eye[3]);
     /// Update in the game's when every stage is ground (the only class known); else the game's function
-    GUEST_HOOK(tera_view_update) engine::PatchResult UpdateIfAllGround(f32 rangeScale, Scene& scene, const f32* pEye,
+    GUEST_HOOK() engine::PatchResult UpdateIfAllGround(f32 rangeScale, Scene& scene, const f32* pEye,
                                                                        engine::HookResult<bool>& result);
 };
 static_assert(NN_OFFSETOF(DrawView, last_eye) == 0xd0);
@@ -509,7 +509,7 @@ struct Drawable {
     DrawerTexture textures[3];  // +0xa8: bound until a patch's own (the texture slots 6, 7 and 8)
 
     void Precull(const PrecullArgs& a);  // the drawable's virtual pre-cull (vtable +0x38)
-    GUEST_REPLACE(draw_deformable_model) void DrawShape(u32 viewIndex, const DrawArgs& args);
+    GUEST_REPLACE() void DrawShape(u32 viewIndex, const DrawArgs& args);
 };
 static_assert(NN_OFFSETOF(Drawable, textures) == 0xa8);
 static_assert(NN_OFFSETOF(Drawable, cache) == 0x90);

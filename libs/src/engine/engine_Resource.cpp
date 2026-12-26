@@ -1,12 +1,12 @@
-// The resource system's handles and the manager's units (texres_load_file, texres_handle_release, f_801b4090,
-// f_80387170, f_801adf90; the units' ring, free list and pool: f_801ae2a0, f_801aef70, the heap pool's free of
+// The resource system's handles and the manager's units (engine::res::Handle::Load, engine::res::Handle::Finalize,
+// f_801b4090, f_80387170, f_801adf90; the units' ring, free list and pool: f_801ae2a0, f_801aef70, the heap pool's free of
 // f_836e4b00; the queries f_80383bc0, f_836d7aa0, f_80717dd0, f_801b13c0, f_80387ce0, f_81038b90; the wait f_8080c610);
 // the manager's request (f_80383e80, f_836dc5b0); the resource made of the file (f_80387710) and its memory counted
-// (f_801b6540, f_803875b0; the count ring drained: resource_count_ring_drain, f_801adae0, resource_unit_count_queued;
-// the ring's push f_801bd840; the free ring drained f_801b4630; the "ClearCaches" job f_836db580); a pool job's
-// handle let go (job_release_handle); the unit made once (f_836e50d0) and its second job (f_836e6ca0, f_836db430);
-// the thread's pack (ThreadContextTable's search and f_801b2640; the ThreadLocalArchiveSetter scope f_8080bec0,
-// f_8080bdf0)
+// (f_801b6540, f_803875b0; the count ring drained: engine::res::DrainResourceCountRing, f_801adae0,
+// engine::res::ResourceUnit::CountQueued; the ring's push f_801bd840; the free ring drained f_801b4630; the
+// "ClearCaches" job f_836db580); a pool job's handle let go (engine::res::HandleJob::ReleaseHandle); the unit made once
+// (f_836e50d0) and its second job (f_836e6ca0, f_836db430); the thread's pack (ThreadContextTable's search and
+// f_801b2640; the ThreadLocalArchiveSetter scope f_8080bec0, f_8080bdf0)
 #include "engine/engine_Resource.h"
 
 #include <cstring>

@@ -66,9 +66,9 @@ static_assert(sizeof(SsaoView) == 0x368);
 /// The screen-space ambient occlusion (the scene's +0xc28)
 struct Ssao {
     /// The blur's weights and the next copy of its block
-    GUEST_REPLACE(blocks_ssao_blur) void UpdateBlur();
+    GUEST_REPLACE() void UpdateBlur();
     /// The next copy of a view's search block
-    GUEST_REPLACE(blocks_ssao_view) void UpdateView(const sead::Frustum& frustum, u32 viewIndex);
+    GUEST_REPLACE() void UpdateView(const sead::Frustum& frustum, u32 viewIndex);
     /// The frame's texture of the result (pass_ssao)
     void AllocateTexture(agl::DrawHolder& holder, u32 width, u32 height, u32 viewIndex);
     /// The textures in between (pass_ssao_work)

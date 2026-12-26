@@ -1,6 +1,6 @@
 #pragma once
-// gsys's system task (a sead task): its prepare makes the graphics systems at boot, agl's first (dta_create), then the
-// layers, the settings and the scene's singletons
+// gsys's system task (a sead task): its prepare makes the graphics systems at boot, agl's first
+// (agl::InitializeSystems), then the layers, the settings and the scene's singletons
 
 #include "agl/agl_GraphicsSettings.h"
 #include "engine/engine_Boundary.h"
@@ -202,7 +202,7 @@ struct GUEST_CLASS(vt_gsys_system_task) SystemTask : sead::TaskBase {
 
     /// The graphics systems made (sead's TaskBase::prepare, the task's +0x50): agl's, the layers', the settings', the
     /// scene's
-    GUEST_REPLACE(dta_pool_config_read) void Prepare();
+    GUEST_REPLACE() void Prepare();
 };
 static_assert(NN_OFFSETOF(SystemTask, primaryHeap) == 0xa4);
 static_assert(NN_OFFSETOF(SystemTask, pSettings) == 0xd0);

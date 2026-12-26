@@ -86,13 +86,13 @@ static_assert(NN_OFFSETOF(LayerStep, pHolder) == 0x58);
 /// A layer item's call: an object's method bound to it (a sead delegate)
 struct GUEST_CLASS(vt_layer_item_delegate) LayerItemCall {
     /// The call with the step (+0x0): the delegate's own, InvokeMethod, calls the method
-    GUEST_VIRTUAL_DEFAULT(0x0, layer_3d_delegate_invoke, InvokeMethod) void Invoke(LayerStep& step);
+    GUEST_VIRTUAL_DEFAULT(0x0, InvokeMethod) void Invoke(LayerStep& step);
     /// The method called on its object (the 3D layer's draw method is translated)
-    GUEST_REPLACE(layer_3d_delegate_invoke) void InvokeMethod(LayerStep& step);
+    GUEST_REPLACE() void InvokeMethod(LayerStep& step);
     /// The "Perf" item's delegate (its class's +0x0): the same call, gsys::DrawGpuTimesItem in place of the method it holds
-    GUEST_REPLACE(dynres_gpu_timestamps) void InvokeGpuTimesItem(LayerStep& step);
+    GUEST_REPLACE() void InvokeGpuTimesItem(LayerStep& step);
     /// A method of an object: the game's code the delegate holds
-    GUEST_CODE(layer_3d_draw_method) static void CallMethod(engine::GuestCode code, void* pObject, LayerStep& step);
+    GUEST_CODE(gsys::DrawLayer3D) static void CallMethod(engine::GuestCode code, void* pObject, LayerStep& step);
 
     const void* pVirtuals = nullptr;   // +0x00
     u8* pObject = nullptr;             // +0x08
@@ -199,8 +199,8 @@ struct LayerProfiler {
     LayerProfilerFlag flags = LayerProfilerFlag::None;                        // +0x90: Flag_*
 
     /// A section of the thread's core: named in the frame's sections, its listener told with the colour's shade, the two
-    /// shades in turn (profiler_begin)
-    GUEST_REPLACE(profiler_begin) void Begin(const char* const* ppName, u32 color);
+    /// shades in turn
+    GUEST_REPLACE() void Begin(const char* const* ppName, u32 color);
 
     /// Who is told: the profiler itself (LayerProfilerFlag::Own), else its listener
     LayerProfilerListener* GetListener() {
@@ -303,7 +303,7 @@ struct LayerDisplay {
     void Initialize(s32 newIndex, const s32 (&newSize)[2], const s32 (&newVirtualSize)[2], sead::FrameBuffer* pBuffer, s32 layerCount,
                     s32 jobCount, sead::Heap* pHeap);
     /// The area and the virtual size of its buffer, the viewport and the render buffer after them
-    GUEST_REPLACE(layer_display_size_set) void SetSize(const f32 (&newSize)[2], const s32 (&newVirtualSize)[2]);
+    GUEST_REPLACE() void SetSize(const f32 (&newSize)[2], const s32 (&newVirtualSize)[2]);
 
     /// The lists before and after the layers: the display's own items, and its target cleared (a layer job of the kind Display)
     void RecordBeginEnd();
@@ -313,8 +313,7 @@ struct LayerDisplay {
     void CallLists(DrawHolder& holder, bool sorts);
 
     /// After its lists: the window's blit takes the picture of its render buffer, with a colour target
-    /// (layer_display_lists_end)
-    GUEST_REPLACE(layer_display_lists_end) void EndLists();
+    GUEST_REPLACE() void EndLists();
 
     /// A list that holds commands belongs to the layer; a sorted layer's is added to the display's
     void AddList(LayerList& list, Layer& layer);
@@ -345,14 +344,14 @@ static_assert(NN_OFFSETOF(LayerDisplay, pCalled) == 0x840);
 static_assert(NN_OFFSETOF(LayerDisplay, ppCalled) == 0x850);
 static_assert(NN_OFFSETOF(LayerDisplay, pBeginItem) == 0x858);
 
-/// Begins a draw's target the first time it is asked for (pass_ui_layer_b)
+/// Begins a draw's target the first time it is asked for (agl::lyr::TargetBegin::Begin)
 struct TargetBegin {
     u64 reserved00 = 0;
     DrawHolder* pHolder = nullptr;   // +0x08
     RenderBuffer* pBuffer = nullptr; // +0x10
     u8 isBegun = 0;                  // +0x18
 
-    GUEST_REPLACE(pass_ui_layer_b) void Begin();
+    GUEST_REPLACE() void Begin();
 };
 static_assert(NN_OFFSETOF(TargetBegin, isBegun) == 0x18);
 
@@ -594,17 +593,17 @@ struct GUEST_CLASS(vt_layer, vt_layer_3d) Layer {
     s8 view = 0;                                     // +0x8e8: a 3D layer's, in the pipeline
     Layer3DFlag layer3DFlags = Layer3DFlag::None;    // +0x8e9
 
-    /// One of the layer's steps: its items drawn (layer_item_step)
-    GUEST_REPLACE(layer_item_step) void DrawStep(LayerStep& step);
+    /// One of the layer's steps: its items drawn
+    GUEST_REPLACE() void DrawStep(LayerStep& step);
     /// The whole layer: what comes before, the steps and what comes after, into the display's list `index`
-    /// (layer_list_record_post). sortKey: of the first list
-    GUEST_REPLACE(layer_list_record_post) static void Record(LayerDisplay& display, Layer& layer, s32 sortKey);
+    ///. sortKey: of the first list
+    GUEST_REPLACE() static void Record(LayerDisplay& display, Layer& layer, s32 sortKey);
 
-    /// The steps the profiler shows, each in a list of its own or all in one (layer_gpu_cull_graphics)
-    GUEST_REPLACE(layer_gpu_cull_graphics) static void RecordProfiledSteps(LayerDisplay& display, Layer& layer, s32 sortKey);
+    /// The steps the profiler shows, each in a list of its own or all in one
+    GUEST_REPLACE() static void RecordProfiledSteps(LayerDisplay& display, Layer& layer, s32 sortKey);
 
-    /// The steps left out of the layer's own recording, in one list before it (layer_list_begin_unused)
-    GUEST_REPLACE(layer_list_begin_unused) static void RecordSkippedSteps(LayerDisplay& display, Layer& layer, s32 sortKey);
+    /// The steps left out of the layer's own recording, in one list before it
+    GUEST_REPLACE() static void RecordSkippedSteps(LayerDisplay& display, Layer& layer, s32 sortKey);
 
     /// Before the steps (pass_pause_texture)
     void PreDraw(LayerStep& step);

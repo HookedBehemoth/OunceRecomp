@@ -27,9 +27,9 @@ struct ModelShaderBuffers {
     u8 bufferCount = 0;                    // +0x50
     u8 reserved51[7] = {};
 
-    /// Each buffer finalized, then the flags and +0x30, +0x38 cleared (model_shader_buffers_finalize; the device is
+    /// Each buffer finalized, then the flags and +0x30, +0x38 cleared (gsys::ModelShaderBuffers::Finalize; the device is
     /// passed on to the buffers' finalize, which does not read it)
-    GUEST_REPLACE(model_shader_buffers_finalize) void Finalize(const void* pDevice);
+    GUEST_REPLACE() void Finalize(const void* pDevice);
 };
 static_assert(sizeof(ModelShaderBuffers) == 0x58);
 
@@ -52,8 +52,8 @@ struct ModelShaderSet {
     u8 reserved231[7] = {};
 
     /// The set's end: its buffers finalized when made and +0x88 is there, the memory of +0x88 and +0xb8 deleted, the
-    /// memory block ended (model_shader_set_destruct, slot 0 of its table; model_shader_set_delete then frees it)
-    GUEST_REPLACE(model_shader_set_destruct) void Destruct();
+    /// memory block ended (gsys::ModelShaderSet::Destruct, slot 0 of its table; model_shader_set_delete then frees it)
+    GUEST_REPLACE() void Destruct();
 };
 static_assert(NN_OFFSETOF(ModelShaderSet, pUnk088) == 0x88);
 static_assert(NN_OFFSETOF(ModelShaderSet, memory) == 0xc8);

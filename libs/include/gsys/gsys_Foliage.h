@@ -71,8 +71,8 @@ struct FoliageParamIdMap {
     s32 LookupByPath(const char* pPath) const;
     // The engine's lookups of a parameter's id by its name (below 0: none), in the shoot branches' map and the shoot
     // leaves'
-    GUEST_CALL(vegetation_shootbranch_id_lookup) s32 FindShootBranchId(const char* pName) const;
-    GUEST_CALL(vegetation_shootleaf_id_lookup) s32 FindShootLeafId(const char* pName) const;
+    GUEST_CALL() s32 FindShootBranchId(const char* pName) const;
+    GUEST_CALL() s32 FindShootLeafId(const char* pName) const;
 };
 
 static_assert(NN_OFFSETOF(FoliageParamIdMap, used) == 0x08);
@@ -179,9 +179,9 @@ static_assert(sizeof(FoliageParamList<void>) == 0x60);
 struct FoliageTexTable {
     // Its textures' list file asked for through the batch (f_82c04000); the list read, its textures asked for and
     // their ids made (f_82c04200); the textures' resources taken (f_82c04a00)
-    GUEST_CALL(vegetation_tex_table_request) void Request(FoliageResBatch* pBatch);
-    GUEST_REPLACE(vegetation_tex_table_load) void Load(FoliageResBatch* pBatch, sead::Heap* pHeap, sead::Heap* pWorkHeap);
-    GUEST_CALL(vegetation_tex_table_bind) void Bind();
+    GUEST_CALL() void Request(FoliageResBatch* pBatch);
+    GUEST_REPLACE() void Load(FoliageResBatch* pBatch, sead::Heap* pHeap, sead::Heap* pWorkHeap);
+    GUEST_CALL() void Bind();
 
     u32 kind = 0;                                                       // +0x00: 0..5, the table's list file
     u32 reserved04 = 0;
@@ -202,7 +202,7 @@ static_assert(NN_OFFSETOF(FoliageTexTable, handleCount) == 0x18);
 static_assert(NN_OFFSETOF(FoliageTexTable, pRefs) == 0x38);
 static_assert(sizeof(FoliageTexTable) == 0x40);
 
-// What a cut plant is to the game: a shoot leaf's (one a shoot leaf parameter, vegetation_shoot_param_pack)
+// What a cut plant is to the game: a shoot leaf's (one a shoot leaf parameter, gsys::VegetationManager::PackShootParams)
 struct FoliageUnitKind {
     u32 leafTexture;               // its leaf texture's id in the shoot textures
     f32 grassCutEffectEmitRate;    // GrassCutEffectEmitRate
@@ -241,39 +241,39 @@ struct FoliageLeafSlots {
     u32 pad04 = 0;
     FoliageLeafSlot* pSlots = nullptr;   // +0x8
 
-    GUEST_CALL(vegetation_leaf_slots_create) void Create(s32 slotCount, sead::Heap* pHeap);
+    GUEST_CALL() void Create(s32 slotCount, sead::Heap* pHeap);
 };
 static_assert(sizeof(FoliageLeafSlots) == 0x10);
 
 struct VegetationManager {
     // The parameter lists, resource lists and node trees read from their files, and the GPU blocks made and filled
     // (flags bit 0: the files' handles kept for a load of the same files after this one)
-    GUEST_REPLACE(vegetation_res_lists_load) void LoadResLists(sead::Heap* pHeap, sead::Heap* pWorkHeap, u32 flags);
+    GUEST_REPLACE() void LoadResLists(sead::Heap* pHeap, sead::Heap* pWorkHeap, u32 flags);
     // Every parameter block packed from the lists, then the cut plants' kinds (flags bit 0: the names of what misses
     // a part read)
-    GUEST_REPLACE(vegetation_shoot_param_pack) void PackShootParams(u32 flags);
+    GUEST_REPLACE() void PackShootParams(u32 flags);
     // leafSlots and branchSlots filled from the shoot leaves and branches (f_80cb3150)
-    GUEST_REPLACE(vegetation_leaf_slots_fill) void FillLeafSlots();
+    GUEST_REPLACE() void FillLeafSlots();
     // Pack the parameters of each kind into the GPU blocks (flags: bit 0 reads the names of what misses a part)
-    GUEST_REPLACE(vegetation_shootbranch_params) void UpdateShootBranchParams(u32 flags);
-    GUEST_REPLACE(vegetation_undergrowth_leaf_params) void UpdateShootLeafParams(u32 flags);
+    GUEST_REPLACE() void UpdateShootBranchParams(u32 flags);
+    GUEST_REPLACE() void UpdateShootLeafParams(u32 flags);
     // The defaults' shoot leaf parameters, after the slots above (four leaves, then eight)
-    GUEST_REPLACE(vegetation_default4leaf_params) void UpdateDefault4LeafParams(u32 flags);
-    GUEST_REPLACE(vegetation_default8leaf_params) void UpdateDefault8LeafParams(u32 flags);
+    GUEST_REPLACE() void UpdateDefault4LeafParams(u32 flags);
+    GUEST_REPLACE() void UpdateDefault8LeafParams(u32 flags);
     // One shoot leaf's two records packed from its handle and its shape's (flags bit 0 as above): a null or empty handle
     // clears record +0, +0xb, +4 and the draw record's textures
-    GUEST_REPLACE(vegetation_shoot_param_register) void RegisterShootLeaf(u32 flags, FoliageShootLeafRecord* pRecord,
+    GUEST_REPLACE() void RegisterShootLeaf(u32 flags, FoliageShootLeafRecord* pRecord,
                                                                          FoliageShootLeafDrawRecord* pDraw,
                                                                          FoliageResHandle<ResShootLeaf>* const* ppLeaf,
                                                                          FoliageResHandle<ResShapeParamExtra>* const* ppShape);
     // The flowers' records and their textures' records (flowerParam), the texture sets' and their textures'
     // (texSetParam); flags bit 0 as above
-    GUEST_REPLACE(vegetation_flower_params) void UpdateFlowerParams(u32 flags);
-    GUEST_REPLACE(vegetation_tex_param_block_pack) void UpdateTexSetParams(u32 flags);
+    GUEST_REPLACE() void UpdateFlowerParams(u32 flags);
+    GUEST_REPLACE() void UpdateTexSetParams(u32 flags);
     // The stones' (stoneParam), the moss's (mossParam) and the turf's (turfParam) parameters: the engine's
-    GUEST_REPLACE(vegetation_stone_params) void UpdateStoneParams(u32 flags);
-    GUEST_REPLACE(vegetation_moss_params) void UpdateMossParams(u32 flags);
-    GUEST_REPLACE(vegetation_turf_params) void UpdateTurfParams(u32 flags);
+    GUEST_REPLACE() void UpdateStoneParams(u32 flags);
+    GUEST_REPLACE() void UpdateMossParams(u32 flags);
+    GUEST_REPLACE() void UpdateTurfParams(u32 flags);
 
     u8 reserved000[4] = {};
     u32 drawnMeshes = 0;                         // +0x004: which impostors are drawn (VegetationDrawnMesh: their info read)
@@ -459,7 +459,7 @@ struct FoliageSystem {
 
     // Loads a stage's scene: keeps its area's name and which kinds of plants it has, and gives the culling context a
     // copy of the argument, with a reference to the stage object of its own and the foliage's heap
-    GUEST_REPLACE(foliage_scene_setup) void SetUpScene(FoliageSceneLoadArg& arg);
+    GUEST_REPLACE() void SetUpScene(FoliageSceneLoadArg& arg);
 
     // Queues a query in the first culling context
     FoliageGatherSubmit PostGatherQuery(FoliageGatherQuery* pQuery);
@@ -613,7 +613,7 @@ struct FoliageTask {
     // grass_cut_task_notify
     void NotifyCut();
     // The engine's (f_82e39e40): the owner's actor gets the event, or is deleted
-    GUEST_CALL(grass_cut_owner_event) static void NotifyOwner(void* pOwner);
+    GUEST_CALL() static void NotifyOwner(void* pOwner);
 };
 static_assert(NN_OFFSETOF(FoliageTask, flags) == 0x0c);
 static_assert(NN_OFFSETOF(FoliageTask, pOwner) == 0x60);
@@ -660,13 +660,13 @@ struct FoliageUnitRecord {
     bool IsDynamic() const { return enabled == 0; }
     // The record's blocks (its headers and lists), for n units and the file's word and byte counts; the dynamic units'
     // are two sets of 0x400 units
-    GUEST_REPLACE(cull_task_block_create) void CreateTaskBlocks(sead::Heap* pHeap, s32 n, s32 sWords, s32 bBytes);
+    GUEST_REPLACE() void CreateTaskBlocks(sead::Heap* pHeap, s32 n, s32 sWords, s32 bBytes);
     // An enabled record's blocks, from its placement file when it is loaded, else empty
-    GUEST_REPLACE(cull_task_block_fill) void Fill(ResourceLoadHandle& handle, sead::Heap* pHeap);
+    GUEST_REPLACE() void Fill(ResourceLoadHandle& handle, sead::Heap* pHeap);
     // The engine's: its kind's placement file (Foliage/Placement/<folder>/<banc>.<kind>.flnt) asked for in the handle
-    GUEST_CALL(foliage_unit_placement_file_load) void LoadFile(ResourceLoadHandle* pHandle, const char* pFolder, const char* pBanc);
+    GUEST_CALL() void LoadFile(ResourceLoadHandle* pHandle, const char* pFolder, const char* pBanc);
     // The engine's: the blocks given back
-    GUEST_CALL(cull_task_blocks_destroy) void DestroyTaskBlocks();
+    GUEST_CALL() void DestroyTaskBlocks();
     bool HasUnits() const { return IsFilled() && unitCount != 0; }
     const StorageBlockList& GetCurrentList() const {
         const u32 index = currentIndex < listCount ? currentIndex : 0u;
@@ -699,7 +699,7 @@ struct FoliageCounterList {
     // Takes the current block's counters and starts it anew
     void ReadBack();
     // The indirect arguments' first contents: no groups, the argument's size; each buffer when double buffered
-    GUEST_REPLACE(cull_draw_list_args_init) void InitArguments();
+    GUEST_REPLACE() void InitArguments();
 };
 static_assert(NN_OFFSETOF(FoliageCounterList, argument) == 0x09);
 static_assert(NN_OFFSETOF(FoliageCounterList, counts) == 0x0c);
@@ -726,15 +726,15 @@ struct FoliageGridRecord {
 
     // The blocks from the placement file when the type is enabled and its file loaded, else empty; then the draw
     // list's arguments
-    GUEST_REPLACE(foliage_grid_block_fill) void Fill(ResourceLoadHandle& handle, u32 enabled, sead::Heap* pHeap);
+    GUEST_REPLACE() void Fill(ResourceLoadHandle& handle, u32 enabled, sead::Heap* pHeap);
     // The cells' block for the words of that many cells and extra values, and the header with its address; the words,
     // or 0 when the heap has no room for them
-    GUEST_REPLACE(cull_address_block_create) s32 CreateBlocks(sead::Heap* pHeap, s32 cellCount, s32 extraCount);
+    GUEST_REPLACE() s32 CreateBlocks(sead::Heap* pHeap, s32 cellCount, s32 extraCount);
     // The engine's: the cells' blocks given back
-    GUEST_CALL(cull_block_list_release) static void ReleaseBlocks(StorageBlockList* pList);
+    GUEST_CALL() static void ReleaseBlocks(StorageBlockList* pList);
     // The engine's: its type's placement file (Foliage/Placement/<folder>/<banc>.<area>.<kind>.flnt) asked for in the
     // handle when the type is enabled
-    GUEST_CALL(foliage_placement_file_load) void LoadFile(ResourceLoadHandle* pHandle, const char* pFolder, const char* pBanc, const char* pArea, bool enabled);
+    GUEST_CALL() void LoadFile(ResourceLoadHandle* pHandle, const char* pFolder, const char* pBanc, const char* pArea, bool enabled);
 };
 static_assert(NN_OFFSETOF(FoliageGridRecord, loaded) == 0x08);
 static_assert(NN_OFFSETOF(FoliageGridRecord, cellCount) == 0x14);
@@ -897,10 +897,10 @@ static_assert(NN_OFFSETOF(FoliageGatherList, points) == 0xe8);
 static_assert(sizeof(FoliageGatherList) == 0x128);
 
 // A gather list's counters cleared in its current block (members 0 to 4 and 6 to 11), at its creation
-GUEST_REPLACE(cull_gather_counters_init) void InitGatherCounters(StorageBlockList* pBlocks);
+GUEST_REPLACE() void InitGatherCounters(StorageBlockList* pBlocks);
 
 // The engine's: count words from the source into a member's elements from the first, at the member's stride
-GUEST_CALL(ubo_member_words_write) void WriteMemberWordsOfGame(const agl::UniformBlock* pBlock, u8* pCpu, s32 member,
+GUEST_CALL() void WriteMemberWordsOfGame(const agl::UniformBlock* pBlock, u8* pCpu, s32 member,
                                                                const void* pSource, u32 first, u32 count);
 
 namespace FoliageSceneState {
@@ -908,7 +908,7 @@ constexpr u32 TasksChanged = 1u << 0;   // (cleared when the dynamic units' bloc
 constexpr u32 Ready = 1u << 1;
 }  // namespace FoliageSceneState
 
-// The scene load's argument (foliage_scene_setup's, 0x350 bytes)
+// The scene load's argument (gsys::FoliageSystem::SetUpScene's, 0x350 bytes)
 struct FoliageSceneLoadArg {
     sead::Heap* pHeap = nullptr;                 // +0x000: the blocks' heap
     u8 reserved008[0x18 - 0x08] = {};
@@ -923,7 +923,7 @@ static_assert(NN_OFFSETOF(FoliageSceneLoadArg, area) == 0x240);
 static_assert(sizeof(FoliageSceneLoadArg) == 0x350);
 
 /// The context takes the stage object and loads its scene (FoliageScene::Load)
-GUEST_CALL(foliage_ctx_scene_setup) void SetUpContextScene(FoliageCullContext* pContext, FoliageSceneLoadArg& arg);
+GUEST_CALL() void SetUpContextScene(FoliageCullContext* pContext, FoliageSceneLoadArg& arg);
 
 // The scene culling object: the unit and grid placements, the draw lists, the gather lists
 struct FoliageScene {
@@ -960,7 +960,7 @@ struct FoliageScene {
     void BeginFrame(const FoliageSystem& system, sead::Random& random);
     // The scene's load: the placement files read into the unit and grid records' blocks, the lie and impostor state
     // lists made and filled; then the scene is ready
-    GUEST_REPLACE(cull_scene_blocks_init) void Load(FoliageSceneLoadArg& arg);
+    GUEST_REPLACE() void Load(FoliageSceneLoadArg& arg);
 
     const FoliageUnitRecord& GetDynamicUnits(u32 kind) const { return units[0][kind]; }
     const FoliageUnitRecord& GetFileUnits(u32 kind) const { return units[1][kind]; }
@@ -997,10 +997,10 @@ struct FoliageMeshPlacement {
     s32 recordCount = 0;                    // +0xac: the records the block holds (by the index)
 
     // The frame's start: takes the counts of the other copy and clears them
-    GUEST_REPLACE(report_reader_b) void ReadBack();
+    GUEST_REPLACE() void ReadBack();
     // The block for the kind's records (index: 0 Ornament's leaves, 1 LowTree's, 2 LowTree's branches), both copies'
     // counts cleared
-    GUEST_REPLACE(cull_gpu_results_create) void Create(u32 kindValue, u32 index, sead::Heap* pHeap);
+    GUEST_REPLACE() void Create(u32 kindValue, u32 index, sead::Heap* pHeap);
 };
 static_assert(NN_OFFSETOF(FoliageMeshPlacement, block) == 0x08);
 static_assert(NN_OFFSETOF(FoliageMeshPlacement, unk98) == 0x98);
@@ -1023,7 +1023,7 @@ struct FoliageCountedList {
     u32 drawn = 0;                               // +0x34: member 0's first word
 
     // The frame's start: swaps the list's buffer, takes the counts the GPU wrote and clears them
-    GUEST_REPLACE(cull_gpu_list_reset_one) void Reset();
+    GUEST_REPLACE() void Reset();
 };
 static_assert(NN_OFFSETOF(FoliageCountedList, list) == 0x08);
 static_assert(NN_OFFSETOF(FoliageCountedList, count) == 0x30);
@@ -1058,7 +1058,7 @@ struct FoliageMeshObjects {
     StorageBlockList turfTemp;                   // +0x610: SsboMeshTemp of the turf
 
     // The frame's start: swaps every list's buffer, takes the counts the GPU wrote and clears them
-    GUEST_REPLACE(cull_gpu_lists_reset) void ResetLists();
+    GUEST_REPLACE() void ResetLists();
 };
 static_assert(NN_OFFSETOF(FoliageMeshObjects, flower) == 0x00);
 static_assert(NN_OFFSETOF(FoliageMeshObjects, leaf) == 0x38);
@@ -1534,8 +1534,8 @@ constexpr u32 FoliageEnvValueKey = 0x1a17bbc8u;
 // The engine's (not ported): the value of an environment value object, the fallback object lookup (the current key
 // and the object of a key), and the game data flag by name hash
 const f32* GetEnvValue(const void* pValue);
-GUEST_CALL(env_value_key_current) u64 GetCurrentEnvValueKey();
-GUEST_CALL(env_value_find) const void* FindEnvValue(const u64* pKey);
+GUEST_CALL() u64 GetCurrentEnvValueKey();
+GUEST_CALL() const void* FindEnvValue(const u64* pKey);
 bool GetGameDataBool(const NamedFlagTable& table, bool* pOut, u32 hash);
 
 // The UboBindless block's data (0x180 bytes): the GPU addresses of the scene's placement blocks
@@ -1682,11 +1682,12 @@ struct FoliageCullContext {
     // index, the view's matrices and planes, the flags, the wind, the global parameters with the nearest lights; the
     // lights' lists sorted by distance in place), after the update list's objects are updated
     void UpdateCtxBlocks(FoliageCullView& view, FoliageCtxArg& arg);
-    // cull_frame_begin: the frame's start of the scene, the mesh lists and the views the cull has (with their blocks)
+    // the frame's start of the scene, the mesh lists and the views the cull has (with their blocks)
     void BeginFrame(const FoliageSystem& system, const FrameTimer& timer, sead::Random& random,
                     const ModelView* pCullViews, s32 cullViewCount);
-    // cull_frame_begin as the game calls it: the foliage system, the frame timer and the random the game's own
-    GUEST_REPLACE(cull_frame_begin) void BeginFrame(const ModelView* pCullViews, s32 cullViewCount);
+    // gsys::FoliageCullContext::BeginFrame as the game calls it: the foliage system, the frame timer and the random the
+    // game's own
+    GUEST_REPLACE() void BeginFrame(const ModelView* pCullViews, s32 cullViewCount);
 };
 static_assert(NN_OFFSETOF(FoliageCullContext, ctxFlags) == 0x118);
 static_assert(NN_OFFSETOF(FoliageCullContext, pDrawViews) == 0x290);

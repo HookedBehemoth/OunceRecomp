@@ -1,5 +1,5 @@
 #pragma once
-// A model resource: a model file's objects, its memory and its textures (0x2e0 bytes; model_resource_destruct is its
+// A model resource: a model file's objects, its memory and its textures (0x2e0 bytes; gsys::ModelResource::Destruct is its
 // destructor, slot 0 of its table, model_resource_delete the deleting one)
 
 #include "engine/engine_Boundary.h"
@@ -106,7 +106,7 @@ struct ModelResourceEndArg {
     ModelResource* pResource;          // +0x08
 };
 
-// (the three classes' vtables are not labelled: their slots as model_resource_destruct calls them)
+// (the three classes' vtables are not labelled: their slots as gsys::ModelResource::Destruct calls them)
 
 /// An observer of a resource's end (the game's object; its second virtual is called)
 struct GUEST_CLASS() ModelResourceObserver {
@@ -181,9 +181,9 @@ struct ModelResource {
     nn::os::MutexType mutex;               // +0x2b8
     u8 reserved2d8[0x2e0 - 0x2d8];
 
-    /// The resource's end (model_resource_destruct): taken out of the list, its textures given back to the texture
+    /// The resource's end: taken out of the list, its textures given back to the texture
     /// manager, the listener told, its objects and memory ended
-    GUEST_REPLACE(model_resource_destruct) void Destruct();
+    GUEST_REPLACE() void Destruct();
 };
 static_assert(NN_OFFSETOF(ModelResource, partCount) == 0x78);
 static_assert(NN_OFFSETOF(ModelResource, pObserver) == 0x98);
@@ -197,12 +197,12 @@ static_assert(sizeof(ModelResource) == 0x2e0);
 // ---- the file's own (nn::g3d's ResFile, not ported) ----
 
 /// The texture count of the file's "textures.bntx", 0 without one
-GUEST_CALL(res_file_bntx_texture_count) u32 GetBntxTextureCount(const agl::ResFileTex* pResFile);
+GUEST_CALL() u32 GetBntxTextureCount(const agl::ResFileTex* pResFile);
 /// The file's textures unregistered and their memory finalized
-GUEST_CALL(res_file_textures_finalize) void FinalizeResFileTextures(const agl::ResFileTex* pResFile);
+GUEST_CALL() void FinalizeResFileTextures(const agl::ResFileTex* pResFile);
 /// The file's models and animations cleaned up (nn::g3d's ResFile::Cleanup)
-GUEST_CALL(res_file_cleanup) void CleanupResFile(const agl::ResFileTex* pResFile);
+GUEST_CALL() void CleanupResFile(const agl::ResFileTex* pResFile);
 /// A skeletal animation's binding undone: the memory of its baked curves, to be deleted (null for none)
-GUEST_CALL(res_skeletal_anim_release) void* ReleaseSkeletalAnim(u8* pAnim);
+GUEST_CALL() void* ReleaseSkeletalAnim(u8* pAnim);
 
 }  // namespace gsys

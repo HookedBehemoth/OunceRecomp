@@ -219,7 +219,7 @@ void TestDisplayFrameAndWindow() {
     NN_TEST_CHECK(frame.gpuElapsedTicks == nn::os::GetSystemTickFrequency() / 10000 && frame.maxFrameTicks == frame.gpuElapsedTicks);
 }
 
-// A sampler's description and the sampler made of it say the same (sampler_desc_from_nvn)
+// A sampler's description and the sampler made of it say the same (agl::SamplerDesc::SetFromSampler)
 void TestSamplerDesc() {
     using nn::gfx::MinFilter;
     struct Case { MinFilter filter; u8 min, mip; };

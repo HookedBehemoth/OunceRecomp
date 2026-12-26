@@ -66,7 +66,7 @@ static_assert(sizeof(Viewport) == 0x28);
 // agl's dynamic texture allocator (dta): the frame's temporary textures
 struct DynamicTextureAllocator;
 
-// The engine's (dta_alloc / dta_free)
+// The engine's (dta_alloc / agl::DynamicTextureAllocator::Free)
 TextureData* AllocDynamicTexture(DynamicTextureAllocator* pAllocator, JobHolder& holder, const DynamicTextureDesc& desc,
                                  u32 count);
 void FreeDynamicTexture(DynamicTextureAllocator* pAllocator, TextureData* pData);
@@ -86,9 +86,9 @@ constexpr u32 kColor0 = 1u << 0;
 constexpr u32 kDepth = 1u << 8;
 }  // namespace RenderBufferClearFlag
 
-// The engine's (draw_viewport_scissor): the viewport and scissor of the render buffer
+// The engine's (agl::record::SetViewport): the viewport and scissor of the render buffer
 void ApplyViewportScissor(const Viewport& viewport, JobHolder& holder, const RenderBuffer& renderBuffer);
-// The engine's (pass_rt_setup): binds the render buffer's targets and clears them by the flags
+// The engine's (agl::record::SetUpTargets): binds the render buffer's targets and clears them by the flags
 void SetupRenderBuffer(const RenderBuffer& renderBuffer, JobHolder& holder, const Viewport& viewport, u32 arg3,
                        u32 clearFlags, const RenderBufferClearValues& clearValues);
 // The engine's: the frame's dynamic texture allocator and the viewport mode (sead's device rotation)
@@ -372,19 +372,19 @@ struct DepthBufferEx {
     void SetCamera(f32 newLimitScale, const sead::Frustum& frustum);
     // depth_grid_frame_begin: the frame's camera, the other copy of the view block, the next slot
     void BeginFrame(const nn::util::MatrixRowMajor4x3f& view, const nn::util::MatrixRowMajor4x4f& projection);
-    // report_reader_a: the last frame's depth grid from the GPU, else the one before it; the grid's camera and cells
-    GUEST_REPLACE(report_reader_a) void ReadDepthGrid();
-    // depth_grid_result_read: the depth analysis (the cells', the whole picture's and the ranges' depths); the listener
+    // the last frame's depth grid from the GPU, else the one before it; the grid's camera and cells
+    GUEST_REPLACE() void ReadDepthGrid();
+    // the depth analysis (the cells', the whole picture's and the ranges' depths); the listener
     // is told
-    GUEST_REPLACE(depth_grid_result_read) void ReadDepthWork(u32 view);
+    GUEST_REPLACE() void ReadDepthWork(u32 view);
     // The frame's depth grid (the cells and the grid's camera, staged from the view's occluder) into the occlusion data
     // of the current slot
-    GUEST_REPLACE(depth_grid_camera_write) void WriteDepthGrid(const gsys::DepthGridStaging& staging);
-    // depth_grid_pass_bind: the view, the work and (unless slot is -1) the occlusion data of the slot
+    GUEST_REPLACE() void WriteDepthGrid(const gsys::DepthGridStaging& staging);
+    // agl::record::DepthGridBlocks::Bind: the view, the work and (unless slot is -1) the occlusion data of the slot
     void BindDepthGrid(DrawHolder& holder, const ShaderProgram& program, u32 slot) const;
     // The occluders' boxes, one instance a cell, depth tested and not written, with the occlusion program's variation
     // of its first option's stride, when a grid was read and +0xc bit 5 is set
-    GUEST_REPLACE(depth_grid_occluder_boxes_draw) void DrawOccluderBoxes(DrawHolder& holder) const;
+    GUEST_REPLACE() void DrawOccluderBoxes(DrawHolder& holder) const;
 
 private:
     void DrawOccluders(DrawHolder& holder) const;

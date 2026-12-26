@@ -259,7 +259,6 @@ void BlitWindow::RecreateIfDirty() {
     nn::os::UnlockMutex(&device.queueMutex);
 }
 
-// display_buffers_pool_init
 void BlitWindow::InitBuffers(sead::Heap* pHeap) {
     constexpr auto kPoolFlags = nn::gfx::NvnMemoryPoolFlags::CpuNoAccess | nn::gfx::NvnMemoryPoolFlags::GpuCached;
     constexpr u64 kPage = 0x1000;

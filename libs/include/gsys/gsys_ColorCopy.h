@@ -191,7 +191,7 @@ struct ColorCopyPass {
         /// The view's models of the depth items drawn again over the picture: see-through, yellow the front faces and
         /// red the back ones, then blue lines (flags: bit 3 or 4 on, bit 4 the probe items too, bit 7 the depth tested,
         /// bit 8 written)
-        GUEST_REPLACE(color_copy_texture_part_draw) void DrawModels(agl::DrawHolder& holder, u32 viewSlot,
+        GUEST_REPLACE() void DrawModels(agl::DrawHolder& holder, u32 viewSlot,
                                                                     RmViewRecord& view) const;
 
         /// The inside and the outside of the scene's shadow boxes as depths, and a mask from both (pass_depth_probes)
@@ -326,7 +326,7 @@ struct ColorCopyPass {
 
         /// Over the screen through the program from the linear depth, with the player's place in the view, the range
         /// and the scale (by flags bit 0)
-        GUEST_REPLACE(color_copy_result_draw) void Draw(agl::DrawHolder& holder, u32 viewSlot,
+        GUEST_REPLACE() void Draw(agl::DrawHolder& holder, u32 viewSlot,
                                                         const ResultInput& input) const;
     };
     static_assert(NN_OFFSETOF(Values, pProgram) == 0x08);
@@ -373,7 +373,7 @@ struct ColorCopyPass {
         bool IsDrawn(u32 viewSlot) const { return (isDrawn & 1) != 0 && GetView(viewSlot).count > 0; }
         const View& GetView(u32 viewSlot) const { return pViews[viewSlot < viewCount ? viewSlot : 0]; }
         /// The view's markers as crosses in the picture of the size, each with a bar of its colour down the left side
-        GUEST_REPLACE(color_copy_end_draw) void Draw(agl::DrawHolder& holder, u32 viewSlot, const f32 (&size)[2]);
+        GUEST_REPLACE() void Draw(agl::DrawHolder& holder, u32 viewSlot, const f32 (&size)[2]);
     };
     static_assert(NN_OFFSETOF(Markers, mutex) == 0x28);
     static_assert(NN_OFFSETOF(Markers, isDrawn) == 0x49);
@@ -405,11 +405,11 @@ struct ColorCopyPass {
         bool IsAsked(s32 kind) const { return askedKind == kind; }
         /// The source's first colour target drawn into the buffer, its part of the viewport filling it, when the kind
         /// is the one asked for; then nothing is (the viewport is not read)
-        GUEST_REPLACE(color_copy_draw) void Draw(agl::DrawHolder& holder, u32 kind, const agl::RenderBuffer& source,
+        GUEST_REPLACE() void Draw(agl::DrawHolder& holder, u32 kind, const agl::RenderBuffer& source,
                                                  const agl::Viewport* pUnread);
         /// The same, its alpha alone inverted (the archive's invert_alpha), the copy left asked for; then a barrier on the
         /// buffer
-        GUEST_REPLACE(color_copy_second_draw) void DrawInvertedAlpha(agl::DrawHolder& holder, u32 kind,
+        GUEST_REPLACE() void DrawInvertedAlpha(agl::DrawHolder& holder, u32 kind,
                                                                      const agl::ShaderProgramArchive& programs,
                                                                      const agl::RenderBuffer& source,
                                                                      const agl::Viewport* pUnread);
@@ -578,7 +578,7 @@ struct ColorCopyPass {
         RenderQueue* pQueue = nullptr;       // +0x18: of the models
 
         /// Into the view's targets, with the view's texture table 0xe, when the queue has records
-        GUEST_REPLACE(color_copy_first_draw) void Draw(agl::DrawHolder& holder, RmViewRecord& view) const;
+        GUEST_REPLACE() void Draw(agl::DrawHolder& holder, RmViewRecord& view) const;
     };
     static_assert(NN_OFFSETOF(AfterEffectDepth, pQueue) == 0x18);
     /// The view's blur texture (what the motion and radial blurs read) drawn over the screen through its program
@@ -589,7 +589,7 @@ struct ColorCopyPass {
         u8 reserved98[0xbc - 0x98] = {};
         u8 flags = 0;                        // +0xbc: bit 0: drawn
 
-        GUEST_REPLACE(color_copy_textures_draw) void Draw(agl::DrawHolder& holder, u32 viewSlot,
+        GUEST_REPLACE() void Draw(agl::DrawHolder& holder, u32 viewSlot,
                                                           const RenderPassConfig& config) const;
     };
     static_assert(NN_OFFSETOF(BlurTextureDraw, block) == 0x10);
@@ -603,7 +603,7 @@ struct ColorCopyPass {
 
         /// The opaque models drawn again over the picture, see-through yellow and as red lines (by flags: bit 2; bit 5
         /// the depth tested; bit 1 a state of the polygon offset set first)
-        GUEST_REPLACE(color_copy_middle_draw) void Draw(agl::DrawHolder& holder, u32 viewSlot, RmViewRecord& view) const;
+        GUEST_REPLACE() void Draw(agl::DrawHolder& holder, u32 viewSlot, RmViewRecord& view) const;
     };
     static_assert(NN_OFFSETOF(ClosestSurfaces, flags) == 0x290);
     struct Sky : RmSkyGround {
@@ -780,16 +780,16 @@ struct ColorCopyPass {
     static constexpr s32 Phase_EndFree = 3;
 
 
-    /// The passes of a phase, by the event's kind; true (pass_scene_pipeline_entry)
-    GUEST_REPLACE(pass_scene_pipeline_entry) bool DrawScenePhase(const ColorCopyEvent& event);
+    /// The passes of a phase, by the event's kind; true
+    GUEST_REPLACE() bool DrawScenePhase(const ColorCopyEvent& event);
     /// The passes of a phase of a view's event (pass_scene_pipeline)
     void DrawPhase(const ColorCopyEvent& event);
     /// The passes of a phase of the second kind's event: its local shadows, the fog's half depth and reduce prepass at
-    /// the lights' phase, the surfaces' default texture at the shadows' (pass_scene_second_phase)
-    GUEST_REPLACE(pass_scene_second_phase) void DrawSecondPhase(const ColorCopyEvent& event);    /// The compute work before the scene, and the passes it needs (pass_vegetation_compute)
+    /// the lights' phase, the surfaces' default texture at the shadows'
+    GUEST_REPLACE() void DrawSecondPhase(const ColorCopyEvent& event);    /// The compute work before the scene, and the passes it needs (pass_vegetation_compute)
     void Prepare(const ColorCopyEvent& event);
-    /// What the scene adds to a face of an environment cube; true (scene_listener_draw)
-    GUEST_REPLACE(scene_listener_draw) bool DrawCubeFace(const CubeFaceDrawEvent& event);
+    /// What the scene adds to a face of an environment cube; true
+    GUEST_REPLACE() bool DrawCubeFace(const CubeFaceDrawEvent& event);
     /// The passes after the translucent models (pass_vrs_bilateral)
     void DrawEnd(const ColorCopyEvent& event);
     /// (pass_copy_color_buffer)

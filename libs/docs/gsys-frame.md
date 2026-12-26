@@ -17,7 +17,7 @@ All worker threads run 1 and 2 together, each taking the next open piece of work
 - **The blend and depth state** of a model draw is not stored at load. A job makes it per draw from the shape's state class,
   the pass word and the pass byte. A material's own depth state is used only for render mode 5 (custom); its own blend
   functions only for modes 2 and 5.
-- **GPU times.** The game's dynamic resolution reads the share of a 60 fps frame from `gpu_times_update`. It sees the host
+- **GPU times.** The game's dynamic resolution reads the share of a 60 fps frame from `gsys::GpuTimes::Update`. It sees the host
   GPU's time for the work a console's GPU would report.
 - **Colour reduction** is not in the renderer: the Perf layer item stops there (`DEVIATION(color-reduction)`). No test
   reaches it.

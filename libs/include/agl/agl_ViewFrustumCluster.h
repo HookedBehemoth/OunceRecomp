@@ -154,11 +154,11 @@ struct ViewFrustumCluster {
     void AddObject(u32 type, u32 index, const nn::util::Float4& sphere, bool hasPosition);
     /// Clears the clusters' data in the block (view_frustum_cluster_data_clear)
     void ClearData(const ShaderStorageBlock& data) const;
-    /// The frame's header and uniform block, from the objects added (ubo_view_small_block_write; only the engine's jobs
-    /// call it, hr does not)
-    GUEST_REPLACE(ubo_view_small_block_write) void WriteBlock();
+    /// The frame's header and uniform block, from the objects added (agl::ViewFrustumCluster::WriteBlock; only the
+    /// engine's jobs call it, hr does not)
+    GUEST_REPLACE() void WriteBlock();
     /// Its sizes, list counters and blocks, made with the view
-    GUEST_REPLACE(view_frustum_cluster_init) void Create(const ViewFrustumClusterSetup& setup, sead::Heap* pHeap);
+    GUEST_REPLACE() void Create(const ViewFrustumClusterSetup& setup, sead::Heap* pHeap);
 
 private:
     void CreateBlocks(sead::Heap* pHeap);

@@ -33,7 +33,7 @@ struct SmaaTextureDesc {
 };
 static_assert(sizeof(SmaaTextureDesc) == 0x38);
 
-/// What a network's texture is made of (ndsr_texture_init's)
+/// What a network's texture is made of (gsys::SmaaTextureSet::Initialize's)
 struct SmaaTextureSource {
     const SmaaTextureDesc* pDesc = nullptr;
     s32 samplerId = 0;            // +0x08: the handle's sampler
@@ -65,8 +65,8 @@ struct SmaaTextureSet {
     u32 reserved124 = 0;
     SmaaTextureCallbacks callbacks;   // +0x128
 
-    /// The texture of the pack's storage, its id from the callbacks' register function and its handle (ndsr_texture_init)
-    GUEST_REPLACE(ndsr_texture_init) void Initialize(s32 index, const SmaaTextureSource& source);
+    /// The texture of the pack's storage, its id from the callbacks' register function and its handle
+    GUEST_REPLACE() void Initialize(s32 index, const SmaaTextureSource& source);
 };
 static_assert(NN_OFFSETOF(SmaaTextureSet, callbacks) == 0x128);
 static_assert(sizeof(SmaaTextureSet) == 0x140);
@@ -146,7 +146,7 @@ struct SmaaNetworkLayer {
 };
 static_assert(sizeof(SmaaNetworkLayer) == 0x210);
 
-/// What a network is made of (ndsr_network_build's)
+/// What a network is made of (hrhost::BuildUpscaleNetwork's)
 struct SmaaNetworkSource {
     NvnDeviceObject* pNvnDevice = nullptr;
     SmaaDescriptors* pDescriptors = nullptr;
@@ -181,9 +181,9 @@ struct SmaaNetwork {
     SmaaDescriptors* pDescriptors = nullptr;   // +0x2c10
     const NvnDeviceObject* pDevice = nullptr;   // +0x2c18
 
-    /// The network of the pack: its pool, samplers, programs, lookup texture and layers (ndsr_network_setup). unused:
+    /// The network of the pack: its pool, samplers, programs, lookup texture and layers. unused:
     /// what the game passes in x1, not read
-    GUEST_REPLACE(ndsr_network_setup) static SmaaNetwork* Setup(void* pMemory, u64 unused, const SmaaNetworkSource& source);
+    GUEST_REPLACE() static SmaaNetwork* Setup(void* pMemory, u64 unused, const SmaaNetworkSource& source);
 };
 static_assert(NN_OFFSETOF(SmaaNetwork, programs) == 0x468);
 static_assert(NN_OFFSETOF(SmaaNetwork, layers) == 0x8e8);
@@ -199,8 +199,8 @@ struct UpscaleNetwork {
     static constexpr u32 KindCount = 3;
 
     Kind GetKind() const;
-    GUEST_CALL(ndsr_network_run_kind1) void RunFixed(NvnCommandBufferObject* pCommands, const UpscaleArguments& arguments);
-    GUEST_CALL(ndsr_network_run_kind2) void RunVariable(NvnCommandBufferObject* pCommands, const UpscaleArguments& arguments);
+    GUEST_CALL() void RunFixed(NvnCommandBufferObject* pCommands, const UpscaleArguments& arguments);
+    GUEST_CALL() void RunVariable(NvnCommandBufferObject* pCommands, const UpscaleArguments& arguments);
     /// The host's upscaler, or the game's
     void RunVariableLight(NvnCommandBufferObject* pCommands, const UpscaleArguments& arguments);
 
@@ -306,7 +306,7 @@ static_assert(NN_OFFSETOF(SmaaRenderer, pTable) == 0x8);
 static_assert(NN_OFFSETOF(SmaaRenderer, networkIndex) == 0x10);
 static_assert(NN_OFFSETOF(SmaaRenderer, entries) == 0x14);
 
-/// The layer's anti-aliasing: the colour texture into the buffer's, over the viewport (ndsr_layer_draw)
+/// The layer's anti-aliasing: the colour texture into the buffer's, over the viewport (gsys::SmaaLayer::Draw)
 struct SmaaLayer {
     struct Target {
         agl::DynamicTexture* pColor = nullptr;
@@ -317,7 +317,7 @@ struct SmaaLayer {
     u8 reserved000[0x2f8] = {};
     SmaaRenderer* pRenderer = nullptr;   // +0x2f8
 
-    GUEST_REPLACE(ndsr_layer_draw) void Draw(agl::DrawHolder& holder, const Target& target);
+    GUEST_REPLACE() void Draw(agl::DrawHolder& holder, const Target& target);
 };
 static_assert(NN_OFFSETOF(SmaaLayer, pRenderer) == 0x2f8);
 
@@ -349,8 +349,8 @@ struct SmaaSettings {
     u8 reserved1d0[0x278 - 0x1d0] = {};
     SmaaSettingsFlag flags = SmaaSettingsFlag::None;  // +0x278
 
-    /// The anti-aliased colour into the buffer (smaa_draw)
-    GUEST_CALL(smaa_draw) void Draw(agl::DrawHolder& holder, u32 viewSlot, agl::RenderBuffer& buffer, const agl::Viewport& viewport,
+    /// The anti-aliased colour into the buffer
+    GUEST_CALL() void Draw(agl::DrawHolder& holder, u32 viewSlot, agl::RenderBuffer& buffer, const agl::Viewport& viewport,
               agl::TextureSamplerData& color);
     View& GetView(u32 slot) const { return pViews[slot < viewCount ? slot : 0u]; }
 };

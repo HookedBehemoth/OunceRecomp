@@ -151,8 +151,8 @@ struct DisplaySettings {
     f32 reserved5a0 = 0.0f;                     // (1)
     u8 unk5a4 = 0;                              // +0x5a4
 
-    /// Each frame: the profile, the mode and the sizes that follow from them (display_scale_mode_select)
-    GUEST_REPLACE(display_scale_mode_select) void Update(void* pTarget);
+    /// Each frame: the profile, the mode and the sizes that follow from them
+    GUEST_REPLACE() void Update(void* pTarget);
 
     static constexpr s32 DisplayCount = 8;
 

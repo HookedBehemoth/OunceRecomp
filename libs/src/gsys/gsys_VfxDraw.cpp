@@ -164,7 +164,6 @@ void VfxManager::DrawMethodDispatch(VfxGfxContext* pGfx, const s32* pGroups, s32
     }
 }
 
-// gsys_vfx_compute
 void VfxManager::DispatchCompute(agl::DrawHolder& holder, const RmViewRecord& view, const RenderPassConfig& config,
                                  u32 point) {
     const auto beginProfile = [this](VfxProfileSlot slot) {

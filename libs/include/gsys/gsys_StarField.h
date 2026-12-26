@@ -29,9 +29,9 @@ struct StarField {
     s32 starCount;                       // +0x7c8
     nn::util::Float3 defaultColor;       // +0x7cc: of a file without colors
 
-    /// The file of the name read (star_field_load): with "has_color_data" each record of "data" eight numbers, else
+    /// The file of the name read: with "has_color_data" each record of "data" eight numbers, else
     /// four and the default color; the block flushed, isLoaded set, the file let go. Without a file isLoaded is cleared
-    GUEST_REPLACE(star_field_load) void Load(const char* const* ppName);
+    GUEST_REPLACE() void Load(const char* const* ppName);
 };
 static_assert(NN_OFFSETOF(StarField, handle) == 0x708);
 static_assert(NN_OFFSETOF(StarField, isLoaded) == 0x730);
@@ -42,17 +42,17 @@ static_assert(NN_OFFSETOF(StarField, defaultColor) == 0x7cc);
 // ---- the engine's (not ported) ----
 
 /// The path past a device or root prefix (the engine's resource path check)
-GUEST_CALL(resource_path_skip_root) const char* SkipResourceRoot(const char* pPath);
+GUEST_CALL() const char* SkipResourceRoot(const char* pPath);
 /// The node of a root that is not a container (the file, the root's offset + 4, its byte order)
-GUEST_CALL(byml_resolve_root) u32 ResolveBymlRoot(const u8* pFile, u32 offset, bool isBigEndian);
+GUEST_CALL() u32 ResolveBymlRoot(const u8* pFile, u32 offset, bool isBigEndian);
 /// A dictionary's bool by key
-GUEST_CALL(byml_try_get_bool_by_key) bool TryGetBymlBool(const agl::utl::BymlIter& iter, bool* pOut, const char* pKey);
+GUEST_CALL() bool TryGetBymlBool(const agl::utl::BymlIter& iter, bool* pOut, const char* pKey);
 /// A dictionary's container by key
-GUEST_CALL(byml_try_get_iter_by_key) bool TryGetBymlIter(const agl::utl::BymlIter& iter, agl::utl::BymlIter* pOut,
+GUEST_CALL() bool TryGetBymlIter(const agl::utl::BymlIter& iter, agl::utl::BymlIter* pOut,
                                                          const char* pKey);
 /// A container's element by index
-GUEST_CALL(byml_get_iter_by_index) bool GetBymlIterAt(const agl::utl::BymlIter& iter, agl::utl::BymlIter* pOut, u32 index);
+GUEST_CALL() bool GetBymlIterAt(const agl::utl::BymlIter& iter, agl::utl::BymlIter* pOut, u32 index);
 /// An array's float by index
-GUEST_CALL(byml_try_get_float_by_index) bool TryGetBymlFloatAt(const agl::utl::BymlIter& iter, f32* pOut, u32 index);
+GUEST_CALL() bool TryGetBymlFloatAt(const agl::utl::BymlIter& iter, f32* pOut, u32 index);
 
 }  // namespace gsys

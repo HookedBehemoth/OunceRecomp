@@ -48,7 +48,7 @@ struct SunOcclusion {
     f32 altitude = 0.0f;                      // +0x34: the world's; raises the direction
 
     /// A view's sun position and the next copy of its block
-    GUEST_REPLACE(blocks_sun_occlusion_view) void UpdateView(u32 viewIndex, const sead::Frustum& frustum, const nn::util::Float3& sunDirection);
+    GUEST_REPLACE() void UpdateView(u32 viewIndex, const sead::Frustum& frustum, const nn::util::Float3& sunDirection);
     /// The views' occlusion begins anew (pass_sun_occlusion_clear)
     void Clear(agl::DrawHolder& holder) const;
 
@@ -94,7 +94,7 @@ struct EnvAf8 {
     u32 width = 0;                                   // +0x124
 
     /// A view's size and block (in its current copy)
-    GUEST_REPLACE(blocks_grid_view) void UpdateView(u32 viewIndex, const sead::Frustum& frustum);
+    GUEST_REPLACE() void UpdateView(u32 viewIndex, const sead::Frustum& frustum);
 };
 static_assert(NN_OFFSETOF(EnvAf8, mutex) == 0x08);
 static_assert(NN_OFFSETOF(EnvAf8, viewCount) == 0x30);
@@ -131,8 +131,8 @@ struct GpuCullCamera {
 
     /// The camera of a view into the block's next copy
     void Update(const sead::Frustum& frustum, sead::DepthMode graphicsDepthMode);
-    /// The same of the event's camera in the graphics' depth mode (gpu_cull_camera_update)
-    GUEST_REPLACE(gpu_cull_camera_update) void Update(const CullCameraEvent& event);
+    /// The same of the event's camera in the graphics' depth mode
+    GUEST_REPLACE() void Update(const CullCameraEvent& event);
 };
 static_assert(NN_OFFSETOF(GpuCullCamera, uniform) == 0x21c);
 static_assert(NN_OFFSETOF(GpuCullCamera, block) == 0x2a0);
@@ -144,7 +144,7 @@ struct EnvItemCamera {
     u8 reserved14[4] = {};
     agl::UniformBlock block;                         // +0x18: its first member is the world to clip space matrix
 
-    GUEST_REPLACE(blocks_item_camera) void Update(u32 blockCopy, const nn::util::MatrixRowMajor4x3f& view,
+    GUEST_REPLACE() void Update(u32 blockCopy, const nn::util::MatrixRowMajor4x3f& view,
                 const nn::util::MatrixRowMajor4x4f& projection);
 };
 static_assert(NN_OFFSETOF(EnvItemCamera, position) == 0x08);

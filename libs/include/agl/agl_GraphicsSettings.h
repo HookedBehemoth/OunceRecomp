@@ -25,9 +25,10 @@ struct GraphicsSettings {
     u32 reserved1c[2] = {};              // (cleared when made; no reader in the game)
 
     /// A fast clear colour registered with the NVN device for the format: whether it was
-    GUEST_REPLACE(gfx_fast_clear_color_register) bool RegisterFastClearColor(TextureFormat format, const f32* pColor) const;
-    /// The texture allocator's (dta_create): black a fast clear colour of RGBA16F, and the attributes the pools cache
-    GUEST_REPLACE(gfx_settings_allocator_setup) void SetUpForTextureAllocator();
+    GUEST_REPLACE() bool RegisterFastClearColor(TextureFormat format, const f32* pColor) const;
+    /// The texture allocator's (agl::InitializeSystems): black a fast clear colour of RGBA16F, and the attributes the
+    /// pools cache
+    GUEST_REPLACE() void SetUpForTextureAllocator();
 };
 static_assert(NN_OFFSETOF(GraphicsSettings, flags) == 0x08);
 static_assert(NN_OFFSETOF(GraphicsSettings, cpuUncachedAttributes) == 0x0c);
@@ -38,10 +39,10 @@ GraphicsSettings& GetGraphicsSettings();
 /// The engine's graphics settings (the record options)
 __attribute__((weak)) extern GraphicsSettings* s_pGraphicsSettings;
 
-/// agl::lyr::RenderDLBuffer's sizes (agl_render_dl_buffer's argument, lyr::ListRecorder's)
+/// agl::lyr::RenderDLBuffer's sizes (agl::lyr::ListRecorder::Initialize's argument, lyr::ListRecorder's)
 struct RenderDLBufferArg {
     s64 reserved00[2] = {};   // (the lists' memory on the console)
-    s32 listCount = 0;     // +0x10: the count of the device's arrays of lists (gfx_device_queues_events_init's)
+    s32 listCount = 0;     // +0x10: the count of the device's arrays of lists (agl::driver::DriverQueues::Initialize's)
     u32 copyCount = 0;     // +0x14: its low byte: the banks of lists
     u32 reserved18 = 0;
 };
@@ -56,7 +57,7 @@ enum class OverlapChoice : u32 {
 NN_UTIL_ENUM_FLAGS(OverlapChoice)
 
 /// The queues' memory settings of agl's init parameters (at their +0xb0, and the texture allocator's at +0x1a8), which
-/// gfx_device_queues_events_init makes the device's queues of
+/// agl::driver::DriverQueues::Initialize makes the device's queues of
 struct QueueMemorySettings {
     static constexpr s32 QueueCount = 6;
 
@@ -68,16 +69,16 @@ struct QueueMemorySettings {
     RenderDLBufferArg dlBuffer;            // +0xa0
 
     /// The defaults: everything before makesQueue cleared; the second and the last three queues made; the DL buffer's
-    /// sizes (gfx_queue_memory_defaults)
-    GUEST_REPLACE(gfx_queue_memory_defaults) void SetDefaults();
+    /// sizes
+    GUEST_REPLACE() void SetDefaults();
 };
 static_assert(NN_OFFSETOF(QueueMemorySettings, makesQueue) == 0x90);
 static_assert(NN_OFFSETOF(QueueMemorySettings, overlapChoice) == 0x98);
 static_assert(NN_OFFSETOF(QueueMemorySettings, dlBuffer) == 0xa0);
 static_assert(sizeof(QueueMemorySettings) == 0xc0);
 
-/// The render manager's init parameters (the texture allocator's at +0x1a8, agl_driver_mgr_dl's): the queues' memory
-/// settings, and the textures for each handle
+/// The render manager's init parameters (the texture allocator's at +0x1a8, agl::RenderManager::Initialize's): the
+/// queues' memory settings, and the textures for each handle
 struct RenderManagerArg : QueueMemorySettings {
     s64 reserved0c0 = 0;         // (0x400000 by default; no reader in the game)
     u32 texturesPerHandle = 0;   // +0xc8: the handles are the textures' count over it (none for 0)

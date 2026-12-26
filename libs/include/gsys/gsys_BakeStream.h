@@ -230,8 +230,8 @@ struct ProbeRequestOrder {
     ProbeStream* pStream = nullptr;        // +0x08: the stream it is in
 
     /// By the level and the type; within them the nearer the cell is to the stream's position (for LoadAhead: to the
-    /// asked one) the higher, over a kilometre (probe_request_priority)
-    GUEST_REPLACE(probe_request_priority) s32 CalcPriority(const ProbeCellRequest& request) const;
+    /// asked one) the higher, over a kilometre
+    GUEST_REPLACE() s32 CalcPriority(const ProbeCellRequest& request) const;
 };
 
 /// The requests that wait for the probes' thread
@@ -244,8 +244,8 @@ struct ProbeRequestQueue {
     s32 isWaiting = 0;                      // +0xf8: 1: there are requests (the thread clears it)
 
     /// The request in its place: a cell's release takes back the load that has not begun, if there is one. Whether it
-    /// went in (or took one back); no when the queue is full (probe_stream_request_push)
-    GUEST_REPLACE(probe_stream_request_push) bool Push(const ProbeCellRequest& request);
+    /// went in (or took one back); no when the queue is full
+    GUEST_REPLACE() bool Push(const ProbeCellRequest& request);
 
 private:
     s32 SiftUp(s32 index);
@@ -273,8 +273,7 @@ struct ProbeStreamLevel {
     u8 reserved20[8] = {};
 
     /// Releases the cells that want another level, then asks for the ones that want this one
-    /// (probe_stream_level_update)
-    GUEST_REPLACE(probe_stream_level_update) void Update(const ProbeStreamState& state);
+    GUEST_REPLACE() void Update(const ProbeStreamState& state);
     /// Asks for the cells that are not loaded and that the state wants of this level (f_83ad8910)
     void LoadAhead(const ProbeStreamState& state) const;
 
@@ -335,9 +334,9 @@ struct ProbeScene {
 
     bool Finalize();   // f_80b59e60: true once nothing is left (not ported)
     /// The storage and its two siblings made (in State_CreateStorage): Ready, else 4
-    GUEST_CALL(probe_calc_block_init) bool CreateStorage(sead::Heap* pHeap);
-    /// In State_Ready: the cells asked for ahead, then the storage's frame (probe_calc_stream_gate)
-    GUEST_REPLACE(probe_calc_stream_gate) void UpdateStream();
+    GUEST_CALL() bool CreateStorage(sead::Heap* pHeap);
+    /// In State_Ready: the cells asked for ahead, then the storage's frame
+    GUEST_REPLACE() void UpdateStream();
 };
 static_assert(NN_OFFSETOF(ProbeScene, pStorage) == 0x8);
 static_assert(NN_OFFSETOF(ProbeScene, pStream) == 0x18);
@@ -362,7 +361,7 @@ struct ProbeManager {
     void LoadScene(const ProbeSceneRequest& request);   // f_80fd2c00 (not ported)
     /// A frame: the storage made and taken once the scene is ready, its frame (ProbeScene::UpdateStream), the
     /// addresses of its blocks (else the scene's storage's, s_pLightProbeStorage) into the other copy of the block
-    GUEST_REPLACE(probe_calc_fields_write) void Update();
+    GUEST_REPLACE() void Update();
     /// The storage's blocks, its own or else the scene's
     const LightProbeStorage& GetStorage() const { return pStorage != nullptr ? *pStorage : *s_pLightProbeStorage; }
 
@@ -394,8 +393,8 @@ struct BakeLightResourceManager {
     enum class State : s32 { None = 0, Loading = 1, Loaded = 2, Release = 3 };
 
     void Request(const sead::BufferedSafeString& path);   // bake_light_resource_request (not ported)
-    /// The loaded file's lights, or null while there are none (bake_light_lists)
-    GUEST_REPLACE(bake_light_lists) const BakeLightLists* GetLists();
+    /// The loaded file's lights, or null while there are none
+    GUEST_REPLACE() const BakeLightLists* GetLists();
 
     u8 reserved00[8] = {};
     nn::os::MutexType mutex;   // +0x08

@@ -89,7 +89,6 @@ void MemoryPool::Finalize() {
     m_Flags &= ~nn::util::ToUnderlying(Flag::Initialized);
 }
 
-// ubo_heap_block_alloc
 bool MemoryPoolHeapMgr::AllocBlock(GPUMemBlockBase& block, sead::Heap* pHeap, u64 size, s32 alignment, u32 attributes,
                                    u64 minPoolSize, const char* pName, MemoryPoolCreateFlag poolFlags) {
     const u64 poolSize = nn::util::AlignUp(size, kPoolPage);
@@ -143,7 +142,6 @@ void MemoryPoolHeap::Make(MemoryPoolHeapGroup* pGroup, void* pStorage, u64 size,
     // (Flag::SkipStorageCalls is set: gpu_pool_storage_attach, an empty function, is not called)
 }
 
-// gpu_pool_heap_finalize
 void MemoryPoolHeap::Finalize() {
     sead::Heap* pHeap = m_pGroup->GetHeap();
     if (static_cast<s32>(m_Blocks.count) > 0) {
@@ -179,7 +177,7 @@ void MemoryPoolHeapMgr::EraseGroup(s32 index) {
     --groups.mPtrNum;
 }
 
-// gpu_pool_group_lock (it ends a log filter's text first, with a log flag that nothing sets)
+// agl::detail::MemoryPoolHeapMgr::LockGroup (it ends a log filter's text first, with a log flag that nothing sets)
 MemoryPoolHeapGroup* MemoryPoolHeapMgr::LockGroup(sead::Heap* pHeap) {
     nn::os::LockMutex(&mutex);
     const s32 index = FindGroup(pHeap);
@@ -203,7 +201,6 @@ MemoryPoolHeapGroup* MemoryPoolHeapMgr::LockGroup(sead::Heap* pHeap) {
     return pGroup;
 }
 
-// gpu_pool_group_remove_empty
 bool MemoryPoolHeapMgr::RemoveEmptyGroup(sead::Heap* pHeap) {
     nn::os::LockMutex(&mutex);
     const s32 index = FindGroup(pHeap);
@@ -244,7 +241,6 @@ void MemoryPoolHeapGroup::Construct(sead::Heap* pHeap) {
     nn::os::InitializeMutex(&m_Mutex, true, 0);
 }
 
-// gpu_pool_group_destruct
 void MemoryPoolHeapGroup::Destruct() {
     m_pVirtuals = engine::pPoolHeapGroupVirtuals;
     while (MemoryPoolHeap* pPool = m_Pools.popBack()) {
@@ -256,7 +252,6 @@ void MemoryPoolHeapGroup::Destruct() {
     DestroyDisposer(this);
 }
 
-// gpu_pool_group_block_free
 bool MemoryPoolHeapGroup::FreeBlock(GPUMemBlockBase& block) {
     MemoryPoolHeap* pPool = block.GetMemoryPool() != nullptr ? block.GetMemoryPool()->GetHeap() : nullptr;
     nn::os::MutexType* pLocked = LockIfEnabled();
@@ -296,7 +291,6 @@ void MemoryPoolHeapGroup::TrackPeak() {
     m_PeakUsed = used > m_PeakUsed ? used : m_PeakUsed;
 }
 
-// gpu_pool_create
 u32 MemoryPoolHeapGroup::CreateBlock(GPUMemBlockBase& block, u64 poolSize, s32 poolAlignment, u64 size, s32 alignment,
                                      u64 minPoolSize, const MemoryPoolRequest& request, const char* pName, MemoryPoolCreateFlag flags) {
     // (the blocks' node in a GPUMemBlockBase)
@@ -421,13 +415,11 @@ void GPUMemBlockBase::SetUp(void* pMemory, u64 size, detail::MemoryPool* pMemory
     if (pHeap != nullptr) pHeap->LinkBlock(*this);
 }
 
-// gpu_mem_block_clear
 void GPUMemBlockBase::Reset() {
     FreeOwnPool();
     Clear();
 }
 
-// dta_virtual_pool_create
 void GPUMemBlockBase::CreateVirtualPool(u64 size, void* pHeap, u32 attributes, const GPUMemAddress& physical,
                                         u32 /*storageClass*/) {
     if (size == 0) return;
@@ -449,7 +441,6 @@ void GPUMemBlockBase::AttachPoolTo(nn::gfx::MemoryPool& view) const {
     view.Attach(pPool->GetNativePool(), pBase);
 }
 
-// agl_res_memory_pool_create
 void ResourceHeapMemory::CreatePool() {
     constexpr u32 kPoolAttributes = nn::util::ToUnderlying(detail::MemoryAttribute::CpuCached);
     if (NN_UTIL_HAS_ANY(flags, Flag::PoolMade)) return;
@@ -481,7 +472,6 @@ void GPUMemBlockBase::FreeOwnPool() {
     m_Flags = m_Flags & ~Flag::OwnsPool;
 }
 
-// ubo_object_block_alloc
 bool GPUMemBlockBase::Allocate(const GPUMemBlockDesc& desc, s64 copies) {
     FreeOwnPool();
     Clear();
@@ -505,7 +495,6 @@ bool GPUMemBlockBase::Allocate(const GPUMemBlockDesc& desc, s64 copies) {
     return true;
 }
 
-// gpu_mem_block_free
 void GPUMemBlockBase::Free() {
     if (NN_UTIL_HAS_ANY(m_Flags, Flag::MemoryNotOwned)) {
         Reset();
@@ -526,7 +515,6 @@ void GPUMemBlockBase::Free() {
     Clear();
 }
 
-// gfx_memory_pool_finalize_b
 void GPUMemBlockBase::Release() {
     if (m_pMemory != nullptr || m_pListNext != nullptr || m_pListPrev != nullptr) Free();
 }
@@ -537,7 +525,6 @@ void GPUMemBlockBase::Destruct() {
     FreeOwnPool();
 }
 
-// gpu_mem_block_delete
 void GameGPUMemBlock::Delete() {
     *reinterpret_cast<const void**>(this) = engine::pGPUMemBlockVirtuals;
     Release();
@@ -545,7 +532,6 @@ void GameGPUMemBlock::Delete() {
     engine::heap_delete(this, sizeof(GPUMemBlockBase));
 }
 
-// agl_memory_pool_create
 void GPUMemBlockBase::CreateOwnPool(u64 size, u8* pMemory, u8* pPoolPlace, u32 attributes, const nn::gfx::PoolMaker& maker) {
     FreeOwnPool();
     m_Size = 0;

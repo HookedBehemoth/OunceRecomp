@@ -170,10 +170,10 @@ struct VertexStateInfo {
 };
 static_assert(sizeof(VertexStateInfo) == 0x18);
 
-/// The vertex state (gfx_vertex_state_init): the streams' strides and divisors, the attributes at their locations (a named
-/// one where the shader has it, when there is a shader), the unplaced locations below the last given the defaults; the
+/// The vertex state (nn::gfx::InitializeState): the streams' strides and divisors, the attributes at their locations (a
+/// named one where the shader has it, when there is a shader), the unplaced locations below the last given the defaults; the
 /// others' are gfx_State.h's
-GUEST_REPLACE(gfx_vertex_state_init) void InitializeState(VertexState* pState, const Device* pDevice,
+GUEST_REPLACE() void InitializeState(VertexState* pState, const Device* pDevice,
                                                           const VertexStateInfo& info, const Shader* pShader);
 
 }  // namespace nn::gfx

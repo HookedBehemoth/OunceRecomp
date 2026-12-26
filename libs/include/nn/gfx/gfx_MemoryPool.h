@@ -31,22 +31,22 @@ NN_UTIL_ENUM_FLAGS(MemoryPoolFlag)
 
 class MemoryPool {
 public:
-    /// The pool over the info's memory (gfx_memory_pool_init), its size the large one where the info has one: initialized and no
+    /// The pool over the info's memory, its size the large one where the info has one: initialized and no
     /// longer attached. (Bit 16 of the info's flags is nn::gfx's, not NVN's)
     void Init(const Device* pDevice, const MemoryPoolInfoData& info, const PoolMaker& maker);
     /// The game's own calls: in-place files' GPU sections, which the CPU loads and then only reads
-    GUEST_REPLACE(gfx_memory_pool_init) void Init(const Device* pDevice, const MemoryPoolInfoData& info) {
+    GUEST_REPLACE() void Init(const Device* pDevice, const MemoryPoolInfoData& info) {
         Init(pDevice, info, {PoolRole::GpuInput, "gfx_memory_pool_init"});
     }
-    /// The pool's CPU mapping (gfx_memory_pool_map)
-    GUEST_REPLACE(gfx_memory_pool_map) void* Map() const;
+    /// The pool's CPU mapping
+    GUEST_REPLACE() void* Map() const;
     /// f_8079cb90
-    GUEST_REPLACE(gfx_memory_pool_finalize) void Finalize();
+    GUEST_REPLACE() void Finalize();
     /// Nothing: the renderer names a pool by its maker
-    GUEST_REPLACE(gfx_memory_pool_set_debug_label) void SetDebugLabel(const Device* pDevice, const char* pLabel);
-    /// The pool as a view of an NVN pool made elsewhere (gfx_memory_pool_attach: agl's pools, a model unit's): the NVN pool
-    /// as its handle, the memory, initialized and MemoryPoolFlag::Attached
-    GUEST_REPLACE(gfx_memory_pool_attach) void Attach(vk::MemoryPool* pNativePool, void* pMemory);
+    GUEST_REPLACE() void SetDebugLabel(const Device* pDevice, const char* pLabel);
+    /// The pool as a view of an NVN pool made elsewhere (nn::gfx::MemoryPool::Attach: agl's pools, a model unit's): the
+    /// NVN pool as its handle, the memory, initialized and MemoryPoolFlag::Attached
+    GUEST_REPLACE() void Attach(vk::MemoryPool* pNativePool, void* pMemory);
     bool IsInitialized() const { return m_IsInitialized != 0; }
     /// No longer initialized (only the flag: as agl clears a pool before it attaches it again)
     void ClearInitialized() { m_IsInitialized = 0; }

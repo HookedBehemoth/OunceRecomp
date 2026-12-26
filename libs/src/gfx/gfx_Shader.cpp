@@ -147,7 +147,6 @@ ResShaderFile* ResShaderFile::ResCast(ResShaderFile* pFile) {
     return pFile;
 }
 
-// gfx_shader_binary_pool_init
 void ResShaderContainer::Initialize(const Device* pDevice, MemoryPool* pMemoryPool, std::ptrdiff_t offset, std::size_t) {
     ResShaderMemoryPoolData* pData = pMemoryPoolData;
     struct {
@@ -193,13 +192,13 @@ void ResShaderContainer::Finalize(const Device*) {
     pData->pCurrentMemoryPool = nullptr;
 }
 
-// gfx_shader_initialize's steps (a friend of Shader's)
+// nn::gfx::InitializeShader's steps (a friend of Shader's)
 struct ShaderBuilder {
     // The stage bits of a shader that is not separable: the compute stage's, else every graphics stage's
     static constexpr u32 StageBits_Compute = 0x20;
     static constexpr u32 StageBits_Graphics = 0xdf;
     static constexpr u8 Flag_Clear = 1u << 2;   // cleared once the shader is made
-    // GLSLC's option flags as gfx_shader_initialize sets them: bit 0 the program's separation, 0x2214 always, bit 17
+    // GLSLC's option flags as nn::gfx::InitializeShader sets them: bit 0 the program's separation, 0x2214 always, bit 17
     // (f_812c5980: 1), bit 63 a separable program's stage-6 code
     static constexpr u64 OptionFlags_Kept = ~0x1ffffull;
     static constexpr u64 OptionFlags_Always = 0x2214;
@@ -490,12 +489,10 @@ void Program::Destroy() {
     m_pProgram = nullptr;
 }
 
-// gfx_shader_initialize
 s32 InitializeShader(Shader* pShader, const Device* pDevice, const ResShaderProgram* pProgram) {
     return ShaderBuilder::Initialize(pShader, pDevice, pProgram);
 }
 
-// gfx_shader_finalize
 void FinalizeShader(Shader* pShader, const Device*) {
     if (pShader->m_StageBits != Shader::StageBits_ShaderData) {
         if (pShader->m_pProgram != nullptr) const_cast<Program*>(pShader->m_pProgram)->Destroy();

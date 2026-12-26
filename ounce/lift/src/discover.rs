@@ -936,7 +936,7 @@ impl<'r> Resolver<'r> {
     }
 
     /// the entry count a loop counter gives (a switch inside a loop over its index, the bound tested after the switch:
-    /// agl_primitive_texture's): every definition of idx reaching the load at ld_pc is a constant below N, or comes
+    /// agl::detail::InitializePrimitiveTextures's): every definition of idx reaching the load at ld_pc is a constant below N, or comes
     /// round the loop through `cmp idx, #N; b.ne` (or `b.lo`) back towards the load, where the compared value is the
     /// load's own or that plus 1 (`add idx, idx, #1`, nothing else writing idx on the way). The index is then below N
     fn counter_bound(&mut self, ld_pc: u64, idx: u32) -> Option<u64> {

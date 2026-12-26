@@ -20,7 +20,7 @@ namespace agl {
 
 struct FilterAA;
 
-/// What the filter draws from and into (frame_filter_draw's)
+/// What the filter draws from and into (agl::FilterAA::DrawFrame's)
 struct FilterAADrawArg {
     RenderBuffer* pTarget = nullptr;           // +0x00
     const Viewport* pViewport = nullptr;       // +0x08
@@ -215,19 +215,19 @@ struct FilterAA {
     TextureSamplerData areaSampler;    // +0xbd8: the line map's weight tables
     TextureSamplerData searchSampler;  // +0xcd0
 
-    /// The filter over the picture into the target (agl_filter_aa_draw)
-    GUEST_REPLACE(agl_filter_aa_draw) void Draw(DrawHolder& holder, u32 viewSlot, const FilterAADrawArg& arg);
-    /// The frame filter's draw (frame_filter_draw): Draw, and with keepsHistory, the reprojection's second texture the
+    /// The filter over the picture into the target
+    GUEST_REPLACE() void Draw(DrawHolder& holder, u32 viewSlot, const FilterAADrawArg& arg);
+    /// The frame filter's draw: Draw, and with keepsHistory, the reprojection's second texture the
     /// view's history frame (none for the line map), the target's picture copied into that frame after it
-    GUEST_REPLACE(frame_filter_draw) void DrawFrame(DrawHolder& holder, u32 viewSlot, const FilterAADrawArg& arg);
-    /// The picture through a texture of half its size, then both into the target (agl_filter_aa_draw_reduce)
-    GUEST_REPLACE(agl_filter_aa_draw_reduce) void DrawReduce(DrawHolder& holder, u32 viewSlot, const FilterAADrawArg& arg);
-    /// The game's line map: edges, weights and the blend (agl_filter_aa_draw_line_map)
-    GUEST_REPLACE(agl_filter_aa_draw_line_map) void DrawLineMap(DrawHolder& holder, u32 viewSlot, const FilterAADrawArg& arg);
-    /// The view's history frame for the frame index, its texture made again at the size (agl_filter_aa_history_get)
-    GUEST_CALL(agl_filter_aa_history_get) FilterAAHistory* GetHistory(u32 viewSlot, u32 index, u32 format, const f32* pSize);
-    /// The luma of the picture into the bound target (agl_filter_aa_luma_draw)
-    GUEST_REPLACE(agl_filter_aa_luma_draw) void DrawLuma(DrawHolder& holder, TextureSamplerData& color, const f32* pSize, s32 quality, u32 isAsked,
+    GUEST_REPLACE() void DrawFrame(DrawHolder& holder, u32 viewSlot, const FilterAADrawArg& arg);
+    /// The picture through a texture of half its size, then both into the target
+    GUEST_REPLACE() void DrawReduce(DrawHolder& holder, u32 viewSlot, const FilterAADrawArg& arg);
+    /// The game's line map: edges, weights and the blend
+    GUEST_REPLACE() void DrawLineMap(DrawHolder& holder, u32 viewSlot, const FilterAADrawArg& arg);
+    /// The view's history frame for the frame index, its texture made again at the size
+    GUEST_CALL() FilterAAHistory* GetHistory(u32 viewSlot, u32 index, u32 format, const f32* pSize);
+    /// The luma of the picture into the bound target
+    GUEST_REPLACE() void DrawLuma(DrawHolder& holder, TextureSamplerData& color, const f32* pSize, s32 quality, u32 isAsked,
                                                          const nn::util::Float4& edge, const nn::util::Float4& settings) const;
 
     FilterAAView& GetView(u32 viewSlot) const { return pViews[viewSlot < viewCount ? viewSlot : 0]; }

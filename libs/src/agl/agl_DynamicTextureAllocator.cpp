@@ -231,7 +231,6 @@ bool DynamicTextureShape::IsSame(const DynamicTextureShape& other) const {
            std::memcmp(swizzle, other.swizzle, sizeof(swizzle)) == 0;
 }
 
-// texdata_shape_linear_stride
 u32 DynamicTextureShape::GetLinearStride() const {
     constexpr u64 FormatCount = 0x5f;
     u64 index = 0;

@@ -205,12 +205,12 @@ struct ResourceData {
 
     const agl::TextureData& GetGpuTexture() const { return sampler; }
 
-    /// Made on memory that holds nothing yet, by a load that has filled the texture's memory (tera_resource_data_construct)
-    GUEST_REPLACE(tera_resource_data_construct)
+    /// Made on memory that holds nothing yet, by a load that has filled the texture's memory
+    GUEST_REPLACE()
     static ResourceData* Construct(void* memory, const Descriptor& desc, const agl::GPUMemAddress& gpu_memory, const u8* texels,
                                    u8* extra, ResourceLoadFlag flags);
-    /// The textures over the memory (without a pool: as they are), and the CPU's copy (tera_resource_data_setup)
-    GUEST_REPLACE(tera_resource_data_setup)
+    /// The textures over the memory (without a pool: as they are), and the CPU's copy
+    GUEST_REPLACE()
     void Setup(const Descriptor& desc, const agl::GPUMemAddress& gpu_memory, const u8* texels, u8* extra);
 };
 static_assert(NN_OFFSETOF(ResourceData, texture_name) == 0xa8);
@@ -299,7 +299,7 @@ struct InlineString {
 struct Descriptor;
 
 // The engine's object for a kind of texture (Basis, Height, Normal, Material, ... by name). Its objects are the game's
-// (tera_resource_create makes them in a descriptor's buffer), so its vtable's slots hold the game's functions: libs
+// (tera::ResourceType::Create makes them in a descriptor's buffer), so its vtable's slots hold the game's functions: libs
 // calls them through the boundary, never as C++ virtual functions. (Its vtables are several and not labelled yet.)
 struct GUEST_CLASS() ResourceType {
     GUEST_VIRTUAL(0x10) void Destroy();
@@ -318,7 +318,7 @@ struct GUEST_CLASS() ResourceType {
     GUEST_VIRTUAL(0xa0) void ReadRecord(Resource* resource, const void* record);
 
     // The engine's: the type of a name, made in a buffer
-    GUEST_CALL(tera_resource_create) static ResourceType* Create(void* buffer, u32 size, const char* const& name);
+    GUEST_CALL() static ResourceType* Create(void* buffer, u32 size, const char* const& name);
 };
 
 // A texture descriptor of the scene's resource slot list. A free entry's first word links the next free one.
@@ -408,8 +408,8 @@ struct GUEST_CLASS(vt_tera_residency_filler) ResidencyFiller {
 
     /// Whether it fills (+0x8: the terrain's own is set)
     GUEST_VIRTUAL(0x8) bool IsSet() const;
-    /// The nodes the eye needs into the bitset (+0x0: the terrain's own, tera_residency_fill, is ResidencyFill)
-    GUEST_VIRTUAL_DEFAULT(0x0, tera_residency_fill, FillOwn) void Fill(u64* bits, const Scene* scene, const f32* eye);
+    /// The nodes the eye needs into the bitset (+0x0: the terrain's own, tera::ResidencyFiller::FillOwn, is ResidencyFill)
+    GUEST_VIRTUAL_DEFAULT(0x0, FillOwn) void Fill(u64* bits, const Scene* scene, const f32* eye);
     void FillOwn(u64* bits, const Scene* scene, const f32* eye);
 };
 
@@ -471,8 +471,8 @@ struct DirtySet {
 
     void Add(u32 index);
     bool Visit(DirtySetVisitor& visitor, u32 level, u32 word);
-    /// Its levels for that many bits, from the heap (the scene's: tera_scene_init)
-    GUEST_CALL(tera_dirty_set_init) void Init(sead::Heap* pHeap, u32 bits);
+    /// Its levels for that many bits, from the heap (the scene's: tera::Scene::Init)
+    GUEST_CALL() void Init(sead::Heap* pHeap, u32 bits);
 };
 static_assert(NN_OFFSETOF(DirtySet, levels) == 0x08);
 
@@ -557,7 +557,7 @@ struct GUEST_CLASS(vt_tera_view_block_writer) ViewBlockWriter {
     GUEST_VIRTUAL(0x0) void Write(const Scene& scene, u32 index, agl::UniformBlock& block);
 };
 
-// What the scene's load gives its init (tera_scene_init)
+// What the scene's load gives its init (tera::Scene::Init)
 struct SceneInitArgs {
     sead::Heap* heap;              // +0x00: the scene's own heap is made in it
     const sead::Heap* load_heap;   // +0x08: when the heap is this one, the scene's heap may be larger
@@ -637,7 +637,7 @@ struct Scene {
     const Descriptor* FindDescriptor(u8 id) const;
     bool HasViewBlocks() const;
     /// The frame's values of a view's block under the views' read lock, and the whole block when it is out of date
-    GUEST_REPLACE(tera_scene_view_frame_write) void WriteViewFrame(u32 viewIndex);
+    GUEST_REPLACE() void WriteViewFrame(u32 viewIndex);
     /// The frame's turn: each view's block takes the frame's copy, each deformable its next record
     /// (tera_scene_frame_begin)
     void BeginFrame();
@@ -648,9 +648,9 @@ struct Scene {
 
     /// Its heap, the views (their entries, blocks and residencies), the materials' defaults, the node tables and the
     /// levels' modes
-    GUEST_REPLACE(tera_scene_init) void Init(const SceneInitArgs& args);
+    GUEST_REPLACE() void Init(const SceneInitArgs& args);
     /// The scene's views, and their materials' values; refreshes the view blocks
-    GUEST_CALL(tera_scene_set_views) void SetViews(SceneView** ppViews);
+    GUEST_CALL() void SetViews(SceneView** ppViews);
 
     void RequestResource(Node& node, const Descriptor& desc);
     void ReleaseResource(Node& node, const Descriptor& desc);
@@ -689,8 +689,8 @@ struct Scene {
     void DeleteNode(Node* node, bool isStreaming);
     // Makes sure that nothing loads a node's resources any more
     void WaitForLoads(const Node& node);
-    /// Writes a view's block: both copies, or the current one (tera_scene_view_refresh)
-    GUEST_REPLACE(tera_scene_view_refresh) void ViewRefresh(u32 viewIndex, bool allCopies);
+    /// Writes a view's block: both copies, or the current one
+    GUEST_REPLACE() void ViewRefresh(u32 viewIndex, bool allCopies);
 };
 static_assert(NN_OFFSETOF(Scene, offset_z) == 0x38);
 static_assert(NN_OFFSETOF(Scene, node_table) == 0x50);

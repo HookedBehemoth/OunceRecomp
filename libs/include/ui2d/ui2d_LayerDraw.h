@@ -68,7 +68,7 @@ struct LayoutLayerDrawer {
     const DrawnLayout* pLayout = nullptr;  // +0x68
 
     /// (f_802f3ae0)
-    GUEST_REPLACE(ui_layout_draw) void Draw(const ItemDrawInfo& info, nn::gfx::CommandBuffer& commands) const;
+    GUEST_REPLACE() void Draw(const ItemDrawInfo& info, nn::gfx::CommandBuffer& commands) const;
 };
 static_assert(NN_OFFSETOF(LayoutLayerDrawer, pLayout) == 0x68);
 

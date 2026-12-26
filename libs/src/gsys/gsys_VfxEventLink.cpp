@@ -45,7 +45,7 @@ void EventLinkModule::OnPostCalc(f32, nn::vfx::ModulePostCalcInfo& info) {
     bool isBoneFound = false;
     if (!m_Bone.UpdateTrack(*pUserData, &bone, &isBoneFound)) return;
     if (isBoneFound) {
-        // the bone's rows as the set's columns (vfx_eset_set_matrix)
+        // the bone's rows as the set's columns (nn::vfx::EmitterSet::SetMatrix)
         nn::util::MatrixColumnMajor4x3f matrix;
         for (s32 i = 0; i < 4; ++i) matrix.c[i] = {bone.m[0][i], bone.m[1][i], bone.m[2][i], 0.0f};
         set.SetMatrix(matrix);

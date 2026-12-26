@@ -1,8 +1,8 @@
-// aglTextureDataMgr::CompactibleHeap, the texture heap: its making (texheap_compactible_create, f_80f6de20, f_80f6db80),
+// aglTextureDataMgr::CompactibleHeap, the texture heap: its making (agl::CompactibleHeap::Create, f_80f6de20, f_80f6db80),
 // its virtual functions (f_80dc9e40, f_8079a100, f_83498650, f_80dc9dc0, f_80f6e000, f_83538ab0, f_80799ce0, f_80696390),
 // its blocks' size classes and address tables (f_80f6e460, f_83498950, f_83498a50, f_8079b0d0, f_83498700, f_8079ac40,
-// f_83498c00), and the texture manager's calls into it (texheap_block_lock, f_807999d0, texheap_mark_evictable,
-// texheap_owner_tag, texheap_describe, f_807980e0, f_80797fe0, f_83538560)
+// f_83498c00), and the texture manager's calls into it (agl::CompactibleHeap::IsLocked, f_807999d0, texheap_mark_evictable,
+// agl::CompactibleHeap::SetOwner, agl::CompactibleHeap::Describe, f_807980e0, f_80797fe0, f_83538560)
 #include "agl/agl_CompactibleHeap.h"
 
 #include <cstdint>

@@ -1,5 +1,6 @@
 // agl::TextureDataMgr's making and ending: the instance in its holder (f_80d322a0, f_83536ec0, f_83536e30), its
-// construction (f_80d32320), its heap, mover and threads (agl_texture_heap_create) and its shutdown (texdata_shutdown, f_83537220)
+// construction (f_80d32320), its heap, mover and threads (agl::TextureDataMgr::InitializeHeap) and its shutdown
+// (agl::TextureDataMgr::Shutdown, f_83537220)
 #include <new>
 
 #include "agl/agl_TexResMgr.h"

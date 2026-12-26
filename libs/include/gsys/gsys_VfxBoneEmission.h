@@ -26,7 +26,7 @@ struct VfxBoneHandle {
 };
 static_assert(sizeof(VfxBoneHandle) == 8);
 
-/// A model of an actor's (its model unit's +0x1d0 entries): a group of model units (model_group_create's class), as the
+/// A model of an actor's (its model unit's +0x1d0 entries): a group of model units (gsys::CreateModelGroup's class), as the
 /// bone emission asks it
 struct GUEST_CLASS(vt_model_group) VfxBoneModel {
     /// f_80120b30: whether the handle names a bone

@@ -19,7 +19,7 @@ void ReleaseNamedTexture(agl::TextureDataMgr& manager, const nn::gfx::TextureVie
 
 }  // namespace
 
-// (the memory blocks' destructors, agl_memory_pool_destruct, are inlined in the game)
+// (the memory blocks' destructors, agl::GPUMemBlockBase::Destruct, are inlined in the game)
 void ModelResource::Destruct() {
     // The memory of +0xa8 and +0xc8 is deleted with the size 1, as the game deletes it
     constexpr u64 kDeleteSize = 1;

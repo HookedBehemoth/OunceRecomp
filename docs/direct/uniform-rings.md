@@ -18,6 +18,6 @@ about one write a frame.
 
 ## How far the GPU runs behind
 
-Two copies are enough only while the GPU is at most one frame behind. `frame_end_wait_and_gate` ensures it: it waits for the
+Two copies are enough only while the GPU is at most one frame behind. `agl::DisplayFrame::EndWaitAndGate` ensures it: it waits for the
 previous frame's fence, then signals the gate that the next frame's work waits for. Work behind the gate is held on the host
 until then.

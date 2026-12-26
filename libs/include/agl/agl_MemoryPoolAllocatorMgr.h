@@ -17,12 +17,12 @@ engine::GuestCode GetRangeMallocFunction();
 engine::GuestCode GetRangeFreeFunction();
 
 /// A memory pool the CPU fills while the game runs, given out in units of 0x100 bytes ("MemoryPoolAllocatorMgrHeap", the
-/// text drawing's: memory_pool_allocator_heap_init). Its allocations are the game's
+/// text drawing's: agl::MemoryPoolAllocatorMgr::Initialize). Its allocations are the game's
 class MemoryPoolAllocatorMgr {
 public:
     /// The pool of the size over memory of the heap (none for size 0), its units free, and a heap of the work size for
     /// what counts them
-    GUEST_REPLACE(memory_pool_allocator_heap_init) void Initialize(const nn::gfx::Device* pDevice, sead::Heap* pParent, u64 size,
+    GUEST_REPLACE() void Initialize(const nn::gfx::Device* pDevice, sead::Heap* pParent, u64 size,
                                                                    u64 workSize);
 
 private:

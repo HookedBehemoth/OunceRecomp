@@ -68,7 +68,7 @@ struct DepthPickCamera {
 };
 static_assert(sizeof(DepthPickCamera) == 0x40);
 
-/// A view of a pick object (0x158 bytes, gpu_result_block_b_create): its cameras, the results block the GPU writes, the
+/// A view of a pick object (0x158 bytes, gsys::DepthPicks::Create): its cameras, the results block the GPU writes, the
 /// registered items
 struct DepthPickView {
     DepthPickCamera cameras[2];               // +0x000: by copy
@@ -97,9 +97,9 @@ struct DepthPicks {
     u8 unk28[0x28] = {};                      // +0x28: the mutex (f_80d33650)
 
     /// The views, each with its slots, its lists and its results block: every element cleared and flushed
-    GUEST_REPLACE(gpu_result_block_b_create) void Create(sead::Heap* pHeap, s32 viewCount, s32 itemCapacity);
+    GUEST_REPLACE() void Create(sead::Heap* pHeap, s32 viewCount, s32 itemCapacity);
     /// One item's result of a view, from the copy's element: invalidated, read, handed to the item by its flags
-    GUEST_REPLACE(gpu_result_block_b_read) void ReadItem(DepthPickItem& item, u32 view, u32 copy);
+    GUEST_REPLACE() void ReadItem(DepthPickItem& item, u32 view, u32 copy);
 };
 static_assert(NN_OFFSETOF(DepthPicks, views) == 0x08);
 static_assert(NN_OFFSETOF(DepthPicks, pProgram) == 0x18);

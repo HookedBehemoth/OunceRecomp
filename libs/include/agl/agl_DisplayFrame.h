@@ -91,13 +91,14 @@ struct FrameRateController {
     sead::TList<FrameRateObserver*> observers;   // +0x70: told before it speeds up
 
     /// The variable rate's step (under VRR)
-    GUEST_REPLACE(frame_rate_controller) void UpdateVariable(DisplayFrame& frame);
+    GUEST_REPLACE() void UpdateVariable(DisplayFrame& frame);
     /// The fixed interval's step, the window's interval and the frame limiter set to it
-    GUEST_REPLACE(frame_rate_update_fixed) void UpdateFixed(DisplayFrame& frame);
+    GUEST_REPLACE() void UpdateFixed(DisplayFrame& frame);
     /// The rate after this one, at most maxRate
-    GUEST_REPLACE(frame_rate_next) s32 GetNextRate(s32 current) const;
-    /// The rate asked of the display (frame_variable_refresh), down to one it gives, until it takes one or none is left
-    GUEST_REPLACE(frame_rate_apply) void ApplyRate(DisplayFrame& frame);
+    GUEST_REPLACE() s32 GetNextRate(s32 current) const;
+    /// The rate asked of the display (agl::DisplayFrame::RequestRefreshRate), down to one it gives, until it takes one
+    /// or none is left
+    GUEST_REPLACE() void ApplyRate(DisplayFrame& frame);
 
 private:
     /// The rate step at most the value: the table's (its first when none is), else minRate's multiples of rateStep
@@ -230,7 +231,7 @@ struct GUEST_CLASS(vt_display_frame) DisplayFrame : sead::GameFramework {
                                                             // the frame's (DriverQueues::SubmitWaitingAndFrame), else it goes alone
     u8 reserved251[0x270 - 0x251] = {};                     // (the console's: a delegate that submits the frame's list)
     FrameRateController rateController;                    // +0x270: its rate is the game's (+0x2c8)
-    u8 appMessages[0x38] = {};                              // +0x2f8: the system's messages' state (frame_app_messages; its known part)
+    u8 appMessages[0x38] = {};                              // +0x2f8: the system's messages' state (agl::HandleAppMessages; its known part)
 
     bool IsRunning() const { return (static_cast<u32>(state) & ~2u) == 0; }
     bool IsSuspended() const { return NN_UTIL_HAS_ALL(suspendFlags, DisplayFrameSuspendFlag::Both); }
@@ -247,58 +248,59 @@ struct GUEST_CLASS(vt_display_frame) DisplayFrame : sead::GameFramework {
     GUEST_VIRTUAL(0x118) void UpdateGpuTime();
     /// The frame rate's controller stepped (+0x128: the variable rate's under VRR, else the fixed one's; nothing while the
     /// frame is suspended and not skipping)
-    GUEST_VIRTUAL_DEFAULT(0x128, display_frame_update_rate, UpdateFrameRateOwn) void UpdateFrameRate();
-    GUEST_REPLACE(display_frame_update_rate) void UpdateFrameRateOwn();
+    GUEST_VIRTUAL_DEFAULT(0x128, UpdateFrameRateOwn) void UpdateFrameRate();
+    GUEST_REPLACE() void UpdateFrameRateOwn();
     /// The slow frames the variable rate waits for at least before going below 40 from 40 or more: 5 under VRR, else 0
-    GUEST_REPLACE(frame_rate_slow_floor) s32 GetSlowFramesFloor(s32 rate) const;
+    GUEST_REPLACE() s32 GetSlowFramesFloor(s32 rate) const;
     /// The window's present interval and the frame limiter (targetFps: 60 / interval, 60 for 0)
-    GUEST_REPLACE(frame_interval_set) void SetPresentInterval(s32 interval);
+    GUEST_REPLACE() void SetPresentInterval(s32 interval);
     /// A rate asked of the display; true when it takes it, else the nearest one it gives in *pOut (the game's, which the
     /// host patches for the pacing above 60: games/oot/patches/frame_rate.c oot_vrr_rate)
-    GUEST_CALL(frame_variable_refresh) bool RequestRefreshRate(s32* pOut, s32 rate);
+    GUEST_CALL() bool RequestRefreshRate(s32* pOut, s32 rate);
     /// The frame's callbacks (code the game registered)
     GUEST_CODE(frame_end_callback) static void CallSyncCallback(engine::GuestCode code, u32 phase);
     GUEST_CODE() static void CallDrawBoundaryCallback(engine::GuestCode code, u32 phase);
     GUEST_CODE() static void CallPresentCallback(engine::GuestCode code);
 
-    GUEST_REPLACE(frame_queue_present) GUEST_REPLACE(frame_present_b) void Present();
-    GUEST_REPLACE(frame_timestamps_a) GUEST_REPLACE(frame_timestamps_b) void ReadGpuTimestamps();
-    GUEST_REPLACE(frame_present_submit) void SubmitPresent();
+    GUEST_REPLACE() void Present();
+    GUEST_REPLACE() void ReadGpuTimestamps();
+    GUEST_REPLACE() void SubmitPresent();
     /// The Presentation Thread's member function, run on each message: the present submitted (SubmitFrame)
-    GUEST_REPLACE(frame_present_thread_proc) void RunPresentThread(sead::Thread* pThread, s64 message);
-    GUEST_REPLACE(frame_end_wait_and_gate) void EndWaitAndGate();
-    GUEST_REPLACE(frame_wait_present_acquire) void WaitPresentAcquire();
+    GUEST_REPLACE() void RunPresentThread(sead::Thread* pThread, s64 message);
+    GUEST_REPLACE() void EndWaitAndGate();
+    GUEST_REPLACE() void WaitPresentAcquire();
     void WaitVsync();                                       // frame_wait_vsync
     void WaitFrameDone();                                   // (test-only, frozen or the loads held: the frame's present and GPU work)
-    GUEST_REPLACE(frame_proc_draw) void ProcDraw();
+    GUEST_REPLACE() void ProcDraw();
 
     /// runImpl_ (+0x60, both frameworks'): the startup tasks waited for (+0xc0), the frame's start tick, then the main
     /// loop (+0xd8), which never returns
-    GUEST_REPLACE(sead_game_framework_run_impl) void RunGame();
+    GUEST_REPLACE() void RunGame();
     /// The startup tasks waited for (+0xc0, both frameworks'): under the draw context's lock the task manager's startup
     /// step and its pre-frame requests, polled every 10 ms until the root task is made or the present mode is set;
     /// then the method trees resumed and the present mode Starting when it is none
-    GUEST_REPLACE(frame_startup_loop) void WaitStartupTasks();
+    GUEST_REPLACE() void WaitStartupTasks();
     /// procFrame (+0xe0): the display's refresh rate and VRR, the rate controller, the global step, the system's
     /// messages, then the body (agl_DisplayFrameLoop.cpp)
-    GUEST_REPLACE(frame_global_step) void RunFrame();
+    GUEST_REPLACE() void RunFrame();
     /// The body (sead's GameFrameworkNx procFrame): the HDR state, the task manager, calc, reset, the present's wait,
     /// draw, the frame end; the frame's ticks and the suspend request
-    GUEST_REPLACE(frame_body) void RunFrameBody();
-    /// The graphics at boot (sead's GameFrameworkNx initializeGraphicsSystem, sead_framework_graphics_init): NVIDIA's
-    /// library's allocators; the display, its layer and its vsync event; NVN's device (its debug layer when asked),
-    /// the game's NVN procs for it, the graphics device and its primary queue; the window's frame buffer when asked;
-    /// the Presentation Thread, started. A device NVN does not make, or of another API version, ends it early
-    GUEST_REPLACE(sead_framework_graphics_init) void InitializeGraphicsSystem(sead::Heap* pHeap, sead::Heap* pDevtoolsHeap,
+    GUEST_REPLACE() void RunFrameBody();
+    /// The graphics at boot (sead's GameFrameworkNx initializeGraphicsSystem,
+    /// agl::DisplayFrame::InitializeGraphicsSystem): NVIDIA's library's allocators; the display, its layer and its
+    /// vsync event; NVN's device (its debug layer when asked), the game's NVN procs for it, the graphics device and its
+    /// primary queue; the window's frame buffer when asked; the Presentation Thread, started. A device NVN does not
+    /// make, or of another API version, ends it early
+    GUEST_REPLACE() void InitializeGraphicsSystem(sead::Heap* pHeap, sead::Heap* pDevtoolsHeap,
                                                                             sead::Heap* pAllocatorHeap,
                                                                             const f32* pVirtualSize);
     /// The frame's calc (procCalc, +0xf0) and reset requests (procReset, +0x70)
-    GUEST_CALL(frame_proc_calc) void ProcCalc();
-    GUEST_CALL(frame_proc_reset) void ProcReset();
+    GUEST_CALL() void ProcCalc();
+    GUEST_CALL() void ProcReset();
 };
 
 /// The system's notification messages taken (nn::oe: focus, operation and performance mode, graphics scale)
-GUEST_CALL(frame_app_messages) void HandleAppMessages(void* pMessages);
+GUEST_CALL() void HandleAppMessages(void* pMessages);
 
 // (the frame body's globals: a sead singleton it reads at its start, ? its use not read; the tick frequency's static
 // and its guard; the global step the engine reads)

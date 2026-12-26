@@ -54,9 +54,9 @@ struct ResFont {
     nn::gfx::DescriptorSlot textureSlot;                   // +0x38
 
     /// The font's texture from its file, where it was loaded: the file's pool, its texture and view, once
-    GUEST_REPLACE(font_res_texture_init) void InitializeTexture(const nn::gfx::Device* pDevice, u8* pFile);
+    GUEST_REPLACE() void InitializeTexture(const nn::gfx::Device* pDevice, u8* pFile);
     /// The font without its file: the slot given back, the texture, its view and the pool ended
-    GUEST_REPLACE(font_res_finalize) void Finalize(const FinalizeArg& arg);
+    GUEST_REPLACE() void Finalize(const FinalizeArg& arg);
 };
 static_assert(NN_OFFSETOF(ResFont, pSheetImage) == 0x20);
 static_assert(NN_OFFSETOF(ResFont, sheetCount) == 0x2e);

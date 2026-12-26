@@ -126,9 +126,9 @@ struct SceneShadingAnalyzer {
     u8 skipsUpdate = 0;                // +0x3b9: 1: the next update does nothing
     u8 reserved3ba[6] = {};
 
-    /// exposure_light_readback, each frame: the averages of the sums, the tint and the light (the scene s_pEnvPlayer's,
-    /// as the game's reads it)
-    GUEST_REPLACE(exposure_light_readback) void Update(u32 flags);
+    /// gsys::SceneShadingAnalyzer::Update, each frame: the averages of the sums, the tint and the light (the scene
+    /// s_pEnvPlayer's, as the game's reads it)
+    GUEST_REPLACE() void Update(u32 flags);
 
     struct InputA {
         agl::TextureSamplerData* pDepth = nullptr;

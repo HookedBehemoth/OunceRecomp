@@ -11,7 +11,7 @@ namespace tera {
 /// heights in 3D mode, resolves leaf textures, emits texture seams, and
 /// populates the stage's per-frame shader constants and ring buffers.
 /// Returns non-zero if the stage is active.
-GUEST_REPLACE(tera_ground_select) u8 GroundSelect(GroundStage* stage, Scene* scene, ViewContext* ctx, u32 stageIndex, u32 frameParity);
+GUEST_REPLACE() u8 GroundSelect(GroundStage* stage, Scene* scene, ViewContext* ctx, u32 stageIndex, u32 frameParity);
 
 /// Sorts a seam list descending by (record pointer, neighbour pointer).
 void SeamListSort(s32 count, Seam** items);

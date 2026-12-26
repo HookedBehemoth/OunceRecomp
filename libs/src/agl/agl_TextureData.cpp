@@ -541,7 +541,6 @@ TexData* TextureDataMgr::Find(const TexNameKey& key) {
     return pData ? &pData->texture : nullptr;
 }
 
-// texdata_references_find
 u16 TextureDataMgr::FindReferences(const TexNameKey& key) {
     const ScopedLock scopedLock(mutex);
     const TextureDataUnit* pData = FindData(key);
@@ -569,7 +568,6 @@ bool TextureDataUnit::AddHolderName(const char* pHolderName) {
     return true;
 }
 
-// texdata_holder_name_add
 bool TextureDataMgr::AddHolderName(const TexNameKey& key, const char* const& pHolderName) {
     const ScopedLock scopedLock(mutex);
     TextureDataUnit* pData = FindData(key);

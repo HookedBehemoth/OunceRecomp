@@ -183,7 +183,7 @@ bool TextureDataMgr::CopyReplaced() {
         std::memcpy(static_cast<u8*>(data.memory.pAddress) + TextureMemory::HeaderSize,
                     reinterpret_cast<const void*>(request.pTexels + TextureMemory::HeaderSize), data.memory.size - TextureMemory::HeaderSize);
         data.Unpin();
-        // texdata_rebind_copy: the texture over its block (its image the same: no new content for the host)
+        // agl::detail::RebindMoved: the texture over its block (its image the same: no new content for the host)
         detail::RebindMoved(data, pool);
         replacing.erase(&request);
         replaceRetired.pushBack(&request);

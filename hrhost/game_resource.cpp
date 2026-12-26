@@ -80,18 +80,18 @@ PoolJob* CastPoolJob(Job* pJob) {
     return static_cast<PoolJob*>(pJob->Cast(pClass));
 }
 bool CallJobGroupFunction(GuestCode function, JobRunMessage::Info& info) {
-    if (function == CodeOf(f_resource_count_ring_drain)) return res::s_pResourceMgr->DrainCountRing(info);
-    if (function == CodeOf(f_resource_mgr_prepare_unit_load)) return res::s_pResourceMgr->PrepareUnitLoad(info);
-    if (function == CodeOf(f_resource_second_job_of_tag)) return res::RunSecondJobOfTag(info);
+    if (function == CodeOf(f_engine_res_DrainResourceCountRing)) return res::s_pResourceMgr->DrainCountRing(info);
+    if (function == CodeOf(f_engine_res_PrepareResourceUnitLoad)) return res::s_pResourceMgr->PrepareUnitLoad(info);
+    if (function == CodeOf(f_engine_res_RunSecondJobOfTag)) return res::RunSecondJobOfTag(info);
     if (function == CodeOf(f_resource_unit_load_of_tag)) return reinterpret_cast<res::ResourceUnit*>(info.tag)->Load(nullptr);
     return RunGroupFunction(function, info);
 }
 bool CallJobGroupMember(GuestCode function, void* pObject, JobRunMessage::Info& info) {
     res::ResourceMgr* pMgr = static_cast<res::ResourceMgr*>(pObject);
-    if (function == CodeOf(f_resource_mgr_run_load_job)) return pMgr->RunLoadJob(info);
-    if (function == CodeOf(f_resource_mgr_clear_caches)) return pMgr->ClearCaches(info);
-    if (function == CodeOf(f_resource_mgr_count_queued)) return pMgr->CountQueuedUnits();
-    if (function == CodeOf(f_resource_mgr_update)) {
+    if (function == CodeOf(f_engine_res_ResourceMgr_RunLoadJob)) return pMgr->RunLoadJob(info);
+    if (function == CodeOf(f_engine_res_ResourceMgr_ClearCaches)) return pMgr->ClearCaches(info);
+    if (function == CodeOf(f_engine_res_ResourceMgr_CountQueuedUnits)) return pMgr->CountQueuedUnits();
+    if (function == CodeOf(f_hrhost_guest_UpdateResourceMgr)) {
         hrhost::guest::UpdateResourceMgr(pMgr);
         return true;
     }

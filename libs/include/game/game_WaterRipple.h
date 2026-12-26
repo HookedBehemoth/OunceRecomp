@@ -27,10 +27,10 @@ static_assert(NN_OFFSETOF(ColliderShape, pointA) == 0xc0);
 static_assert(NN_OFFSETOF(ColliderShape, pointB) == 0xcc);
 static_assert(NN_OFFSETOF(ColliderShape, boxCenterZ) == 0xd8);
 
-/// A box shape (Kind_Box): its radius, its default the game's (phys_box_shape_default_radius)
+/// A box shape (Kind_Box): its radius, its default the game's (game::BoxColliderShape::CalcDefaultRadius)
 struct GUEST_CLASS(vt_phys_shape_box) BoxColliderShape : ColliderShape {
     /// The radius its half extents are kept at least as large as (less a margin)
-    GUEST_VIRTUAL_DEFAULT(0x38, phys_box_shape_default_radius, CalcDefaultRadius) f32 GetRadius() const;
+    GUEST_VIRTUAL_DEFAULT(0x38, CalcDefaultRadius) f32 GetRadius() const;
     /// The default: +0xcc (scaled unless it is the physics' box tolerance), clamped as a sphere's radius
     f32 CalcDefaultRadius() const;
 };
@@ -86,14 +86,14 @@ struct AtkRippleTracker {
     u8 reserved28[0xf8] = {};
     AtkRippleSegment segments[MaxSegments];              // +0x120
 
-    GUEST_REPLACE(player_atk_ripple_update) void Update();
+    GUEST_REPLACE() void Update();
 };
 static_assert(NN_OFFSETOF(AtkRippleTracker, pActor) == 0x18);
 static_assert(NN_OFFSETOF(AtkRippleTracker, pParamHolder) == 0x20);
 static_assert(NN_OFFSETOF(AtkRippleTracker, segments) == 0x120);
 
 /// Engine helpers implemented by hrhost
-GUEST_CALL(phys_collider_group_find) ColliderGroup* FindColliderGroup(ColliderComponent& component, const char* pName);
+GUEST_CALL() ColliderGroup* FindColliderGroup(ColliderComponent& component, const char* pName);
 gsys::RmScene* GetCurrentScene();
 
 }  // namespace game

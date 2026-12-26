@@ -147,14 +147,12 @@ TextureDesc MakeTextureDesc(const TextureInfoData& info) {
     return desc;
 }
 
-// gfx_texture_storage_size_get
 void GetTextureStorageSize(u64* pSize, u64* pAlignment, const Device* /*pDevice*/, const TextureInfoData& info) {
     const vk::TextureStorageSize storage = vk::MeasureTexture(MakeTextureDesc(info));
     *pSize = storage.size;
     *pAlignment = storage.alignment;
 }
 
-// gfx_texture_initialize
 void Texture::Initialize(const Device* /*pDevice*/, const TextureInfoData& info, const MemoryPool* pPool, s64 offset,
                          u64 /*size*/) {
     // (a texture the shaders read, GpuAccess bit 5, goes on to f_812c5950 with the pool, the offset and the size: it
@@ -165,7 +163,6 @@ void Texture::Initialize(const Device* /*pDevice*/, const TextureInfoData& info,
     m_State = 1;
 }
 
-// texdata_finalize_texture
 void Texture::Finalize(const Device* /*pDevice*/) {
     m_pNvnTexture->Finalize();
     m_pNvnTexture = nullptr;
@@ -182,7 +179,6 @@ TextureViewInfoData TextureViewInfoData::MakeDefault() {
     return info;
 }
 
-// gfx_texture_view_initialize
 void TextureView::Initialize(const Device* /*pDevice*/, const TextureViewInfoData& info) {
     m_pNvnTexture = info.pTexture->GetNvnTexture();
     m_pNativeView = reinterpret_cast<vk::TextureView*>(this + 1);   // (TextureViewObject's storage)
@@ -199,7 +195,6 @@ void TextureView::Initialize(const Device* /*pDevice*/, const TextureViewInfoDat
     m_State = 1;
 }
 
-// texdata_finalize_view
 void TextureView::Finalize(const Device* /*pDevice*/) {
     m_State = 0;
     m_pNvnTexture = nullptr;

@@ -22,7 +22,7 @@ struct View {
     u8 reservedaa = 0;
     u8 reservedab[5] = {};
 
-    GUEST_REPLACE(ui_view_constants) void WriteConstants(ConstantRing& ring);
+    GUEST_REPLACE() void WriteConstants(ConstantRing& ring);
 };
 static_assert(sizeof(View::Block) == 0x90);
 static_assert(NN_OFFSETOF(View, address) == 0x98);

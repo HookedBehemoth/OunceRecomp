@@ -108,7 +108,6 @@ void ShaderProgramVariations::Release() {
     }
 }
 
-// shader_program_dtor
 void ShaderProgram::Destroy() {
     constexpr u64 VariationsSize = 0x38;
     *reinterpret_cast<const void**>(this) = engine::pShaderProgramVirtuals;

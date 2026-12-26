@@ -128,7 +128,7 @@ struct SnapshotPass {
     void Draw(agl::DrawHolder& holder, RenderPipeline& pipeline, RmViewRecord& view);
     /// The frustums of the snapshots' cameras that show theirs, as red lines into the view (their cameras brought up
     /// to date first)
-    GUEST_REPLACE(color_copy_last_draw) void DrawFrustums(agl::DrawHolder& holder, RmViewRecord& view);
+    GUEST_REPLACE() void DrawFrustums(agl::DrawHolder& holder, RmViewRecord& view);
 
     u8 reserved00[0x18] = {};
     s32 count = 0;                           // +0x18

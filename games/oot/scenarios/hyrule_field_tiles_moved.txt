@@ -1,5 +1,5 @@
 # The same way out and back as hyrule_field_return, with the terrain stream made to free every released tile at once:
-# its heap is compacted all the way, and the tiles in view move with their images (tera_resource_data_moved: about 700
+# its heap is compacted all the way, and the tiles in view move with their images (tera::OnTextureMoved: about 700
 # blocks). A drawn normal map that does not move with its tile turns the ground black
 wait_until in_play 60
 warp HyruleField_Child HyruleField_FrontOfMarket

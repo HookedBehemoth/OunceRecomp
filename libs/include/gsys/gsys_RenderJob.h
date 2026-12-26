@@ -42,31 +42,31 @@ static_assert(sizeof(PassShapeDraw) == 0x20);
 /// Records a job's part of a pass key's records into a command list of the recorder; the list joins the queue's lists of
 /// the key. Nothing while the renderer does not know the formats of the pass's targets: the pass is then drawn where it is
 /// called (docs/direct/jobs.md)
-GUEST_REPLACE(render_job_record) void RecordRenderJob(RenderQueue& queue, agl::DrawHolder& holder, agl::lyr::ListRecorder& recorder, const RenderPassKey& key,
+GUEST_REPLACE() void RecordRenderJob(RenderQueue& queue, agl::DrawHolder& holder, agl::lyr::ListRecorder& recorder, const RenderPassKey& key,
                      JobPass& pass, const RenderJobRange& range, PassInlineArg* pInlineArg);
 
 /// Draws a pass key's records into the holder's command buffer
-GUEST_REPLACE(pass_draw_inline) void RecordPassInline(RenderQueue& queue, agl::DrawHolder& holder, const RenderPassKey& key, JobPass& pass,
+GUEST_REPLACE() void RecordPassInline(RenderQueue& queue, agl::DrawHolder& holder, const RenderPassKey& key, JobPass& pass,
                       const RenderJobRange& range, u32 flags, u32* pOutTriangles, PassInlineArg* pInlineArg);
 
 /// A shape item's draw of a record (its default): the material, then the draw its path flags choose
-GUEST_REPLACE(draw_occlusion_helper) void DrawShapeItem(const SetupShapeItem& item, JobContext& ctx, u32 lod, u32 drawFlags);
+GUEST_REPLACE() void DrawShapeItem(const SetupShapeItem& item, JobContext& ctx, u32 lod, u32 drawFlags);
 
 /// The draws of the other kinds of item: one whose delegate draws it, one whose model draws it, and an instanced model's
-GUEST_REPLACE(draw_shape) void DrawDelegateItem(const SetupShapeItem& item, JobContext& ctx, u32 lod, u32 drawFlags);
-GUEST_REPLACE(draw_owner_shape_item) void DrawOwnerItem(const SetupShapeItem& item, JobContext& ctx);
-GUEST_REPLACE(draw_occlusion_gated_b) void DrawInstancedItem(const SetupShapeItem& item, JobContext& ctx, u32 lod, u32 drawFlags);
+GUEST_REPLACE() void DrawDelegateItem(const SetupShapeItem& item, JobContext& ctx, u32 lod, u32 drawFlags);
+GUEST_REPLACE() void DrawOwnerItem(const SetupShapeItem& item, JobContext& ctx);
+GUEST_REPLACE() void DrawInstancedItem(const SetupShapeItem& item, JobContext& ctx, u32 lod, u32 drawFlags);
 
 /// A whole LOD of a shape into the job's command buffer: the LOD mesh's submeshes in one draw of the instances, or
 /// the shape's mesh tasks (in groups of 32 or one each); nothing for another kind
-GUEST_REPLACE(draw_shape_lod) void DrawShapeLod(const ShapeResource& shape, agl::DrawHolder& job, s32 lod, s32 instances);
+GUEST_REPLACE() void DrawShapeLod(const ShapeResource& shape, agl::DrawHolder& job, s32 lod, s32 instances);
 /// The context's blend, colour, depth, stencil and polygon state
 void WriteDrawState(const JobContext& ctx);
 /// The polygon state of a group's bits (true: it changed)
 bool SetGroupBits(JobContext& ctx, u32 bits);
 
 /// A state group's state: an open conditional draw ended, the group's polygon state, the bound state forgotten
-GUEST_REPLACE(job_state_group_reset) void BindStateGroup(JobContext& ctx);
+GUEST_REPLACE() void BindStateGroup(JobContext& ctx);
 /// A state class's state
 void BindStateClass(JobContext& ctx, u8 stateClass);
 

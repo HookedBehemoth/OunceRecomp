@@ -77,7 +77,6 @@ u64 CalcPoolMemorySize(const nn::gfx::Device* pDevice, u32 poolProperty, u64 siz
     return nn::util::AlignUp(bufferSize, granularity);
 }
 
-// vfx_memory_pool_init
 void CoreMemoryPool::Init(const nn::gfx::Device* pDevice, u32 poolProperty, u8* pMemory, u64 size, const char* pName) {
     info.flags = poolProperty;
     info.size = static_cast<u32>(size);

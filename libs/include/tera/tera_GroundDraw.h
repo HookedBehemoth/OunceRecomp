@@ -250,7 +250,7 @@ struct DrawerUnit : SceneView {
     /// One step of the material colours' bake (its virtual +0x88): a material's colour drawn from the materials'
     /// texture at its layer into color_bake_texture, the step after read back from it into material_colors; whether the
     /// colours changed (once all are baked)
-    GUEST_REPLACE(tera_material_colors_bake) bool BakeMaterialColors(agl::DrawHolder& holder);
+    GUEST_REPLACE() bool BakeMaterialColors(agl::DrawHolder& holder);
     u8 unk_1261[0x3];
     u32 material_indices[kMaterialCount];                 // +0x1264
     MaterialTextureSlots texture_slots[kMaterialCount];   // +0x1284
@@ -333,7 +333,7 @@ struct GraphicsConfig {
 
     /// The frame's blocks: each view's cascade block, the frame block, and the scenes' view blocks (vt_stub_model_c's
     /// +0x2a8). Nothing unless the cascades are the config's and the system draws
-    GUEST_REPLACE(tera_graphics_frame_blocks) void WriteFrameBlocks(const CascadeSystem* pCascades,
+    GUEST_REPLACE() void WriteFrameBlocks(const CascadeSystem* pCascades,
                                                                    const gsys::ModelView* pViews, u32 viewCount);
 
 private:
@@ -390,8 +390,8 @@ struct DrawResources {
 
     /// The third of the one-time draws (f_806836e0's bit 2): the system's +0x18 texture through the program and the
     /// screen quad into both layers of the two targets, constant 2 zero then one for the first, (0.5, 0.5, 0, 0) for
-    /// the second (tera_programs_bake_c)
-    GUEST_REPLACE(tera_programs_bake_c) void DrawBake(agl::DrawHolder& holder) const;
+    /// the second
+    GUEST_REPLACE() void DrawBake(agl::DrawHolder& holder) const;
 };
 static_assert(NN_OFFSETOF(DrawResources, patches) == 0x38);
 static_assert(NN_OFFSETOF(DrawResources, half_seams) == 0x70);

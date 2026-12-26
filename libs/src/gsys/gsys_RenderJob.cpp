@@ -530,8 +530,8 @@ s32 ToU32(f32 value) {
 }
 
 // DEVIATION(job-inherited-storages)
-/// (ours, not the game's: a job inherits these binds of sysbind_system from its caller's list on the console, and nothing
-/// here) The blocks every stage has at storage slots 0 to 3
+/// (ours, not the game's: a job inherits these binds of gsys::BindVfxSystemResources from its caller's list on the
+/// console, and nothing here) The blocks every stage has at storage slots 0 to 3
 void BindInheritedStorages(const JobPass& pass, const agl::DrawHolder& holder) {
     constexpr u32 kSlot0 = 0xfb000000;   // agl::LocationWord: one slot, in all stages
     constexpr u32 kNextSlot = 0x00010101;

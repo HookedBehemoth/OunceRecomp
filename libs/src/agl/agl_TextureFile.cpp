@@ -1,6 +1,6 @@
-// A texture file through the engine's resource system (texres_load_file, the cast to the binary file resource class,
-// nn::gfx::ResTextureFile::ResCast, texres_handle_release at the manager's two loads: texres_register_file's and
-// texres_init's)
+// A texture file through the engine's resource system (engine::res::Handle::Load, the cast to the binary file resource
+// class, nn::gfx::ResTextureFile::ResCast, engine::res::Handle::Finalize at the manager's two loads:
+// texres_register_file's and agl::TexResMgr::Initialize's)
 #include "agl/agl_TextureFile.h"
 
 #include "nn/gfx/gfx_ResTextureFile.h"

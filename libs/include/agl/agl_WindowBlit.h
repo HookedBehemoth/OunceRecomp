@@ -50,21 +50,21 @@ struct BlitWindow {
     u8 formatDirty = 0;                           // +0xc8
 
     const vk::Texture* const* GetTexture() const { return &pTextures[texture < TextureCount ? texture : 0u]; }
-    /// Made in its memory: its class, the format list with RGBA8, no textures, interval 1 (blit_window_construct)
-    GUEST_CALL(blit_window_construct) void Construct();
-    /// The format added to the list unless it is there (blit_window_add_format)
-    GUEST_CALL(blit_window_add_format) void AddFormat(nn::gfx::NvnFormat nvnFormat);
+    /// Made in its memory: its class, the format list with RGBA8, no textures, interval 1
+    GUEST_CALL() void Construct();
+    /// The format added to the list unless it is there
+    GUEST_CALL() void AddFormat(nn::gfx::NvnFormat nvnFormat);
     /// The textures: 3 when the bit 0 is set, else 2, all active (f_80f69950)
     void SetTextureCount(u8 tripleBuffer) { numActiveTextures = numTextures = (tripleBuffer & 1) != 0 ? 3 : 2; }
-    GUEST_REPLACE(window_interval) void SetPresentInterval(u8 interval);
-    GUEST_REPLACE(window_active_textures) void SetNumActiveTextures(u8 count);
+    GUEST_REPLACE() void SetPresentInterval(u8 interval);
+    GUEST_REPLACE() void SetNumActiveTextures(u8 count);
     void AcquireTexture(u32& waitIndex, u32& recordIndex, u32 ringCount);
     void ApplyCropIfDirty();
-    GUEST_REPLACE(window_recreate) void RecreateIfDirty();
-    /// The window's textures, their pool and their turns (display_buffers_pool_init): the pool of the
+    GUEST_REPLACE() void RecreateIfDirty();
+    /// The window's textures, their pool and their turns: the pool of the
     /// largest texture of the formats times the textures, each texture an object of the heap in it, the first texture
     /// acquired; the crop the whole texture
-    GUEST_REPLACE(display_buffers_pool_init) void InitBuffers(sead::Heap* pHeap);
+    GUEST_REPLACE() void InitBuffers(sead::Heap* pHeap);
 };
 static_assert(NN_OFFSETOF(BlitWindow, width) == 0x08);
 static_assert(NN_OFFSETOF(BlitWindow, formatCount) == 0x18);
@@ -105,8 +105,7 @@ struct WindowBlit {
     u16 brightness = 0;                     // +0x6a: in nits (a guess)
     u8 debugKind = 0;                       // +0x6c: not 0: another program draws
 
-    /// (pass_final_blit)
-    GUEST_REPLACE(pass_final_blit) void Draw(DrawHolder& holder, BlitWindow& window) const;
+    GUEST_REPLACE() void Draw(DrawHolder& holder, BlitWindow& window) const;
 };
 static_assert(NN_OFFSETOF(WindowBlit, pSource) == 0x20);
 static_assert(NN_OFFSETOF(WindowBlit, mode) == 0x68);
@@ -125,7 +124,7 @@ static_assert(NN_OFFSETOF(DebugBlit, isHdr) == 0x01);
 static_assert(NN_OFFSETOF(DebugBlit, isPlain) == 0x02);
 static_assert(NN_OFFSETOF(DebugBlit, lineCount) == 0x04);
 /// The scaled draw programs' debug program over the bound targets, one triangle
-GUEST_REPLACE(blit_debug) void DrawDebugBlit(DrawHolder& holder, const DebugBlit& blit);
+GUEST_REPLACE() void DrawDebugBlit(DrawHolder& holder, const DebugBlit& blit);
 
 /// sead's frame buffer of the window (vt_window_frame_buffer; the frame's +0x110): its own NVN textures in place of a
 /// render buffer's targets
@@ -137,12 +136,12 @@ struct WindowFrameBuffer {
     const vk::Texture* pDepthTexture = nullptr;   // +0x28
 
     /// Pushed on the holder ("sead"), its textures the targets (its slot +0x20)
-    GUEST_REPLACE(window_frame_buffer_bind) void Bind(DrawHolder& holder);
+    GUEST_REPLACE() void Bind(DrawHolder& holder);
     /// Its picture (its physical area's size) copied, filtered, onto the window's texture of this frame at the window's
     /// size; the window drawn (its slot +0x30)
-    GUEST_REPLACE(window_frame_buffer_copy) void CopyToWindow(DrawHolder& holder, BlitWindow& window) const;
+    GUEST_REPLACE() void CopyToWindow(DrawHolder& holder, BlitWindow& window) const;
     /// The bound targets cleared as the flags say: the colour in every channel, the depth, the stencil (its slot +0x38)
-    GUEST_REPLACE(window_frame_buffer_clear) void Clear(DrawHolder& holder, sead::FrameBufferClear flags, const f32* pColor,
+    GUEST_REPLACE() void Clear(DrawHolder& holder, sead::FrameBufferClear flags, const f32* pColor,
                                                         f32 depth, s32 stencil);
 };
 static_assert(NN_OFFSETOF(WindowFrameBuffer, physicalArea) == 0x10);
@@ -150,8 +149,8 @@ static_assert(sizeof(WindowFrameBuffer) == 0x30);
 
 /// The window's frame buffer made on the heap: its colour (RGBA8) and depth textures of the size in one pool, each
 /// registered in the device's texture pool; its virtual size the given one's, its area the size
-/// (sead_framework_graphics_init's when the window draws through it; its frame's +0x110)
-GUEST_REPLACE(window_frame_buffer_create) WindowFrameBuffer* CreateWindowFrameBuffer(sead::Heap* pHeap, const f32* pVirtualSize,
+/// (agl::DisplayFrame::InitializeGraphicsSystem's when the window draws through it; its frame's +0x110)
+GUEST_REPLACE() WindowFrameBuffer* CreateWindowFrameBuffer(sead::Heap* pHeap, const f32* pVirtualSize,
                                                                                    u32 width, u32 height);
 static_assert(NN_OFFSETOF(WindowFrameBuffer, pDepthTexture) == 0x28);
 

@@ -11,9 +11,10 @@
 
 namespace nn::gfx {
 
-// nn::gfx's NVN texture objects as the engine keeps them (gfx_texture_initialize, gfx_texture_view_initialize in OoT):
-// a state byte, a flag byte, then a pointer to the NVN object, which the gfx object holds in itself right after.
-// Only that head is typed here; the NVN objects are opaque (the integration reads them through the NVN procs).
+// nn::gfx's NVN texture objects as the engine keeps them (nn::gfx::Texture::Initialize,
+// nn::gfx::TextureView::Initialize in OoT): a state byte, a flag byte, then a pointer to the NVN object, which the gfx
+// object holds in itself right after. Only that head is typed here; the NVN objects are opaque (the integration reads
+// them through the NVN procs).
 
 class Device;
 class MemoryPool;
@@ -74,19 +75,19 @@ struct TextureViewInfoData {
 /// The info as the texture's description (gfx_texture_builder_set_info): the samples when more than one, a linear texture's
 /// stride, and the packaged layout when the info has one
 TextureDesc MakeTextureDesc(const TextureInfoData& info);
-/// The memory a texture of the info takes and its alignment (gfx_texture_storage_size_get)
-GUEST_REPLACE(gfx_texture_storage_size_get) void GetTextureStorageSize(u64* pSize, u64* pAlignment, const Device* pDevice,
+/// The memory a texture of the info takes and its alignment
+GUEST_REPLACE() void GetTextureStorageSize(u64* pSize, u64* pAlignment, const Device* pDevice,
                                                                         const TextureInfoData& info);
 
 /// nn::gfx::Texture (TextureImpl<NVN>): the NVNtexture is at +0x10 and m_pNvnTexture points at it.
 class Texture {
 public:
-    /// The texture of the info in the pool's memory at the offset (gfx_texture_initialize), made in the object, initialized.
+    /// The texture of the info in the pool's memory at the offset, made in the object, initialized.
     /// (The size goes only to a sparse texture's set-up, f_812c5950, which does nothing.)
-    GUEST_REPLACE(gfx_texture_initialize) void Initialize(const Device* pDevice, const TextureInfoData& info,
+    GUEST_REPLACE() void Initialize(const Device* pDevice, const TextureInfoData& info,
                                                           const MemoryPool* pPool, s64 offset, u64 size);
-    /// The texture ended, the object no longer initialized (texdata_finalize_texture; the device is not read)
-    GUEST_REPLACE(texdata_finalize_texture) void Finalize(const Device* pDevice);
+    /// The texture ended, the object no longer initialized (nn::gfx::Texture::Finalize; the device is not read)
+    GUEST_REPLACE() void Finalize(const Device* pDevice);
     bool IsInitialized() const { return m_State != 0; }
     vk::Texture* GetNvnTexture() const { return m_pNvnTexture; }
 
@@ -115,11 +116,11 @@ protected:
 /// m_pNativeView points at.
 class TextureView {
 public:
-    /// The NVN view of the info's texture (gfx_texture_view_initialize): the defaults, the levels, the layers unless the
+    /// The NVN view of the info's texture: the defaults, the levels, the layers unless the
     /// dimension is 3D, the format, the channels, the depth or stencil mode and the target, each as NVN's; initialized
-    GUEST_REPLACE(gfx_texture_view_initialize) void Initialize(const Device* pDevice, const TextureViewInfoData& info);
-    /// The view no longer initialized (NVN's needs no end; texdata_finalize_view; the device is not read)
-    GUEST_REPLACE(texdata_finalize_view) void Finalize(const Device* pDevice);
+    GUEST_REPLACE() void Initialize(const Device* pDevice, const TextureViewInfoData& info);
+    /// The view no longer initialized (NVN's needs no end; nn::gfx::TextureView::Finalize; the device is not read)
+    GUEST_REPLACE() void Finalize(const Device* pDevice);
     bool IsInitialized() const { return m_State != 0; }
     const vk::Texture* GetNvnTexture() const { return m_pNvnTexture; }
     vk::TextureView* GetNativeView() const { return m_pNativeView; }
@@ -195,10 +196,10 @@ NN_UTIL_ENUM_FLAGS(SamplerFlag)
 /// right after. Game code hands the pointer on (to agl::SamplerDesc::SetFromSampler)
 class SamplerImpl {
 public:
-    /// The sampler of the info (gfx_sampler_initialize)
-    GUEST_REPLACE(gfx_sampler_initialize) void Initialize(Device* pDevice, const SamplerInfo& info);
-    /// No sampler any more (gfx_sampler_finalize)
-    GUEST_REPLACE(gfx_sampler_finalize) void Finalize(Device* pDevice);
+    /// The sampler of the info
+    GUEST_REPLACE() void Initialize(Device* pDevice, const SamplerInfo& info);
+    /// No sampler any more
+    GUEST_REPLACE() void Finalize(Device* pDevice);
 
 private:
     static constexpr u8 State_Initialized = 1;

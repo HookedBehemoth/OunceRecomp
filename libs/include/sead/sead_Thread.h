@@ -18,7 +18,7 @@ struct MessageQueue {
     };
 
     /// A message taken (sead::MessageQueue::pop; the engine's worker threads wait here for work, and each blocking
-    GUEST_REPLACE(sead_message_queue_receive) /// receive is counted for the benchmarks' scene: ounce::CountSceneMessage)
+    GUEST_REPLACE() /// receive is counted for the benchmarks' scene: ounce::CountSceneMessage)
     s64 Pop(BlockType blockType);
 
     nn::os::LightMessageQueueType queue;   // +0x00
@@ -31,10 +31,10 @@ struct GUEST_CLASS(vt_present_thread_call) ThreadCall {
     /// The call (+0x0)
     GUEST_VIRTUAL(0x0) void Invoke(Thread* pThread, s64 message);
     /// A member call's (sead::Delegate2's invoke, the Presentation Thread's class's): the object's member function,
-    GUEST_REPLACE(frame_present_call_invoke) /// none without an object or a function
+    GUEST_REPLACE() /// none without an object or a function
     void InvokeMember(Thread* pThread, s64 message);
     /// A member function of the game's object
-    GUEST_CODE(frame_present_thread_proc) static void CallMember(engine::GuestCode code, u8* pObject, Thread* pThread,
+    GUEST_CODE(agl::DisplayFrame::RunPresentThread) static void CallMember(engine::GuestCode code, u8* pObject, Thread* pThread,
                                                                  s64 message);
 
     const void* pVtable = nullptr;   // +0x00
@@ -45,7 +45,7 @@ static_assert(NN_OFFSETOF(ThreadCall, method) == 0x10);
 static_assert(sizeof(ThreadCall) == 0x20);
 
 /// sead's thread as the game made it: a message queue, a thread of the SDK's that takes its messages, and for a
-/// sead::DelegateThread its call, run on each message. Its object is made by thread_sead_construct, its table set
+/// sead::DelegateThread its call, run on each message. Its object is made by agl::ConstructThread, its table set
 /// after.
 class GUEST_CLASS(vt_sead_delegate_thread) Thread {
 public:
@@ -57,25 +57,25 @@ public:
 
     /// Its deleting destructor (after QuitAndWait)
     GUEST_VIRTUAL(0x8) void Delete();
-    /// The message put on its queue, without waiting for room when blockType is nonzero (sead_thread_send_message);
-    /// whether it was sent
+    /// The message put on its queue, without waiting for room when blockType is nonzero
+    /// (engine::JobThread::SendThreadMessage); whether it was sent
     GUEST_VIRTUAL(0x10) bool SendMessage(s64 message, MessageQueue::BlockType blockType);
     /// Its thread started
     GUEST_VIRTUAL(0x28) void Start();
     /// Its quit message sent, and its end waited for
     GUEST_VIRTUAL(0x40) void QuitAndWait();
     /// Its work (run_, +0x68): sead::Thread's takes its messages
-    GUEST_VIRTUAL_DEFAULT(0x68, thread_sead_loop_b, RunMessages) void Run();
+    GUEST_VIRTUAL_DEFAULT(0x68, RunMessages) void Run();
     /// A message's work (calc_, +0x70): sead::DelegateThread's runs its call
-    GUEST_VIRTUAL_DEFAULT(0x70, thread_delegate_calc, CalcCall) void Calc(s64 message);
+    GUEST_VIRTUAL_DEFAULT(0x70, CalcCall) void Calc(s64 message);
 
     /// Its SDK thread's function (sead's ThreadFunc): the thread in the thread manager's TLS slot; on one core (or
     /// none), that core's number + 1 in the core index's slot; its id; running, its work, then terminated
-    GUEST_REPLACE(thread_sead_entry) static void Entry(Thread* pThread);
+    GUEST_REPLACE() static void Entry(Thread* pThread);
     /// sead::Thread::run_: each message taken (as its block type says) until the quit message, its work run on it
-    GUEST_REPLACE(thread_sead_loop_b) void RunMessages();
+    GUEST_REPLACE() void RunMessages();
     /// sead::DelegateThread::calc_: its call run with the thread and the message
-    GUEST_REPLACE(thread_delegate_calc) void CalcCall(s64 message);
+    GUEST_REPLACE() void CalcCall(s64 message);
 
     const void* pVtable = nullptr;                 // +0x00
     u8 reserved08[0x28 - 0x08] = {};

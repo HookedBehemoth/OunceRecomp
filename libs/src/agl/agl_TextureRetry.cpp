@@ -27,7 +27,6 @@ void ThreadRequestLog::AddPath(u64 hash) {
     ++pathCount;
 }
 
-// texres_note_requested_path
 void NoteRequestedPath(const sead::SafeString& path) {
     if (path.cstr()[0] == '\0') return;
     auto* const pLog = reinterpret_cast<ThreadRequestLog*>(nn::os::GetTlsValue(s_RequestLogSlot));

@@ -1,4 +1,4 @@
-// agl's systems made at boot (dta_create): the singletons in the game's order, each set up after it is made
+// agl's systems made at boot (agl::InitializeSystems): the singletons in the game's order, each set up after it is made
 #include "agl/agl_SystemInit.h"
 
 #include "agl/agl_Draw.h"
@@ -47,7 +47,7 @@ constexpr s32 kAttributeHolderCopies = 0x10;
 
 }  // namespace
 
-// agl_primitive_shapes_init
+// agl::detail::InitializePrimitiveVertexArrays
 void detail::InitializePrimitiveVertexArrays(PrimitiveShapeVertexArrays* pArrays, sead::Heap* pHeap) {
     const PrimitiveShapeMeshes& meshes = *s_pPrimitiveMeshes;
     const PrimitiveArraySource sources[] = {

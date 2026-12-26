@@ -115,7 +115,7 @@ struct Effects {
     void Draw(DrawState& state, const GraphicsResource& resource, Framebuffer& framebuffer, const Pane& pane, const Material& material,
               const View& view, u32 bufferIndex, const TargetEntry& target);
     /// What all its draws read (f_815419c0)
-    GUEST_REPLACE(ui_effect_constants) void WriteConstants(ConstantRing& ring, s32 bufferIndex);
+    GUEST_REPLACE() void WriteConstants(ConstantRing& ring, s32 bufferIndex);
     /// The textures made for one frame are given back
     void FreeTextures();
 

@@ -317,8 +317,8 @@ struct CubeTarget {
     bool BeginFace(DrawHolder& holder, s32 newFace, u32 newLevel, s32 newCubeIndex = 0);
     /// The face drawn at double size is drawn into the cube (f_802b80d0)
     /// Ends the face; a face drawn to the face buffer is drawn over the cube's face (isFlipped picks one of two models,
-    /// both the scale by 2, so it changes nothing) (cube_target_end_face)
-    GUEST_REPLACE(cube_target_end_face) void EndFace(DrawHolder& holder, bool isFlipped = false);
+    /// both the scale by 2, so it changes nothing)
+    GUEST_REPLACE() void EndFace(DrawHolder& holder, bool isFlipped = false);
     /// Every face and level of a cube becomes the color (f_8353ed30)
     void ClearFaces(DrawHolder& holder, u32 index, const f32 (&color)[4]);
     /// Begins to gather the light sums of a level of a cube (f_8353f450)
@@ -327,20 +327,19 @@ struct CubeTarget {
     void BlurLevels(DrawHolder& holder, f32 amount, u32 index, u32 firstLevel, u32 levelEnd, u32 times);
     /// The first cube of the source becomes this one's, blurred so many times (f_8353fda0)
     void CopyBlurred(DrawHolder& holder, TextureSamplerData& source, u32 times);
-    /// Gives the textures back, once the cube is written (cube_target_end_drawing)
-    GUEST_REPLACE(cube_target_end_drawing) void EndDrawing(DrawHolder& holder);
+    /// Gives the textures back, once the cube is written
+    GUEST_REPLACE() void EndDrawing(DrawHolder& holder);
     /// Draws to a texture's layer and level, with the depth texture and its zcull memory when one is given; waits for the
-    /// texture first when asked; clears color target 0 to the colour when one is given (cube_target_begin_target)
-    GUEST_REPLACE(cube_target_begin_target) void BeginTargetWith(DrawHolder& holder, const TextureData& texture, u32 textureLevel, u32 layer,
+    /// texture first when asked; clears color target 0 to the colour when one is given
+    GUEST_REPLACE() void BeginTargetWith(DrawHolder& holder, const TextureData& texture, u32 textureLevel, u32 layer,
                                                                  const TextureData* pDepth, const GPUMemAddress* pZcull, bool waits,
                                                                  const f32* pClearColor);
     /// The cube over its memory (and its second memory, where there is one), written back from the CPU's cache, and
     /// shown by the sampler
-    GUEST_REPLACE(cube_target_show_cube) void ShowCube();
+    GUEST_REPLACE() void ShowCube();
     /// The source's cube and level blurred to the side into the temporary cube (level 0), then down into this one's cube
-    /// and level; each face is drawn with cube_face_blur_draw or, for an array, cube_array_face_blur_draw
-    /// (cube_target_blur_with)
-    GUEST_REPLACE(cube_target_blur_with) void BlurWith(DrawHolder& holder, TextureSamplerData& source, TextureSamplerData& temporary,
+    /// and level; each face is drawn with agl::env::DrawBlurredCubeFace or, for an array, agl::env::DrawBlurredArrayFace
+    GUEST_REPLACE() void BlurWith(DrawHolder& holder, TextureSamplerData& source, TextureSamplerData& temporary,
                                                        u32 sourceCube, u32 sourceLevel, u32 toCube, u32 toLevel, f32 amount);
 
     TextureSamplerData sampler;               // +0x000
@@ -394,21 +393,21 @@ static_assert(NN_OFFSETOF(CubeTarget, flags) == 0x7a8);
 
 /// The sampler's texture on the primitive sphere through viewProjection * model in the colour, with the program the caller
 /// bound (constants 0 the matrix, 9 the colour, 11 the swizzle)
-GUEST_REPLACE(agl_texture_sphere_draw) void DrawTextureSphere(DrawHolder& holder, const ShaderProgram& program, TextureSamplerData& sampler,
+GUEST_REPLACE() void DrawTextureSphere(DrawHolder& holder, const ShaderProgram& program, TextureSamplerData& sampler,
                                                               const nn::util::MatrixRowMajor4x3f& model,
                                                               const nn::util::MatrixRowMajor4x4f& viewProjection, const nn::util::Float4& color);
 /// A cube's face at a level drawn into the bound target: the first program of the cube's kind (the default one for level
 /// -1), constants cube 0, the face and the level, then the texture sphere through viewProjection * model in white
-GUEST_REPLACE(cube_face_draw) void DrawCubeFace(f32 level, DrawHolder& holder, TextureSamplerData& source,
+GUEST_REPLACE() void DrawCubeFace(f32 level, DrawHolder& holder, TextureSamplerData& source,
                                                 const nn::util::MatrixRowMajor4x3f& model,
                                                 const nn::util::MatrixRowMajor4x4f& viewProjection, u32 face);
 /// A face of a cube's level blurred in one direction (2: to the side, 3: down), the sphere drawn into the bound target
 /// (CubemapGaussian's default program; constants the swizzle, face, level, size, amount and direction)
-GUEST_REPLACE(cube_face_blur_draw) void DrawBlurredCubeFace(f32 amount, DrawHolder& holder, TextureSamplerData& source, u32 level, u32 face,
+GUEST_REPLACE() void DrawBlurredCubeFace(f32 amount, DrawHolder& holder, TextureSamplerData& source, u32 level, u32 face,
                                                             s32 direction);
 /// A face of an array cube's level blurred in one direction (2: to the side, 3: down), the sphere drawn into the bound
 /// target (CubemapGaussian's first program; constants the swizzle, face, cube, level, size, amount and direction)
-GUEST_REPLACE(cube_array_face_blur_draw) void DrawBlurredArrayFace(f32 amount, DrawHolder& holder, TextureSamplerData& source, u32 cube,
+GUEST_REPLACE() void DrawBlurredArrayFace(f32 amount, DrawHolder& holder, TextureSamplerData& source, u32 cube,
                                                                    u32 level, u32 face, s32 direction);
 
 struct GUEST_CLASS(vt_cube_target_ref) CubeTargetRef {
@@ -531,12 +530,12 @@ struct CubeViewArray {
     } slots[44]{};
 
     // The engine's (not ported)
-    void WriteSceneView();                                                         // ubo_model_scene_view_write
-    void WriteSystemTextureTable(u32 arg1);                                        // system_texture_table_write
+    void WriteSceneView();                                                         // gsys::RmViewRecord::WriteSceneView
+    void WriteSystemTextureTable(u32 arg1);                                        // agl::SystemTextureTable::Write
     void SetViewCamera(u32 index, const nn::util::MatrixRowMajor4x3f& view, sead::Projection& projection,
                        const nn::util::MatrixRowMajor4x3f& frustumCamera, const u64* pUnk470Source);   // view_camera_set
     void WriteViewPool(u32 index, ViewCamera* pView, const nn::util::MatrixRowMajor4x4f& projection,
-                       const sead::Frustum& frustum, u32 arg5, u32 arg6);           // ubo_view_pool_write
+                       const sead::Frustum& frustum, u32 arg5, u32 arg6);           // gsys::RmViewRecord::WriteViewPool
 };
 static_assert(NN_OFFSETOF(CubeViewArray, viewCount) == 0x10);
 static_assert(NN_OFFSETOF(CubeViewArray, pViews) == 0x18);
@@ -710,9 +709,9 @@ struct CubeTextureClearer;
 
 // The engine's (not ported)
 void ClearRenderBuffer(const CubeRenderBuffer& buffer, JobHolder& holder, s32 arg2, u32 flags, const f32* pColor,
-                       s32 arg5, const Viewport& viewport, bool arg7, f32 depth);   // pass_clear_helper
+                       s32 arg5, const Viewport& viewport, bool arg7, f32 depth);   // agl::record::ClearTarget
 void ApplyViewportScissor(const Viewport& viewport, JobHolder& holder,
-                          const CubeRenderBuffer& buffer);                       // draw_viewport_scissor
+                          const CubeRenderBuffer& buffer);                       // agl::record::SetViewport
 void AllocCubeDepthTarget(CubeTarget& target, JobHolder& holder, bool doubleSize,
                           bool arg3);                                            // pass_cubemap_depth_alloc
 void BeginCubeFace(CubeTarget& target, JobHolder& holder, s32 face, u32 arg3);   // pass_env_cubemap_face
@@ -725,7 +724,7 @@ void ClearCubeTexture(const CubeTextureHeader& texture, JobHolder& holder, u32 l
 void ClearCubeTextureLayers(CubeTextureClearer* pClearer, JobHolder& holder, const CubeTextureHeader& texture,
                             s32 faceCount, s32 mipLevels, u32 firstLayer, s32 arg6, s32 arg7,
                             s32 arg8);                                           // f_8353c990
-void FilterCubeEntry(CubeEntry& entry);                                          // pass_cubemap_filter_caller
-void ReleaseCubeEntry(CubeEntry& entry, bool arg1);                              // env_cube_entry_release
+void FilterCubeEntry(CubeEntry& entry);                                          // gsys::FilterCubeMap
+void ReleaseCubeEntry(CubeEntry& entry, bool arg1);                              // gsys::ReleaseEnvCubeEntry
 
 }  // namespace agl::env

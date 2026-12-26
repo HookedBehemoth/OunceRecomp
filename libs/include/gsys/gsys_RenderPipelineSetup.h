@@ -70,7 +70,7 @@ struct VfxQueueSet {
     void ClearUnused(const VfxDrawView& view);
     /// Its set-up as the pipeline's procedural unit of the particle passes: the draw's name, the unit of the pipeline's
     /// views, then each pass's shape slot (its name, state class, keys and material state)
-    GUEST_REPLACE(vfx_queue_set_create) void Create(sead::Heap* pHeap, const VfxQueueSetName& name);
+    GUEST_REPLACE() void Create(sead::Heap* pHeap, const VfxQueueSetName& name);
 };
 static_assert(NN_OFFSETOF(VfxQueueSet, ppViews) == 0x38);
 

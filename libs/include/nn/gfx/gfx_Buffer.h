@@ -23,7 +23,7 @@ enum BufferUsage : u32 {
 };
 
 /// The alignment a buffer of this use needs: the largest of the device's for each use
-GUEST_REPLACE(gfx_buffer_alignment_get) u32 GetBufferAlignment(const Device* pDevice, u32 usage);
+GUEST_REPLACE() u32 GetBufferAlignment(const Device* pDevice, u32 usage);
 
 /// A buffer's description in resource files (nn::gfx::BufferInfo's data): the size and the GPU access flags.
 struct BufferInfoData {
@@ -48,22 +48,22 @@ public:
 
     vk::Buffer* GetHandle() const { return m_pHandle; }
     /// A part of the memory pool
-    GUEST_REPLACE(gfx_buffer_init) void Init(const Device* pDevice, const BufferInfoData& info, const MemoryPool* pPool, s64 poolOffset);
+    GUEST_REPLACE() void Init(const Device* pDevice, const BufferInfoData& info, const MemoryPool* pPool, s64 poolOffset);
     /// f_8093d2e0
-    GUEST_REPLACE(gfx_buffer_finalize) void Finalize();
+    GUEST_REPLACE() void Finalize();
     bool IsInitialized() const { return m_IsInitialized != 0; }
     u64 GetGpuAddress() const;
     void SetHandle(vk::Buffer* pHandle) { m_pHandle = pHandle; }
     /// The GPU address of the buffer's start
-    GUEST_REPLACE(gpu_buffer_address_get) void GetGpuAddress(GpuAddress* pOut) const;
+    GUEST_REPLACE() void GetGpuAddress(GpuAddress* pOut) const;
     /// The alignment a buffer of the description needs (GetBufferAlignment of its GPU access flags)
-    GUEST_REPLACE(gfx_buffer_info_alignment_get) static u32 GetBufferAlignment(const Device* pDevice, const BufferInfoData& info);
+    GUEST_REPLACE() static u32 GetBufferAlignment(const Device* pDevice, const BufferInfoData& info);
 
     /// The buffer's CPU mapping
-    GUEST_REPLACE(gfx_buffer_map) void* Map() const;
+    GUEST_REPLACE() void* Map() const;
     // For the game's own callers: nothing, the CPU and the GPU have one copy (docs/graphics/memory.md)
-    GUEST_REPLACE(gfx_buffer_flush_cached) void FlushMappedRange(isize offset, usize size) const;
-    GUEST_REPLACE(gfx_buffer_invalidate_cached) void InvalidateMappedRange(isize offset, usize size) const;
+    GUEST_REPLACE() void FlushMappedRange(isize offset, usize size) const;
+    GUEST_REPLACE() void InvalidateMappedRange(isize offset, usize size) const;
 
     // Of a buffer by itself, null none (the game's classes hold null after Finalize)
     static void Finalize(vk::Buffer* pBuffer) {

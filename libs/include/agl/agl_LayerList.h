@@ -46,7 +46,7 @@ struct CommandList {
 
     /// Ends the recording on its holder's command buffer. The bytes of the command memory it took: none (the game
     /// takes them off what the memory of one of its own lists has left)
-    GUEST_REPLACE(list_end_commands) u32 EndRecordedCommands();
+    GUEST_REPLACE() u32 EndRecordedCommands();
     /// Begins recording a list of the kind on its holder's own command buffer, without a label
     void BeginImmediate(const nn::gfx::CommandListInfo& info);
 
@@ -119,7 +119,7 @@ void FormatFilterIcon();
 struct ListRecorder {
     using Option = ListRecorderOption;
 
-    const void* pVirtuals = nullptr;     // +0x000: the image's (render_dl_buffer_delete in slot 1)
+    const void* pVirtuals = nullptr;     // +0x000: the image's (agl::lyr::ListRecorder::Delete in slot 1)
     nn::os::MutexType mutex;             // +0x008
     GPUMemBlockBase memories[2];         // +0x028: (the console's command and control memory: nothing)
     void* pReserved0a8[2] = {};          // +0x0a8: (freed as one byte each at its end; nothing sets them)
@@ -135,7 +135,7 @@ struct ListRecorder {
     u8 bank = 0;                         // +0x0e1: this frame's
     u8 reserved0e2[4] = {};
     u16 lastListCount = 0;               // +0x0e6: the last frame's lists
-    u8 usesWorkerMemory = 0;             // +0x0e8: a list takes its worker's memory (layer_list_record_b)
+    u8 usesWorkerMemory = 0;             // +0x0e8: a list takes its worker's memory (agl::lyr::ListRecorder::Begin)
     Option options = Option::None;       // +0x0e9
     u16 listsPerFrame = 0;               // +0x0ea: of a bank
     u8 reserved0ec[0x140 - 0xec] = {};   // (the engine's counts of the lists and of their memory; nothing reads them)
@@ -147,14 +147,14 @@ struct ListRecorder {
     /// Made in its memory: no lists yet (render_dl_buffer_construct)
     void Construct();
     /// Its banks of lists (the argument's copies) from the heap (null: the thread's); with a time stamp heap, a bank more
-    /// and the time stamps of all on it (agl_render_dl_buffer)
-    GUEST_REPLACE(agl_render_dl_buffer) void Initialize(const RenderDLBufferArg& arg, sead::Heap* pHeap, sead::Heap* pTimestampHeap);
+    /// and the time stamps of all on it
+    GUEST_REPLACE() void Initialize(const RenderDLBufferArg& arg, sead::Heap* pHeap, sead::Heap* pTimestampHeap);
     /// Before a frame's lists: the next bank when it turns, the time stamp lists' copies of that bank's lists, the
     /// lists taken from the bank's start. What the bank turned to recorded two frames ago is let go of: a frame may record
     /// fewer lists than it holds
-    GUEST_REPLACE(list_recorder_reset) void Reset(bool turns);
-    /// Ended and given back (render_dl_buffer_delete, its table's slot 1)
-    GUEST_REPLACE(render_dl_buffer_delete) void Delete();
+    GUEST_REPLACE() void Reset(bool turns);
+    /// Ended and given back (agl::lyr::ListRecorder::Delete, its table's slot 1)
+    GUEST_REPLACE() void Delete();
 
     struct BeginInfo {
         const void* pName = nullptr;
@@ -171,10 +171,10 @@ struct ListRecorder {
     /// What a list of the game's is (Begin's below)
     enum class GameListKind : u32 { Called = 0, Submitted = 1, ComputeQueue = 2, OtherQueue = 3 };
     /// The game's, as job_scheduler's inlined copies call it. The part's name ("begin", "end") goes nowhere, as in the game
-    GUEST_REPLACE(layer_list_record_b) s32 Begin(DrawHolder& holder, const sead::SafeString& name, const sead::SafeString& partName,
+    GUEST_REPLACE() s32 Begin(DrawHolder& holder, const sead::SafeString& name, const sead::SafeString& partName,
                                                  s32 sortKey, u64 setsLabel, GameListKind kind);
-    /// Ends the list (layer_list_end_b)
-    GUEST_REPLACE(layer_list_end_b) LayerList& End(DrawHolder& holder, s32 index);
+    /// Ends the list
+    GUEST_REPLACE() LayerList& End(DrawHolder& holder, s32 index);
 
     LayerList& GetList(s32 index) {
         const u32 slot = bank * static_cast<u32>(listsPerFrame) + static_cast<u32>(index);

@@ -47,9 +47,9 @@
 #include "nn/os/os_SyncApi.h"
 
 /* (the game's functions, which libs replaces: nn::vfx::System::CreateEmitterSet and EmitterSet::SetMatrix) */
-GUEST_FN(0x812ac220, none, vfx_system_eset_create_id, as(x8, void *, out), as(x0, uint64_t, system), as(w1, int32_t, res_id),
+GUEST_FN(0x812ac220, none, nn_vfx_System_CreateEmitterSet_int_int_int_unsigned_long, as(x8, void *, out), as(x0, uint64_t, system), as(w1, int32_t, res_id),
          as(w2, int32_t, set_id), as(w3, int32_t, group), as(x4, uint64_t, user_data));
-GUEST_FN(0x8012ba70, none, vfx_eset_set_matrix, as(x0, uint64_t, eset), as(x1, const void *, matrix));
+GUEST_FN(0x8012ba70, none, nn_vfx_EmitterSet_SetMatrix, as(x0, uint64_t, eset), as(x1, const void *, matrix));
 GUEST_FN(0x806d2530, none, phys_cct_change_position, as(x0, uint64_t, controller), as(x1, uint64_t, position));
 GUEST_FN(0x834722d0, none, world_set_time, as(x0, uint64_t, world), as(w1, uint32_t, seconds));
 GUEST_FN(0x80464840, none, gamedata_struct_set_string, as(x0, uint64_t, gamedata), as(x1, uint64_t, value_cell),
@@ -58,9 +58,9 @@ GUEST_FN(0x80f401b0, none, player_equip_reload, as(x0, uint64_t, manager), as(w1
 GUEST_FN(0x83756800, w0, vfx_eset_find_by_name, as(x0, uint64_t, unused), as(x1, uint64_t, system), as(x2, uint64_t, name),
          as(x3, uint64_t, resource_out), as(x4, uint64_t, eset_out));
 GUEST_FN(0x80d99f10, none, event_make_arg, as(x0, uint64_t, arg));
-GUEST_FN(0x802dc440, none, event_set_link, as(x0, uint64_t, link), as(x1, uint64_t, actor), as(x2, uint64_t, zero));
+GUEST_FN(0x802dc440, none, game_ProcLink_SetProc, as(x0, uint64_t, link), as(x1, uint64_t, actor), as(x2, uint64_t, zero));
 GUEST_FN(0x80d9a820, w0, event_request, as(x0, uint64_t, manager), as(x1, uint64_t, arg));
-GUEST_FN(0x8022b6f0, none, event_release_link, as(x0, uint64_t, link));
+GUEST_FN(0x8022b6f0, none, game_ProcLink_Release, as(x0, uint64_t, link));
 
 #define POSITION 0x31c        /* (the player actor: Link's position, three floats) */
 #define COMPONENTS 0x270      /* (the player actor: its components, oot_probes.c OotPlayerActor) */
@@ -186,9 +186,9 @@ static int effect(uint64_t actor, const char *args) {
     uint8_t handle[0x18] = {0};
     const float matrix[16] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, at[0], at[1], at[2], 0};   /* (four columns) */
     nn_os_mutex_lock(system + 0x2290);
-    vfx_system_eset_create_id(handle, system, res, id, 0, 0);
+    nn_vfx_System_CreateEmitterSet_int_int_int_unsigned_long(handle, system, res, id, 0, 0);
     const int alive = hr_host_spine_vfx_handle_is_alive(handle) & 1;
-    if (alive) vfx_eset_set_matrix(*(uint64_t *)handle, matrix);
+    if (alive) nn_vfx_EmitterSet_SetMatrix(*(uint64_t *)handle, matrix);
     nn_os_mutex_unlock(system + 0x2290);
     if (alive) hos_scenario_answer(1, "effect: %s (resource %d, set %d) at %.2f %.2f %.2f", name, res, id, (double)at[0], (double)at[1], (double)at[2]);
     else hos_scenario_answer(0, "effect: %s (resource %d, set %d) was not made", name, res, id);
@@ -232,13 +232,13 @@ static int warp(uint64_t actor, uint64_t sp, const char *args) {
     }
     uint32_t result = 0;
     if (ok) {
-        event_set_link_sp(arg, arg + 0x1950, actor, 0);   /* (the starter, as OneShotEventMemberRequestEventByEventName sets it) */
+        game_ProcLink_SetProc_sp(arg, arg + 0x1950, actor, 0);   /* (the starter, as OneShotEventMemberRequestEventByEventName sets it) */
         result = event_request_sp(arg, events, arg);
     }
     for (unsigned i = 0; i < 2; i++) {   /* (SeqOneShotRequestEvent's cleanup of the arg's two actor links) */
         const uint64_t link = arg + (i ? 0x1950 : 0x1968);
         G64(link) = (uint64_t)(uintptr_t)g_event_link_vtbl;
-        event_release_link_sp(arg, link);
+        game_ProcLink_Release_sp(arg, link);
     }
     if (ok) hos_scenario_answer(1, "warp: %s%s%s requested (result %u)", banc, *start ? " at " : "", start, result);
     else hos_scenario_answer(0, "warp: the event request could not be built");

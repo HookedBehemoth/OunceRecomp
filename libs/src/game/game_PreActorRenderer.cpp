@@ -1,4 +1,4 @@
-// The pre-actors' renderer (actor_preactor_render_update): the placements collected, the types loaded, the collected
+// The pre-actors' renderer (game::PreActorRenderer::Update): the placements collected, the types loaded, the collected
 // placements sorted and grouped by type, then the list that is not drawn filled from them
 #include "game/game_PreActorRenderer.h"
 #include "engine/engine_Calls.h"

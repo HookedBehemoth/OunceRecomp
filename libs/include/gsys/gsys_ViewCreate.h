@@ -20,7 +20,7 @@ static_assert(sizeof(ViewBlocksSetup) == 0x18);
 /// room for 32, 14 and 16 ids: the numbers of textures, uniform buffers and storage buffers a console shader stage binds
 struct TextureIdLists {
     /// The system textures' (s_SystemTextureIds), each once
-    GUEST_CALL(system_texture_id_lists_init) void InitializeForSystem(sead::Heap* pHeap);
+    GUEST_CALL() void InitializeForSystem(sead::Heap* pHeap);
 
     sead::Buffer<s32> ids{};                 // +0x00: textures, a word of the table each: its handle
     // (two words of the table each; no list the engine makes has any, so what they are is only the guess above)
@@ -30,7 +30,7 @@ struct TextureIdLists {
 static_assert(NN_OFFSETOF(TextureIdLists, unk20) == 0x20);
 
 /// The gsys_context block's layout: its 26 members
-GUEST_CALL(ubo_context_layout_init) void InitializeViewBlockLayout(agl::UniformBlock& block, sead::Heap* pHeap);
+GUEST_CALL() void InitializeViewBlockLayout(agl::UniformBlock& block, sead::Heap* pHeap);
 
 /// The scene views' shared layout: the camera blocks' members and what a texture table holds
 struct SceneViewLayout {
@@ -64,7 +64,7 @@ const agl::UniformBlock* GetDefaultBlock();
 const u32* GetViewSetupColors();
 
 /// The view's environment blocks, cameras and texture tables (gsys_ViewBlocksCreate.cpp)
-GUEST_REPLACE(ubo_view_env_blocks_create) void CreateViewBlocks(RmViewRecord& view, const ViewBlocksSetup& setup, sead::Heap* pHeap);
+GUEST_REPLACE() void CreateViewBlocks(RmViewRecord& view, const ViewBlocksSetup& setup, sead::Heap* pHeap);
 /// The effects' default textures put into the current core's slots: the white texture's and a depth one's (f_80dd77e0)
 void BindVfxDefaultTextures();
 /// The frame's number (the frame object's +0xc; not ported)

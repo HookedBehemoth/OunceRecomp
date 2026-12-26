@@ -23,9 +23,9 @@ struct GUEST_CLASS(vt_layer_job) LayerJob {
     u32 flags = 0;                               // +0x2c: Flag_*
 
     /// The job class's own run: records the layer, its profiled steps, or the display's begin and end
-    GUEST_REPLACE(job_scheduler_sibling) void Run();
+    GUEST_REPLACE() void Run();
     /// Whether its class's run (+0x10) is that one, the only class libs knows
-    GUEST_VIRTUAL_IS(0x10, job_scheduler_sibling) bool IsLayerJob() const;
+    GUEST_VIRTUAL_IS(0x10, gsys::LayerJob::Run) bool IsLayerJob() const;
 };
 static_assert(NN_OFFSETOF(LayerJob, kind) == 0x10);
 static_assert(NN_OFFSETOF(LayerJob, pLayer) == 0x18);

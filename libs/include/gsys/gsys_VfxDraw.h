@@ -405,15 +405,15 @@ struct VfxManager {
     /// (not ported) What Calc does before the groups
     void PrepareCalc();
 
-    /// The effects' compute pass of a view at a point of the scene (gsys_vfx_compute): a camera block of the view's first
+    /// The effects' compute pass of a view at a point of the scene: a camera block of the view's first
     /// camera, which the bind function binds, then the system's compute dispatches
-    GUEST_REPLACE(gsys_vfx_compute) void DispatchCompute(agl::DrawHolder& holder, const RmViewRecord& view,
+    GUEST_REPLACE() void DispatchCompute(agl::DrawHolder& holder, const RmViewRecord& view,
                                                          const RenderPassConfig& config, u32 point);
 
     /// The bind function (+0x1380) on a camera block: libs' own for the two it knows (vfx_gsys_bind, BindNoVfxSystem)
     void CallBindFunction(nn::vfx::CameraBlock& cb);
 
-    GUEST_REPLACE(draw_method_dispatch) void DrawMethodDispatch(VfxGfxContext* pGfx, const s32* pGroups, s32 groupCount, u32 methodMask,
+    GUEST_REPLACE() void DrawMethodDispatch(VfxGfxContext* pGfx, const s32* pGroups, s32 groupCount, u32 methodMask,
                             nn::vfx::CameraBlock& cb, bool includeLastGroup);
 
     void DrawByMethod(const VfxFogSet& fog, VfxGfxContext* pGfx, u32 index, u32 method, const VfxDrawView& view,
@@ -423,8 +423,7 @@ struct VfxManager {
                                 u32 variation, VfxPassContext* pPassCtx, VfxViewKind kind, const VfxManager* pGateMgr,
                                 VfxManager* pMgr);
     /// The same of the game's manager; the game's function has a parameter before the pass context it does not read
-    /// (vfx_draw_scene_method)
-    GUEST_REPLACE(vfx_draw_scene_method) static void DrawSceneMethod(const VfxDrawView& view, VfxGfxContext* pGfx, const VfxViewSet& views,
+    GUEST_REPLACE() static void DrawSceneMethod(const VfxDrawView& view, VfxGfxContext* pGfx, const VfxViewSet& views,
                                                                 u32 method, u32 variation, const void* pUnused,
                                                                 VfxPassContext* pPassCtx, VfxViewKind kind);
 };
@@ -436,8 +435,8 @@ inline bool ViewHasEmitters(const VfxManager& mgr, const VfxGroupSet& groups, u3
     }
     return mgr.pSystem->HasGroupEmitters(mgr.pSystem->GetLastGroup(), mask);
 }
-/// Whether the view draws effects and has an emitter of the draw method (vfx_view_has_method)
-GUEST_REPLACE(vfx_view_has_method) bool HasVfxMethod(const RmViewRecord& view, u32 method);
+/// Whether the view draws effects and has an emitter of the draw method
+GUEST_REPLACE() bool HasVfxMethod(const RmViewRecord& view, u32 method);
 static_assert(NN_OFFSETOF(VfxManager, pSystem) == 0x1030);
 static_assert(NN_OFFSETOF(VfxManager, esetMask) == 0x1370);
 static_assert(NN_OFFSETOF(VfxManager, flags) == 0x1378);
@@ -534,13 +533,13 @@ void SetVfxColorWritesEnabled(bool enabled, VfxGfxContext* pGfx);
 void DrawVfxViewKindMethod(const VfxDrawView& view, VfxGfxContext* pGfx, u32 method, VfxViewKind kind,
                            const f32 viewRows[3][4], const f32 projection[4][4], const VfxCullCamera* pCamera,
                            s32 cullPlaneSetIndex, VfxManager* pMgr, const agl::PrimitiveTextures& prims);
-/// The same of the game's manager and system textures (vfx_draw_view_kind_method)
-GUEST_REPLACE(vfx_draw_view_kind_method) void DrawVfxViewKindMethod(const VfxDrawView& view, VfxGfxContext* pGfx, u32 method,
+/// The same of the game's manager and system textures
+GUEST_REPLACE() void DrawVfxViewKindMethod(const VfxDrawView& view, VfxGfxContext* pGfx, u32 method,
                                                                     VfxViewKind kind, const f32 viewRows[3][4],
                                                                     const f32 projection[4][4], const VfxCullCamera* pCamera,
                                                                     s32 cullPlaneSetIndex);
-/// VfxManager::DrawByMethod of the game's manager (vfx_draw_by_method)
-GUEST_REPLACE(vfx_draw_by_method) void DrawVfxByMethod(const VfxFogSet& fog, VfxGfxContext* pGfx, u32 index, u32 method,
+/// VfxManager::DrawByMethod of the game's manager
+GUEST_REPLACE() void DrawVfxByMethod(const VfxFogSet& fog, VfxGfxContext* pGfx, u32 index, u32 method,
                                                        const VfxDrawView& view, const VfxViewSet& views, u32 width, u32 height);
 
 void DrawVfxMethods14And15(const VfxViewSetHolder& holder, VfxGfxContext* pGfx, VfxDrawView& view, bool drawView,
@@ -548,9 +547,9 @@ void DrawVfxMethods14And15(const VfxViewSetHolder& holder, VfxGfxContext* pGfx, 
 void DrawVfxMethods11And12(const VfxViewSetHolder& holder, VfxGfxContext* pGfx, VfxDrawView& view, bool drawView,
                            VfxManager* pMgr, const agl::PrimitiveTextures& prims);
 
-/// The wait before the water (job_sync_water_wait, the function the game sets in VfxWaterDrawer::preDraw): for what the
+/// The wait before the water (gsys::WaitForEffectLists, the function the game sets in VfxWaterDrawer::preDraw): for what the
 /// effects' compute lists made, the scene's effects event waited on in the holder
-GUEST_REPLACE(job_sync_water_wait) void WaitForEffectLists(agl::DrawHolder& holder);
+GUEST_REPLACE() void WaitForEffectLists(agl::DrawHolder& holder);
 
 void DrawVfxWaterPass(const VfxWaterDrawer& drawer, VfxGfxContext* pGfx, const VfxViewSet& views, VfxDrawView& view,
                       u32 index, VfxPassContext* pPassCtx, VfxManager* pMgr, const agl::PrimitiveTextures& prims);

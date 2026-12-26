@@ -7,7 +7,7 @@
 namespace gsys {
 
 /// The formats of a pass's targets, as a pass key has them. The game's class is not trivially copyable (a destructor of
-/// its own): pass_reflection_channels returns it in memory at x8, and libs' is the same
+/// its own): gsys::Reflection::GetChannels returns it in memory at x8, and libs' is the same
 struct ReflectionChannels {
     /// the first color target's format and the depth's, the others none (f_8353a260)
     ReflectionChannels(u8 color, u8 depthFormat) : depth(depthFormat) { colors[0] = color; }
@@ -23,7 +23,7 @@ static_assert(sizeof(ReflectionChannels) == 0xa);
 /// Draws what is mirrored, fades it out with the distance, makes it smaller and blurs it
 struct Reflection : ReflectionTarget {
     void Draw(agl::DrawHolder& holder, u32 viewSlot, const agl::RenderBuffer& viewBuffer);   // pass_reflection
-    GUEST_REPLACE(pass_reflection_channels) ReflectionChannels GetChannels() const;
+    GUEST_REPLACE() ReflectionChannels GetChannels() const;
 
     u8 reserved338[0x350 - sizeof(ReflectionTarget)] = {};
     f32 reduction[2] = {};         // +0x350

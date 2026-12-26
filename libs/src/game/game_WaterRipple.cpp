@@ -89,7 +89,7 @@ f32 Length(const nn::util::Float3& v) { return nn::util::math::sqrt(nn::util::ma
 /// The length in the horizontal plane
 f32 LengthXZ(f32 x, f32 z) { return nn::util::math::sqrt(nn::util::math::fma(z, z, x * x)); }
 
-/// math_vec3_normalize: zero for (almost) no length; an infinite length scaled down first
+/// agl::record::NormalizeVector: zero for (almost) no length; an infinite length scaled down first
 nn::util::Float3 Normalize(nn::util::Float3 v) {
     constexpr f32 kLeastLength = 9.094947e-14f;   // g_83e604ac
     constexpr f32 kRescale = 3.1298223e-20f;      // g_83e60ccc

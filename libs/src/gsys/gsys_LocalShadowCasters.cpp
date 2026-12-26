@@ -8,8 +8,9 @@
 #include "nn/os/os_Atomic.h"
 #include "nn/util/util_Math.h"
 
-// model_mgr_shadow_lists_submit and the lists it fills: the light's pass list (inline), the casters' list
-// (model_lds_casters_add_a, model_lds_casters_add_b), the scene's shape list (inline) and material list (model_scene_b08_shapes_add).
+// gsys::ModelManagerLink::SubmitShadowListsOwn and the lists it fills: the light's pass list (inline), the casters' list
+// (gsys::LocalShadowManager::AddCastersByModeA, gsys::LocalShadowManager::AddCastersByModeC), the scene's shape list
+// (inline) and material list (gsys::AddSceneMaterialShapes).
 
 namespace gsys {
 

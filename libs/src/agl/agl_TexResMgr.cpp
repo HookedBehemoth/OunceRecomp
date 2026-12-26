@@ -23,7 +23,7 @@ bool NamesEqual(const char* a, const char* b) {
 
 }  // namespace
 
-// The game asks the resolver object at +0x1b8 (its slots +0x08, then +0x00: g3d_res_unbind_textures)
+// The game asks the resolver object at +0x1b8 (its slots +0x08, then +0x00: agl::TexResMgr::Rollback)
 bool TexResMgr::IsNameResolverEnabled() const {
     return nameResolver.IsSet();
 }
@@ -37,7 +37,6 @@ void TexResMgr::ReleaseTexture(const TexNameKey& key, TextureListener* pListener
     GetTextureDataMgr().Release(key, pListener);
 }
 
-// texres_release_with_unified
 bool TexResMgr::ReleaseWithUnified(const TexNameKey& key, TextureListener* pListener) {
     const char* const pUnified = useUnifyTable == 1 && pUnifyTable != nullptr ? pUnifyTable->Find(key.pName) : nullptr;
     const s32 left = GetTextureDataMgr().Release(key, pListener);
@@ -48,7 +47,6 @@ bool TexResMgr::ReleaseWithUnified(const TexNameKey& key, TextureListener* pList
     return left >= 0 && unifiedLeft >= 0;
 }
 
-// texres_release_by_name
 bool ReleaseTextureByName(TexResMgr* pMgr, const char* const& pName, TextureListener* pListener) {
     return pMgr->ReleaseWithUnified(TexNameKey::Make(pName), pListener);
 }

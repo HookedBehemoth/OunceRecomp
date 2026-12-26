@@ -44,7 +44,7 @@ struct HostFieldOf {
     const char* pWhat;
 };
 constexpr HostFieldOf kHostFields[] = {
-    // ui2d::GlyphTexture +0xf0: the game maps the texture's memory there while it plots (font_glyph_tex_reset to
+    // ui2d::GlyphTexture +0xf0: the game maps the texture's memory there while it plots (ui2d::GlyphTexture::BeginPlots to
     // font_glyph_tex_unmap) and its plot stores the texels through it; libs plots into texels of its own, sent with an
     // NVN copy (docs/direct/terrain-texels.md), and keeps them there. The plot and the unmap are libs' (ui_spine.c)
     {"font_glyph_tex_init", 0, 0xf0, 8, "GlyphTexture: the game's mapped texels, libs' own"},

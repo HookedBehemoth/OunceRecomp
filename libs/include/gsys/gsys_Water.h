@@ -33,7 +33,7 @@ struct RenderPassConfig;        // gsys_RenderPipeline.h
 struct RmViewRecord;
 struct ModelControllerParams;   // gsys_ModelComponent.h
 
-// ---- The water volumes' view lists (water_volume_view_list_build) ----------------------------------------------------
+// ---- The water volumes' view lists (gsys::BuildWaterVolumeViewList) ----------------------------------------------------
 
 /// A volume's uniform block
 struct WaterVolumeBlock {
@@ -350,7 +350,7 @@ const ModelControllerParams& GetDefaultControllerParams();
 /// An instance's matrix with its scale, times `pPost` when there is one
 nn::util::MatrixRowMajor4x3f CalcScaledInstanceMatrix(const ModelInstance& instance, const nn::util::MatrixRowMajor4x3f* pPost);
 /// Lists the volumes view `view` sees, and writes their blocks and table entries
-GUEST_REPLACE(water_volume_view_list_build) void BuildWaterVolumeViewList(WaterVolumeObject& object, u32 view, const sead::Frustum& frustum);
+GUEST_REPLACE() void BuildWaterVolumeViewList(WaterVolumeObject& object, u32 view, const sead::Frustum& frustum);
 
 // ---- View system texture slots (view_system_slots_env_write) --------------------------------------------------------
 
@@ -433,7 +433,7 @@ static_assert(NN_OFFSETOF(SlotObjectBd8, pEntries) == 0x10);
 void WriteViewSystemSlotsEnv(const SlotSource& source, const RmScene& scene, const agl::env::CubeManager* pProbes,
                              RmViewRecord& view, const EnvWaterSurface& surface, const agl::PrimitiveTextures& systemTextures);
 
-// ---- The water surface simulation (water_surface_sim_update) ---------------------------------------------------------
+// ---- The water surface simulation (gsys::UpdateWaterSurface) ---------------------------------------------------------
 
 using game::gfx::WaterSurfaceSimulationParam;
 
@@ -509,6 +509,6 @@ static_assert(NN_OFFSETOF(WaterHeightSource, heightBits) == 0x468);
 __attribute__((weak)) extern WaterHeightSource* const s_pWaterHeightSource;
 
 /// Moves the simulation's grid with the main camera and writes the view's uniform block
-GUEST_REPLACE(water_surface_sim_update) void UpdateWaterSurface(EnvWaterSurface& surface, const RmModelScene& modelScene, const EnvView& view);
+GUEST_REPLACE() void UpdateWaterSurface(EnvWaterSurface& surface, const RmModelScene& modelScene, const EnvView& view);
 
 }  // namespace gsys

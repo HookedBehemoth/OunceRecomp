@@ -749,7 +749,6 @@ bool VfxSystemCallback::CheckRendererDraw(nn::vfx::Renderer* pRenderer, nn::vfx:
     return CheckVfxRenderer(*pRenderer, info);
 }
 
-// vfx_gsys_renderer_bind
 void VfxSystemCallback::OnRendererBind(nn::gfx::CommandBuffer* pCmd, nn::vfx::Renderer* pRenderer,
                                        nn::vfx::RenderInfo& info) {
     BindVfxRenderer(*pRenderer, info, *pCmd);

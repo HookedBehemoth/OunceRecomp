@@ -1,6 +1,7 @@
-// The packing of the foliage parameter resources into the GPU blocks (vegetation_shootbranch_params,
-// vegetation_undergrowth_leaf_params, vegetation_default4leaf_params, vegetation_default8leaf_params,
-// vegetation_flower_params, vegetation_tex_param_block_pack)
+// The packing of the foliage parameter resources into the GPU blocks (gsys::VegetationManager::UpdateShootBranchParams,
+// gsys::VegetationManager::UpdateShootLeafParams, gsys::VegetationManager::UpdateDefault4LeafParams,
+// gsys::VegetationManager::UpdateDefault8LeafParams, gsys::VegetationManager::UpdateFlowerParams,
+// gsys::VegetationManager::UpdateTexSetParams)
 #include "gsys/gsys_FoliageParam.h"
 
 #include <cstring>

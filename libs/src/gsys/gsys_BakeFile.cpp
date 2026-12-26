@@ -1,4 +1,4 @@
-// A bake file's textures (bake_file_textures_take, bake_file_element_textures_take)
+// A bake file's textures (gsys::BakeFile::TakeTextures, gsys::BakeFileElement::TakeTextures)
 #include "gsys/gsys_BakeFile.h"
 
 #include <cstring>

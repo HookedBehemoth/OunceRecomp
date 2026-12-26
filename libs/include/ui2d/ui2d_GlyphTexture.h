@@ -140,11 +140,11 @@ struct GlyphTexture {
     s32 rowHeight = 0;                // +0x150
 
     bool IsMade() const { return texture.IsInitialized(); }
-    GUEST_REPLACE(font_glyph_tex_init) void Make(const MakeInfo& info);
-    GUEST_REPLACE(ui_glyphs_end) void End(const EndInfo& info);
+    GUEST_REPLACE() void Make(const MakeInfo& info);
+    GUEST_REPLACE() void End(const EndInfo& info);
 
     /// All characters are plotted after it
-    GUEST_REPLACE(font_glyph_tex_reset) void BeginPlots();
+    GUEST_REPLACE() void BeginPlots();
     /// A character's picture, or with `isMissing` the box in its place
     void Plot(const GlyphPicture& picture, GlyphPlace& place, bool isMissing, const GlyphStyle& style,
               const CharacterSizes& sizes, s32 character);

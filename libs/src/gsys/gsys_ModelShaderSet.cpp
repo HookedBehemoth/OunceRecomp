@@ -12,7 +12,7 @@ void ModelShaderBuffers::Finalize(const void* /*pDevice*/) {
     pUnk38 = nullptr;
 }
 
-// (the block's destructor, agl_memory_pool_destruct, is inlined in the game)
+// (the block's destructor, agl::GPUMemBlockBase::Destruct, is inlined in the game)
 void ModelShaderSet::Destruct() {
     // The memory of +0x88 and +0xb8 is deleted with the size 1, as the game deletes it
     constexpr u64 kDeleteSize = 1;

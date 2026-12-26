@@ -122,7 +122,7 @@ void SetModelWorldMatrixFull(f32 radius, ModelInstance& inst, const f32* pCenter
     } else {
         for (s32 row = 0; row < 3; ++row) {
             const f32* pRow = &pWorld[4 * row];
-            // (fused as model_world_matrix_set_full's fmul / fmadd: the y product first)
+            // (fused as gsys::SetModelWorldMatrixFull's fmul / fmadd: the y product first)
             const f32 xy = nn::util::math::fma(pRow[0], pCenter[0], pRow[1] * pCenter[1]);
             pSphere[row] = pRow[3] + nn::util::math::fma(pRow[2], pCenter[2], xy);
         }

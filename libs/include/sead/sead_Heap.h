@@ -72,8 +72,8 @@ public:
     GUEST_VIRTUAL(0x90) u64 GetMaxAllocatableSize(s32 alignment);
     /// isInside: whether the address is in its memory
     GUEST_VIRTUAL(0xa0) bool IsInside(const void* pAddress);
-    /// Whether a block's memory can be given back alone (gpu_pool_create makes a ranged heap pool where it can, a bumped
-    /// one where it cannot; the name a guess by that use)
+    /// Whether a block's memory can be given back alone (agl::detail::MemoryPoolHeapGroup::CreateBlock makes a ranged
+    /// heap pool where it can, a bumped one where it cannot; the name a guess by that use)
     GUEST_VIRTUAL(0xb0) bool IsFreeable() const;
     /// Whether a heap made in it can be shrunk to what it holds (the names by sead's order of the slots, a guess; both
     /// heap classes' answer true, the resources' allocators' false)
@@ -97,18 +97,18 @@ enum class DisposerNullHeap : s32 {
 };
 /// sead::IDisposer's constructor (the disposer's first 0x20 bytes: its table, its heap, its links in the heap's
 /// disposers): the heap given, or for null the one the option names
-GUEST_CALL(sead_disposer_construct) void ConstructDisposer(IDisposer* pDisposer, Heap* pHeap, DisposerNullHeap option);
+GUEST_CALL() void ConstructDisposer(IDisposer* pDisposer, Heap* pHeap, DisposerNullHeap option);
 /// The game's aligned_alloc (what sead allocates with before the heap manager is made)
-GUEST_CALL(heap_aligned_alloc) void* AlignedAlloc(s64 alignment, usize size);
+GUEST_CALL() void* AlignedAlloc(s64 alignment, usize size);
 /// The game's operator delete[]: the block back to the heap that holds it
-GUEST_CALL(heap_operator_delete_array) void DeleteArray(void* pMemory);
+GUEST_CALL() void DeleteArray(void* pMemory);
 /// The heap's free of the memory; a null heap: the heap that holds it, searched as operator delete searches
-GUEST_CALL(heap_free_found) void FreeOnHeap(void* pMemory, Heap* pHeap);
+GUEST_CALL() void FreeOnHeap(void* pMemory, Heap* pHeap);
 /// sead::ExpHeap::create(size, name, parent, alignment, direction, lock): a size of 0 takes what the parent can give
-GUEST_CALL(sead_exp_heap_create) Heap* CreateExpHeap(u64 size, const SafeString& name, Heap* pParent, s32 alignment, s32 direction, bool lock);
+GUEST_CALL() Heap* CreateExpHeap(u64 size, const SafeString& name, Heap* pParent, s32 alignment, s32 direction, bool lock);
 /// A heap over the SDK's nn::mem::StandardAllocator (null: the parent the thread's current heap; null when it is full): a
 /// size of 0 takes what the parent can give
-GUEST_CALL(sead_standard_allocator_heap_create) Heap* CreateStandardAllocatorHeap(u64 size, const SafeString& name, Heap* pParent,
+GUEST_CALL() Heap* CreateStandardAllocatorHeap(u64 size, const SafeString& name, Heap* pParent,
                                                                                   bool hasThreadCache);
 
 }  // namespace sead

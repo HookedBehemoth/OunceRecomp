@@ -182,15 +182,15 @@ struct GridOccluder {
     void Create(s32 width, s32 height, sead::Heap* pHeap, sead::Heap* pDebugHeap);
     /// The cells shown (kDebugDraw), each a quad in its place in the viewport, at its depth from the current camera: the
     /// open cells between the shown near and far
-    GUEST_REPLACE(grid_occluder_draw) void Draw(agl::DrawHolder& holder, const agl::RenderBuffer& buffer,
+    GUEST_REPLACE() void Draw(agl::DrawHolder& holder, const agl::RenderBuffer& buffer,
                                                const agl::Viewport& viewport) const;
     /// A view-space box (its centre, its half extents in the world turned by the current view) against the occluder:
     /// its eight corners' cell rectangle through TestOccluderRect at the nearest depth
-    GUEST_REPLACE(cull_occluder_box_test) u32 TestViewBox(f32 nearest, const nn::util::Float3& centre,
+    GUEST_REPLACE() u32 TestViewBox(f32 nearest, const nn::util::Float3& centre,
                                                           const nn::util::Float3& half) const;
     /// A world box (min, max) against the occluder: 1 unless it is proven hidden (TestOccluderRect's 1); the box's
     /// rectangle by its corners (cornerPoints 1) or at its far and near depths
-    GUEST_REPLACE(cull_occluder_aabb_test) u32 TestBox(f32 minX, f32 minY, f32 minZ, f32 maxX, f32 maxY, f32 maxZ) const;
+    GUEST_REPLACE() u32 TestBox(f32 minX, f32 minY, f32 minZ, f32 maxX, f32 maxY, f32 maxZ) const;
 };
 static_assert(NN_OFFSETOF(GridOccluder, producer) == 0x010);
 static_assert(NN_OFFSETOF(GridOccluder, current) == 0x280);

@@ -116,7 +116,7 @@ static_assert(sizeof(RayQuery) == 0x200);   // (the game's object at its first b
 bool IsSet(const u8* pValue) { return pValue != nullptr && *pValue == 1; }
 
 // DisableIndoors' up-ray (in vfx_emission_settings_particle_init): the game's own query (vtables
-// pUpRayQuery*), cast by vfx_emission_ray_cast in a query context of its own, with a frame heap in the query's 0x5c0
+// pUpRayQuery*), cast by gsys::CastEmissionRay in a query context of its own, with a frame heap in the query's 0x5c0
 // bytes. The frame as the hook lays it out on its stack (its sp+0x30 ..); true: something of the layers 5, 6, 8, 9
 // (mask 0x360, query layer 3) lies from 1 to 50 above the point
 bool IsUnderCover(const nn::util::Float3& world) {
