@@ -201,6 +201,8 @@ IMAGE_FN(0x814fb980, f_g3d_play_policy_onetime);   /* engine::addresses.pPlayPol
 IMAGE_FN(0x814fb9a0, f_g3d_play_policy_loop);   /* engine::addresses.pPlayPolicyLoop */
 IMAGE_ALIAS(0x84bfbe30, engine::pTeraDrawerUnitTypeVtable);
 IMAGE_ALIAS(0x849a5638, engine::pCubeQueryTypeVtable);
+IMAGE_ALIAS(0x84e492e8, engine::pBakeLightResourceType);      /* the bake light file's resource class's description (GOT slot 0x84ca5840) */
+IMAGE_ALIAS(0x84b38c40, engine::pBakeLightResourceTypeVtable);   /* its table (GOT slot 0x84ca2ac0) */
 IMAGE_ALIAS(0x84ea1d38, engine::pViewBlockOwnerType);         /* the type object shape_item_view_blocks_write casts its owner to (GOT slot 0x84cb5990) */
 IMAGE_ALIAS(0x84c234f0, engine::pViewBlockOwnerTypeVtable);   /* its table (the static holds 0x84c23500) */
 IMAGE_ALIAS(0x84d61fcc, engine::pDeviceDepthScale);
@@ -307,6 +309,7 @@ IMAGE_ALIAS(0x84e9f400, sead::s_TaskHeapCount);       /* how many heaps a task h
 IMAGE_ALIAS(0x84e9f248, sead::s_pFileDeviceMgr);      /* sead::FileDeviceMgr's instance (GOT slot 0x84ca3188) */
 IMAGE_ALIAS(0x84b3fda8, sead::pFileHandleVtable);     /* sead::FileHandle's table (GOT slot 0x84ca2d18) */
 IMAGE_ALIAS(0x83f39014, sead::cSinCosTable);          /* sead::Mathf's sine table (GOT slot 0x84c9efd8) */
+IMAGE_ALIAS(0x84b590a8, gsys::s_ProbeStreamStateVirtuals);
 IMAGE_ALIAS(0x84eb0f80, gsys::s_pProbeManager);       /* the probes' module (GOT slot 0x84ca0fa8) */
 IMAGE_ALIAS(0x84eb0f20, gsys::s_pLightProbeStorage);  /* the scene's probe storage, f_80c5c450's (GOT slot 0x84cd92d8) */
 IMAGE_ALIAS(0x83f1edd8, engine::pFirstLevelBorder);
@@ -407,10 +410,10 @@ IMAGE_ALIAS(0x83f47b44, agl::s_TextureFormatInfos);
 IMAGE_ALIAS(0x83f49570, engine::pSampleClassOffsets);
 IMAGE_ALIAS(0x83f47554, agl::s_FormatSwizzles);
 IMAGE_ALIAS(0x84e9f6c0, agl::s_GraphicsDepthMode);
+IMAGE_ALIAS(0x84d65880, agl::lyr::s_ProfilerColors);
 IMAGE_ALIAS(0x84e9f7ac, gsys::s_CoreIndexSlot);
 IMAGE_ALIAS(0x84eb7e50, agl::s_RequestLogSlot);   /* texres_note_requested_path reads it, f_80e4e6e0 allocates it */
 IMAGE_ALIAS(0x84eb7648, gsys::s_pVolumeFogHistorySource);
-IMAGE_ALIAS(0x84d65880, agl::lyr::s_ProfilerColors);
 IMAGE_ALIAS(0x84c2b9f0, engine::pLayer3DVirtuals);
 IMAGE_ALIAS(0x84c17078, engine::pWindowBufferVirtuals);
 IMAGE_ALIAS(0x84c18c70, engine::pPerspectiveVirtuals);

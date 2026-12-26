@@ -1241,6 +1241,7 @@
 8083b770 game_banc_param_visit  # GameBancParam's fields; virtual
 8083fba0 bake_scene_stream_update
 80841840 probe_stream_level_update  # requests cells of a wanted level, releases those above
+80841c50 probe_request_priority           # 1000 x (the level + the type's 10, 40, 0, 20, 30) + 999 x how near the cell is to the stream's position, within 1000 m
 80842310 probe_stream_request_push
 80842640 bake_stream_candidates_sort  # std::sort, descending by key1, then key0
 80843bd0 scene_height_map_load  # HeightMapParam's FtxbName

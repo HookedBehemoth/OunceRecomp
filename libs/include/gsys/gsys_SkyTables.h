@@ -9,8 +9,9 @@ namespace gsys {
 /// The view's textures of the sky, when they are used and not drawn elsewhere (pass_sky_lut)
 void DrawSkyTables(RmSkyGround& sky, agl::DrawHolder& holder, u32 viewSlot);
 
-/// The sky's baked textures, when they are asked for (sky_bake_on_demand_gate)
-GUEST_CALL(sky_bake_on_demand_gate) void BakeSkyOnDemand(RmSkyGround& sky, agl::DrawHolder& holder, u32 viewSlot);
+/// The sky's baked textures, when they are asked for and the view's fog is on, under the sky's lock
+/// (sky_bake_on_demand_gate)
+GUEST_REPLACE(sky_bake_on_demand_gate) void BakeSkyOnDemand(RmSkyGround& sky, agl::DrawHolder& holder, u32 viewSlot);
 /// The sky's own textures baked again (Bruneton's precomputed scattering): the transmittance, then single scattering
 /// and its irradiance in temporary textures, then each further order of scattering added; with Flag_FillTables the
 /// scattering and the irradiance one colour after all (sky_bake_on_demand)

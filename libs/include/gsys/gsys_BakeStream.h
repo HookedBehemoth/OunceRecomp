@@ -160,7 +160,9 @@ struct ProbeGrid {
     u8 reserved000[8] = {};
     u32 width = 0;           // +0x008: in cells
     u32 height = 0;          // +0x00c
-    u8 reserved010[0x160] = {};
+    u8 reserved010[0x160 - 0x10] = {};
+    nn::util::Float3 origin{};   // +0x160: the first cell's corner
+    f32 cellSize = 0.0f;     // +0x16c
     s32 cellCounts[3] = {};  // +0x170
 
     s32 GetCellCount() const { return cellCounts[0] * cellCounts[1] * cellCounts[2]; }
@@ -168,13 +170,16 @@ struct ProbeGrid {
 static_assert(NN_OFFSETOF(ProbeGrid, width) == 0x8);
 static_assert(NN_OFFSETOF(ProbeGrid, cellCounts) == 0x170);
 
+__attribute__((weak)) extern const void* const s_ProbeStreamStateVirtuals[];
+
 /// What the probes' streaming keeps for the bake files' position
-struct ProbeStreamState {
-    virtual ~ProbeStreamState() = default;
-    virtual void Update();   // not ported
+struct GUEST_CLASS(vt_probe_stream_state, vt_probe_ahead_state) ProbeStreamState {
+    /// The level each cell wants by its distance from the position (probe_stream_wanted_levels)
+    GUEST_VIRTUAL(0x10) void Update();
     void Initialize(const ProbeGrid& grid, sead::Heap* pHeap);
     void Finalize();
 
+    const void* pVirtuals = s_ProbeStreamStateVirtuals;   // +0x00: the image's
     const ProbeGrid* pGrid = nullptr;   // +0x08
     s32 cellCount = 0;                  // +0x10
     u8 pad14[4] = {};
@@ -190,48 +195,72 @@ static_assert(NN_OFFSETOF(ProbeStreamState, position) == 0x20);
 static_assert(NN_OFFSETOF(ProbeStreamState, hasLargeProbeLevels) == 0x39);
 static_assert(sizeof(ProbeStreamState) == 0x40);
 
-struct ProbeCellTarget;
+struct ProbeRequestOrder;
+struct ProbeStream;
 
 /// A cell to load or to release
 struct ProbeCellRequest {
-    enum class Type : u32 { Load, Release };
+    enum class Type : u32 {
+        Load,
+        Release,
+        LoadAhead,      // for the position asked for (ProbeStream::askedPosition), before the camera is there
+        LoadResident,   // the level that always stays (no cell: -1)
+        LoadAll,        // (a guess: every cell's places are found anew)
+    };
+    static constexpr s32 TypeCount = 5;
 
     Type type = Type::Load;                // +0x00
     u32 x = 0;                             // +0x04
     u32 y = 0;                             // +0x08
     u32 z = 0;                             // +0x0c
     s32 level = 0;                         // +0x10
-    s32 index = -1;                        // +0x14: the target's
-    ProbeCellTarget* pTarget = nullptr;    // +0x18
+    s32 priority = -1;                     // +0x14: ProbeRequestOrder's
+    const ProbeRequestOrder* pOrder = nullptr;   // +0x18
+
+    bool IsSameCell(const ProbeCellRequest& other) const {
+        return x == other.x && y == other.y && z == other.z && level == other.level;
+    }
 };
+static_assert(NN_OFFSETOF(ProbeCellRequest, priority) == 0x14);
 static_assert(sizeof(ProbeCellRequest) == 0x20);
 
-/// Who loads the cells (an engine class)
-struct ProbeCellTarget {
-    s32 GetIndex(const ProbeCellRequest& request);   // its virtual function (not ported)
+/// Which request goes first (the stream's second base)
+struct ProbeRequestOrder {
+    const void* pVirtuals = nullptr;       // +0x00: the image's
+    ProbeStream* pStream = nullptr;        // +0x08: the stream it is in
+
+    /// By the level and the type; within them the nearer the cell is to the stream's position (for LoadAhead: to the
+    /// asked one) the higher, over a kilometre (probe_request_priority)
+    GUEST_REPLACE(probe_request_priority) s32 CalcPriority(const ProbeCellRequest& request) const;
 };
 
 /// The requests that wait for the probes' thread
 struct ProbeRequestQueue {
-    void Push(const ProbeCellRequest& request);   // probe_stream_request_push (not ported)
+    u8 reserved00[0xc8] = {};
+    nn::os::MutexType mutex;                // +0xc8
+    ProbeCellRequest* pRequests = nullptr;  // +0xe8: a heap (1-based), the highest priority first
+    s32 capacity = 0;                       // +0xf0
+    s32 count = 0;                          // +0xf4
+    s32 isWaiting = 0;                      // +0xf8: 1: there are requests (the thread clears it)
+
+    /// The request in its place: a cell's release takes back the load that has not begun, if there is one. Whether it
+    /// went in (or took one back); no when the queue is full (probe_stream_request_push)
+    GUEST_REPLACE(probe_stream_request_push) bool Push(const ProbeCellRequest& request);
+
+private:
+    s32 SiftUp(s32 index);
+    void SiftDown(s32 index);
+    void Remove(s32 index);
 };
+static_assert(NN_OFFSETOF(ProbeRequestQueue, mutex) == 0xc8);
+static_assert(NN_OFFSETOF(ProbeRequestQueue, isWaiting) == 0xf8);
 
 /// The probes' thread ("BakeProbe", a sead::DelegateThread made by probe_bake_load)
 struct ProbeWorker : sead::Thread {
     static constexpr s64 Message_Wake = 1;
 
-    void Wake();   // its virtual function (not ported)
+    void Wake() { SendMessage(Message_Wake, sead::MessageQueue::BlockType::NoBlock); }
 };
-
-/// What a level loads its cells from (an engine class: the target is a virtual base)
-struct ProbeLevelSource {
-    u8 reserved00[8] = {};
-    const ProbeGrid* pGrid = nullptr;       // +0x08
-    ProbeRequestQueue* pQueue = nullptr;    // +0x10
-
-    ProbeCellTarget* GetTarget();   // (not ported)
-};
-static_assert(NN_OFFSETOF(ProbeLevelSource, pQueue) == 0x10);
 
 struct ProbeStreamLevel {
     static constexpr s32 Cell_Free = 0;
@@ -240,27 +269,47 @@ struct ProbeStreamLevel {
     sead::Buffer<s32> cells{};              // +0x00
     u8 reserved10[4] = {};
     s32 level = 0;                          // +0x14
-    ProbeLevelSource* pSource = nullptr;    // +0x18
+    const ProbeStream* pStream = nullptr;   // +0x18
     u8 reserved20[8] = {};
 
     /// Releases the cells that want another level, then asks for the ones that want this one
-    void Update(const ProbeStreamState& state, ProbeWorker& worker);
+    /// (probe_stream_level_update)
+    GUEST_REPLACE(probe_stream_level_update) void Update(const ProbeStreamState& state);
+    /// Asks for the cells that are not loaded and that the state wants of this level (f_83ad8910)
+    void LoadAhead(const ProbeStreamState& state) const;
 
 private:
-    void Send(ProbeCellRequest::Type type, u32 cell, ProbeWorker& worker);
+    u32 GetCellCount() const;
+    void Send(ProbeCellRequest::Type type, u32 cell) const;
 };
-static_assert(NN_OFFSETOF(ProbeStreamLevel, pSource) == 0x18);
+static_assert(NN_OFFSETOF(ProbeStreamLevel, pStream) == 0x18);
 static_assert(sizeof(ProbeStreamLevel) == 0x28);
 
 struct ProbeStream {
-    u8 reserved00[0x28] = {};
+    const void* pVirtuals = nullptr;          // +0x00: the image's
+    const ProbeGrid* pGrid = nullptr;         // +0x08
+    ProbeRequestQueue* pQueue = nullptr;      // +0x10
+    ProbeRequestOrder order;                  // +0x18
     nn::os::MutexType mutex;                  // +0x28
     nn::util::Float3 position{};              // +0x48
-    u8 reserved54[0x44] = {};
+    u8 reserved54[4] = {};
+    nn::os::MutexType askedMutex;             // +0x58
+    nn::util::Float3 askedPosition{};         // +0x78
+    u8 reserved84[4] = {};
+    s32 isAsked = 0;                          // +0x88: 1: the cells around askedPosition are to be loaded
+    s32 cellCounts[3] = {};                   // +0x8c: the grid's
     s32 levelCount = 0;                       // +0x98
     u8 reserved9c[0xc] = {};
     sead::Buffer<ProbeStreamLevel> levels{};  // +0xa8
+    ProbeStreamState* pState = nullptr;       // +0xb8
+    ProbeStreamState* pAskedState = nullptr;  // +0xc0: null: nothing is loaded ahead
+
+    void LoadAhead();
 };
+static_assert(NN_OFFSETOF(ProbeStream, order) == 0x18);
+static_assert(NN_OFFSETOF(ProbeStream, askedPosition) == 0x78);
+static_assert(NN_OFFSETOF(ProbeStream, isAsked) == 0x88);
+static_assert(sizeof(ProbeStream) == 0xc8);
 static_assert(NN_OFFSETOF(ProbeStream, position) == 0x48);
 static_assert(NN_OFFSETOF(ProbeStream, levelCount) == 0x98);
 static_assert(NN_OFFSETOF(ProbeStream, levels) == 0xa8);
@@ -287,8 +336,8 @@ struct ProbeScene {
     bool Finalize();   // f_80b59e60: true once nothing is left (not ported)
     /// The storage and its two siblings made (in State_CreateStorage): Ready, else 4
     GUEST_CALL(probe_calc_block_init) bool CreateStorage(sead::Heap* pHeap);
-    /// In State_Ready: the stream's requests handed on, then the storage's frame (LightProbeStorage::Update)
-    GUEST_CALL(probe_calc_stream_gate) void UpdateStream();
+    /// In State_Ready: the cells asked for ahead, then the storage's frame (probe_calc_stream_gate)
+    GUEST_REPLACE(probe_calc_stream_gate) void UpdateStream();
 };
 static_assert(NN_OFFSETOF(ProbeScene, pStorage) == 0x8);
 static_assert(NN_OFFSETOF(ProbeScene, pStream) == 0x18);
@@ -338,15 +387,19 @@ struct BakeFocusOwner {
     nn::util::Float3 GetPosition() const;
 };
 
+struct BakeLightLists;   // gsys_BakeLightDraw.h
+
 /// The bake lights' resources
 struct BakeLightResourceManager {
-    static constexpr s32 State_Release = 3;
+    enum class State : s32 { None = 0, Loading = 1, Loaded = 2, Release = 3 };
 
     void Request(const sead::BufferedSafeString& path);   // bake_light_resource_request (not ported)
+    /// The loaded file's lights, or null while there are none (bake_light_lists)
+    GUEST_REPLACE(bake_light_lists) const BakeLightLists* GetLists();
 
     u8 reserved00[8] = {};
     nn::os::MutexType mutex;   // +0x08
-    s32 state = 0;             // +0x28: 0: nothing is loaded
+    State state = State::None;   // +0x28
     u8 pad2c[4] = {};
     engine::res::Handle handle = {};   // +0x30: the resource's
 };

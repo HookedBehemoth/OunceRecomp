@@ -11,6 +11,8 @@
 
 namespace gsys {
 
+struct ViewBlockOwnerBase;   // gsys_ViewBlockShapeItem.h
+
 struct ViewItemRenderer;
 
 /// How much of each light can be seen: points drawn into small textures, against the depth
@@ -259,7 +261,7 @@ struct LensFlare {
     u8 reserved104[4] = {};
     View* pViews = nullptr;              // +0x108
     u8 reserved110[8] = {};
-    void* pParameterObject = nullptr;    // +0x118
+    ViewBlockOwnerBase* pParameterObject = nullptr;   // +0x118
     u8 reserved120[0x38] = {};
     LensFlareOcclusion occlusion;        // +0x158
     u8 reserved608[0x638 - 0x158 - sizeof(LensFlareOcclusion)] = {};
@@ -276,12 +278,14 @@ struct LensFlare {
     agl::UniformBlock* pExtraBlock = nullptr;   // +0xe80: null: none
 
     const View& GetView(u32 view) const { return pViews[view < viewCount ? view : 0u]; }
+    /// Its parameter object as the flares' class (a view block item's owner is one too); null: it has none
+    /// (lens_flare_parameters)
+    GUEST_REPLACE(lens_flare_parameters) const Parameters* GetParameters() const;
     /// (f_809d0690)
     void Draw(agl::DrawHolder& holder, u32 view, agl::RenderBuffer& buffer, const agl::Viewport& viewport,
               const LensFlareOcclusion& hidden);
 
 private:
-    GUEST_CALL(lens_flare_parameters) const Parameters& GetParameters() const;
     void DrawItem(agl::DrawHolder& holder, u32 view, const Parameters& parameters, const Item& item,
                   const LensFlareOcclusion& hidden, s32& blend);
     Texture* GetTexture(s32 index) const { return index < 0 ? nullptr : pSystem->ppTextures[index]; }

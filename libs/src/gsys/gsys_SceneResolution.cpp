@@ -340,16 +340,15 @@ void ApplyScale(RmScene& scene, RenderPipeline& pipeline, const DisplaySettings&
 }
 
 void UpdateBakeLights(BakeLightResourceManager& bake) {
-    constexpr s32 kState_Loading = 1;
-    constexpr s32 kState_Loaded = 2;
+    using State = BakeLightResourceManager::State;
     nn::os::LockMutex(&bake.mutex);
-    const bool isReady = bake.state == kState_Loading && bake.handle.Update();
+    const bool isReady = bake.state == State::Loading && bake.handle.Update();
     const bool isFailed = isReady && bake.handle.IsFailed();
-    if (bake.state == BakeLightResourceManager::State_Release || isFailed) {
+    if (bake.state == State::Release || isFailed) {
         bake.handle.Unload();
-        bake.state = 0;
+        bake.state = State::None;
     } else if (isReady) {
-        bake.state = kState_Loaded;
+        bake.state = State::Loaded;
     }
     nn::os::UnlockMutex(&bake.mutex);
 }

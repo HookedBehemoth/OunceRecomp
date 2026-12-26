@@ -32,6 +32,7 @@ gsys::DepthPickItem::SetDepth	0x28	gpu_result_block_b_read+0x80
 gsys::DepthPickItem::SetPosition	0x38	gpu_result_block_b_read+0x248	# x1: the position on the stack
 gsys::DepthPickItem::SetRecord	0x48	gpu_result_block_b_read+0x180
 gsys::DepthPickItem::SetWord	0x18	gpu_result_block_b_read+0x1d0
+gsys::DrawRequest::Draw	0x0	prepare_requests+0x238
 gsys::EnvObject::Cast	0x58	job_list_build_b+0x15c
 gsys::ModelGroupRecord::Delete	0x8	render_pipeline_manager_group_end+0xfc
 gsys::ModelInstanceListener::OnGroupCreated	0x18	model_group_create+0x35c

@@ -28,6 +28,8 @@ struct EnvLightScene;
 
 struct LocalShadowManager;   // gsys_LocalShadow.h
 struct NoiseTextureSet;   // gsys_NoiseTexture.h
+struct DrawRequestQueue;  // gsys_DrawRequests.h
+struct EndViewPoints;     // gsys_EndViewPoints.h
 struct WaterSim;   // gsys_SurfaceVfx.h
 
 /// What the pipeline gives its listener as a view is drawn
@@ -375,9 +377,19 @@ struct ColorCopyPass {
     };
     static_assert(NN_OFFSETOF(Markers, mutex) == 0x28);
     static_assert(NN_OFFSETOF(Markers, isDrawn) == 0x49);
+    struct EndTexture {
+        u8 reserved00[0x10] = {};
+        agl::TextureData texture;            // +0x10
+    };
+    static_assert(NN_OFFSETOF(EndTexture, texture) == 0x10);
     struct EndObject {
         u8 reserved00[8] = {};
         Markers* pDraw = nullptr;            // +0x08
+        EndViewPoints* pScenePoints = nullptr;     // +0x10: drawn from the main scene's texture
+        EndViewPoints* pTexturePoints = nullptr;   // +0x18: from the pass' own
+
+        /// The view's points of both, those that there are (pass_end_view_images)
+        void DrawPoints(agl::DrawHolder& holder, u32 viewSlot, const EndTexture& texture);
     };
     /// A copy of the picture, made when it is asked for
     struct Copy {
@@ -655,7 +667,7 @@ struct ColorCopyPass {
     DepthSources* pDepthSources = nullptr;             // +0x0b28
     LightTextureSwitch* pLightSwitch = nullptr;        // +0x0b30
     u8 reserved0b38[8] = {};
-    void* pRequests = nullptr;                         // +0x0b40 (meaning U)
+    DrawRequestQueue* pRequests = nullptr;             // +0x0b40
     u8 reserved0b48[8] = {};
     union {
         SunOcclusion* pSunOcclusion = nullptr;         // +0x0b50: null: none
@@ -677,7 +689,7 @@ struct ColorCopyPass {
     u8 reserved0bc0[0x10] = {};
     NoiseTextureSet* pNoises = nullptr;                // +0x0bd0
     SampledViews* pSampledViews = nullptr;             // +0x0bd8
-    void* pUnk0be0 = nullptr;                          // +0x0be0: an argument of the end object's draw
+    const EndTexture* pEndTexture = nullptr;           // +0x0be0: what the end object's second points are drawn from
     u8 reserved0be8[8] = {};
     void* pCubeMaps = nullptr;                         // +0x0bf0
     u8 reserved0bf8[8] = {};

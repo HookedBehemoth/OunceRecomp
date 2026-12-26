@@ -25,6 +25,7 @@ static_assert(sizeof(FluidAreaTexture) == 0x40);
 
 struct FluidArea {
     static constexpr s32 TextureCount = 6;   // the update scrolls and writes all six
+    static constexpr usize UsedSize = 0x219;   // (what the game copies of one)
 
     f32 mainLightIntensity = 0.0f;       // +0x000
     f32 viewCorrectionFactor = 0.0f;     // +0x004

@@ -100,7 +100,7 @@ void BakeStream::UpdateProbes() {
     nn::os::LockMutex(&probes.mutex);
     probes.position = position;
     nn::os::UnlockMutex(&probes.mutex);
-    for (s32 i = probes.levelCount - 2; i >= 0; --i) probes.levels.get(i).Update(*pProbeState, *s_pProbeManager->pWorker);
+    for (s32 i = probes.levelCount - 2; i >= 0; --i) probes.levels.get(i).Update(*pProbeState);
 }
 
 void BakeStream::Update() {

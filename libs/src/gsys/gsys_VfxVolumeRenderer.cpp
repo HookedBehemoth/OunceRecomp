@@ -10,8 +10,12 @@
 #include <cstring>
 #include <memory>
 
+#include "gsys/gsys_Env.h"
 #include "gsys/gsys_FluidArea.h"
 #include "gsys/gsys_GameScene.h"
+#include "gsys/gsys_VfxCallback.h"
+#include "nn/os/os_Atomic.h"
+#include "nn/util/util_Math.h"
 #include "nn/vfx/vfx_Emission.h"
 #include "nn/vfx/vfx_EmitterInit.h"
 #include "nn/vfx/vfx_Renderer.h"
@@ -73,7 +77,7 @@ public:
         ReadArea();
         return true;
     }
-    void OnCalc(f32, nn::vfx::RendererCalcInfo&) override { CalcFluidArea(this); }               // fluid_area_calc
+    void OnCalc(f32, nn::vfx::RendererCalcInfo&) override { CalcArea(); }                        // fluid_area_calc
     void OnFinalize(const nn::vfx::ModuleDestroyInfo&) override { UnregisterFluidArea(this); }   // fluid_area_unregister
     bool OnParticleInit(nn::vfx::ParticleAccessor&, nn::vfx::ParticleInitInfo&) override { return true; }   // f_80c97390
     void OnParticleKill(nn::vfx::ParticleAccessor&, nn::vfx::ParticleKillInfo& info) override {   // f_82bed010
@@ -101,6 +105,10 @@ private:
     // A value of the renderer's channels ("<emitter>/VolumeRenderer/<name>"); left as it is when there is none
     void Read(const Value& value);
     void ReadArea();
+    /// The area registered at its first calc after the start's, and its values by the camera's way along the
+    /// interpolation's axis
+    void CalcArea();
+    f32 CalcRatio() const;
 
     u8 m_Reserved1a0[0x20] = {};
     const void* m_pResourceValue = nullptr;    // +0x1c0: the game's resource +0x68, for its draw (not used)
@@ -162,6 +170,46 @@ void VolumeRenderer::Read(const Value& value) {
             break;
         }
     }
+}
+
+f32 VolumeRenderer::CalcRatio() const {
+    using nn::util::math::fma;
+    constexpr f32 kMinSquare = 1e-06f;
+    const nn::util::Float3& dir = m_InterpolationDir;
+    const f32 square = fma(dir.z, dir.z, fma(dir.y, dir.y, dir.x * dir.x));
+    if (!(square > kMinSquare) || !(m_InterpolationDistance > 0.0f)) return 0.0f;
+    const f32* pEye = s_pVfxGsys->cameraEye;
+    const f32 along = fma(pEye[2] - m_InterpolationBase.z, dir.z,
+                          fma(pEye[1] - m_InterpolationBase.y, dir.y, (pEye[0] - m_InterpolationBase.x) * dir.x)) /
+                      nn::util::math::sqrt(square);
+    if (along <= 0.0f) return 0.0f;
+    return along >= m_InterpolationDistance ? 1.0f : along / m_InterpolationDistance;
+}
+
+void VolumeRenderer::CalcArea() {
+    const RmScene* pScene = s_pEnvPlayer->pScene;
+    if (pScene == nullptr || pScene->pFluid == nullptr) return;
+    EnvFluid& fluid = *pScene->pFluid;
+    if (m_IsCalcSkipped == 1) {
+        m_IsCalcSkipped = 0;
+        return;
+    }
+    if ((m_IsRegistered & 1) == 0) {
+        fluid.RegisterArea(m_Area);
+        nn::os::AtomicRef<u32>(fluid.registeredAreaCount).fetch_add(1, nn::os::MemoryOrder_Relaxed);
+        m_IsRegistered = 1;
+    }
+    if (m_IsInterpolated != 1) return;
+    const u32 index = static_cast<u32>(m_Area.priority);
+    FluidArea& area = fluid.areas[index < EnvFluid::AreaCount ? index : 0u];
+    const f32 ratio = CalcRatio();
+    const auto getEnd = [](f32 target, f32 start) { return target <= 0.0f ? start : target; };
+    const auto interpolate = [&](f32 start, f32 end) { return nn::util::math::fma(end - start, ratio, start); };
+    const f32 scale = getEnd(m_TargetScaleTexture0, m_ScaleTexture0.x);   // (for both axes)
+    area.sigmaE = interpolate(m_SigmaE, getEnd(m_TargetSigmaE, m_SigmaE));
+    area.textures[0].scale.x = interpolate(m_ScaleTexture0.x, scale);
+    area.textures[0].scale.y = interpolate(m_ScaleTexture0.y, scale);
+    area.textures[2].intensity = interpolate(m_IntensityTexture2, getEnd(m_TargetIntensityTexture2, m_IntensityTexture2));
 }
 
 // fluid_area_param_init: the defaults, the three textures, then the area's values

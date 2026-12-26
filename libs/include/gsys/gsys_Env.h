@@ -364,7 +364,8 @@ struct EnvFluid {
 
     u8 reserved00[8] = {};
     EnvFluidFlag flags = EnvFluidFlag::None;  // +0x8
-    u8 reserved0c[0x24] = {};
+    u8 reserved0c[4] = {};
+    nn::os::MutexType areaMutex;     // +0x10: of the areas and their textures
     u8 enabled = 0;                  // +0x30
     u8 reserved31[7] = {};
     const agl::ShaderProgram* pSimulationProgram = nullptr;   // +0x38
@@ -416,8 +417,12 @@ struct EnvFluid {
     }
 
     void Update(RmModelScene* pModelScene, EnvView* pView);   // fluid_update
+    /// The area in the place of its priority, its textures ready to be read; the simulation starts anew
+    /// (fluid_area_register)
+    GUEST_REPLACE(fluid_area_register) void RegisterArea(const FluidArea& area);
 };
 static_assert(NN_OFFSETOF(EnvFluid, flags) == 0x8);
+static_assert(NN_OFFSETOF(EnvFluid, areaMutex) == 0x10);
 static_assert(NN_OFFSETOF(EnvFluid, areas) == 0xa0);
 static_assert(NN_OFFSETOF(EnvFluid, pVolumeProgram) == 0x40);
 static_assert(NN_OFFSETOF(EnvFluid, pSimulationProgram) == 0x38);
@@ -1702,7 +1707,9 @@ struct RmModelScene {
     RmViewRecord* pViewRecords = nullptr;     // +0x138
     u8 reserved140[0x28] = {};
     RmShadowParams* pShadowParams = nullptr;  // +0x168
-    u8 reserved170[0xb88] = {};
+    u8 reserved170[0x580 - 0x170] = {};
+    agl::TextureData texture580;              // +0x580: what the view's end points are drawn from
+    u8 reserved640[0xcf8 - 0x640] = {};
     const EnvCf8* pCf8 = nullptr;             // +0xcf8
     u8 reservedD00[0x58] = {};
     u32 d60RecordCount = 0;                   // +0xd58
@@ -1983,10 +1990,12 @@ static_assert(NN_OFFSETOF(RmShadowBoxList, fadeTime) == 0xe8);
 /// RmSkyGround::flags
 enum class RmSkyGroundFlag : u32 {
     None = 0,
+    Made = 3u << 0,                        // (both bits: set when the sky is made, nothing in the game clears them)
     Copy = 1u << 2,                        // the source is copied into the per-frame sky
     WriteDims = 1u << 17,      // the dimensions block is to be written (cleared once it is)
     Unk5 = 1u << 5,   // with Copy (as Fog): the fog settings' texture is the views' slot kUser0
-    TablesKept = 1u << 16,   // the views' tables are not drawn
+    TablesKept = 1u << 16,   // the views' tables are not drawn: the baked textures are to be made first (cleared once they are)
+    AlwaysBakes = 1u << 18,  // they are made at every asking
     MoreTables = 1u << 19,   // a view has three tables
     TableOption1 = 1u << 20,   // the first table's program: its options (meaning U)
     TableOption2 = 1u << 24,
@@ -2112,7 +2121,7 @@ struct RmSkyGround {
     f32 zenithAngleScale = 0.0f;         // +0xaf0: the sky program's
     u8 reservedAf4[0x24] = {};
     agl::UniformBlock dimsBlock;         // +0xb18: (GetDimsBlock)
-    u8 reservedBa0[0x20] = {};
+    nn::os::MutexType mutex;             // +0xba0: of the baked textures
     RmSkyGroundFlag flags = RmSkyGroundFlag::None;  // +0xbc0
     u8 reservedBc4[0x3c] = {};
 

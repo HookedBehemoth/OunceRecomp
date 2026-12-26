@@ -3,9 +3,10 @@
 #include "agl/agl_CubeMap.h"
 #include "agl/agl_OcclusionQuery.h"
 #include "engine/engine_Calls.h"
-#include "gsys/gsys_GameScene.h"
 #include "gsys/gsys_CameraAlpha.h"
 #include "gsys/gsys_ColorCopy.h"
+#include "gsys/gsys_DrawRequests.h"
+#include "gsys/gsys_EndViewPoints.h"
 #include "gsys/gsys_Foliage.h"
 #include "gsys/gsys_SceneShadingAnalyzer.h"
 #include "gsys/gsys_NoiseTexture.h"
@@ -42,6 +43,22 @@ agl::OcclusionQueryContext& GetOcclusionQueries() {
     return *static_cast<PipelineList*>(hr_pPipelineList)->pObjects->pOcclusionQueries;
 }
 
+void ColorCopyPass::EndObject::DrawPoints(agl::DrawHolder& holder, u32 viewSlot, const EndTexture& texture) {
+    const auto draw = [&](EndViewPoints& points, const auto& getTexture) {
+        if (points.pViews[viewSlot < points.viewCount ? viewSlot : 0].pointCount <= 0) return;
+        const RmModelScene* pScene = *s_pRmRoot->ppMainScene;
+        if (pScene == nullptr) return;
+        const agl::TextureData& drawn = getTexture(*pScene);
+        EndViewPoints::Inputs inputs;
+        inputs.pTexture0 = &drawn;
+        inputs.width = static_cast<s32>(drawn.GetWidth());
+        inputs.height = static_cast<s32>(drawn.GetHeight());
+        points.Draw(holder, inputs, viewSlot);
+    };
+    draw(*pScenePoints, [](const RmModelScene& scene) -> const agl::TextureData& { return scene.texture580; });
+    draw(*pTexturePoints, [&](const RmModelScene&) -> const agl::TextureData& { return texture.texture; });
+}
+
 void ColorCopyPass::Prepare(const ColorCopyEvent& event) {
     if (event.kind != ColorCopyEvent::Kind_View) return;
     if (event.phase == ColorCopyEvent::Phase_Draw) PrepareView(event);
@@ -53,7 +70,7 @@ void ColorCopyPass::PrepareMiddle(const ColorCopyEvent& event) {
     event1328.Signal(holder);
     const bool isProbeView = (event.pView->flags54dc & RmViewRecord::Flag54dc_StaticDepthShadow) != 0;
     if (isProbeView && event.pPipeline->clockStep > 0.0f) static_cast<agl::env::CubeProbeCopy*>(pCubeMaps)->Draw(holder);
-    PrepareRequests(pRequests, holder);
+    pRequests->Draw(holder);
 }
 
 /// The foliage's work into a list of its own, or into the frame's; what follows it waits on the events either way
@@ -96,7 +113,7 @@ void ColorCopyPass::PrepareView(const ColorCopyEvent& event) {
         nn::gfx::CommandBuffer(holder.pCommands).Barrier(nn::gfx::BarrierBit_OrderIndirectData);
     }
     pCameraAlphaRenderer->Draw(holder, viewSlot);
-    DrawEndViewImages(pEnd, holder, viewSlot, event.pPipeline, pNoises, pUnk0be0);
+    pEnd->DrawPoints(holder, viewSlot, *pEndTexture);
 
     const auto drawSky = [&](Sky& sky) {
         BakeSkyOnDemand(sky, holder, viewSlot);

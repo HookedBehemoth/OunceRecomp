@@ -12,6 +12,7 @@
 #include "engine/engine_Deviation.h"
 #include "gsys/gsys_RenderPipeline.h"
 #include "gsys/gsys_SceneDispatch.h"
+#include "gsys/gsys_ViewBlockShapeItem.h"
 #include "nn/util/util_Math.h"
 #include "ounce/ounce_Texels.h"
 
@@ -357,13 +358,19 @@ void LensFlare::DrawItem(agl::DrawHolder& holder, u32 viewIndex, const Parameter
     agl::record::DrawIndices(indices, holder, indices.primitive, 1);
 }
 
+const LensFlare::Parameters* LensFlare::GetParameters() const {
+    if (pParameterObject == nullptr) return nullptr;
+    return reinterpret_cast<const Parameters*>(
+        pParameterObject->Cast(engine::MakeTypeObject(engine::pViewBlockOwnerType, engine::pViewBlockOwnerTypeVtable)));
+}
+
 void LensFlare::Draw(agl::DrawHolder& holder, u32 viewIndex, agl::RenderBuffer& buffer, const agl::Viewport& viewport,
                      const LensFlareOcclusion& hidden) {
     agl::record::BeginTargets(buffer, holder, 0);
     agl::record::SetViewport(viewport, holder, buffer);
     s32 blend = 2;   // (none yet)
     if (itemCount > 0) {
-        const Parameters& parameters = GetParameters();
+        const Parameters& parameters = *GetParameters();
         for (s32 i = 0; i < itemCount; ++i) DrawItem(holder, viewIndex, parameters, *ppItems[i], hidden, blend);
     }
     agl::record::PopTarget(holder);

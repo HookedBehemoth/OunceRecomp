@@ -9,8 +9,8 @@
 #include "agl/agl_UniformRing.h"
 #include "agl/agl_Parameter.h"
 #include "engine/engine_Calls.h"
-#include "gsys/gsys_GameScene.h"
 #include "gsys/gsys_Env.h"
+#include "gsys/gsys_BakeStream.h"
 #include "nn/util/util_Math.h"
 
 // The lights of a bake light file drawn as spheres and rectangles
@@ -234,10 +234,20 @@ f32 BakeLightParam::Get(f32 BakeLightParam::*pValue, u8 BakeLightParam::*pFlags)
     return pParam->*pValue;
 }
 
+const BakeLightLists* BakeLightResourceManager::GetLists() {
+    nn::os::LockMutex(&mutex);
+    const engine::res::Resource* pResource = state == State::Loaded ? handle.GetResource() : nullptr;
+    const void* pLists = pResource != nullptr
+                             ? pResource->Cast(engine::MakeTypeObject(engine::pBakeLightResourceType, engine::pBakeLightResourceTypeVtable))
+                             : nullptr;
+    nn::os::UnlockMutex(&mutex);
+    return static_cast<const BakeLightLists*>(pLists);
+}
+
 void BakeLightDraw::Draw(agl::DrawHolder& holder, const Views& views, u32 viewIndex, f32 scale, bool isSameBrightness) const {
     const RmScene* pScene = (s_pEnvPlayer)->pScene;
     if (pScene == nullptr) return;
-    const auto* pLists = reinterpret_cast<const BakeLightLists*>(GetBakeLightLists(pScene->pBakeLights));
+    const BakeLightLists* pLists = pScene->pBakeLights->GetLists();
     if (pLists == nullptr) return;
     const Drawing drawing(holder, *this, views.pViews[viewIndex], scale, isSameBrightness);
     agl::DrawState state;

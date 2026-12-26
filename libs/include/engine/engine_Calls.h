@@ -38,6 +38,8 @@ __attribute__((weak)) extern const void* pModelUnitType;
 __attribute__((weak)) extern const void* const pModelUnitTypeVtable[];
 __attribute__((weak)) extern const void* pModelUnitBaseType;
 __attribute__((weak)) extern const void* const pModelUnitBaseTypeVtable[];
+__attribute__((weak)) extern const void* pBakeLightResourceType;
+__attribute__((weak)) extern const void* const pBakeLightResourceTypeVtable[];
 __attribute__((weak)) extern const void* pViewBlockOwnerType;
 __attribute__((weak)) extern const void* const pViewBlockOwnerTypeVtable[];
 __attribute__((weak)) extern const void* const pTeraDrawerUnitTypeVtable[];

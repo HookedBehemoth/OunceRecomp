@@ -67,8 +67,8 @@ bool BakeStream::ReleaseFiles() {
     if (const RmScene* pScene = s_pEnvPlayer->pScene) {
         BakeLightResourceManager& lights = *pScene->pBakeLights;
         nn::os::LockMutex(&lights.mutex);
-        if (lights.state != 0) {
-            lights.state = BakeLightResourceManager::State_Release;
+        if (lights.state != BakeLightResourceManager::State::None) {
+            lights.state = BakeLightResourceManager::State::Release;
             isDone = false;
         }
         nn::os::UnlockMutex(&lights.mutex);

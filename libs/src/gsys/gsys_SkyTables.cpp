@@ -261,6 +261,20 @@ void EndBakePass(agl::DrawHolder& holder, EnvSkyFogSettings& view) {
 
 }  // namespace
 
+void BakeSkyOnDemand(RmSkyGround& sky, agl::DrawHolder& holder, u32 viewSlot) {
+    constexpr RmSkyGroundFlag kReady = RmSkyGroundFlag::Made | RmSkyGroundFlag::Copy;
+    constexpr RmSkyGroundFlag kAsked = RmSkyGroundFlag::TablesKept | RmSkyGroundFlag::AlwaysBakes;
+    if (!NN_UTIL_HAS_ALL(sky.flags, kReady) || !NN_UTIL_HAS_ANY(sky.flags, kAsked)) return;
+    if ((sky.pFogSettings[viewSlot < sky.viewCount ? viewSlot : 0].enabledA & 1) == 0) return;
+    // (the engine also switches off an object of its own for the bake, which nothing in the game makes)
+    nn::os::LockMutex(&sky.mutex);
+    if (NN_UTIL_HAS_ANY(sky.flags, kAsked)) {   // (another view's list may have made them)
+        BakeSky(sky, holder, viewSlot);
+        sky.flags = sky.flags & ~RmSkyGroundFlag::TablesKept;
+    }
+    nn::os::UnlockMutex(&sky.mutex);
+}
+
 void BakeSky(RmSkyGround& sky, agl::DrawHolder& holder, u32 viewSlot) {
     constexpr u32 kTexture_Transmittance = 0;
     EnvSkyFogSettings& view = sky.pFogSettings[viewSlot < sky.viewCount ? viewSlot : 0];

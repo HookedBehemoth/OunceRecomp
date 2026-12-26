@@ -251,6 +251,27 @@ void SetWind(FluidBlock& block, const EnvFluid& fluid, const VfxGsysState& vfx, 
 
 }  // namespace
 
+void EnvFluid::RegisterArea(const FluidArea& area) {
+    constexpr u8 kClamp = 1;
+    nn::os::LockMutex(&areaMutex);
+    const u32 index = static_cast<u32>(area.priority) < AreaCount ? static_cast<u32>(area.priority) : 0u;
+    for (s32 i = 0; i < FluidArea::TextureCount; ++i) {
+        const void* pTexture = area.textures[i].pTexture;
+        if (pTexture == nullptr) continue;
+        agl::TextureData shown;
+        shown.maxLevels = 1;
+        shown.Show(*static_cast<const nn::gfx::ResTexture*>(pTexture));
+        FluidAreaSampler& texture = areaTextures[index][i];
+        texture.sampler.Show(shown);
+        texture.sampler.SetWrap(kClamp);
+        texture.isThere = 1;
+        shown.Unregister();
+    }
+    nn::util::CopyMemory(&areas[index], &area, FluidArea::UsedSize);
+    nn::os::UnlockMutex(&areaMutex);
+    flags = flags | EnvFluidFlag::Reset;
+}
+
 void UpdateFluid(EnvFluid& fluid, const RmModelScene& modelScene, const EnvView& view, sead::Random* pRandom) {
     if (fluid.enabled != 1) return;
     const bool isLarge = NN_UTIL_HAS_ANY(fluid.flags, EnvFluidFlag::LargeGrid);
