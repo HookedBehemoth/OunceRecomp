@@ -22,8 +22,8 @@
 //!   and of the supervisor calls (GUEST_SVC, hos_svc_<number>); an answered SDK function's body (GUEST_ANSWER_SDK);
 //! - the inventory (--inventory): a row a function a declaration, its name in labels.txt, address, registers and C++ signature, and where it is
 //!   declared (file:line, which nothing compares). ounce build copies it to work/<game>/ (tables.rs), where the lift
-//!   reads it (game.toml `boundary`): a call's row names f_<address>, a patch's replaces the function as a
-//!   PATCH_FUNC does, and the registers of each are checked against the function's summary; the census (ounce lint)
+//!   reads it (game.toml `boundary`): a call's row names f_<address>, a patch's puts its entry in the
+//!   function's place, and the registers of each are checked against the function's summary; the census (ounce lint)
 //!   counts it.
 //!
 //! Meson runs it (libs/boundary/meson.build) with a depfile: the headers the parse read and the folders scanned.
@@ -763,7 +763,7 @@ pub fn parse_scan(text: &str, root: &Path) -> Result<Vec<Decl>, String> {
 }
 
 /// What a declaration of its kind cannot be: a call's that has a hook's result parameter, a patch's whose result
-/// PATCH_FUNC's operands cannot hold (a result of two or more registers, but a GUEST_REPLACE's composite of 16 bytes or
+/// one register cannot hold (a result of two or more registers, but a GUEST_REPLACE's composite of 16 bytes or
 /// fewer in x0 and x1, which its entry writes and the lift takes as written). A patch's arguments on the stack are read
 /// from the guest's stack at the call's SP, which the lift keeps in the context for it (the inventory's stack column)
 pub fn patch_error(d: &Decl) -> Option<String> {
@@ -1146,7 +1146,7 @@ fn twin_result(d: &Decl) -> String {
     format!("{{{reg}, {bytes}}}")
 }
 
-/// A patch's entry: the function the lifted f_<address> tail-calls with the call's context (PATCH_FUNC's adapter). In a
+/// A patch's entry: the function the lifted f_<address> tail-calls with the call's context. In a
 /// twin build (docs/twin.md) a replace entry is hos_port_<address>, and the entry runs it through ounce::Twin with the
 /// game's body, hos_orig_<address>
 pub fn patch_entry(d: &Decl, twin: bool) -> String {

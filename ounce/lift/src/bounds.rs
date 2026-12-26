@@ -58,7 +58,7 @@ impl<'a> Records<'a> {
         self.make(c, false)
     }
 
-    /// the record of c's lifted body itself (a PATCH_FUNC's body: what its orig call reads and keeps)
+    /// the record of c's lifted body itself (a replaced function's body: what its orig call reads and keeps)
     pub fn own(&self, c: u64) -> Bound {
         self.make(c, true)
     }
@@ -172,7 +172,7 @@ impl<'a> Records<'a> {
         }
     }
 
-    /// the record of a function replaced by a PATCH_FUNC, from its declaration (bounds.func_bound); c: the address
+    /// the record of a function that libs replaces, from its declaration (bounds.func_bound); c: the address
     /// the record is of (its symbols)
     fn func_bound(&self, p: usize, c: u64) -> Bound {
         let d = &self.prog.patches[p];

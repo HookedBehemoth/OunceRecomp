@@ -5,8 +5,7 @@
 //! - host frames through llvm-symbolizer: function, then file:line (paths from the checkout's root: libs/, runtime/,
 //!   libs/src/vk/ ...), inlined frames under the frame they are inlined into; the report's own frames left out;
 //! - guest addresses (the lr chain, code pointers in registers) as the lifted function holding them (the executable's
-//!   f_<address> symbols), its label and note from games/<game>/labels.txt, and whether a patch replaces it
-//!   (PATCH_FUNC in games/<game>/patches);
+//!   f_<address> symbols), its label and note from games/<game>/labels.txt;
 //! - the thread, its registers and the memory the report dumped, as the log has them.
 //!
 //! The file opens with a summary (its lines up to the first empty one) that `ounce test`'s verdict prints.
@@ -15,7 +14,7 @@ use ounce_core::games::Game;
 use ounce_core::labels::Label;
 use ounce_core::layout::Layout;
 use regex::Regex;
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap};
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -173,22 +172,6 @@ pub(crate) fn guest_functions(exe: &Path) -> BTreeMap<u64, String> {
         .collect()
 }
 
-/// The guest functions the game's patches replace whole (PATCH_FUNC)
-fn replaced(dir: &Path) -> HashSet<u64> {
-    let re = Regex::new(r"PATCH_FUNC\(\s*0x([0-9a-fA-F]{8})").unwrap();
-    let mut out = HashSet::new();
-    for e in std::fs::read_dir(dir).into_iter().flatten().flatten() {
-        if e.path().extension().is_some_and(|x| x == "c" || x == "cpp") {
-            for c in re.captures_iter(&std::fs::read_to_string(e.path()).unwrap_or_default()) {
-                if let Ok(a) = u64::from_str_radix(&c[1], 16) {
-                    out.insert(a);
-                }
-            }
-        }
-    }
-    out
-}
-
 /// labels.txt of the game's folder, by address
 pub(crate) fn labels(game_dir: &Path) -> HashMap<u64, Label> {
     ounce_core::labels::read(&game_dir.join("labels.txt")).unwrap_or_else(|e| crate::fail(e)).into_iter().map(|l| (l.address, l)).collect()
@@ -197,12 +180,11 @@ pub(crate) fn labels(game_dir: &Path) -> HashMap<u64, Label> {
 struct Guest {
     functions: BTreeMap<u64, String>,
     labels: HashMap<u64, Label>,
-    replaced: HashSet<u64>,
 }
 
 impl Guest {
     /// A guest code address: the lifted function holding it (a return address looked up one instruction before),
-    /// its label and note, and whether a patch replaces it
+    /// its label and note
     fn name(&self, a: u64, ret: bool) -> String {
         if a == 0 {
             return "0 (the chain's end)".into();
@@ -215,9 +197,6 @@ impl Guest {
             if !l.note.is_empty() {
                 s.push_str(&format!("  # {}", l.note));
             }
-        }
-        if self.replaced.contains(&start) {
-            s.push_str("  [replaced by a PATCH_FUNC]");
         }
         s
     }
@@ -334,7 +313,6 @@ pub fn write(layout: &Layout, game: &Game, run: &Path, how: Option<&str>) -> Opt
     let guest = Guest {
         functions: if exe.is_file() { guest_functions(&exe) } else { BTreeMap::new() },
         labels: labels(&game.dir),
-        replaced: replaced(&layout.root.join("games").join(&game.name).join("patches")),
     };
     let hex = |w: &str| u64::from_str_radix(w.trim_start_matches("0x"), 16).ok();
     if let Some(bt) = crash.iter().find_map(|l| l.text.strip_prefix("guest backtrace: lr ")) {
@@ -416,10 +394,9 @@ mod tests {
         let g = Guest {
             functions: [(0x80000100, "f_80000100".into()), (0x80000200, "draw_it.f_80000200".into())].into_iter().collect(),
             labels: [(0x80000200, Label { address: 0x80000200, name: "draw_it".into(), note: "a note".into() })].into(),
-            replaced: [0x80000200].into_iter().collect(),
         };
         assert_eq!(g.name(0x80000110, true), "0x80000110  f_80000100+0x10");
-        assert_eq!(g.name(0x80000204, true), "0x80000204  f_80000200+0x4  draw_it  # a note  [replaced by a PATCH_FUNC]");
+        assert_eq!(g.name(0x80000204, true), "0x80000204  f_80000200+0x4  draw_it  # a note");
         assert_eq!(g.name(0, true), "0 (the chain's end)");
     }
 }

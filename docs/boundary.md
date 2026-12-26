@@ -31,7 +31,7 @@ comment in `libs/include/engine/engine_Boundary.h`; this page has the rules that
 - Declare a `bool` or a narrow number as what it is: AAPCS64 leaves the register's upper bits undefined, and the entry drops
   them.
 - Where the game returns a small struct through `x8`, its class was not trivially copyable: libs' mirror is not either.
-- Two patches of one function are an error, a `PATCH_FUNC` among them.
+- Two patches of one function are an error.
 - A last parameter `guest::ReturnAddress` gets the address the call returns to ([guest_Context.h](../libs/include/guest/guest_Context.h)).
 
 ## The SDK's functions and the supervisor calls

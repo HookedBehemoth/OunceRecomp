@@ -225,8 +225,8 @@ pub fn scan(argv: Vec<String>) {
         .iter()
         .map(|f| {
             let reads: std::collections::BTreeSet<String> = f.args.iter().map(|x| patch::var(x)).collect();
-            json!({"where": [f.at.0, f.at.1], "kind": f.kind, "addr": f.addr, "symbol": f.symbol, "name": f.name,
-                   "orig_name": f.orig_name, "fn": f.fname, "result": f.result, "args": f.args, "reads": reads,
+            json!({"where": [f.at.0, f.at.1], "kind": f.kind, "addr": f.addr, "name": f.name,
+                   "orig_name": f.orig_name, "result": f.result, "args": f.args, "reads": reads,
                    "orig": f.orig})
         })
         .collect();
@@ -424,7 +424,7 @@ fn site_text(b: &Base, lab: &BTreeMap<u64, String>, pcs: &[u64]) -> Result<Strin
             near += 1;
             p!(o, "declared: {} {} {:#x} {} {}{}", wh(&d.at), d.kind, d.pc, d.mode, d.fname, if d.pc == pc { "  <- this instruction" } else { "" });
         }
-        for f in b.ps.funcs.iter().filter(|f| f.addr == Some(e) || f.symbol.as_ref().is_some_and(|s| b.facts.exports.iter().any(|(n, x)| n == s && *x == e))) {
+        for f in b.ps.funcs.iter().filter(|f| f.addr == e) {
             near += 1;
             p!(o, "declared: {} {} of {}", wh(&f.at), f.kind, n.of(e));
         }
@@ -442,13 +442,7 @@ fn site_text(b: &Base, lab: &BTreeMap<u64, String>, pcs: &[u64]) -> Result<Strin
         p!(o, "/* generates: {} */", prototype(&decl));
         p!(o, "/* the build's checks: {} */", if errs.is_empty() { "it passes".into() } else { errs.join("; ") });
         if pc == e {
-            let args: Vec<String> = (0..9).filter(|r| sum.is_some_and(|s| s.inputs >> r & 1 != 0)).map(|r| format!("x{r}")).collect();
-            p!(o, "/* or, the function replaced: orig its body, run with the call's registers; the operands are those the");
-            p!(o, "   host function uses (the body reads {}: what a call of it passes) */", if args.is_empty() { "none of x0-x8".into() } else { args.join(", ") });
-            p!(o, "PATCH_FUNC({pc:#x}, word({w:#010x}), body({:#018x}), aapcs, x0, my_fn, orig) {{", patch::body_hash(&body.words));
-            p!(o, "    return guest_orig(orig);");
-            p!(o, "}}");
-            p!(o, "/* generates: static uint64_t my_fn(GuestFn *orig), called by hos_func_{pc:#x}(Ctx *) */");
+            p!(o, "/* the whole function: a GUEST_REPLACE on libs' declaration (docs/boundary.md) */");
         }
     }
     Ok(o)
@@ -707,16 +701,12 @@ fn report_lines(b: &Base, lab: &BTreeMap<u64, String>) -> Result<Vec<Line>, Stri
         ));
     }
     let rec = Records::new(&prog, &sums, &b.plan.sj_rets);
-    let exported = |s: &str| b.facts.exports.iter().find(|(x, _)| x == s).map(|(_, a)| *a);
     for f in &ps.funcs {
-        let e = match &f.symbol {
-            None => f.addr,
-            Some(s) => exported(s),
-        };
-        let Some(e) = e.filter(|e| b.body(*e).is_some()) else {
-            lines.push((0, 0, 0, f.at.clone(), f.kind.into(), f.symbol.clone().unwrap_or_else(|| format!("{:#x}", f.addr.unwrap_or(0))), "?".into(), "no lifted function: check".into()));
+        let e = f.addr;
+        if b.body(e).is_none() {
+            lines.push((0, 0, 0, f.at.clone(), f.kind.into(), format!("{e:#x}"), "?".into(), "no lifted function: check".into()));
             continue;
-        };
+        }
         let (bd, own) = (rec.bound(e), rec.own(e));
         let nc = calls.get(&e).copied().unwrap_or(0);
         let sites = if (bd.keeps, bd.reads) != (own.keeps, own.reads) { nc } else { 0 };
@@ -994,11 +984,8 @@ PATCH_AT(0x80001004, word(0x8b020020), after, x19, t_x19, x1) { return x1; }
         assert!(t.contains("PATCH_AT(0x80001004, word(0x8b020020), after, x0, my_fn, x0, x1, x2) {"), "{t}");
         assert!(t.contains("generates: uint64_t my_fn(uint64_t x0, uint64_t x1, uint64_t x2)"), "{t}");
         assert!(t.contains("the build's checks: it passes"), "{t}");
-        // (at an entry: the function replaced, its body hash, the argument registers it reads)
-        let t = site_text(&b, &labels(), &[F]).unwrap();
-        let h = patch::body_hash(&code()[0].1);
-        assert!(t.contains(&format!("PATCH_FUNC(0x80001000, word(0xb4000040), body({h:#018x}), aapcs, x0, my_fn, orig) {{")), "{t}");
-        assert!(t.contains("the body reads x0, x1, x2"), "{t}");
+        // (at an entry)
+        assert!(site_text(&b, &labels(), &[F]).unwrap().contains("a GUEST_REPLACE on libs' declaration"));
         assert!(site_text(&b, &labels(), &[0x8000_3000]).is_err());
     }
 
@@ -1103,16 +1090,13 @@ PATCH_AT(0x80001004, word(0x8b020020), after, x19, t_x19, x1) { return x1; }
     }
 
     #[test]
-    fn a_nop_is_lifted_and_word_and_body_keep_the_games_words() {
-        // (the add no-op'd: the image holds a NOP there; a before row at it and the PATCH_FUNC of F with orig assert
-        // the game's words)
-        let h = patch::body_hash(&code()[0].1);
-        let b = base(&format!(
+    fn a_nop_is_lifted_and_word_keeps_the_games_word() {
+        // (the add no-op'd: the image holds a NOP there; a before row at it asserts the game's word)
+        let b = base(
             "PATCH_NOP(0x80001004, word(0x8b020020), \"t\");
-PATCH_AT(0x80001004, word(0x8b020020), before, none, t_before, x1) {{}}
-PATCH_FUNC(0x80001000, word(0xb4000040), body({h:#018x}), aapcs, x0, t_f, orig) {{ return guest_orig(orig); }}
-"
-        ));
+PATCH_AT(0x80001004, word(0x8b020020), before, none, t_before, x1) {}
+",
+        );
         assert_eq!(b.img.word(0x8000_1004), patch::NOP);
         assert_eq!(b.body(F).unwrap().words[1], patch::NOP);
         assert_eq!(b.original.get(&0x8000_1004), Some(&0x8b02_0020));
@@ -1149,18 +1133,17 @@ PATCH_FUNC(0x80001000, word(0xb4000040), body({h:#018x}), aapcs, x0, t_f, orig) 
         }
         let e = scan("PATCH_NOP(0x80001004, word(0xd503201f), \"a\");");
         assert!(e.contains("the word is 0xd503201f already"), "{e}");
-        // (in a function a PATCH_FUNC without orig replaces: its body never runs)
-        let h = patch::body_hash(&code()[0].1);
-        let b = base(&format!(
-            "PATCH_NOP(0x80001004, word(0x8b020020), \"t\");\nPATCH_FUNC(0x80001000, word(0xb4000040), body({h:#018x}), aapcs, x0, t_f, x0) {{ return x0; }}\n"
-        ));
-        assert!(errs(&b)[0].contains("f_80001000 is replaced by PATCH_FUNC at runtime/t.c:2 without orig"), "{:?}", errs(&b));
+        // (in a function that libs replaces: its body never runs)
+        let replaced = |decls: &str| {
+            let rows = "kind\tlabel\taddress\tresult\tregisters\tstack\tsymbol\tsignature\tdeclared\nreplace\tt_f\t0x80001000\tx0\tx0\t0\tT\tu64(u64)\tt.h:1\n";
+            Base::synthetic(&code(), &[("runtime/t.c".into(), decls.into()), ("boundary.tsv".into(), rows.into())], &root()).unwrap()
+        };
+        let b = replaced("PATCH_NOP(0x80001004, word(0x8b020020), \"t\");\n");
+        assert!(errs(&b)[0].contains("f_80001000 is replaced by GUEST_REPLACE at boundary.tsv (t.h:1):2 without orig"), "{:?}", errs(&b));
         assert!(b.patches(&b.ps).is_err());
-        // (a site there likewise: a GUEST_REPLACE is such a PATCH_FUNC, through the boundary's inventory)
-        let b = base(&format!(
-            "PATCH_AT(0x80001004, word(0x8b020020), after, x0, t_a, x1) {{ return x1; }}\nPATCH_FUNC(0x80001000, word(0xb4000040), body({h:#018x}), aapcs, x0, t_f, x0) {{ return x0; }}\n"
-        ));
-        assert!(errs(&b).iter().any(|e| e.contains("0x80001004: f_80001000 is replaced by PATCH_FUNC at runtime/t.c:2 without orig")), "{:?}", errs(&b));
+        // (a site there likewise)
+        let b = replaced("PATCH_AT(0x80001004, word(0x8b020020), after, x0, t_a, x1) { return x1; }\n");
+        assert!(errs(&b).iter().any(|e| e.contains("0x80001004: f_80001000 is replaced by GUEST_REPLACE at boundary.tsv (t.h:1):2 without orig")), "{:?}", errs(&b));
         assert!(b.patches(&b.ps).err().is_some_and(|e| e.contains("its body never runs, nor this patch")));
         // (a set the base was not built with)
         let other = patch::scan_texts(&[("runtime/u.c".into(), "PATCH_NOP(0x80002000, word(0x8b010000), \"t\");".into())]).unwrap();

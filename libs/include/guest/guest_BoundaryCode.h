@@ -179,7 +179,7 @@ private:
 /// A patch's entry: the game's call of a function that libs replaces (GUEST_REPLACE) or runs before (GUEST_HOOK), its
 /// arguments read from the call's context (and the guest's stack at its SP) and its result written there, where AAPCS64
 /// puts them. Nothing else of the
-/// context is written: the caller sees the registers PATCH_FUNC's adapter leaves (runtime/patch.h). The context's layout:
+/// context is written: the caller sees the registers the declaration names. The context's layout:
 /// hos_guest.h HOS_CTX_X and HOS_CTX_V, which guest_Call.cpp checks against a64.h
 class PatchEntry {
 public:

@@ -8,7 +8,6 @@ the top of `runtime/patch.h` describes every macro, mode and operand. To run an 
 |---|---|
 | Run host code after, before, or instead of one instruction, including an indirect call | `PATCH_AT`, plus `PATCH_AT_SITE` for further sites |
 | Watch every call of a function | `PATCH_AT` at its entry with mode `before` and result `none` |
-| Replace a guest function, or one the image exports by name | `PATCH_FUNC`, `PATCH_FUNC_SYM` |
 | Implement an SDK function the game imports, answer it with a constant, implement an NVN proc | `HLE`, `PATCH_ANSWER`, `NV` |
 | Send the guest's accesses of an image variable through a thread-local address | `PATCH_REDIRECT` |
 | Replace an instruction word, no-op it, or branch over a range | `PATCH_WORD`, `PATCH_NOP`, `PATCH_SKIP` |
@@ -17,14 +16,13 @@ the top of `runtime/patch.h` describes every macro, mode and operand. To run an 
 
 ```c
 PATCH_AT(0x80032f24, word(0x94f0bfaf), instead, none, hos_oot_banc_sleep, as(x0, ns), as(k(0x80032f28), lr)) { ... }
-PATCH_FUNC_SYM(strlen, aapcs, x0, hos_strlen, as(x0, s)) { return strlen((const char *)GP(s)); }
 PATCH_ANSWER(_ZN2nn3aoc17CountAddOnContentEv, 0, "0: no add-on content");
 GUEST_FN(0x834722d0, none, world_set_time, as(x0, uint64_t, world), as(w1, uint32_t, seconds));
 ```
 
 ## Write the declaration
 
-1. Read the function (`tools/re/re`), then print the site's facts and a declaration to start from, its `word(...)` or `body(...)` filled in:
+1. Read the function (`tools/re/re`), then print the site's facts and a declaration to start from, its `word(...)` filled in:
 
    ```sh
    ounce/target/release/ounce-lift site --game games/oot <address or name>

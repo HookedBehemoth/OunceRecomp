@@ -24,7 +24,7 @@ fn check(name: &str, compiler: &str, flags: &[&str]) {
     run(Command::new(compiler).args(&args).arg("-c").arg("-o").arg(&object));
     // (each declaration's record, as the build compares them)
     let line = ounce_lift::patch::check_records(&t.join(""), std::slice::from_ref(&src), std::slice::from_ref(&object)).unwrap();
-    assert!(line.starts_with("patch declarations: 23, "), "{line}");
+    assert!(line.starts_with("patch declarations: 18, "), "{line}");
     let exe = t.join("fixture");
     run(Command::new(compiler).arg(&object).arg("-o").arg(&exe));
     assert_eq!(text_of(&exe), "ok\n");

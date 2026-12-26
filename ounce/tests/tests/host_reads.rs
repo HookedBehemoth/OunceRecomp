@@ -1,13 +1,12 @@
-//! What the host reads of the guest context, against what it declares (its patch declarations, runtime/patch.h, as
+//! What the host enters of the guest's code, against what it declares (its patch declarations, runtime/patch.h, as
 //! the lifter scans them; the rules in ounce/lift/src/patch.rs): runtime/*.c and the game's patches
-//! compiled to LLVM IR (-O1, no inlining), every load from a context pointer traced through the functions it is passed
-//! to, and every way into guest code followed through the host's calls.
+//! compiled to LLVM IR (-O1, no inlining), every way into guest code followed through the host's calls.
 //!
 //! Guest code is entered through hos_guest_fn (the typed calls' stubs: GUEST_FN,
 //! GUEST_FN_PTR), a64_icall or a call of an f_<addr> / body_<addr>; a guest function's host
 //! pointer (CODE_PTR(f_<addr>), a GUEST_FN's hos_guest_0x<addr>) is a constant target. A guest function
 //! reaches host code by its name or from a64_fn_of, which only the thread start calls, and no
-//! static holds one (checked), so any other indirect call is of host code (orig's, through its GuestFn, is the body's).
+//! static holds one (checked), so any other indirect call is of host code.
 
 use ounce_tests::*;
 use regex::Regex;
@@ -40,131 +39,6 @@ fn split_args(s: &str) -> Vec<&str> {
     }
     out.push(&s[start..]);
     out
-}
-
-fn field(off: i64) -> String {
-    if off < 248 {
-        format!("x{}", off.div_euclid(8))
-    } else if (248..256).contains(&off) {
-        "sp".into()
-    } else if (0x110..0x310).contains(&off) {
-        format!("v{}", (off - 0x110) / 16)
-    } else {
-        format!("ctx+{off:#x}")
-    }
-}
-
-/// a function's context reads: per pointer parameter the fields it loads, the calls it passes a pointer derived from
-/// one to (param, offset, callee, argument), whether it enters guest code
-struct Traced {
-    params: Vec<Option<String>>,
-    r: Vec<BTreeSet<String>>,
-    calls: Vec<(usize, i64, String, usize)>,
-}
-
-const GUEST: &[&str] = &["a64_icall", "hos_sj_call"];
-
-fn trace(files: &[(String, String)]) -> HashMap<String, Traced> {
-    let def = re(r"^define [^@]*@([\w.$]+)\((.*)\)[^{]*\{");
-    let last = re(r"(%[\w.]+)\s*$");
-    let gep = re(r"^\s*(%[\w.]+) = getelementptr (?:inbounds )?(?:nuw )?i8, ptr (%[\w.]+), i64 (-?\d+)");
-    let load = re(r"^\s*%[\w.]+ = load \S+, ptr (%[\w.]+)");
-    let copy = re(r"call void @llvm\.mem(?:cpy|move)\.[^(]*\(ptr[^,]*, ptr[^%]*(%[\w.]+)");
-    let call = re(r"call [^@%]*?(?:@([\w.$]+)|(%[\w.]+))\(([^)]*)");
-    let mut funcs: HashMap<String, Traced> = HashMap::new();
-    for (_, text) in files {
-        let mut cur: Option<String> = None;
-        let mut ptr: HashMap<String, (usize, i64)> = HashMap::new();
-        for line in text.lines() {
-            if let Some(m) = def.captures(line) {
-                let names: Vec<Option<String>> = split_args(&m[2])
-                    .iter()
-                    .map(|p| {
-                        let p = p.trim();
-                        if p.starts_with("ptr") {
-                            last.captures(p).map(|c| c[1].to_string())
-                        } else {
-                            None
-                        }
-                    })
-                    .collect();
-                let name = m[1].to_string();
-                // (a name defined again, a static of another file: the first one's record, as setdefault keeps it)
-                funcs.entry(name.clone()).or_insert_with(|| Traced {
-                    r: vec![BTreeSet::new(); names.len()],
-                    params: names.clone(),
-                    calls: vec![],
-                });
-                ptr = names.iter().enumerate().filter_map(|(i, n)| n.clone().map(|n| (n, (i, 0)))).collect();
-                cur = Some(name);
-                continue;
-            }
-            let Some(name) = &cur else { continue };
-            if line.starts_with('}') {
-                cur = None;
-                continue;
-            }
-            let f = funcs.get_mut(name).unwrap();
-            if let Some(g) = gep.captures(line) {
-                if let Some(&(i, o)) = ptr.get(&g[2]) {
-                    ptr.insert(g[1].to_string(), (i, o + g[3].parse::<i64>().unwrap()));
-                    continue;
-                }
-            }
-            if let Some(g) = load.captures(line) {
-                if let Some(&(i, o)) = ptr.get(&g[1]) {
-                    f.r[i].insert(field(o));
-                    continue;
-                }
-            }
-            if let Some(g) = copy.captures(line) {
-                if let Some(&(i, _)) = ptr.get(&g[1]) {
-                    f.r[i].insert("a copy of the context".into());
-                    continue;
-                }
-            }
-            for c in call.captures_iter(line) {
-                let callee = c.get(1).map_or("<indirect>".to_string(), |m| m.as_str().to_string());
-                if callee.starts_with("llvm.") {
-                    continue;
-                }
-                for (k, a) in c[3].split(',').enumerate() {
-                    let v = a.split_whitespace().last().unwrap_or("");
-                    if let Some(&(i, o)) = ptr.get(v) {
-                        f.calls.push((i, o, callee.clone(), k));
-                    }
-                }
-            }
-        }
-    }
-    funcs
-}
-
-/// the context fields function name reads through parameter k
-fn reads(funcs: &HashMap<String, Traced>, name: &str, k: usize, seen: &mut HashSet<(String, usize)>) -> BTreeSet<String> {
-    let Some(f) = funcs.get(name) else { return BTreeSet::new() };
-    if seen.contains(&(name.to_string(), k)) || k >= f.params.len() {
-        return BTreeSet::new();
-    }
-    seen.insert((name.to_string(), k));
-    let mut out = f.r[k].clone();
-    for (i, o, callee, arg) in &f.calls {
-        if *i != k {
-            continue;
-        }
-        if GUEST.contains(&callee.as_str()) || callee == "<indirect>" {
-            out.insert(format!("everything ({callee})"));
-            continue;
-        }
-        if *o == 0 {
-            out.extend(reads(funcs, callee, *arg, seen));
-        }
-    }
-    out
-}
-
-fn reads_of(funcs: &HashMap<String, Traced>, name: &str) -> BTreeSet<String> {
-    reads(funcs, name, 0, &mut HashSet::new())
 }
 
 // ---- the guest code host code enters: every call, with constant arguments followed through the host's own calls
@@ -327,7 +201,6 @@ fn guest_entries(funcs: &HashMap<Key, Node>, root: &Key) -> Vec<(String, Option<
 }
 
 struct Host {
-    funcs: HashMap<String, Traced>,
     graph: HashMap<Key, Node>,
 }
 
@@ -349,7 +222,7 @@ fn sources() -> Vec<PathBuf> {
     out
 }
 
-/// the host's C as LLVM IR, traced (once a run)
+/// the host's C as LLVM IR (once a run)
 fn host() -> &'static Host {
     static H: OnceLock<Host> = OnceLock::new();
     H.get_or_init(|| {
@@ -407,31 +280,24 @@ fn host() -> &'static Host {
             .collect();
         let mut files = files;
         files.sort();
-        Host { funcs: trace(&files), graph: call_graph(&files) }
+        Host { graph: call_graph(&files) }
     })
 }
 
 #[derive(Clone)]
 enum Decl {
     Computed,
-    /// (any guest function, by a typed call)
-    Typed,
     Set(BTreeSet<u64>),
 }
 
 /// Every guest function an At row's host function enters, on any path through the host's calls, is declared: a constant
-/// target in its guest(...), a computed one as guest(computed). A replaced function's enters guest code by typed calls
-/// alone, which need no declaration; a Value probe's host function enters none.
+/// target in its guest(...), a computed one as guest(computed). A Value probe's host function
+/// enters none.
 #[test]
 fn guest_calls_declared() {
     let (h, s) = (host(), scan());
     let mut roots: BTreeMap<String, (String, Decl)> = BTreeMap::new();
     // (a GUEST_REPLACE or GUEST_HOOK's entry is the generator's: libs/tests/test_boundary.cpp checks it)
-    for f in s.ps.funcs.iter().filter(|f| f.kind.starts_with("PATCH_FUNC")) {
-        // (its adapter, which calls it)
-        let what = format!("no declaration (the PATCH_FUNC of {} at {}:{}): call it through a GUEST_FN", f.fname, f.at.0, f.at.1);
-        roots.insert(f.name.clone(), (what, Decl::Typed));
-    }
     for p in &s.at {
         // (a row's host function: what its rows declare, all of them)
         let (what, decl) =
@@ -444,7 +310,6 @@ fn guest_calls_declared() {
                 }
                 Decl::Set(d)
             }
-            (Decl::Typed, _) => Decl::Typed,
         };
         roots.insert(p.fname.clone(), (what, decl));
     }
@@ -463,7 +328,6 @@ fn guest_calls_declared() {
                 for (how, t, path) in guest_entries(&h.graph, &key) {
                     let ok = match (decl, t) {
                         (Decl::Computed, _) => true,
-                        (Decl::Typed, _) => how == "hos_guest_fn",
                         (Decl::Set(d), Some(t)) => d.contains(&t),
                         _ => false,
                     };
@@ -486,8 +350,7 @@ fn guest_calls_declared() {
 }
 
 /// No host function keeps a guest function's host pointer (f_<addr>) in a static, and a64_fn_of is called
-/// only by the boot: so an indirect call elsewhere is of host code (or of a replaced function's
-/// orig, the body its record counts), and guest_calls_declared sees every way into guest code.
+/// only by the boot: so an indirect call elsewhere is of host code, and guest_calls_declared sees every way into guest code.
 #[test]
 fn guest_pointers_not_kept() {
     let h = host();

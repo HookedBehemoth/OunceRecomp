@@ -37,7 +37,7 @@ void a64_call_received(Ctx *A64_NOESC c, uint64_t v);
 uint64_t a64_guest_of(uint64_t v);
 
 #define CODE_PTR(f) ((uint64_t)(uintptr_t)(f))   /* (a lifted function, f_<address>, as the game sees it) */
-/* At rows and replaced functions (PATCH_AT, PATCH_FUNC, runtime/patch.h): host functions of plain values; a 16-byte vector
+/* At rows and replaced functions (PATCH_AT, runtime/patch.h; libs' GUEST_REPLACE): host functions of plain values; a 16-byte vector
    register ("qN") is a hos_q. They call guest code through the typed
    calls (GUEST_FN, GUEST_FN_PTR, runtime/patch.h), which put every register back as it was */
 typedef uint64_t hos_q __attribute__((vector_size(16)));
@@ -94,7 +94,7 @@ int movie_reader_frame(MovieReader *r, uint8_t *dst, int64_t *time_us);
 void movie_reader_close(MovieReader *r);
 uint32_t movie_reader_codec(MovieReader *r);   /* the stream's FourCC: 'VP90', 'VP80', 'H264', ... */
 
-#include "patch.h"   /* (the patch declarations: PATCH_AT, PATCH_FUNC, HLE, NV, ...) */
+#include "patch.h"   /* (the patch declarations: PATCH_AT, HLE, NV, ...) */
 #ifdef __cplusplus
 }
 #endif

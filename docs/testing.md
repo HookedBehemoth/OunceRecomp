@@ -116,8 +116,7 @@ fail; `hyrule_field_tiles_moved` shows the same change of her path. The cause is
 
 Read the run folder's `crash.txt` before the log, top down: the summary (what crashed and where, the `FATAL:` message, the
 thread, the first host and guest frames); the host frames, where the first one in `libs/`, `runtime/` or
-`games/<game>/patches/` is usually where to start; the guest frames (`f_<address>+offset`, its label, `[replaced by a
-PATCH_FUNC]`); the registers and the memory at `x0`, `x1`, `x19`. `--core` keeps the system's core dump.
+`games/<game>/patches/` is usually where to start; the guest frames (`f_<address>+offset`, its label); the registers and the memory at `x0`, `x1`, `x19`. `--core` keeps the system's core dump.
 `--set debug.crash=segv@300` crashes on purpose.
 
 ### Re-record the goldens

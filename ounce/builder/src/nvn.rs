@@ -17,8 +17,7 @@
 //! - **Who calls one.** Each function's instructions in address order, with the values ADRP, ADR, ADD, MOV and LDR give
 //!   a register: a load from a slot (directly, or through the GOT's word that holds the slot's address) is a call of
 //!   that proc; so is a BL to a PLT stub of an NVN symbol. A function whose only use is a load it never calls counts too.
-//! - **What is libs'.** A function libs replaces (a replace row of the inventory, work/<game>/boundary.tsv, a PATCH_FUNC of
-//!   games/<game>/patches without orig) never runs as the game's. What may run is what is reached from the roots (what
+//! - **What is libs'.** A function libs replaces (a replace row of the inventory, work/<game>/boundary.tsv) never runs as the game's. What may run is what is reached from the roots (what
 //!   libs calls or hooks, functions nothing names, tables no code names) by calls (BL, a B to an entry), addresses taken
 //!   (ADRP+ADD, ADR) and the tables of code pointers that the functions reached name, directly or through a structure
 //!   that points into them.
@@ -295,7 +294,6 @@ pub(crate) struct LibsSide {
 }
 
 fn libs_side(repo: &Path, game: &str) -> LibsSide {
-    let dir = repo.join("games").join(game);
     let inventory = crate::tables::boundary(&ounce_core::layout::Layout::new(repo.to_path_buf(), game));
     let text = std::fs::read_to_string(&inventory).unwrap_or_else(|e| fail(format!("{}: {e}", inventory.display())));
     let mut s = LibsSide { replaced: HashSet::new(), hooked: HashSet::new(), called: HashSet::new() };
@@ -308,20 +306,6 @@ fn libs_side(repo: &Path, game: &str) -> LibsSide {
             "guest_call" | "code" | "virtual_default" => s.called.insert(a),
             _ => false,
         };
-    }
-    // (a PATCH_FUNC that takes orig runs the game's body as it chooses: a wrap)
-    let func = regex::Regex::new(r"(?m)^\s*PATCH_FUNC\(\s*0x([0-9a-fA-F]+)([^{;]*)\{").unwrap();
-    let orig = regex::Regex::new(r"\borig\b").unwrap();
-    let patches = dir.join("patches");
-    for e in std::fs::read_dir(&patches).unwrap_or_else(|e| fail(format!("{}: {e}", patches.display()))).flatten() {
-        let p = e.path();
-        if p.extension().is_some_and(|x| x == "c" || x == "cpp") {
-            let t = std::fs::read_to_string(&p).unwrap_or_default();
-            for c in func.captures_iter(&t) {
-                let a = u64::from_str_radix(&c[1], 16).unwrap();
-                if orig.is_match(&c[2]) { s.hooked.insert(a) } else { s.replaced.insert(a) };
-            }
-        }
     }
     s
 }

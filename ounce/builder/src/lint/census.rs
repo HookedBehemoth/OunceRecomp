@@ -145,7 +145,7 @@ fn count(repo: &Path, sources: &[(String, String)], inventory: &str) -> Counts {
     patches.sort();
     for p in patches {
         let code = strip(&read_lossy(&p));
-        for kind in ["PATCH_FUNC", "PATCH_AT", "PATCH_AT_SITE", "GUEST_FN"] {
+        for kind in ["PATCH_AT", "PATCH_AT_SITE", "GUEST_FN"] {
             let n = lines_of(&code, kind);
             if n != 0 {
                 add(&mut out, &kind.to_lowercase(), "patches", n);

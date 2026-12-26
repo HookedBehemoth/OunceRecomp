@@ -28,7 +28,7 @@ pub struct Meta {
     /// the Value probes and At rows, each with its function, in declaration order
     pub values: Vec<MetaValue>,
     pub rows: Vec<MetaAt>,
-    /// [entry, adapter name, orig name] of the PATCH_FUNCs, by entry
+    /// [entry, adapter name, orig name] of the replaced functions, by entry
     pub func_names: Vec<(u64, String, String)>,
     // ---- what the summaries and the call-boundary records read (format 3)
     pub noreturn_names: Vec<String>,
@@ -37,7 +37,7 @@ pub struct Meta {
     pub hle: Vec<HleFact>,
     /// the patch rows' declared effects, by pc
     pub row_effects: Vec<RowEffect>,
-    /// the PATCH_FUNCs' declarations, by entry
+    /// the replaced functions' declarations, by entry
     pub patch_funcs: Vec<PatchDecl>,
     /// the PATCH_REDIRECTs, in declaration order (redirect.rs)
     #[serde(default)]
@@ -150,7 +150,7 @@ pub struct RowEffect(
     pub bool,
 );
 
-/// a PATCH_FUNC: [entry, reads mask, result mask, orig]
+/// a replaced function: [entry, reads mask, result mask, orig]
 #[derive(Deserialize, Debug, PartialEq)]
 pub struct PatchDecl(
     pub u64,
@@ -239,12 +239,12 @@ impl BoundKind {
             BoundKind::Lifted => "lifted",
             BoundKind::Noreturn => "noreturn",
             BoundKind::Hle => "HLE",
-            BoundKind::PatchFunc => "PATCH_FUNC",
+            BoundKind::PatchFunc => "a replaced function",
             BoundKind::SetjmpOwner => "setjmp owner",
             BoundKind::NoSummary => "no summary",
             BoundKind::Demoted => "demoted",
             BoundKind::HleClobbering => "HLE declared clobbering",
-            BoundKind::PatchFuncUnproven => "PATCH_FUNC with orig, body not proven",
+            BoundKind::PatchFuncUnproven => "a replaced function whose game body runs too, not proven",
             BoundKind::Answer => "answer",
             BoundKind::Stop => "stop",
         }

@@ -1,4 +1,4 @@
-//! One partition's IR text: its functions, the PATCH_FUNC stubs, the setjmp owners' sjcall_ stubs and the
+//! One partition's IR text: its functions, the replaced functions' stubs, the setjmp owners' sjcall_ stubs and the
 //! code-pointer-sites trailer.
 
 use crate::bounds::Records;
@@ -87,7 +87,7 @@ pub fn lift_part(w: &mut Worker, meta: &Meta, img_base: u64, sj_rets: &[[u64; 5]
         let own = |a: u64| if wraps { format!("hos_statecmp_body_{a:08x}") } else { format!("f_{a:08x}") };
         match &f.func {
             Some(pf) => {
-                // (a PATCH_FUNC: the lifted body is named orig_name; f_<entry> tail-calls the host function)
+                // (a replaced function: the lifted body is named orig_name; f_<entry> tail-calls the host function)
                 m.add(fun, pf.orig_name);
                 let mut n = Vec::new();
                 sym(&mut n, &part.names, pf.name);

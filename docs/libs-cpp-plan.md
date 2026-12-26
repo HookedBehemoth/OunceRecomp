@@ -58,10 +58,8 @@ From the bottom up. **A part calls only parts above it in this table**, and the 
    where there is one implementation.
 3. **One implementation.** libs has classes that `runtime` has as well: `nn::os`' mutexes, events and semaphores exist in
    both. Compare them, keep one, and prove that it serves the game's objects.
-4. **Each C declaration has a typed form** ([boundary.md](boundary.md#the-sdks-functions-and-the-supervisor-calls)): `PATCH_FUNC` is
-   `GUEST_REPLACE()`, `HLE(symbol)` is `GUEST_REPLACE_SDK()`, `PATCH_ANSWER` is `GUEST_ANSWER_SDK(value, "why")`, `SVC` is
-   `GUEST_SVC(number)`. A `PATCH_FUNC_SYM` gets a label, or is a
-   `GUEST_REPLACE_SDK(symbol)` when it reads what the declaration has not. An `HLE` that reads the caller's address takes a last
+4. **Each C declaration has a typed form** ([boundary.md](boundary.md#the-sdks-functions-and-the-supervisor-calls)): `HLE(symbol)` is `GUEST_REPLACE_SDK()`, `PATCH_ANSWER` is `GUEST_ANSWER_SDK(value, "why")`, `SVC` is
+   `GUEST_SVC(number)`. An `HLE` that reads the caller's address takes a last
    parameter `guest::ReturnAddress` (`x30`), one that walks the frames `guest::CallFrames` (`x30` and `x29`).
 5. **`PATCH_AT` (a patch inside a function of the game) ends where libs owns the function.** Port the function, then the
    patch is a line of its code. One that stays has a reason, as a `GUEST_CALL` has.

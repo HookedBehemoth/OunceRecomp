@@ -1,6 +1,6 @@
 //! The lift's stages as values the lift and the patch tools share: the base (the scan of the host's declarations,
 //! the image from the dump's exefs, the discovery and the plan) and, for a set of declarations, the patches as the lift
-//! reads them (rows resolved to their functions, PATCH_FUNCs, the HLE'd functions' facts: `Patches`). The summaries and
+//! reads them (rows resolved to their functions, the replaced functions, the HLE'd functions' facts: `Patches`). The summaries and
 //! the call-boundary records borrow both (summary::Program, bounds::Records), so a caller builds them on its stack.
 
 use crate::discover::Discovery;
@@ -247,19 +247,6 @@ impl Base {
         self.plan.bodies.binary_search_by_key(&e, |b| b.entry).ok().map(|k| &self.plan.bodies[k])
     }
 
-    /// a body's words as the game has them (each word patch's original): what word(...) and body(...) assert
-    pub fn game_words(&self, b: &plan::PBody) -> Vec<u32> {
-        let mut w = b.words.clone();
-        if !self.original.is_empty() {
-            for (k, pc) in b.pcs.iter().enumerate() {
-                if let Some(&o) = self.original.get(pc) {
-                    w[k] = o;
-                }
-            }
-        }
-        w
-    }
-
     /// the lifted functions whose body holds pc, by entry
     pub fn containing(&self, pc: u64) -> Vec<u64> {
         self.plan
@@ -283,8 +270,13 @@ impl Base {
             .collect()
     }
 
+    /// whether a lifted function starts there
+    fn is_entry(&self, a: u64) -> bool {
+        self.body(a).is_some_and(|b| b.pcs.first() == Some(&a))
+    }
+
     /// [(where, what is wrong)] of the declarations of ps against the plan: every row's site and checks, every
-    /// PATCH_FUNC, every HLE_EFFECTS (the lift stops on the first)
+    /// replaced function, every HLE_EFFECTS (the lift stops on the first)
     pub fn errors(&self, ps: &PatchSet) -> Result<Vec<(Where, String)>, String> {
         let mut out = Vec::new();
         let rows = patch::rows(&ps.sites)?;
@@ -305,7 +297,7 @@ impl Base {
             out.extend(self.row_errors(&r, &entry_set)?.into_iter().map(|m| (r.at.clone(), m)));
             resolved.push(r);
         }
-        let (found, ferrs) = patch::func_errors(ps, &self.facts.exports, &|a| self.body(a).map(|b| (b.pcs.clone(), self.game_words(b))));
+        let (found, ferrs) = patch::func_errors(ps, &|a| self.is_entry(a));
         out.extend(ferrs);
         out.extend(site_errors(&resolved, &found));
         out.extend(self.word_errors(ps, &found));
@@ -357,7 +349,7 @@ impl Base {
     }
 
     /// the word patches' errors against the plan: each in one lifted function, a skip's target in the same one, and
-    /// that function's body run (no PATCH_FUNC without orig replaces it). A set other than the one this base's image
+    /// that function's body run (no GUEST_REPLACE replaces it). A set other than the one this base's image
     /// was patched with is an error too: a word patch needs a new base
     fn word_errors(&self, ps: &PatchSet, funcs: &BTreeMap<u64, &patch::Func>) -> Vec<(Where, String)> {
         let mut out = Vec::new();
@@ -399,7 +391,7 @@ impl Base {
                 }
             }
         }
-        let found = patch::check_funcs(ps, &self.facts.exports, &|a| self.body(a).map(|b| (b.pcs.clone(), self.game_words(b))))?;
+        let found = patch::check_funcs(ps, &|a| self.is_entry(a))?;
         if let Some((w, m)) = site_errors(&rows, &found).first() {
             return patch::fail(w, m);
         }
@@ -639,7 +631,7 @@ pub struct Patches {
     pub answers: Vec<(u64, String, u64)>,
     /// the rows, each resolved to its function
     pub rows: Vec<Row>,
-    /// the PATCH_FUNCs' entries
+    /// the replaced functions' entries
     pub funcs: Vec<u64>,
     /// (number, inputs, results) of the declared SVCs, by number
     pub svcs: Vec<(u32, u32, u32)>,
@@ -759,8 +751,8 @@ struct Inputs {
     labels: BTreeMap<u64, String>,
 }
 
-/// the sites (PATCH_AT, the probes) in a function replaced without orig (a PATCH_FUNC, or libs' GUEST_REPLACE through
-/// the boundary's inventory): its body never runs, nor the site's patch with it. The replacement asks for what the patch
+/// the sites (PATCH_AT, the probes) in a function replaced without orig (libs' GUEST_REPLACE, through the
+/// boundary's inventory): its body never runs, nor the site's patch with it. The replacement asks for what the patch
 /// did at the same place instead (a host call, as gsys::SystemTask::Prepare asks for the render target pool's size)
 fn site_errors(rows: &[Row], funcs: &BTreeMap<u64, &patch::Func>) -> Vec<(Where, String)> {
     rows.iter()

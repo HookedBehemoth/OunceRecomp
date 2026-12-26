@@ -2,14 +2,14 @@
 //! a fixed grammar (comments, literals, line continuations, nested parentheses; no C parser), the declarations' grammar
 //! and cross-checks, each error with file:line exactly as the Python side words it; the rows they make (probes.Value,
 //! probes.At) resolved to their functions over the plan with the lift's checks (probes.resolve, errors); the HLE'd
-//! functions' declared effects (host_effects); the PATCH_FUNCs against the plan (check_funcs).
+//! functions' declared effects (host_effects); the replaced functions against the plan (check_funcs).
 
 use crate::export::{GuestCalls, HleFact, MetaAt, MetaValue, PatchDecl, RowEffect};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::Path;
 
-pub const KINDS: [&str; 17] = [
-    "PATCH_AT", "PATCH_AT_SITE", "PATCH_FUNC", "PATCH_FUNC_SYM", "HLE", "HLE_EFFECTS", "PATCH_ANSWER", "SVC", "PATCH_WORD", "PATCH_NOP",
+pub const KINDS: [&str; 15] = [
+    "PATCH_AT", "PATCH_AT_SITE", "HLE", "HLE_EFFECTS", "PATCH_ANSWER", "SVC", "PATCH_WORD", "PATCH_NOP",
     "PATCH_SKIP", "IMAGE_DATA", "IMAGE_ALIAS", "IMAGE_FN", "GUEST_FN", "GUEST_FN_PTR", "PATCH_REDIRECT",
 ];
 /// the kinds of the image header (Game::image_symbols): no record in the objects (a header's declaration is in every
@@ -724,102 +724,19 @@ fn effects(args: &[&Vec<Tok>], at: &Where) -> Res<(Vec<String>, Option<String>, 
     Ok((reads.unwrap_or_default(), clobbers, sdk.unwrap_or(SdkRange::ANY)))
 }
 
-/// a PATCH_FUNC / PATCH_FUNC_SYM, parsed
+/// a function of the game replaced by an entry of libs' (GUEST_REPLACE, GUEST_HOOK, GUEST_WRAP), from the boundary's inventory
 #[derive(Clone, Debug)]
 pub struct Func {
     pub kind: &'static str,
     pub at: Where,
-    pub addr: Option<u64>,
-    pub word: Option<u32>,
-    pub body: Option<u64>,
-    pub symbol: Option<String>,
+    pub addr: u64,
+    /// the entry
     pub name: String,
+    /// the game's body, which the entry runs with orig
     pub orig_name: String,
     pub result: Option<String>,
-    pub fname: String,
     pub orig: bool,
     pub args: Vec<String>,
-}
-
-fn is_func_operand(r: &str) -> bool {
-    reg_in(r, 'x', 9) || reg_in(r, 'w', 9) || reg_in(r, 's', 8) || reg_in(r, 'q', 8) || r == "x30" || r == "sp"
-}
-
-impl Func {
-    fn new(d: &Decl) -> Res<Func> {
-        let (a, at) = (&d.args, &d.at);
-        let (mut addr, mut word, mut body, mut symbol) = (None, None, None, None);
-        let (key, rest) = if d.kind == "PATCH_FUNC" {
-            if a.len() < 6 {
-                return fail(at, "PATCH_FUNC(addr, word(W), body(H), aapcs, result, fn, operand...)");
-            }
-            addr = Some(num(&a[0], at, "the function's address")? as u64);
-            let w = match call(&a[1], "word") {
-                Some(w) if w.len() == 1 => w,
-                _ => return fail(at, format!("the function's first word is written word(0x...), not {}", py_repr(&a[1].iter().map(|t| t.text.as_str()).collect::<Vec<_>>().join(" ")))),
-            };
-            word = Some(num(&owned(&w[0]), at, "word")? as u32);
-            let b = match call(&a[2], "body") {
-                Some(b) if b.len() == 1 => b,
-                _ => return fail(at, format!("the function's body hash is written body(0x...), not {}", py_repr(&a[2].iter().map(|t| t.text.as_str()).collect::<Vec<_>>().join(" ")))),
-            };
-            body = Some(num(&owned(&b[0]), at, "body")? as u64);
-            (a[0][0].text.clone(), &a[3..])
-        } else {
-            if a.len() < 4 || a[0].is_empty() {
-                return fail(at, "PATCH_FUNC_SYM(symbol, aapcs, result, fn, operand...)");
-            }
-            let s = ident(&a[0], at, "the symbol")?;
-            symbol = Some(s.clone());
-            (format!("sym_{s}"), &a[1..])
-        };
-        let abi = ident(&rest[0], at, "abi")?;
-        if abi != "aapcs" {
-            return fail(at, format!("abi: aapcs, not {abi} (a function of the context is an HLE(...))"));
-        }
-        let res = ident(&rest[1], at, "result")?;
-        let results = ["none", "x0", "w0", "s0", "q0"];
-        if !results.contains(&res.as_str()) {
-            return fail(at, format!("a function's result: {}, not {res}", results.join(", ")));
-        }
-        let fname = ident(&rest[2], at, "the host function")?;
-        let mut f = Func {
-            kind: d.kind,
-            at: at.clone(),
-            addr,
-            word,
-            body,
-            symbol,
-            name: format!("hos_func_{key}"),
-            orig_name: format!("hos_orig_{key}"),
-            result: (res != "none").then_some(res),
-            fname,
-            orig: false,
-            args: Vec::new(),
-        };
-        let ops: Vec<&Vec<Tok>> = rest[3..].iter().filter(|x| !x.is_empty()).collect();
-        if ops.len() > 16 {
-            return fail(at, format!("{} operands: runtime/patch.h takes at most 16", ops.len()));
-        }
-        for (k, x) in ops.iter().enumerate() {
-            if x.len() == 1 && x[0].text == "orig" {
-                if k != 0 {
-                    return fail(at, "orig comes first");
-                }
-                f.orig = true;
-                continue;
-            }
-            match operand(x, at)? {
-                Operand::Guest(_) => return fail(at, "guest(...) is a PATCH_AT's: a function calls guest code through a GUEST_FN without it"),
-                Operand::Io(_) => return fail(at, "io(...) is a PATCH_AT's: a function returns its result"),
-                Operand::Arg(v) if !is_func_operand(&v) => {
-                    return fail(at, format!("a function's operand: x0-x8, w0-w8, s0-s7, q0-q7, x30 or sp, not {v}"))
-                }
-                Operand::Arg(v) => f.args.push(v),
-            }
-        }
-        Ok(f)
-    }
 }
 
 /// an HLE / NV / HLE_EFFECTS
@@ -1186,8 +1103,8 @@ pub struct PatchSet {
 
 /// the boundary's inventory (game.toml boundary; ounce tool boundary writes it, docs/boundary.md): a guest_call row is a
 /// call the module makes of the game's function f_<address>, checked as a GUEST_FN; a replace or
-/// a hook or a wrap row is a patch of libs' (GUEST_REPLACE, GUEST_HOOK, GUEST_WRAP): the function replaced as a
-/// PATCH_FUNC replaces it, by the entry hos_<kind>_<address> the generator wrote (a hook's and a wrap's with orig:
+/// a hook or a wrap row is a patch of libs' (GUEST_REPLACE, GUEST_HOOK, GUEST_WRAP): every call of the function is a call
+/// of the entry hos_<kind>_<address> the generator wrote (a hook's and a wrap's with orig:
 /// hos_orig_<address>, the game's body, runs after the hook unless it replaced it, and where the wrap calls it), its registers checked as a GUEST_FN's. A call of a patched function runs the patch. A virtual
 /// row is a virtual function of a game class (GUEST_VIRTUAL), labelled <vtable>+0x<slot> at the address of the vtable its
 /// class names (GUEST_CLASS): the function in that slot of that vtable and of the vtables derived from it is checked as a
@@ -1315,11 +1232,11 @@ pub fn boundary_rows(text: &str, rel: &str) -> Res<BoundaryRows> {
             if result.as_deref().is_some_and(|r| r.contains('_') && !(kind == "GUEST_REPLACE" && r == "x0_x1")) {
                 return fail(&at, format!("{label}: a patch's result is one register (a GUEST_REPLACE's pair x0_x1), not {}", result.unwrap()));
             }
-            if patches.iter().any(|p| p.1.addr == Some(addr)) {
+            if patches.iter().any(|p| p.1.addr == addr) {
                 return fail(&at, format!("{label}: patched twice (the generator refuses it)"));
             }
             // (arguments on the stack: the entry reads them at the call's SP, so the function reads SP, which its
-            // callers keep in the context for it as for a PATCH_FUNC's sp operand)
+            // callers keep in the context for it)
             let Ok(stack) = c[5].parse::<u32>() else { return fail(&at, format!("{label}: the stack {}", c[5])) };
             let mut args: Vec<String> = ops.iter().map(|o| o.reg.clone()).collect();
             if stack > 0 {
@@ -1331,14 +1248,10 @@ pub fn boundary_rows(text: &str, rel: &str) -> Res<BoundaryRows> {
             let func = Func {
                 kind,
                 at: at.clone(),
-                addr: Some(addr),
-                word: None,
-                body: None,
-                symbol: None,
+                addr,
                 name: format!("hos_{}_{addr:08x}", c[0]),
                 orig_name: format!("hos_orig_{addr:08x}"),
                 result: result.clone(),
-                fname: format!("hos_{}_{addr:08x}", c[0]),
                 orig: hook,
                 args,
             };
@@ -1357,7 +1270,7 @@ pub fn boundary_rows(text: &str, rel: &str) -> Res<BoundaryRows> {
 }
 
 /// the inventory's rows as the lift reads them: the calls (and the defaults a devirtualized virtual function compares its
-/// slot with), the patches with their PATCH_FUNCs, the virtual functions with their slots
+/// slot with), the patches with their entries, the virtual functions with their slots
 pub struct BoundaryRows {
     pub calls: Vec<GuestFnDecl>,
     pub patches: Vec<(GuestFnDecl, Func)>,
@@ -1462,7 +1375,6 @@ pub fn scan_texts(texts: &[(String, String)]) -> Res<PatchSet> {
             }
             match d.kind {
                 "PATCH_AT" | "PATCH_AT_SITE" => sites.push(Site::new(&d)?),
-                "PATCH_FUNC" | "PATCH_FUNC_SYM" => funcs.push(Func::new(&d)?),
                 "PATCH_ANSWER" => answers.push(Answer::new(&d)?),
                 "PATCH_WORD" | "PATCH_NOP" | "PATCH_SKIP" => words.push(WordPatch::new(&d)?),
                 "PATCH_REDIRECT" => {
@@ -1525,25 +1437,6 @@ pub fn scan_texts(texts: &[(String, String)]) -> Res<PatchSet> {
         if let Some(w) = patched.get(&s.pc).filter(|_| s.mode != "before") {
             return fail(&s.at, format!("{} {} at {:#x}: {} at {}:{} replaces that instruction; only a before row shares its address", s.kind, s.mode, s.pc, w.kind, w.at.0, w.at.1));
         }
-    }
-    let mut seen: HashMap<String, &Where> = HashMap::new();
-    for h in &funcs {
-        let k = match (h.addr, &h.symbol) {
-            (Some(a), _) => format!("#{a}"),
-            (None, Some(s)) => s.clone(),
-            _ => unreachable!(),
-        };
-        if let Some(w) = seen.get(&k) {
-            return fail(&h.at, format!("a second declaration of {} (the first at {}:{})", h.name, w.0, w.1));
-        }
-        seen.insert(k, &h.at);
-    }
-    let mut fns: HashMap<&str, &Where> = HashMap::new();
-    for f in &funcs {
-        if let Some(w) = fns.get(f.fname.as_str()) {
-            return fail(&f.at, format!("{} replaces a second function (the first at {}:{})", f.fname, w.0, w.1));
-        }
-        fns.insert(&f.fname, &f.at);
     }
     let mut seen: HashMap<(&str, &str), &Where> = HashMap::new();
     for r in &replaced {
@@ -1998,71 +1891,29 @@ pub fn row_effects(rows: &[Row]) -> Vec<RowEffect> {
         .collect()
 }
 
-// ---- PATCH_FUNC (patch_scan.funcs, check_funcs, summary.func_facts)
+// ---- the replaced functions (patch_scan.funcs, check_funcs, summary.func_facts)
 
-/// a body's hash as body(H) names it: the first 64 bits of the SHA-1 of its words (little-endian)
-pub fn body_hash(words: &[u32]) -> u64 {
-    use sha1::{Digest, Sha1};
-    let mut h = Sha1::new();
-    for w in words {
-        h.update(w.to_le_bytes());
-    }
-    u64::from_be_bytes(h.finalize()[..8].try_into().unwrap())
-}
-
-/// {address: Func} of the PATCH_FUNCs (a PATCH_FUNC_SYM through the image's function exports), checked against the
-/// plan's bodies: the first error stops with file:line
-pub fn check_funcs<'a>(ps: &'a PatchSet, exports: &[(String, u64)], bodies: &dyn Fn(u64) -> Option<(Vec<u64>, Vec<u32>)>) -> Res<BTreeMap<u64, &'a Func>> {
-    let (found, errs) = func_errors(ps, exports, bodies);
+/// {address: Func} of the replaced functions, each a lifted one's entry: the first error stops with file:line
+pub fn check_funcs<'a>(ps: &'a PatchSet, is_entry: &dyn Fn(u64) -> bool) -> Res<BTreeMap<u64, &'a Func>> {
+    let (found, errs) = func_errors(ps, is_entry);
     if let Some((w, m)) = errs.first() {
         return fail(w, m);
     }
     Ok(found)
 }
 
-/// ({address: Func}, [(where, what is wrong)]) of the PATCH_FUNCs against the plan's bodies (patch_scan.func_errors)
-pub fn func_errors<'a>(ps: &'a PatchSet, exports: &[(String, u64)], bodies: &dyn Fn(u64) -> Option<(Vec<u64>, Vec<u32>)>) -> (BTreeMap<u64, &'a Func>, Vec<(Where, String)>) {
-    let ex: HashMap<&str, u64> = exports.iter().map(|(n, a)| (n.as_str(), *a)).collect();
-    let mut found = BTreeMap::new();
-    let mut errs: Vec<(Where, String)> = Vec::new();
-    for f in &ps.funcs {
-        let a = match &f.symbol {
-            None => f.addr,
-            Some(s) => ex.get(s.as_str()).copied(),
-        };
-        match a {
-            Some(a) => {
-                if let Some(o) = found.insert(a, f) {
-                    errs.push((f.at.clone(), format!("{} at {a:#x}: {} ({}:{}) replaces it too", f.kind, o.kind, o.at.0, o.at.1)));
-                }
-            }
-            None => errs.push((f.at.clone(), format!("{}: the image exports no {}", f.kind, f.symbol.as_deref().unwrap_or("")))),
-        }
-    }
-    for (&a, f) in &found {
-        let b = bodies(a);
-        let (pcs, words) = match b {
-            Some((p, w)) if p.first() == Some(&a) => (p, w),
-            _ => {
-                errs.push((f.at.clone(), format!("{} at {a:#x}: no lifted function there", f.kind)));
-                continue;
-            }
-        };
-        let _ = pcs;
-        if let Some(w) = f.word.filter(|&w| words[0] != w) {
-            errs.push((f.at.clone(), format!("PATCH_FUNC at {a:#x}: the function's first word is {:#010x}, not {w:#010x}", words[0])));
-        } else if let Some(h) = f.body.filter(|&h| body_hash(&words) != h) {
-            errs.push((f.at.clone(), format!(
-                "PATCH_FUNC at {a:#x}: the function's body is body({:#018x}), not body({h:#018x}) ({} instructions)",
-                body_hash(&words),
-                words.len()
-            )));
-        }
-    }
+/// ({address: Func}, [(where, what is wrong)]) of the replaced functions (patch_scan.func_errors)
+pub fn func_errors<'a>(ps: &'a PatchSet, is_entry: &dyn Fn(u64) -> bool) -> (BTreeMap<u64, &'a Func>, Vec<(Where, String)>) {
+    let found: BTreeMap<u64, &Func> = ps.funcs.iter().map(|f| (f.addr, f)).collect();
+    let errs = found
+        .iter()
+        .filter(|(&a, _)| !is_entry(a))
+        .map(|(a, f)| (f.at.clone(), format!("{} at {a:#x}: no lifted function there", f.kind)))
+        .collect();
     (found, errs)
 }
 
-/// the PATCH_FUNCs' facts as the summaries take them (summary.func_facts) and their names
+/// the replaced functions' facts as the summaries take them (summary.func_facts) and their names
 pub fn func_facts(found: &BTreeMap<u64, &Func>) -> (Vec<PatchDecl>, Vec<(u64, String, String)>) {
     let decls = found
         .iter()
@@ -2184,10 +2035,6 @@ mod tests {
             "patch declarations: t.c:1: PATCH_AT_SITE of f before or without its PATCH_AT"
         );
         assert_eq!(err("#define MINE(x) HLE(x)"), "patch declarations: t.c:1: a declaration made by another macro (#define MINE)");
-        assert_eq!(
-            err("PATCH_FUNC_SYM(s, aapcs, x0, f, guest(0x10), x0);"),
-            "patch declarations: t.c:1: guest(...) is a PATCH_AT's: a function calls guest code through a GUEST_FN without it"
-        );
     }
 
     #[test]
@@ -2359,7 +2206,7 @@ mod tests {
         assert_eq!((g.game_fns.len(), g.game_fns[0].name.as_str(), g.game_fns[0].reads(), g.game_fns[0].writes()), (2, "b", 1 | 2 | 1 << 36, 7 << 36));
         assert_eq!((g.game_fns[1].result.as_deref(), g.game_fns[1].reads(), g.game_fns[1].writes()), (None, 1 | 1 << 8, 0));
         assert!(g.game_fns[0].at.0.contains("libs/include/b.h:3"), "{:?}", g.game_fns[0].at);
-        // (a patch's rows: a PATCH_FUNC by its entry, a hook's with the game's body as orig)
+        // (a patch's rows: the function by its entry, a hook's with the game's body as orig)
         let inv = "kind\tlabel\taddress\tresult\tregisters\tstack\tsymbol\tsignature\tdeclared\n\
                    replace\tb\t0x8002a580\tw0\tx0,s0\t0\tgame::B\tunsigned int(void *, float)\tlibs/b.h:3\n\
                    hook\tc\t0x8002a590\tnone\tx0\t0\tgame::C\tengine::PatchResult(void *)\tlibs/b.h:4\n\
@@ -2369,10 +2216,9 @@ mod tests {
         let w = &g.funcs[2];
         assert_eq!((w.kind, w.name.as_str(), w.orig_name.as_str(), w.result.as_deref(), w.orig, w.args.join(",")), ("GUEST_WRAP", "hos_wrap_8002a5a0", "hos_orig_8002a5a0", Some("w0"), true, "x0,x1".into()));
         let (r, h) = (&g.funcs[0], &g.funcs[1]);
-        assert_eq!((r.kind, r.addr, r.name.as_str(), r.result.as_deref(), r.orig, r.args.join(",")), ("GUEST_REPLACE", Some(0x8002a580), "hos_replace_8002a580", Some("w0"), false, "x0,s0".into()));
+        assert_eq!((r.kind, r.addr, r.name.as_str(), r.result.as_deref(), r.orig, r.args.join(",")), ("GUEST_REPLACE", 0x8002a580, "hos_replace_8002a580", Some("w0"), false, "x0,s0".into()));
         assert_eq!((h.kind, h.name.as_str(), h.orig_name.as_str(), h.result.as_deref(), h.orig), ("GUEST_HOOK", "hos_hook_8002a590", "hos_orig_8002a590", None, true));
-        assert_eq!((r.word, r.body), (None, None));
-        // (a patch with arguments on the stack reads SP: its callers keep it in the context, as for a PATCH_FUNC's sp)
+        // (a patch with arguments on the stack reads SP: its callers keep it in the context)
         let inv = "kind\tlabel\taddress\tresult\tregisters\tstack\tsymbol\tsignature\tdeclared\n\
                    replace\tm\t0x8002a580\tw0\tx0,x1,x2,x3,x4,x5,x6,x7\t16\tgame::M\tbool(u64, u64, u64, u64, u64, u64, u64, u64, u64)\tlibs/b.h:6\n";
         let g = scan_texts(&[("games/g/boundary.tsv".into(), inv.into())]).unwrap();
@@ -2382,7 +2228,7 @@ mod tests {
         // (a replacement's pair x0_x1: both written; another run, or a hook's pair, is refused)
         let pair = scan_texts(&[("b.tsv".into(), "kind\tlabel\taddress\tresult\tregisters\tstack\tsymbol\tsignature\tdeclared\nreplace\tb\t0x8002a580\tx0_x1\tx0\t0\tB\tv()\tb.h:1".into())]).unwrap();
         assert_eq!(pair.game_fns[0].writes(), 3);
-        assert_eq!(func_facts(&pair.funcs.iter().map(|f| (f.addr.unwrap(), f)).collect()).0[0].2, 3);
+        assert_eq!(func_facts(&pair.funcs.iter().map(|f| (f.addr, f)).collect()).0[0].2, 3);
         assert!(bad("replace\tb\t0x8002a580\ts0_s1\tx0\t0\tB\tv()\tb.h:1").contains("one register"));
         assert!(bad("hook\tb\t0x8002a580\tx0_x1\tx0\t0\tB\tv()\tb.h:1").contains("one register"));
         assert!(bad("replace\tb\t0x8002a580\tnone\tx0\t0\tB\tv()\tb.h:1\nhook\tc\t0x8002a580\tnone\tx0\t0\tC\tv()\tb.h:2").contains("patched twice"));
@@ -2415,12 +2261,6 @@ mod tests {
         );
         assert_eq!(crate::gen::llvm_sym("_ZN4gsys3BarE"), "@_ZN4gsys3BarE");
         assert_eq!(crate::gen::llvm_sym("?foo@bar@@YAXXZ"), "@\"?foo@bar@@YAXXZ\"");
-    }
-
-    #[test]
-    fn hash_of_a_body() {
-        // (sha1 of 4 zero bytes: 9069ca78e7450a28...)
-        assert_eq!(body_hash(&[0]), 0x9069ca78e7450a28);
     }
 }
 

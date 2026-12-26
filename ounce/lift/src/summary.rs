@@ -44,7 +44,7 @@ pub const ARGS: u128 = range(0, 9) | SPM | vm(0, 8);
 pub const CALLER_SAVED: u128 = range(0, 19) | X30 | NZCV | vm(0, 8) | vm(16, 32);
 pub const TMPS: u128 = range(9, 19);
 pub const ABI_RESULTS: u128 = xm(0) | xm(1) | vm(0, 4);
-/// what guest_orig may write before the body runs
+/// what a hook's or a wrap's entry may write before the body runs
 pub const ORIG_ARGS: u128 = range(0, 9);
 
 /// the demotion reasons, in the order Python sorts their names (a set's bits ascending are its sorted list)
@@ -201,7 +201,7 @@ pub enum Cls {
     Indirect,
     /// a lifted function (id: its FnId)
     Fn,
-    /// a lifted function replaced by a PATCH_FUNC (id: its FnId, aux: its patch)
+    /// a lifted function that libs replaces (id: its FnId, aux: its patch)
     Patch,
     /// an HLE'd function (id: its hook)
     Hook,
@@ -221,11 +221,11 @@ pub struct Tgt {
 
 impl Tgt {
     const INDIRECT: Tgt = Tgt { addr: 0, cls: Cls::Indirect, id: 0, aux: 0, noret: false };
-    /// the FnId of a lifted function (with or without a PATCH_FUNC)
+    /// the FnId of a lifted function (replaced or not)
     pub fn func(&self) -> Option<FnId> {
         matches!(self.cls, Cls::Fn | Cls::Patch).then_some(self.id)
     }
-    /// host code: an HLE'd function or a PATCH_FUNC (summary.is_host)
+    /// host code: an HLE'd function or a replaced one (summary.is_host)
     fn is_host(&self) -> bool {
         matches!(self.cls, Cls::Hook | Cls::Patch)
     }
@@ -885,7 +885,7 @@ impl<'s> Sums<'s> {
     fn inputs(&self, t: &Tgt) -> u128 {
         self.callee(t).inputs
     }
-    /// summary.func_summary: a PATCH_FUNC's call
+    /// summary.func_summary: a replaced function's call
     fn func_summary(&self, p: usize, me: FnId) -> Summary {
         let d = &self.prog.patches[p];
         let mut s = Summary::START;
@@ -2121,7 +2121,7 @@ pub fn summarise(prog: &mut Program) -> (Vec<Summary>, Stats) {
 }
 
 /// [(callee, what the caller reads after the call, what may reach the caller's returns unwritten)] of a function's
-/// calls of lifted functions (not PATCH_FUNCs: their result is declared) (summary.call_reads)
+/// calls of lifted functions (not replaced ones: their result is declared) (summary.call_reads)
 fn call_reads(f: &Flow, s: &Sums, sc: &mut Scratch) -> Vec<(FnId, u128, u128)> {
     let mut out = Vec::new();
     let mut have = false;

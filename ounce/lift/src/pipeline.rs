@@ -197,7 +197,7 @@ pub fn lift(r: &Run, out: &dyn Out) -> Result<Stats, String> {
     let base = Base::new(&r.opts)?;
     let (c_disc, _) = usage();
     let tp = Instant::now();
-    // the rows' functions and the lift's checks of them, the PATCH_FUNCs: the patches as the lift reads them
+    // the rows' functions and the lift's checks of them, the replaced functions: the patches as the lift reads them
     let pa = base.patches(&base.ps)?;
     let (game, ps, img, facts, plan) = (&base.game, &base.ps, &base.img, &base.facts, &base.plan);
     let (meta, pp, hle_at, answers) = (&pa.meta, &pa.parts, &pa.hle_at, &pa.answers);

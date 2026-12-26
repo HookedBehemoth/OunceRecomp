@@ -1,5 +1,5 @@
 /* Every declaration of runtime/patch.h in one file, which tests/patch_kinds.rs compiles as C and as C++: both must make the
-   same records, and the calls below must do the same. The lift's side is stood in for: a context, the lifted bodies */
+   same records, and the calls below must do the same. The lift's side is stood in for: a context */
 #include "hos.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -26,13 +26,6 @@ PATCH_AT(0x80001030, word(0xd503201f), before, none, at_io, as(q0, q), io(x0, w1
     io->w1 += 2;
     io->q3 = q;
 }
-PATCH_FUNC(0x80003000, word(0xd503233f), body(0x0123456789abcdef), aapcs, x0, func_whole, orig, as(x0, a), w1, sp) {
-    return guest_orig(orig, a + 1, w1) + (sp ? guest_orig(orig) : 0);
-}
-PATCH_FUNC(0x80003100, word(0xd503233f), body(0x0123456789abcdee), aapcs, s0, func_float, s0, as(q1, v)) { return s0 + (float)v[0]; }
-PATCH_FUNC(0x80003200, word(0xd503233f), body(0x0123456789abcded), aapcs, none, func_none) { s_seen[1]++; }
-PATCH_FUNC(0x80003300, word(0xd503233f), body(0x0123456789abcdec), aapcs, q0, func_vector, q0) { return q0 + q0; }
-PATCH_FUNC_SYM(strcmp, aapcs, w0, func_symbol, as(x0, a), as(x1, b)) { return a == b ? 0 : 1; }
 HLE(_ZN2nn2oe3GetEv) { RET(5); }
 HLE(_ZN2nn2oe3SetEv, reads(x9, "a reason"), clobbers("another"), sdk(19, 22)) { s_seen[2] = c->x[9]; }
 HLE_EFFECTS(_ZN2nn2oe4FillEv, clobbers("a reason"));
@@ -56,7 +49,6 @@ GUEST_FN_PTR(call_double, d0, as(d0, double, a));
 static Ctx s_ctx;
 static HosGuestArgs s_args;
 static uint64_t s_fn, s_sp;
-LINKAGE void hos_orig_0x80003000(Ctx *A64_NOESC c) { c->x[0] = c->x[0] * 100 + c->x[1]; }
 LINKAGE void hos_guest_0x80005000(Ctx *c) { (void)c; }
 LINKAGE void hos_guest_0x80005100(Ctx *c) { (void)c; }
 LINKAGE void hos_guest_0x80005200(Ctx *c) { (void)c; }
@@ -82,27 +74,6 @@ int main(void) {
     *(void **)&pIo = (void *)at_io;
     pIo(q, &io);
     CHECK(io.x0 == 7 && io.w1 == 4 && io.q3[0] == 6 && s_seen[0] == 1);
-
-    c->x[0] = 4, c->x[1] = 0xffffffff00000003, c->x[31] = 0;
-    hos_func_0x80003000(c);
-    CHECK(c->x[0] == 503);
-    c->x[0] = 4, c->x[1] = 3, c->x[31] = 1;
-    hos_func_0x80003000(c);
-    CHECK(c->x[0] == 503 + 503 * 100 + 3);
-    const float f = 1.25f;
-    c->vreg[0][1] = 99, c->vreg[1][0] = 2;
-    memcpy(c->vreg[0], &f, sizeof f);
-    hos_func_0x80003100(c);
-    float g;
-    memcpy(&g, c->vreg[0], sizeof g);
-    CHECK(g == 3.25f && c->vreg[0][1] == 0);
-    hos_func_0x80003200(c);
-    c->vreg[0][0] = 20, c->vreg[0][1] = 30;
-    hos_func_0x80003300(c);
-    CHECK(c->vreg[0][0] == 40 && c->vreg[0][1] == 60 && s_seen[1] == 1);
-    c->x[0] = c->x[1] = 8;
-    hos_func_sym_strcmp(c);
-    CHECK(c->x[0] == 0);
 
     imp__ZN2nn2oe3GetEv(c);
     c->x[9] = 1234;

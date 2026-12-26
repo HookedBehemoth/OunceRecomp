@@ -2,7 +2,7 @@
 //! usual porting commit) lifts again only the partitions the change reaches, and takes the others' objects from the
 //! object cache. A partition's IR is a function of
 //!
-//! - the partition itself (its functions' bodies, tables, code sites, rows, PATCH_FUNC, its symbol names) and the names
+//! - the partition itself (its functions' bodies, tables, code sites, rows, replacement, its symbol names) and the names
 //!   (`aliases`) of its functions: `part_digest`;
 //! - the call-boundary records it asks for (bounds::Records::bound and own, recorded while it is lifted: bounds::asking),
 //!   each by its value: `bound_hash`;
