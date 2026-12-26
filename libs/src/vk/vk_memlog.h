@@ -11,11 +11,11 @@ struct Gauges {
     std::atomic<int64_t> shaderObjects{0}, shaderBytes{0};   // made since the start, by their driver binaries' sizes
     std::atomic<int64_t> arenaMost{0};                       // the most bytes of a slot's frame arena, since the last line
     std::atomic<int64_t> arenaUsed{0};                       // all the slots' together, since the last line
-    std::atomic<int64_t> taskMost{0}, taskUsed{0};           // the same of the task pools
+    std::atomic<int64_t> taskMost{0}, taskUsed{0};           // the most of a frame's task pool, and all frames' together
 };
 extern Gauges gauges;
 
-/// A slot's use of its arena or its task pool, at its reset
+/// A slot's use of its arena, or a frame's of its task pool, when it is empty again
 void NoteUse(std::atomic<int64_t>& most, std::atomic<int64_t>& used, int64_t bytes);
 /// Once a present
 void Present(uint64_t number);

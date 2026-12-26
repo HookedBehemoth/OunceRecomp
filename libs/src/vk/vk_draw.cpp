@@ -44,53 +44,12 @@ namespace vk {
 
 namespace vk {
 
-// ---- the frame arena ----
-struct Arena {
-    struct Chunk {
-        uint8_t* map = nullptr;
-        VkDeviceAddress address = 0;
-        uint64_t size = 0;
-        VkBuffer buffer = VK_NULL_HANDLE;   // (a task+mesh draw's indirect arguments are in the arena)
-    };
-    std::vector<Chunk> chunks;
-    size_t cur = 0;
-    uint64_t used = 0;
-};
-void arena_reset(Arena* a) {
-    if (!a) return;
-    if (!a->chunks.empty()) memlog::NoteUse(memlog::gauges.arenaMost, memlog::gauges.arenaUsed, (int64_t)(a->cur * a->chunks[0].size + a->used));
-    a->cur = 0, a->used = 0;
-}
-
-
 namespace {
 
-constexpr uint64_t kChunk = 4ull << 20;
-std::atomic<int64_t> st_chunks{0};
-
 void arena_alloc(CmdSlot* slot, uint32_t bytes, uint8_t*& map, VkDeviceAddress& addr, VkBuffer* buf = nullptr, VkDeviceSize* off = nullptr) {
-    if (!slot->arena) slot->arena = new Arena;
-    Arena& a = *slot->arena;
-    bytes = (bytes + 63) & ~63u;
-    if (bytes > kChunk) host::Fatal("%u bytes of the frame arena, whose chunks have %llu", bytes, (unsigned long long)kChunk);
-    while (a.cur < a.chunks.size() && a.used + bytes > a.chunks[a.cur].size) a.cur++, a.used = 0;
-    if (a.cur == a.chunks.size()) {
-        Arena::Chunk c;
-        VkBuffer b;
-        VkDeviceMemory m;
-        if (!mapped_buffer(kChunk, VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT | VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_INDIRECT_BUFFER_BIT |
-                               VK_BUFFER_USAGE_TRANSFER_DST_BIT,
-                           b, m, c.map, c.address, MO_ARENA))
-            host::Fatal("no memory for the frame arena, which has %zu chunks", a.chunks.size());
-        c.size = kChunk, c.buffer = b;
-        a.chunks.push_back(c);
-        a.used = 0;
-        st_chunks.fetch_add(1, std::memory_order_relaxed);
-    }
-    Arena::Chunk& c = a.chunks[a.cur];
-    map = c.map + a.used, addr = c.address + a.used;
-    if (buf) *buf = c.buffer, *off = a.used;
-    a.used += bytes;
+    const ArenaPiece piece = arena_take(slot->arena, bytes);
+    map = piece.map, addr = piece.address;
+    if (buf) *buf = piece.buffer, *off = piece.offset;
 }
 
 // (every graphics stage the device is made with)

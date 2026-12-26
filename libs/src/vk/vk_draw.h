@@ -54,10 +54,6 @@ void draw_list_free(List* l);
 /// (vk::Submit) the deferred binds' bank words of l and its callees copied from the game's arrays now
 void draw_list_submitted(const List* l);
 
-/// The frame arena of a command slot (vk_cmd.h): bump allocations in mapped device memory, reset with the slot
-struct Arena;
-void arena_reset(Arena* a);
-
 /// Since the start, all threads: draws recorded, and draws skipped because their program or variant was not ready yet (read or
 /// translated by the shader workers). Any thread; the counts of a thread drawing meanwhile may be a draw behind
 int64_t draws_recorded();
@@ -66,7 +62,7 @@ int64_t draws_skipped();
 /// (vk_compute.cpp) bytes of the slot's frame arena; the null window's address; 64 KB of zeros
 struct CmdSlot;
 void draw_arena(CmdSlot* slot, uint32_t bytes, uint8_t*& map, VkDeviceAddress& addr);
-/// the same, with the arena chunk's buffer and the offset in it (an indirect draw's arguments)
+/// the same, with the arena block's buffer and the offset in it (an indirect draw's arguments)
 void draw_arena_buffer(CmdSlot* slot, uint32_t bytes, uint8_t*& map, VkDeviceAddress& addr, VkBuffer& buf, VkDeviceSize& off);
 VkDeviceAddress draw_null_window();
 VkDeviceAddress draw_zero_address();

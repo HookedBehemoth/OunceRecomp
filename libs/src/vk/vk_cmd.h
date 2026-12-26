@@ -12,28 +12,25 @@
 #include <vector>
 
 #include "vk_internal.h"
+#include "vk_arena.h"
 #include "vk_staging.h"
 
 namespace vk {
 
-struct Arena;   // (vk_draw.cpp)
 struct QSlot;   // (vk_query.cpp)
 struct TaskPool;   // (vk_task.cpp)
 void query_slot_reset(QSlot* q);
-void arena_reset(Arena* a);
-void task_pool_reset(TaskPool* p);
-struct CmdSlot;
 struct CmdSlot {
     VkCommandPool pool = VK_NULL_HANDLE;
     bool on_compute = false;          // (allocated from dev.compute_family for async compute)
     std::vector<VkCommandBuffer> bufs, secs;   // (the recording thread's alone)
     size_t used = 0, secs_used = 0;
-    uint64_t frame = UINT64_MAX;
+    std::atomic<uint64_t> frame{UINT64_MAX};   // (written by its thread; a task pool asks from another)
     std::atomic<uint64_t> value{0};   // (the newest submission that held one of its buffers)
     std::atomic<int32_t> live{0};     // (lists alive holding its buffers)
     Arena* arena = nullptr;   // (its frame arena, reset with it)
     QSlot* q = nullptr;       // (its query pools and report records, reset with it)
-    TaskPool* task = nullptr; // (the indirect task+mesh draws' maps and payloads, reset with it)
+    TaskPool* task = nullptr; // (its frame's, once it has an indirect task+mesh draw)
 };
 
 /// This thread's slot for the frame now (reset first when this is its first use in a new frame), with one list more

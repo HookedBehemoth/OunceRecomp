@@ -9,8 +9,8 @@
 //
 // A direct draw's task workgroups are known when it is recorded: its header, map and payload area are made on the CPU in the
 // frame arena. An indirect draw's are the game's record's count, known only on the GPU: a one-invocation compute step
-// (shaders/task_prep.comp) reads the record and takes its map and payload area from the recording thread's task pool for the
-// frame slot, before its task dispatch (which reads its {tasks, 1, 1} from the header).
+// (shaders/task_prep.comp) reads the record and takes its map and payload area from the frame's task pool, which all
+// threads share, before its task dispatch (which reads its {tasks, 1, 1} from the header).
 //
 // A compute step cannot run inside a rendering. In a job (a rendering secondary) the step is recorded into the job's own
 // two plain secondaries (List::task_pre, task_cb), which the layer list executes at the job's call before executing the job,

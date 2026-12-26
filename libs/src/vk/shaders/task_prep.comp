@@ -1,7 +1,7 @@
 // (vk_task.cpp) An indirect task+mesh draw's task header made on the GPU, before its task step: the task workgroups
 // are the game's record's count (its first record, {x, 1, 1, n} in Vulkan's layout by the game patch, NVN's first 0), held to
 // the device's largest dispatch (one of more is counted in the pool's third word, which ends the run); its map (a word a mesh workgroup it can start) and payload area (one a task workgroup) are
-// taken from the recording thread's task pool for this frame slot. A draw that does not fit starts no task workgroup and is
+// taken from the frame's task pool, which all threads share. A draw that does not fit starts no task workgroup and is
 // counted in the pool's second word. Words of the header: emit_spirv.h TASK_HEADER_*.
 // Regenerate the header: glslangValidator -V --target-env vulkan1.3 --vn task_prep_spv -o task_prep_spv.h task_prep.comp
 #version 460

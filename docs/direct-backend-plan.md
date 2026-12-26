@@ -71,7 +71,7 @@ Each item is open at the time of writing. Remove an item when you close it.
 
 ### Memory and features
 
-- **The per-slot arenas, task pools and query pools** never shrink.
+- **The per-slot query pools and the task pools** never shrink.
 - **A temporal upscaler.** The upscaler is a choice: the game's network, or the host's bilinear and Catmull-Rom filters,
   which also take a frame rendered above the output down. FSR3, XeSS and DLSS need depth, motion vectors and a jittered
   projection, which the game does not provide; see [render targets](direct/render-targets.md#upscaling).

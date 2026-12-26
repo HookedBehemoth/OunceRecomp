@@ -4,6 +4,7 @@
 #include <vector>
 #include <cstdio>
 #include <cstring>
+#include <memory>
 #include <mutex>
 
 #include "host/host_Log.h"
@@ -23,20 +24,21 @@
 
 namespace vk {
 
-/// A recording thread's task pool for one frame slot: the indirect draws' maps and payload areas, taken by the GPU (the prep
-/// step's atomic on word 0); word 1 counts the draws that did not fit. Reset with its slot, when the GPU is past the slot's
-/// last use: a pool that refused a draw is made twice as large then (a Vulkan object made, counted; never in steady play)
+/// A frame's task pool: the maps and payload areas of all threads' indirect draws, taken by the GPU (the prep step's atomic on
+/// word 0); word 1 counts the draws that did not fit, word 2 those past a dispatch. Another frame's once the GPU is past it
 struct TaskPool {
     VkBuffer buffer = VK_NULL_HANDLE;
     VkDeviceMemory memory = VK_NULL_HANDLE;
     uint8_t* map = nullptr;
     VkDeviceAddress address = 0;
     uint64_t bytes = 0;
+    uint64_t frame = 0;
+    std::vector<CmdSlot*> slots;   // whose draws of that frame take from it
 };
 
 namespace {
 
-constexpr uint64_t kPoolFirst = 8ull << 20, kPoolMost = 512ull << 20;
+constexpr uint64_t kPoolFirst = 16ull << 20, kPoolMost = 512ull << 20;
 constexpr uint32_t kHeader = 64;
 
 enum {
@@ -80,13 +82,75 @@ void init() {
     });
 }
 
-bool pool_make(TaskPool& p, uint64_t bytes) {
-    if (!mapped_buffer(bytes, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, p.buffer, p.memory, p.map, p.address, MO_TASK)) return false;
+std::mutex pools_mu;
+// (never destroyed: threads record until the process ends)
+std::vector<std::unique_ptr<TaskPool>>& pools = *new std::vector<std::unique_ptr<TaskPool>>;
+uint64_t pool_bytes = kPoolFirst;   // a pool's size: twice the most a frame took, so that it grows before a draw finds no room
+
+void pool_make(TaskPool& p) {
+    if (!mapped_buffer(pool_bytes, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, p.buffer, p.memory, p.map, p.address, MO_TASK))
+        host::Fatal("no memory for a task pool of %llu MB", (unsigned long long)(pool_bytes >> 20));
     object_made(2, "a task pool buffer");
-    p.bytes = bytes;
-    std::memset(p.map, 0, kHeader);
+    p.bytes = pool_bytes;
     count(T_POOLS);
-    return true;
+}
+
+/// No list with its frame's draws is alive, and the GPU has run all that were sent
+bool pool_done(const TaskPool& p) {
+    return std::ranges::all_of(p.slots, [&](const CmdSlot* s) {
+        return s->frame.load(std::memory_order_acquire) != p.frame ||
+               (s->live.load(std::memory_order_acquire) == 0 && sync_completed(s->on_compute) >= s->value.load(std::memory_order_acquire));
+    });
+}
+
+/// What its frame's draws took, read; its size from it, and empty again
+void pool_reset(TaskPool& p) {
+    uint32_t w[3];
+    std::memcpy(w, p.map, sizeof w);
+    const int64_t used = (int64_t)w[0] * 4;
+    memlog::NoteUse(memlog::gauges.taskMost, memlog::gauges.taskUsed, used);
+    if (w[2]) host::Fatal("%u indirect task+mesh draws have more task workgroups than the %u that a dispatch holds", w[2], max_tasks);
+    if (w[1]) {   // (what an indirect draw needs is known only once the GPU has read its record: those draws are missing in that frame)
+        if (p.bytes >= kPoolMost)
+            host::Fatal("%u indirect task+mesh draws found no room in a task pool of %llu MB, the largest there is", w[1], (unsigned long long)(p.bytes >> 20));
+        logf("direct: error: %u indirect task+mesh draws were left out of a frame: its task pool of %llu MB was full (%lld bytes used); it grows", w[1],
+             (unsigned long long)(p.bytes >> 20), (long long)used);
+        strict_event(kNames[T_REFUSED], "%u draws refused by a pool of %llu MB (its use %lld bytes)", w[1], (unsigned long long)(p.bytes >> 20), (long long)used);
+        count(T_REFUSED, w[1]);
+        pool_bytes = std::max(pool_bytes, p.bytes * 2);   // (one draw past the whole pool is not in its use)
+    }
+    while (pool_bytes < kPoolMost && (uint64_t)used * 2 > pool_bytes) pool_bytes *= 2;
+    if (p.bytes < pool_bytes) {
+        mapped_buffer_free(p.buffer, p.memory, MO_TASK);
+        pool_make(p);
+        count(T_GROWN);
+    }
+    std::memset(p.map, 0, kHeader);
+}
+
+/// The pool of the slot's frame
+TaskPool* pool_of(CmdSlot* slot) {
+    if (slot->task) return slot->task;
+    const uint64_t frame = slot->frame.load(std::memory_order_relaxed);
+    const std::lock_guard lk(pools_mu);
+    TaskPool* free = nullptr;
+    for (const auto& p : pools) {
+        if (p->frame == frame) {
+            p->slots.push_back(slot);
+            return slot->task = p.get();
+        }
+        if (!free && p->frame + 1 < frame && pool_done(*p)) free = p.get();   // (the last frame's threads may still take from theirs)
+    }
+    if (free) {
+        pool_reset(*free);
+    } else {
+        free = pools.emplace_back(std::make_unique<TaskPool>()).get();
+        pool_make(*free);
+        std::memset(free->map, 0, kHeader);
+    }
+    free->frame = frame;
+    free->slots.assign(1, slot);
+    return slot->task = free;
 }
 
 void pipeline_barrier(VkCommandBuffer cb, VkPipelineStageFlags2 src, VkAccessFlags2 src_access, VkPipelineStageFlags2 dst, VkAccessFlags2 dst_access) {
@@ -98,29 +162,6 @@ void pipeline_barrier(VkCommandBuffer cb, VkPipelineStageFlags2 src, VkAccessFla
 }
 
 }  // namespace
-
-void task_pool_reset(TaskPool* p) {
-    if (!p || !p->map) return;
-    uint32_t w[3];
-    std::memcpy(w, p->map, sizeof w);   // (the GPU is past the slot's last use: its counters, for the line and the size)
-    const int64_t used = (int64_t)w[0] * 4;
-    memlog::NoteUse(memlog::gauges.taskMost, memlog::gauges.taskUsed, used);
-    if (w[2]) host::Fatal("%u indirect task+mesh draws have more task workgroups than the %u that a dispatch holds", w[2], max_tasks);
-    if (w[1]) {   // (what an indirect draw needs is known only once the GPU has read its record: those draws are missing in that frame)
-        if (p->bytes >= kPoolMost)
-            host::Fatal("%u indirect task+mesh draws found no room in a task pool of %llu MB, the largest there is", w[1], (unsigned long long)(p->bytes >> 20));
-        logf("direct: error: %u indirect task+mesh draws were left out of a frame: their task pool of %llu MB was full (%lld bytes used); it grows", w[1],
-             (unsigned long long)(p->bytes >> 20), (long long)used);
-        strict_event(kNames[T_REFUSED], "%u draws refused by a pool of %llu MB (its use %lld bytes)", w[1], (unsigned long long)(p->bytes >> 20), (long long)used);
-        count(T_REFUSED, w[1]);
-        mapped_buffer_free(p->buffer, p->memory, MO_TASK);
-        const uint64_t bytes = std::min(p->bytes * 2, kPoolMost);
-        *p = TaskPool{};
-        if (pool_make(*p, bytes)) count(T_GROWN);
-        return;
-    }
-    std::memset(p->map, 0, kHeader);
-}
 
 void task_barrier(VkCommandBuffer cb, bool to_draw) {
     if (to_draw)   // (the headers' groups, the maps and payloads: the mesh draw's indirect arguments and its mesh stage's reads)
@@ -144,9 +185,7 @@ bool task_step(List* l, const DrawProg& p, bool indirect, uint64_t rec, uint32_t
     TaskPool* pool = nullptr;
     if (indirect) {
         rec_addr = memory_address(l, MU_TASK_RECORD, rec, 16);
-        if (!l->slot->task) l->slot->task = new TaskPool;
-        pool = l->slot->task;
-        if (!pool->map && !pool_make(*pool, kPoolFirst)) return why = "no task pool", false;
+        pool = pool_of(l->slot);
     }
     // (the header, and a direct draw's map and payload area after it)
     uint32_t tasks = 0, groups = 0;
@@ -156,7 +195,7 @@ bool task_step(List* l, const DrawProg& p, bool indirect, uint64_t rec, uint32_t
         groups = (uint32_t)std::min<uint64_t>((uint64_t)tasks * threads, max_groups);
     }
     const uint64_t bytes = kHeader + 4ull * groups + 4ull * tasks * pw;
-    if (bytes > (4u << 20)) return why = "its map and payloads past an arena chunk", false;
+    if (bytes > kArenaMost) return why = "its map and payloads past an arena block", false;
     uint8_t* map;
     VkDeviceAddress ha;
     draw_arena_buffer(l->slot, (uint32_t)bytes, map, ha, hb, ho);

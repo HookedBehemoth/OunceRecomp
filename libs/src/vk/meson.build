@@ -16,6 +16,7 @@ spv_headers = []
 subdir('shaders')
 
 vk_sources = files(
+  'vk_arena.cpp',
   'vk_assets.cpp',
   'vk_cache_file.cpp',
   'vk_barrier.cpp',

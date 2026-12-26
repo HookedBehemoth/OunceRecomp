@@ -820,7 +820,7 @@ void vk::Submit(NativeQueue* q, s32 count, NativeCommandList* const* ppLists) {
         List* l = list_for_submit(ppLists[i]);
         list_ref(l);
         if (l->slot && l->slot->frame != UINT64_MAX)
-            st_age_submit[std::min<uint64_t>(present_count() - std::min(present_count(), l->slot->frame), 3)].fetch_add(1, std::memory_order_relaxed);
+            st_age_submit[std::min<uint64_t>(present_count() - std::min(present_count(), l->slot->frame.load(std::memory_order_relaxed)), 3)].fetch_add(1, std::memory_order_relaxed);
         draw_list_submitted(l);   // (the deferred binds' handles as the game's arrays hold them now)
         compute_list_submitted(l);   // (and the dispatches')
         s.lists.push_back(l);

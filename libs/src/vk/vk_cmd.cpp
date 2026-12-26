@@ -156,7 +156,7 @@ CmdSlot* cmd_slot_take(bool on_compute) {
             if (trimmed) st_trims.fetch_add(1, std::memory_order_relaxed);
             arena_reset(s->arena);
             query_slot_reset(s->q);
-            task_pool_reset(s->task);
+            s->task = nullptr;
             s->used = 0, s->secs_used = 0;
             st_resets.fetch_add(1, std::memory_order_relaxed);
             if (!s->bufs.empty()) grow(*s, s->bufs, need_bufs, VK_COMMAND_BUFFER_LEVEL_PRIMARY);
