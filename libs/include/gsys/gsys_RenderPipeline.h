@@ -2364,10 +2364,6 @@ u32 GetCoreIndex(nn::os::TlsSlot slot);
 /// The TLS slot of the worker cores' index (an engine global; not ported)
 extern const nn::os::TlsSlot s_CoreIndexSlot;
 
-/// Calls pass `index` of the view (its entry on: the entry's key on its queue, the whole queue, the entry's out word:
-/// the jobs recorded for the key, else the inline draw (DrawPassByKey)); returns the entry's on bit.
-u32 CallViewPass(RmViewRecord& view, agl::JobHolder& holder, s32 index);
-
 /// The records' sort, ascending by the unsigned sort key (fewer than 2: nothing)
 void SortRecordsByKey(ShapeListRecord** ppRecords, s32 count);
 

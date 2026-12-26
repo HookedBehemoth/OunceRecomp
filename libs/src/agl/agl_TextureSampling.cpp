@@ -247,6 +247,24 @@ void TextureSamplerData::InitializeState() {
     samplerId = NoSampler;
 }
 
+void TextureSamplerData::SetSwizzle(s32 source) {
+    u8 channel = 0;
+    switch (source) {
+        case 0:
+            flags &= static_cast<u8>(~Flag_Swizzle);
+            dirty |= Dirty_Texture;
+            return;
+        case 1: channel = static_cast<u8>(nn::gfx::NvnTextureSwizzle::R); break;
+        case 2: channel = static_cast<u8>(nn::gfx::NvnTextureSwizzle::G); break;
+        case 3: channel = static_cast<u8>(nn::gfx::NvnTextureSwizzle::B); break;
+        case 4: channel = static_cast<u8>(nn::gfx::NvnTextureSwizzle::A); break;
+        default: return;
+    }
+    for (u8& to : viewSwizzle) to = channel;
+    flags |= Flag_Swizzle;
+    dirty |= Dirty_Texture;
+}
+
 void TextureSamplerData::Initialize(const TextureData& texture) {
     InitializeState();
     Show(texture);

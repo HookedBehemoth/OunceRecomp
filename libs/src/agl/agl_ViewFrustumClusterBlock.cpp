@@ -34,6 +34,22 @@ void ViewFrustumCluster::UpdateHeader(bool anyLights) {
     sizeZ = static_cast<u32>(BuildViewFrustumClusterHeader(params, anyLights, header));
 }
 
+void ViewFrustumCluster::BeginFrame(const sead::Frustum& viewFrustum) {
+    if ((flags & ViewFrustumClusterFlag::kGateMask) != ViewFrustumClusterFlag::kGateEnabled) return;
+    flags &= ~ViewFrustumClusterFlag::kGridEnabled;
+    if (NN_UTIL_HAS_ANY(viewFrustum.flags, sead::FrustumFlag::Perspective)) flags |= ViewFrustumClusterFlag::kGridEnabled;
+    if ((flags & ViewFrustumClusterFlag::kKeepsFrustum) == 0) {
+        const u64 vtable = frustum.engineVtable;
+        frustum = viewFrustum;
+        frustum.engineVtable = vtable;
+    }
+    for (u32 i = 0; i < counterCount; ++i) pCounters[i] = 0;
+    depthMinMm = 0xffffffffu;
+    depthMaxMm = 0;
+    indexBlock.FlipCopy();
+    flags |= ViewFrustumClusterFlag::kFrameBegun;
+}
+
 void ViewFrustumCluster::WriteBlock() {
     if ((flags & ViewFrustumClusterFlag::kGateMask) != ViewFrustumClusterFlag::kGateEnabled) return;
     flags &= ~ViewFrustumClusterFlag::kFrameMask;

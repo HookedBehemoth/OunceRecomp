@@ -48,7 +48,7 @@ void RenderPipeline::RunViewPhase(RmViewRecord& view, s32 index, u64 viewportVta
         shadowModule.BindViewSlots(view);
         break;
     case 3:
-        shadowModule.UpdateViewShadow(view);
+        shadowModule.WriteViewBlock(view);
         if (pLightPrePass != nullptr && pProbeOptions->lightPrePass == 1) {
             const RenderViewCamera* pCamera = view.pCameras;
             UpdateObject3100(pLightPrePass, view.viewSlot, pCamera, pCamera->frustum.projection, pCamera->frustum.offset,

@@ -27,6 +27,7 @@ extern const void* pBakeLightParamType;
 extern const void* pCubeQueryType;
 extern const void* const pCubeQueryTypeVtable[];
 extern const void* pTeraDrawerUnitType;
+extern const void* pTeraNormalMapType;
 extern const void* pModelUnitType;
 extern const void* const pModelUnitTypeVtable[];
 extern const void* pModelUnitBaseType;
@@ -36,6 +37,7 @@ extern const void* const pBakeLightResourceTypeVtable[];
 extern const void* pViewBlockOwnerType;
 extern const void* const pViewBlockOwnerTypeVtable[];
 extern const void* const pTeraDrawerUnitTypeVtable[];
+extern const void* const pTeraNormalMapTypeVtable[];
 extern const void* pRenderBufferType;
 extern const void* const pParamTypeVtable[];
 extern unsigned char pHolderVtable[];
@@ -100,6 +102,7 @@ extern unsigned char pDeviceDepthScale[];
 extern unsigned char pDeviceDepthOffset[];
 extern const void* pLayer3DType;
 extern const void* const pLayer3DTypeVtable[];
+extern const void* pDirectProjectionType;
 extern const void* pPerspectiveType;
 extern const void* const pPerspectiveTypeVtable[];
 /// The type static of the actor appearance component's parameter object (its class not known; the vtable is the one above)
@@ -245,10 +248,12 @@ extern unsigned char pEnvDirectionalLightVtable[];
 extern unsigned char pEnvAmbientLightVtable[];
 extern unsigned char pEnvHemisphereLightVtable[];
 extern unsigned char pEnvFogVtable[];
+extern unsigned char pEnvProjectorVtable[];
 extern unsigned char pEnvIndexDirectionalLight[];
 extern unsigned char pEnvIndexAmbientLight[];
 extern unsigned char pEnvIndexHemisphereLight[];
 extern unsigned char pEnvIndexFog[];
+extern unsigned char pEnvIndexProjector[];
 extern const s16* const pShadowEntryKind;
 extern const void* const pComputeListNames[];
 extern const f32 pCubeFaceBasis[][9];
@@ -283,6 +288,7 @@ struct Addresses {
     void* pShadowBias;   // LocalShadowManager::DrawBiasPerShape
     void* pDebugShapeDraw;   // the debug passes'
     void* pVfxBindFunction;   // the code that binds the engine's resources for an effect draw (gsys::BindVfxSystem)
+    void* pVfxNoBindFunction;   // ... of a new effect manager (gsys::BindNoVfxSystem)
     void* pScenePrepare;   // members of the scene that the pipeline's lists call
     void* pSceneBeforeWater;
     void* pScenePhase;

@@ -117,7 +117,7 @@ also has C++ virtual calls on objects of the game to convert (`ounce lint` count
 | `gsys::WorldEnv::Update` | `803ce120` | 4,120 | 9 | the value sources (`CreateEnvValueSource`, `UpdateEnvValueSources`), `DemoPaletteSource::Load`, the default parameters |
 | `gsys::RenderPipelineManager::BuildDrawQueues` | `800738e0` | 1,169 | 11 | `EnvObject`'s update and views, the frame job's listeners |
 | `gsys::ApplySceneRenderingMode` | `80ea2840` | 237 | 11 | `RmParamSet`, `RmShadowBoxList`, the stage's parameters |
-| `gsys::RenderPipeline::RunViewPhases` | `800766e0` | 281 | 16 | the view's update (`UpdateViewFlags`, `UpdateViewSlot`), `SunShadowModule::UpdateViewShadow`, the view items |
+| `gsys::RenderPipeline::RunViewPhases` | `800766e0` | 281 | 9 | the view's update (`UpdateViewFlags`, `UpdateViewSlot`), the view items |
 | `gsys::SunShadowModule::Init` | `809ccbc0` | 534 | 18 | the parts it makes (`ShadowMask`, `ScreenSpaceOcclusion`, the cascades), with the game's vtables |
 | `gsys::WorldEnv::Apply` | `803da7d0` | 5,272 | 19 | the sky's model parts, the scene's exposure and ambient, `DofSettings` |
 | `gsys::BakeStream::Update` | `8083fba0` | 1,771 | 24 | the bake files' queue, `ProbeStreamState`, `ProbeManager::LoadScene` |

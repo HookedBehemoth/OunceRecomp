@@ -31,6 +31,9 @@ struct ModelGroup;   // gsys_ModelGroup.h
 
 namespace tera {
 
+struct SceneFile;           // tera_SceneFile.h
+struct SceneFileResource;   // tera_SceneFile.h
+
 /// The binary16 floats of the terrain patch UV placements.
 using Float16 = nn::util::Float16;
 
@@ -311,6 +314,8 @@ struct Descriptor;
 // (tera::ResourceType::Create makes them in a descriptor's buffer), so its vtable's slots hold the game's functions: libs
 // calls them through the boundary, never as C++ virtual functions. (Its vtables are several and not labelled yet.)
 struct GUEST_CLASS() ResourceType {
+    // The object as the class of the type object, else null
+    GUEST_VIRTUAL(0x0) void* Cast(const void* pType);
     GUEST_VIRTUAL(0x10) void Destroy();
     GUEST_VIRTUAL(0x28) ResourceType* Clone(void* buffer, u32 size);
     // +0x30: the image of the CPU's copy
@@ -324,7 +329,7 @@ struct GUEST_CLASS() ResourceType {
     GUEST_VIRTUAL(0x58) u8 GetExtraVersion();                           // the extra data's in a file must be the same
     // +0x60: decodes a file's texels
     GUEST_VIRTUAL(0x60) bool DecodeTexels(void* out, const void* file, u32 fileSize, u32 size, const Descriptor* desc);
-    GUEST_VIRTUAL(0xa0) void ReadRecord(Resource* resource, const void* record);
+    GUEST_VIRTUAL(0xa0) void ReadRecord(Resource* resource, const SceneFileResource* record);
 
     // The engine's: the type of a name, made in a buffer
     GUEST_CALL() static ResourceType* Create(void* buffer, u32 size, const char* const& name);
@@ -518,11 +523,10 @@ struct GUEST_CLASS(vt_tera_drawer_unit) SceneView {
     u8 unk_56c[0x588 - 0x56c];
     const MaterialLayers* layers;  // +0x588
 
-    // Its virtuals +0x70 and +0x58 (the engine's)
-    void SetMaterialCount(u32 count);
+    GUEST_VIRTUAL(0x70) void SetMaterialCount(u32 count);
     /// Its sampler of the index (the drawer's: its +0x40 array; 0: the materials' texture)
     GUEST_VIRTUAL(0x50) agl::TextureSamplerData* GetSampler(s32 index);
-    const MaterialTextureRef* GetMaterialTexture(u32 index);
+    GUEST_VIRTUAL(0x58) const MaterialTextureRef* GetMaterialTexture(u32 index);
     /// The run-time cast (sead's RuntimeTypeInfo): the view itself when it is of the class of the type object, else null
     GUEST_VIRTUAL(0x0) void* Cast(const void* pType) const;
 };
@@ -695,6 +699,9 @@ struct Scene {
     void UpdateMaterials();
     // Takes all nodes away
     GUEST_REPLACE() void Unload();
+    // A scene's file (.tscb) in place of the scene's: its nodes and what they need are the heap's. isPrepared: the folder
+    // has no variables to put in, and the second folder's textures are marked already
+    GUEST_REPLACE() bool Load(sead::Heap* heap, SceneFile& file, u32 size, const char* const& folder, bool isPrepared);
     // The tree's root, with the node table and the list by serial
     void SetRoot(Node* newRoot, u32 maxLevel);
     void UpdateNodeTable();

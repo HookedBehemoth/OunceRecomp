@@ -48,6 +48,11 @@ FileDevice* FileDevice::TryOpen(FileHandle* pHandle, const SafeString& path, s32
     return pDevice;
 }
 
+bool FileDevice::TryIsExistFile(bool* pIsExist, const SafeString& path) {
+    if (pIsExist == nullptr || (isAvailable & 1) == 0) return false;
+    return DoIsExistFile(pIsExist, path);
+}
+
 bool FileDevice::TryRead(u32* pReadSize, FileHandle* pHandle, u8* pBuffer, u32 size) {
     if (isAvailable != 1) return false;
     const bool isMatch = IsMatchDevice(pHandle);

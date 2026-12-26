@@ -1,3 +1,4 @@
+#include "gsys/gsys_Env.h"
 #include "gsys/gsys_ModelViews.h"
 #include "agl/agl_DynamicTextureAllocator.h"
 #include "engine/engine_Calls.h"
@@ -618,13 +619,13 @@ const ModelUnit* ResourceSlot::GetLoadedUnit() const {
 }
 
 /// The scene's LOD rule: the gates, then the screen-size rule or the distance rule.
-s32 EvalSceneLodRule(InstanceViewRecord& rec, const LodQuery& query) {
+s32 SceneLodSettings::CalcLod(InstanceViewRecord& rec, const LodQuery& query) const {
     s32 lod = query.minLod;
-    const SceneLodSettings& scene = *query.pOwner;
+    const RmScene& scene = static_cast<const RmScene&>(*this);
 
     const s32 last = query.lodCount - 1;
     if (last == 0) return lod;
-    if (scene.lodFlags & SceneLodFlag::KeepStartLod) return lod;
+    if (NN_UTIL_HAS_ANY(scene.lodFlags, EnvLodFlag::KeepStartLod)) return lod;
     const u32 mask = rec.visibilityMask;
     if ((mask & (LodViewMask::View | LodViewMask::Cascade0)) == 0) return last;
     if ((query.occluderBits & LodOccluderTestBits) != 0 && !(mask & LodViewMask::Cascade0)) return last;
@@ -635,10 +636,10 @@ s32 EvalSceneLodRule(InstanceViewRecord& rec, const LodQuery& query) {
 
     bool forceLast = false;
     switch (params.kind) {
-        case ModelLodKind::Kind0: forceLast = (scene.forcedMaxKinds & SceneLodFlag::ForceKind0) != 0; break;
-        case ModelLodKind::Kind1: forceLast = (scene.forcedMaxKinds & SceneLodFlag::ForceKind1) != 0; break;
-        case ModelLodKind::Kind2: forceLast = (scene.forcedMaxKinds & SceneLodFlag::ForceKind2) != 0; break;
-        case ModelLodKind::Kind3: forceLast = (scene.forcedMaxKinds & SceneLodFlag::ForceKind3) != 0; break;
+        case ModelLodKind::Kind0: forceLast = NN_UTIL_HAS_ANY(scene.envFlags, EnvFlag::LastLodOfKind0); break;
+        case ModelLodKind::Kind1: forceLast = NN_UTIL_HAS_ANY(scene.envFlags, EnvFlag::LastLodOfKind1); break;
+        case ModelLodKind::Kind2: forceLast = NN_UTIL_HAS_ANY(scene.envFlags, EnvFlag::LastLodOfKind2); break;
+        case ModelLodKind::Kind3: forceLast = NN_UTIL_HAS_ANY(scene.envFlags, EnvFlag::LastLodOfKind3); break;
         default: break;
     }
     if (forceLast) return query.lodCount;
@@ -649,15 +650,15 @@ s32 EvalSceneLodRule(InstanceViewRecord& rec, const LodQuery& query) {
 
     // the screen-size rule: the first LOD whose allowed deviation still projects below the screen size
     const s32 kind = static_cast<s8>(params.kind);
-    if (kind != ModelLodKind::Kind3 && (scene.renderFlags & SceneLodFlag::ScreenSizeRule) != 0 &&
+    if (kind != ModelLodKind::Kind3 && NN_UTIL_HAS_ANY(scene.renderFlags, EnvRenderFlag::LodByScreenSize) &&
         !(params.maxDeviation[0] < 0.0f || nn::util::math::isnan(params.maxDeviation[0]))) {
         const f32 screenSize = rec.screenSize;
         if (screenSize > 1.0f) return lod;
         const f32 kindFactor =
-            static_cast<u32>(kind) < ModelLodKind::Count ? scene.kindSizeFactor[kind] : scene.kindSizeFactor[0];
-        const f32 height = (params.flags & ModelInfoFlag::Handheld1080) ? 1080.0f : scene.screenHeight;
+            static_cast<u32>(kind) < ModelLodKind::Count ? scene.lodKindSizeFactors[kind] : scene.lodKindSizeFactors[0];
+        const f32 height = (params.flags & ModelInfoFlag::Handheld1080) ? 1080.0f : scene.lodReferenceHeight;
         if (lod >= last) return last;
-        const f32 size = (height * screenSize) / (kindFactor * scene.screenScale);
+        const f32 size = (height * screenSize) / (kindFactor * scene.lodScreenScale);
         const f32 diameter = query.pSphere[3] + query.pSphere[3];
         for (; lod != last; ++lod) {
             const u32 k = static_cast<u32>(lod);
@@ -669,22 +670,22 @@ s32 EvalSceneLodRule(InstanceViewRecord& rec, const LodQuery& query) {
     }
 
     // the distance rule: a ramp from the table's start distance to the scene's limit
-    if (scene.forcedMaxKinds & SceneLodFlag::ForceKind3) return query.lodCount;
+    if (NN_UTIL_HAS_ANY(scene.envFlags, EnvFlag::LastLodOfKind3)) return query.lodCount;
     const f32 distance = query.pLodTable->distance;
     const f32 ramp = distance * kDistanceRampScale - 1.0f;
-    const f32 start = params.startCoefficient * scene.startScale - 1.0f;
+    const f32 start = params.startCoefficient * scene.lodStartDistCoef - 1.0f;
     const f32 weight = ramp < 0.0f ? 1.0f : 1.0f - (ramp > 1.0f ? 1.0f : ramp);
     const f32 depth = (weight * start + 1.0f) * distance + rec.viewDepth;
 
-    const game::gfx::ModelLodParam& param = *scene.pParams->pModelLodParam;
-    f32 limit = scene.distanceLimit;
-    if ((params.flags & ModelInfoFlag::FovyRule) && scene.fovy != 0.0f) {
+    const game::gfx::ModelLodParam& param = *scene.pLodParamResource->pParam;
+    f32 limit = scene.lodDistanceLimit;
+    if ((params.flags & ModelInfoFlag::FovyRule) && scene.lodFovy != 0.0f) {
         // (the engine reads the inherited static offset twice: once into the limit, once into the offset)
         const f32 offsetLimit =
-            scene.distanceOffset + limit + param.StaticOffset();
-        const f32 offset = param.StaticOffset() + scene.distanceOffset;
+            scene.lodDistanceOffset + limit + param.StaticOffset();
+        const f32 offset = param.StaticOffset() + scene.lodDistanceOffset;
         const f32 fovyScale = param.FovyScaleForNoraml();
-        limit = (fovyScale * offsetLimit) / scene.fovy - offset;
+        limit = (fovyScale * offsetLimit) / scene.lodFovy - offset;
     }
     if (depth > limit) return lod;
 

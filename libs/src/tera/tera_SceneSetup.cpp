@@ -1,4 +1,5 @@
 #include "nn/util/util_MinMax.h"
+#include "gsys/gsys_Env.h"
 #include "tera/tera_SceneSetup.h"
 
 #include <cstring>
@@ -83,7 +84,7 @@ void GameSceneSetup::Apply(Scene& scene) const {
     scene.SetHeightRange(scene.height_hi - scene.height_lo);
     scene.SetOffset(component->settings.actor->GetTerrainPosition());
     scene.ResetViews(false);
-    SceneViewSetup(&scene, GetViewSetupMode());
+    SceneViewSetup(&scene, gsys::s_pEnvPlayer->takesOtherLodOffset == 0 ? 1 : 0);
 
     scene.flags |= static_cast<u32>(SceneFlag::kClassify);
     constexpr u8 kCascades = static_cast<u8>(TerrainSceneFlag::kCascades);

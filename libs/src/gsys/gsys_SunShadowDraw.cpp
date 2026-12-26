@@ -141,7 +141,7 @@ void AllocateSunShadowTarget(SunShadowTarget* pTarget, agl::JobHolder* pHolder, 
     target.flags = (target.flags & ~ShadowTargetFlag::Dirty) | static_cast<ShadowTargetFlag>(target.viewOverride);
 
     SetTexture(target.depthTarget, *pTexture);
-    target.depthView.ApplyTextureData(*pTexture);
+    target.depthView.Show(*pTexture);
     if (NN_UTIL_HAS_ANY(target.flags, ShadowTargetFlag::Reduced)) {
         agl::AllocateReducedShadow(&GetReduced(target), holder, pTexture, 1);
     }
@@ -152,11 +152,7 @@ void ShadowCascadeCallback::Invoke(ShadowCascadeArg* pArg) const {
         engine::Invoke(this, pArg);
         return;
     }
-    const auto& module = *static_cast<const SunShadowModule*>(pModule);
-    if ((module.cascadeEnable >> (pArg->cascade & 31) & 1) == 0) return;
-    const u32 worker = engine::WorkerIndex();
-    const ShadowPassSlot& slot = module.pPassSlots[worker < module.passSlotCount ? worker : 0u];
-    CallPassJobs(*slot.pView, *reinterpret_cast<agl::DrawHolder*>(pArg->pHolder), static_cast<u32>(pArg->cascade + 1));
+    static_cast<SunShadowModule*>(const_cast<void*>(pModule))->CallCascadeJobs(pArg);
 }
 
 s32 ShadowEntryObject::GetBoundKind() { return *engine::pShadowEntryKind; }

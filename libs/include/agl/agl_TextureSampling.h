@@ -54,6 +54,8 @@ struct TextureSamplerData : TextureData {
     void InitializeState();
     /// A new sampler of the texture: its first state, then the texture shown
     GUEST_REPLACE() void Initialize(const TextureData& texture);
+    /// Every channel reads one channel of the texture (1 to 4), or (0) each its own; another number changes nothing
+    void SetSwizzle(s32 source);
     /// Samples the texture
     GUEST_REPLACE() void Show(const TextureData& texture);
     /// A new half-float RGBA 2D texture of the size with every level down to 1x1, on a block of its own of the heap,

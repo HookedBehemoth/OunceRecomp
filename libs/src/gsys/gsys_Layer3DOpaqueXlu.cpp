@@ -268,9 +268,7 @@ void OpaqueXluStep::DrawSnapshotModels() {
 
 void OpaqueXluStep::SetStaticShadowTexture() {
     if (!NN_UTIL_HAS_ANY(shadow.flags, SunShadowModuleFlag::StaticDepthShadow) || shadow.pParam->staticDepthShadow != 1) return;
-    for (s32 i = 0; i < 3; ++i) {
-        if (shadow.staticShadowBoxMin[i] > shadow.staticShadowBoxMax[i]) return;
-    }
+    if (shadow.staticShadowBox.IsUndef()) return;
     view.SetTexture(kSlot_StaticShadow, &shadow.staticShadowDraw.sampler);
 }
 

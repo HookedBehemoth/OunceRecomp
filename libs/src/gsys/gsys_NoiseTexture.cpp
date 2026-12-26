@@ -18,28 +18,10 @@ const nn::util::Float3 kOne = {1.0f, 1.0f, 1.0f};
 
 }  // namespace
 
-void ShadowTextureSampler::SetSwizzle(s32 source) {
-    u8 channel = 0;
-    switch (source) {
-        case 0:
-            flags &= static_cast<u8>(~Flag_Swizzle);
-            dirty |= Dirty_Texture;
-            return;
-        case 1: channel = ShadowTextureChannel::Red; break;
-        case 2: channel = ShadowTextureChannel::Green; break;
-        case 3: channel = ShadowTextureChannel::Blue; break;
-        case 4: channel = ShadowTextureChannel::Alpha; break;
-        default: return;
-    }
-    for (u8& to : viewSwizzle) to = channel;
-    flags |= Flag_Swizzle;
-    dirty |= Dirty_Texture;
-}
-
 NoiseTexture::NoiseTexture() {
     texture.format = static_cast<agl::TextureFormat>(kTextureCreatedFlags & 0xff);
     texture.maxLevels = static_cast<u8>((kTextureCreatedFlags >> 8) & 0xff);
-    sampler.Construct();
+    sampler.InitializeState();
     dirty = Dirty_Parameter;
 
     coordScale.initializeParameter("coord_scale", "座標系のスケール", "", this);
@@ -68,7 +50,7 @@ void NoiseTexture::CreateVolume(s32 format, const NoiseTextureSize& size, bool m
     memory = agl::NewGPUMemBlock(desc);
     CreateTexture(texture, memory, 0);
 
-    sampler.ApplyTextureData(texture);
+    sampler.Show(texture);
     sampler.SetWrap(ShadowSamplerWrap::Repeat);
     sampler.SetFilter(ShadowSamplerFilter::Value1, ShadowSamplerFilter::Value1, mipFilter);
     if (!mips) {
@@ -115,7 +97,7 @@ GradientNoiseTexture::GradientNoiseTexture() {
 NoiseTextureEntry::NoiseTextureEntry() {
     compressed.format = static_cast<agl::TextureFormat>(kTextureCreatedFlags & 0xff);
     compressed.maxLevels = static_cast<u8>((kTextureCreatedFlags >> 8) & 0xff);
-    sampler.Construct();
+    sampler.InitializeState();
 }
 
 void NoiseTextureEntry::CreateCompressed(sead::Heap* pHeap) {
@@ -144,7 +126,7 @@ void NoiseTextureEntry::CreateCompressed(sead::Heap* pHeap) {
     CreateTexture(compressed, memory, 0);
 
     sampler.SetWrap(ShadowSamplerWrap::Repeat);
-    sampler.ApplyTextureData(compressed);
+    sampler.Show(compressed);
 }
 
 void NoiseTextureSet::Create(sead::Heap* pHeap) {

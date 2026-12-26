@@ -166,7 +166,6 @@ vt_gpu_mem_block	84baa028	2	-	-
 vt_movie_renderer	84c85aa0	4	-	-
 vt_model_event_handler	84c30448	3	-	-
 vt_model_event_delegate	84c7cff8	3	0x20	f_83b0a4e0
-vt_scene_lod_owner	84babc00	5	-	-
 vt_gpu_pool_heap	84c1ab20	11	-	-
 vt_gpu_pool_heap_fixed	84c1abe8	11	-	-
 vt_gpu_pool_heap_ranged	84c1ac50	11	-	-

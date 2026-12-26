@@ -33,7 +33,7 @@ sead::Frustum MakeUnitViewFrustum() {
 }  // namespace
 
 // (the environment update's, which the test does not run)
-void agl::BeginViewFrustumClusterFrame(ViewFrustumCluster&, const sead::Frustum&) {}
+void agl::ViewFrustumCluster::BeginFrame(const sead::Frustum&) {}
 void agl::ViewFrustumCluster::WriteBlock() {}
 void agl::env::CubeViewArray::SetViewCamera(u32, const nn::util::MatrixRowMajor4x3f&, sead::Projection&,
                                             const nn::util::MatrixRowMajor4x3f&, const u64*) {}
@@ -41,11 +41,6 @@ void agl::env::CubeViewArray::WriteViewPool(u32, ViewCamera*, const nn::util::Ma
 bool gsys::ResourceReleaseFilter::Accepts(const GameBancParamResource*) const { return false; }
 const char* agl::utl::ParameterObjHeader::GetTypeName() const { return nullptr; }
 s32 gsys::NamedFlagObject::GetReadyCount() const { return 0; }
-s32 gsys::RegisterView(agl::RenderManager&, const ShadowViewDescriptor&, const void*, const vk::TextureView*, const char*, u32) { return -1; }
-const gsys::ShadowViewSource& gsys::GetSampledViewSource() {
-    static const ShadowViewSource source;
-    return source;
-}
 
 const gsys::NamedCamera* gsys::FindNamedCamera(const CameraManager&, const char*) {
     static const sead::LookAtCamera kCamera({1.5f, 2.0f, 1.5f}, {1.5f, 2.0f, -10.0f}, {0.0f, 1.0f, 0.0f});

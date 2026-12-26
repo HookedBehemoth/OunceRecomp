@@ -5,22 +5,31 @@
 #include "agl/agl_RenderTarget.h"
 #include "agl/agl_TextureSampling.h"
 #include "gsys/gsys_SunShadow.h"
+#include "gsys/gsys_View.h"
 
 // The shadow pre-pass: the sun's shadow of every pixel of the view, drawn into a picture of its own
 
 namespace gsys {
 
+struct RenderPassConfig;
+
 /// What a view's pre-pass is drawn with
 struct ShadowPrepassValues {
     nn::util::MatrixRowMajor4x4f cascades[3] = {};   // +0x000: from the view to the cascades' maps
-    u8 reserved0c0[0x10] = {};
+    nn::util::Float4 direction = {};                 // +0x0c0: the light's in the view's space, w 0
     f32 splits[3] = {};                              // +0x0d0: the cascades' far distances
     u8 reserved0dc[4] = {};
     f32 mapTexelSize[2] = {};                        // +0x0e0
-    u8 reserved0e8[0x18] = {};
+    f32 dynamicFadeStart = 0.0f;                     // +0x0e8: the distance from which the cascades' shadow fades
+    f32 dynamicFadeScale = 0.0f;                     // +0x0ec: 1 over the fade's length
+    f32 faceNormalBias = 0.0f;                       // +0x0f0
+    f32 normal2ShadowRatio = 0.0f;                   // +0x0f4
+    f32 normal2ShadowMul = 0.0f;                     // +0x0f8
+    f32 pcfWidth = 0.0f;                             // +0x0fc
     nn::util::MatrixRowMajor4x4f staticShadow = {};  // +0x100: from the view to the static shadow's map
     f32 staticEsmExponent = 0.0f;                    // +0x140
-    u8 reserved144[8] = {};
+    f32 staticFadeStart = 0.0f;                      // +0x144
+    f32 staticFadeScale = 0.0f;                      // +0x148
     f32 staticShadowBias = 0.0f;                     // +0x14c
     u8 reserved150[0x160] = {};
 };
@@ -30,11 +39,10 @@ static_assert(NN_OFFSETOF(ShadowPrepassValues, staticShadow) == 0x100);
 static_assert(NN_OFFSETOF(ShadowPrepassValues, staticShadowBias) == 0x14c);
 static_assert(sizeof(ShadowPrepassValues) == 0x2b0);
 
-/// More of them (what they mean is not known)
+/// More of them
 struct ShadowPrepassMoreValues {
-    u8 reserved000[4] = {};
-    f32 unk004 = 0.0f;   // +0x004: taken when the receiver has none
-    u8 reserved008[0x238] = {};
+    ViewBlockFrustum frustum = {};
+    u8 reserved224[0x1c] = {};
 };
 static_assert(sizeof(ShadowPrepassMoreValues) == 0x240);
 
@@ -70,7 +78,7 @@ struct ShadowPrepassRecord {
     u32 options = 0;                              // +0xf4c: what the textures were made with
     agl::TextureSamplerData* pSsOcclusion = nullptr;   // +0xf50
     agl::TextureSamplerData* pEdgeAdjust = nullptr;    // +0xf58
-    u8 reservedf60[0x30] = {};
+    nn::util::MatrixRowMajor4x3f worldToView = {};     // +0xf60
     nn::util::MatrixRowMajor4x3f viewToWorld = {};     // +0xf90
     f32 scale = 0.0f;                             // +0xfc0: of the size
     nn::util::Float3 direction = {};              // +0xfc4: the light's
@@ -175,6 +183,8 @@ struct ReceiverWithMode : LightDirectionReceiver {
     /// The frame's textures of the light's direction, with their samplers and targets
     /// @return the buffer of the main one; null when off
     GUEST_REPLACE() agl::RenderBuffer* AllocateTextures(agl::DrawHolder& holder, u32 viewSlot, u32 width, u32 height);
+    /// What the pre-pass is told of the view: its frustum, the light in its space, the fades
+    void BindView(u32 viewSlot, const sead::Frustum& frustum);
     ShadowPrepassRecord& GetRecord(u32 viewSlot) const {
         return reinterpret_cast<ShadowPrepassRecord&>(pRecords[viewSlot < recordCount ? viewSlot : 0]);
     }

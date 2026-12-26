@@ -119,8 +119,8 @@ void VfxManager::CallBindFunction(nn::vfx::CameraBlock& cb) {
         ResetGeometryModeIfNeeded(cb, [](VfxGfxContext& gfx) {
             nn::gfx::CommandBuffer(gfx.commandBuffer.GetNativeCommandBuffer()).SetGeometryMode(0);
         });
-    } else if (pBindFunction == BindNoVfxSystem) {
-        BindNoVfxSystem(pSystem, cb);   // (a manager libs made: VfxManager::Init)
+    } else if (pBind == engine::addresses.pVfxNoBindFunction) {
+        BindNoVfxSystem(pSystem, cb);
     } else {
         CallVfxBind(engine::GuestCode{reinterpret_cast<u64>(pBind)}, pSystem, cb);   // the game's
     }

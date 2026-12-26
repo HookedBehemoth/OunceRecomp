@@ -3,11 +3,6 @@
 #include "nn/util/util_EnumFlags.h"
 #include "tera/tera_Height.h"
 
-namespace gsys {
-struct ResourceReleaseQueue;
-struct StageParamOwner;
-}  // namespace gsys
-
 namespace tera {
 
 // The game's parts the terrain's place comes from: an actor, or what it rides on.
@@ -76,10 +71,6 @@ struct TerrainComponent {
     void Calc();
     /// The w of its models' ns_param_color0: a fixed one of the terrain's manager, else by the game data
     GUEST_REPLACE() void UpdateColourWeight();
-
-    // (the engine's)
-    static gsys::StageParamOwner* s_pStage;
-    static gsys::ResourceReleaseQueue* s_pReleaseQueue;
 };
 static_assert(NN_OFFSETOF(TerrainComponent, colour_weight) == 0x28);
 static_assert(NN_OFFSETOF(TerrainComponent, scene) == 0x38);
@@ -94,7 +85,7 @@ struct GameSceneSetup {
     const char* const* name;                 // +0x10: the terrain's
     const u32* child_ascend_second;          // +0x18
 
-    void Apply(Scene& scene) const;
+    GUEST_REPLACE() void Apply(Scene& scene) const;
 };
 static_assert(NN_OFFSETOF(GameSceneSetup, component) == 0x08);
 static_assert(NN_OFFSETOF(GameSceneSetup, child_ascend_second) == 0x18);

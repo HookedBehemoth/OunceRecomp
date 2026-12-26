@@ -57,7 +57,7 @@ void RenderPipeline::UpdateViewBias(RmViewRecord& view) {
     SetFlag(view.flags, RmViewRecord::Flag_SamplesPassedQuery, (pOptions->samplesPassedQuery & 1) != 0);
     SetFlag(view.flags, RmViewRecord::Flag_ForwardSoftEdgeForceBlend, (pOptions->forwardSoftEdgeForceBlend & 1) != 0);
     if (pSnapshot != nullptr && pOptions->snapShot == 1) {
-        SetCameraView(view, 4, pSnapshot->view, pSnapshot->projection, pSnapshot->view, GetCameraViewUserData());
+        SetCameraView(view, 4, pSnapshot->view, sead::ProjectionRoot::Of(pSnapshot->projection), pSnapshot->view, &NoCameraViewUserData);
     }
 
     for (s32 i = 0; i < 6; ++i) view.splitDistances[i] = pOptions->polygonOffsets[i].value;

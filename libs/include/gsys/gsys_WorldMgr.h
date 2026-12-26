@@ -129,8 +129,8 @@ struct WorldMgr {
     /// Once a frame, in a job (DEVIATION(world-freeze))
     GUEST_REPLACE() void Update(const WorldMgrFrame& frame);
 
-    /// f_8083b100: takes the world the stage names, the default one when it names none
-    void SelectStageWorld(const GameBancParamResource* const& stage);
+    /// Takes the world the stage names, the default one when it names none
+    GUEST_REPLACE() void SelectStageWorld(const GameBancParamResource* const& stage);
 
     /// Loads the world parameter of a name when it changes; true: the event has another world in its place
     GUEST_CALL() bool SelectWorldParam(const char* const& name);

@@ -65,7 +65,4 @@ const PassKeyRecord* FindPassKeyRecord(const RenderQueue& queue, const RenderPas
 
 u32 CalcPassKeyChecksum(const RenderPassKey& key);
 
-// Draws a pass by its key: the jobs recorded for the key in call order, else the inline draw.
-void DrawPassByKey(RmViewRecord& pass, agl::JobHolder& holder, const PassCallKey& key);
-
 }  // namespace gsys

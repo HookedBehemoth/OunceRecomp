@@ -42,6 +42,7 @@ IMAGE_ALIAS(0x84c07b30, ui2d::pWholePictureScreenVirtuals3);
 /* ---- the game's globals */
 IMAGE_FN(0x831e5d50, f_draw_bias_per_shape);             /* the same, taken at 0x80256610 */
 IMAGE_FN(0x83613d40, f_debug_shape_draw);                /* the same, taken at 0x8027e50c */
+IMAGE_FN(0x836d35d0, f_vfx_manager_bind_default);        /* the bind function of a new effect manager */
 IMAGE_FN(0x80664580, f_vfx_gsys_bind);                   /* the effects' bind function, compared with at 0x8027ca90 */
 IMAGE_FN(0x806ae3a0, f_gsys_LocalShadowManager_DrawStaticBiasPerShape);              /* a pass key's delegate, taken at 0x80664000 */
 IMAGE_FN(0x802910a0, f_pass_vegetation_compute);   /* members of the scene, registered with the pipeline's lists by gfx_module_init_register */
@@ -50,7 +51,7 @@ IMAGE_FN(0x806602e0, f_gsys_ColorCopyPass_DrawScenePhase);
 IMAGE_FN(0x802740c0, f_pass_vrs_bilateral);
 IMAGE_FN(0x80697370, f_pass_copy_color_buffer);
 /* what libs compares function objects and virtual functions with (engine_Calls.h Addresses) */
-IMAGE_FN(0x80668820, f_sun_shadow_cascade_job_call);
+IMAGE_FN(0x80668820, f_gsys_SunShadowModule_CallCascadeJobs);
 IMAGE_FN(0x831f4480, f_observer_nothing);
 IMAGE_FN(0x836d30a0, f_vfx_nothing_a);
 IMAGE_FN(0x80eba8e0, f_vfx_nothing_b);
@@ -199,6 +200,8 @@ IMAGE_ALIAS(0x849946e0, engine::pModelUnitBaseTypeVtable);
 IMAGE_FN(0x814fb980, f_g3d_play_policy_onetime);   /* engine::addresses.pPlayPolicyOnetime */
 IMAGE_FN(0x814fb9a0, f_g3d_play_policy_loop);   /* engine::addresses.pPlayPolicyLoop */
 IMAGE_ALIAS(0x84bfbe30, engine::pTeraDrawerUnitTypeVtable);
+IMAGE_ALIAS(0x84eb0b20, engine::pTeraNormalMapType);
+IMAGE_ALIAS(0x84c77090, engine::pTeraNormalMapTypeVtable);
 IMAGE_ALIAS(0x849a5638, engine::pCubeQueryTypeVtable);
 IMAGE_ALIAS(0x84e492e8, engine::pBakeLightResourceType);      /* the bake light file's resource class's description (GOT slot 0x84ca5840) */
 IMAGE_ALIAS(0x84b38c40, engine::pBakeLightResourceTypeVtable);   /* its table (GOT slot 0x84ca2ac0) */
@@ -297,6 +300,7 @@ IMAGE_ALIAS(0x84e41c50, pp::ComponentListBase::s_pType);
 IMAGE_ALIAS(0x84e5d030, engine::pBakeLightParamType);
 IMAGE_ALIAS(0x84e4ca70, engine::pLayer3DType);
 IMAGE_ALIAS(0x84b682a0, engine::pLayer3DTypeVtable);
+IMAGE_ALIAS(0x84e9f6f0, engine::pDirectProjectionType);
 IMAGE_ALIAS(0x84dffa70, engine::pPerspectiveType);
 IMAGE_ALIAS(0x849df440, engine::pPerspectiveTypeVtable);
 IMAGE_ALIAS(0x84eb7dd8, gsys::s_pConsoleMode);
@@ -526,6 +530,8 @@ IMAGE_ALIAS(0x84ea1ad0, engine::pEnvIndexDirectionalLight);
 IMAGE_ALIAS(0x84ea1ac0, engine::pEnvIndexAmbientLight);
 IMAGE_ALIAS(0x84ea1ac8, engine::pEnvIndexHemisphereLight);
 IMAGE_ALIAS(0x84ea1ab8, engine::pEnvIndexFog);
+IMAGE_ALIAS(0x84c21470, engine::pEnvProjectorVtable);
+IMAGE_ALIAS(0x84ea1b30, engine::pEnvIndexProjector);
 IMAGE_ALIAS(0x84ea2678, engine::pShadowEntryKind);
 IMAGE_ALIAS(0x84ea2848, gsys::s_SharedLocations);
 IMAGE_ALIAS(0x84ea2de0, gsys::s_pSystemTask);
@@ -587,6 +593,10 @@ IMAGE_ALIAS(0x84c36cb0, gsys::s_DisplaySettingsVirtuals);
 IMAGE_ALIAS(0x84c36cd0, gsys::s_FrameSizeListenerVirtuals);
 IMAGE_ALIAS(0x84c36d20, gsys::s_ModeListenerVirtuals);
 IMAGE_ALIAS(0x84ea2ea8, gsys::s_pVfxManager);
+IMAGE_ALIAS(0x84c370b0, gsys::s_VfxManagerVirtuals);
+IMAGE_ALIAS(0x84d630b8, gsys::s_VfxManagerConfig);
+IMAGE_ALIAS(0x83dae701, gsys::VfxManagerName);
+IMAGE_ALIAS(0x849a1930, gsys::DefaultWorldName);
 IMAGE_ALIAS(0x84eb3030, gsys::s_pVfxGsysDefaults);
 IMAGE_ALIAS(0x84994a90, game::s_ProcLinkVtable);       /* the links' vtable 0x84994a80, its address point */
 IMAGE_ALIAS(0x84994b20, game::s_ProcLinkBaseVtable);   /* the base link's address point */

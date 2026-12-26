@@ -223,7 +223,7 @@ void CameraComponent::PlaceActor(const MatrixRowMajor4x3f& view) const {
 }
 
 void CameraComponent::SetLens() const {
-    auto& projection = *static_cast<sead::PerspectiveProjection*>(const_cast<sead::Projection*>(pCamera->pProjection));
+    auto& projection = reinterpret_cast<sead::PerspectiveProjection&>(const_cast<sead::ProjectionRoot&>(*pCamera->pProjection));
     projection.SetLens(nearZ, farZ, ounce::GetCameraFovy(fovy), ounce::GetCameraRatio(aspect), offset);
 }
 

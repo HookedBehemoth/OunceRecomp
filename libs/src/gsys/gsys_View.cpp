@@ -181,7 +181,9 @@ void WriteDepth(const agl::UniformBlock& block, const sead::Frustum& f, bool ran
     depth.invTanHalfFovy = 1.0f / tan;
 }
 
-void WriteFrustum(const agl::UniformBlock& block, const sead::Frustum& f) {
+}  // namespace
+
+void WriteViewFrustum(const sead::Frustum& f, ViewBlockFrustum& fr) {
     const auto& proj = f.projection.m;
     const f32 n = f.nearZ, fa = f.farZ, aspect = f.aspect, tan = f.tanHalfFovy;
     const f32 range = fa - n;
@@ -191,7 +193,6 @@ void WriteFrustum(const agl::UniformBlock& block, const sead::Frustum& f) {
     const bool swapped = NN_UTIL_HAS_ANY(f.flags, sead::FrustumFlag::ProjectionSign);
     const f32 clipOne = f.depthRangeZeroToOne > 1 ? 0.0f : 1.0f;
     const f32 clipMinusOne = f.depthRangeZeroToOne != 0 ? 0.0f : -1.0f;
-    ViewBlockFrustum& fr = *MemberOf<ViewBlockFrustum>(block, ViewBlockFrustumMember);
     fr.nearZ = n;
     fr.farZ = fa;
     fr.aspect = aspect;
@@ -206,7 +207,6 @@ void WriteFrustum(const agl::UniformBlock& block, const sead::Frustum& f) {
     fr.tanHalfFovyX = tanX;
     fr.tanHalfFovy = tan;
     fr.fovy = f.fovy;
-    fr.one = 1.0f;
     fr.view = f.view;
     fr.inverseView = f.inverseView;
     fr.projection = f.projection;
@@ -220,7 +220,6 @@ void WriteFrustum(const agl::UniformBlock& block, const sead::Frustum& f) {
     fr.screenToViewScaleY = tan + tan;
     fr.screenToViewOffsetX = tanX + 0.5f * proj[0][2] * tanX * -2.0f;
     fr.screenToViewOffsetY = tan + tan * -0.5f * proj[1][2] * 2.0f;
-    fr.heightRatio = 0.5625f;
     fr.invTanHalfFovyX = 1.0f / tanX;
     fr.invTanHalfFovy = 1.0f / tan;
     fr.depthDirection = swapped ? -1.0f : 1.0f;
@@ -232,6 +231,8 @@ void WriteFrustum(const agl::UniformBlock& block, const sead::Frustum& f) {
     fr.clipMax = swapped ? clipMinusOne : clipOne;
     fr.nearTimesFar = fa * n;
 }
+
+namespace {
 
 void WriteUserData(const agl::UniformBlock& block, u64 userData) {
     ViewBlockUserData& user = *MemberOf<ViewBlockUserData>(block, ViewBlockUserDataMember);
@@ -252,7 +253,10 @@ void WriteViewCameraMembers(const RenderViewCamera& camera, const nn::util::Matr
     WriteMatrices(camera.viewBlock, view, projection);
     WriteViewFlags(camera.viewBlock, pipelineViewMask & nn::util::ToUnderlying(camera.viewFlags), camera.viewParam);
     WriteDepth(camera.viewBlock, depthFrustum, rangeFlagSet);
-    WriteFrustum(camera.viewBlock, camera.frustum);
+    ViewBlockFrustum& frustum = *MemberOf<ViewBlockFrustum>(camera.viewBlock, ViewBlockFrustumMember);
+    WriteViewFrustum(camera.frustum, frustum);
+    frustum.one = 1.0f;
+    frustum.heightRatio = 0.5625f;
     WriteUserData(camera.viewBlock, camera.userData);
 }
 

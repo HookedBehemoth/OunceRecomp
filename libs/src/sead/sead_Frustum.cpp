@@ -1,5 +1,6 @@
 #include "sead/sead_Frustum.h"
 
+#include "agl/agl_OcclusionDepth.h"
 #include "engine/engine_Calls.h"
 #include "nn/util/util_Arithmetic.h"
 #include "nn/util/util_Matrix.h"
@@ -122,9 +123,23 @@ void Frustum::ComputeOrthoCorners(const nn::util::MatrixRowMajor4x4f& invProj, D
     sidePlanes[3] = MakeSidePlane(nearCorners[3], nearCorners[0], farCorners[3]);
 }
 
-void Frustum::Set(const nn::util::MatrixRowMajor4x3f& cameraView, Projection& proj, DepthMode globalDepthMode) {
+void Frustum::Set(const nn::util::MatrixRowMajor4x3f& cameraView, ProjectionRoot& proj) {
     SetView(cameraView);
-    SetProjection(proj, globalDepthMode);
+    SetProjection(proj);
+}
+
+void Frustum::SetProjection(ProjectionRoot& proj) {
+    void* pDirect = proj.Cast(engine::MakeTypeObject(engine::pDirectProjectionType, engine::pPerspectiveTypeVtable));
+    if (pDirect != nullptr) {
+        static_cast<DirectProjection*>(pDirect)->DirectProjection::UpdateAttributesForDirectProjection(agl::GetGraphicsDepthMode());
+    }
+    nn::util::Float2 projOffset;
+    proj.GetOffset(&projOffset);
+    const nn::util::MatrixRowMajor4x4f& matrix = proj.GetProjectionMatrix();
+    const f32 n = proj.GetNear();
+    const f32 f = proj.GetFar();
+    const f32 fov = proj.GetFovy();
+    SetFromProjection(n, f, fov, proj.GetAspect(), matrix, projOffset);
 }
 
 void Frustum::SetView(const nn::util::MatrixRowMajor4x3f& cameraView) {

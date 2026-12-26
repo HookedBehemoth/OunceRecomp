@@ -4,6 +4,7 @@
 #include "nn/util/util_EnumFlags.h"
 #include "nn/util/util_MathTypes.h"
 #include "sead/sead_BoundBox.h"
+#include "engine/engine_Boundary.h"
 #include "sead/sead_Projection.h"
 
 namespace sead {
@@ -89,7 +90,7 @@ struct Frustum {
     void ConstructOfGame(u8 depthRange);
     /// The frustum of the camera (a view matrix) and the projection; brings the projection's attributes and matrices up
     /// to date first.
-    void Set(const nn::util::MatrixRowMajor4x3f& cameraView, Projection& proj, DepthMode globalDepthMode);
+    GUEST_REPLACE() void Set(const nn::util::MatrixRowMajor4x3f& cameraView, ProjectionRoot& proj);
     /// The frustum of a projection matrix and its attributes, with `inverseView` as it is.
     void SetFromProjection(f32 nearVal, f32 farVal, f32 fovyVal, f32 aspectVal,
                            const nn::util::MatrixRowMajor4x4f& projMtx, const nn::util::Float2& offsetVal);
@@ -97,6 +98,8 @@ struct Frustum {
     void SetView(const nn::util::MatrixRowMajor4x3f& cameraView);
     /// The frustum of the projection (its attributes and matrix brought up to date first), the view as it is.
     void SetProjection(Projection& proj, DepthMode globalDepthMode);
+    /// The same of a projection the game made
+    void SetProjection(ProjectionRoot& proj);
     /// The world box and planes from the view-space corners and side planes and the inverse view.
     void UpdateWorld();
     /// The corners as the inverse projection of the depth range's box (depthMode 0: -1..1, 1: 0..1, 2 and up: 0..0)

@@ -19,10 +19,10 @@ const nn::util::MatrixRowMajor4x3f& GetViewMatrix(const agl::lyr::Layer& holder)
 
 const nn::util::MatrixRowMajor4x4f& GetProjectionMatrix(const agl::lyr::Layer& holder) {
     const agl::lyr::LayerAttachment* pAttachment = holder.GetUsedAttachment();
-    sead::Projection& projection = pAttachment != nullptr          ? *pAttachment->pProjection
+    sead::ProjectionRoot& projection = pAttachment != nullptr          ? *pAttachment->pProjection
                                    : holder.pProjection != nullptr ? *holder.pProjection
                                                                    : GetDefaultProjection();
-    return projection.GetProjectionMatrix(agl::GetGraphicsDepthMode());
+    return projection.GetProjectionMatrix();
 }
 
 void SetEnvObjectBlocks(RmViewRecord& view, const agl::ShaderStorageBlock* pBlock, agl::ShaderStorageBlock* pBounds) {
@@ -111,7 +111,7 @@ void RenderPipeline::BeginView(s32 index) {
     envObjects.viewMask |= 1u << (slot & 31u);
 
     SetViewEnvObjectBlocks(view);
-    UpdateMainCameraViews(view, NN_UTIL_HAS_ANY(flags3b24, PipelineFlag3b24::CullWithMainCamera), view.smallBlock, GetCameraViewUserData());
+    UpdateMainCameraViews(view, NN_UTIL_HAS_ANY(flags3b24, PipelineFlag3b24::CullWithMainCamera));
     view.viewMask = cameraFlagMask;
     BeginViewDepth(view);
     SetEnvObjectView(view);

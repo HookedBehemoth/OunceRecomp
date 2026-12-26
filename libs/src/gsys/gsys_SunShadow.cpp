@@ -1,5 +1,6 @@
 #include "gsys/gsys_Env.h"
 #include "agl/agl_OcclusionDepth.h"
+#include "gsys/gsys_EnvObject.h"
 #include "gsys/gsys_SunShadow.h"
 #include "nn/util/util_Math.h"
 
@@ -201,6 +202,13 @@ constexpr nn::util::MatrixRowMajor4x4f kTextureBiasZeroToOne = {{
     {0.0f, 0.0f, 0.0f, 1.0f},
 }};
 
+constexpr nn::util::MatrixRowMajor4x4f kNoTextureBias = {{
+    {1.0f, 0.0f, 0.0f, 0.0f},
+    {0.0f, 1.0f, 0.0f, 0.0f},
+    {0.0f, 0.0f, 1.0f, 0.0f},
+    {0.0f, 0.0f, 0.0f, 1.0f},
+}};
+
 /// The map size over the divisor as the engine divides: 0 for a zero divisor, and the negation of the least
 /// integer is itself
 s32 DivideMapSize(s32 size, s32 divisor) {
@@ -221,6 +229,12 @@ Matrix44 Multiply(const Matrix44& a, const Matrix44& b) {
         }
     }
     return out;
+}
+
+/// The texture bias of the graphics' depth range
+const Matrix44& GetTextureBias() {
+    const u32 depthMode = agl::s_GraphicsDepthMode;
+    return depthMode == 0 ? kTextureBiasMinusOneToOne : depthMode == 1 ? kTextureBiasZeroToOne : kNoTextureBias;
 }
 
 Matrix44 ToMatrix44(const nn::util::MatrixRowMajor4x3f& m) {
@@ -676,11 +690,38 @@ void ShadowCascadeRecord::FitToCasters(s32 gridWidth, s32 gridHeight, f32 nearOf
     const s32 grid[2] = {gridWidth, gridHeight};
     FitShadowCascade(*this, cameraView, type, grid, nearOffset, farOffset);
 
-    const u32 depthMode = agl::s_GraphicsDepthMode;
-    const Matrix44& bias = depthMode == 0 ? kTextureBiasMinusOneToOne
-                           : depthMode == 1 ? kTextureBiasZeroToOne
-                                            : GetShadowTextureBias();
-    texMatrix = Multiply(bias, MultiplyProjView(planesProj, lightView));
+    texMatrix = Multiply(GetTextureBias(), MultiplyProjView(planesProj, lightView));
+}
+
+void StaticShadowDraw::FitToBox() {
+    const nn::util::Float3 center = {(box.max.x + box.min.x) * 0.5f, (box.max.y + box.min.y) * 0.5f,
+                                     (box.max.z + box.min.z) * 0.5f};
+    const nn::util::Float3 half = {(box.max.x - box.min.x) * 0.5f, (box.max.y - box.min.y) * 0.5f,
+                                   (box.max.z - box.min.z) * 0.5f};
+    camera.eye = center;
+    camera.eyeD = {center.x, center.y, center.z};
+    camera.at = {center.x + direction.x, center.y + direction.y, center.z + direction.z};
+    camera.atD = {camera.at.x, camera.at.y, camera.at.z};
+    camera.up = {0.0f, 0.0f, 1.0f};
+    camera.UpdateMatrix();
+
+    // The box's half size along the camera's axes, by its corners
+    f32 extent[3];
+    for (s32 i = 0; i < 3; ++i) {
+        const f32* pAxis = camera.view.m[i];
+        const f32 sum = half.y * pAxis[1] + half.x * pAxis[0];
+        const f32 difference = half.x * pAxis[0] - half.y * pAxis[1];
+        const f32 depth = half.z * pAxis[2];
+        const f32 corners[4] = {sum + depth, difference + depth, sum - depth, difference - depth};
+        extent[i] = -FLT_MAX;
+        for (const f32 x : corners) {
+            const f32 distance = nn::util::math::fabs(x);
+            if (distance > extent[i]) extent[i] = distance;
+        }
+    }
+    projection.Set(-extent[2], extent[2], extent[1], -extent[1], -extent[0], extent[0]);
+    const nn::util::MatrixRowMajor4x4f& matrix = sead::ProjectionRoot::Of(projection).GetProjectionMatrix();
+    texMatrix = Multiply(GetTextureBias(), MultiplyProjView(matrix, camera.view));
 }
 
 void SunShadow::FitCascades() {
@@ -734,10 +775,10 @@ void SunShadowModule::UpdateSunShadow(const RmViewRecord& element) {
     } else {
         pView = &(holder.pCamera != nullptr ? *holder.pCamera : GetDefaultCamera()).getViewMatrix();
     }
-    sead::Projection& projection = hasAttachment                    ? *holder.pAttachment->pProjection
+    sead::ProjectionRoot& projection = hasAttachment                ? *holder.pAttachment->pProjection
                                    : holder.pProjection != nullptr ? *holder.pProjection
                                                                    : GetDefaultProjection();
-    const nn::util::MatrixRowMajor4x4f* pProj = &projection.GetProjectionMatrix(agl::GetGraphicsDepthMode());
+    const nn::util::MatrixRowMajor4x4f* pProj = &projection.GetProjectionMatrix();
 
     SunShadow& shadow = pShadows[view < shadowCount ? view : 0];
     shadow.target.SyncViews(shadow.GetClampedCascadeCount());
@@ -767,12 +808,14 @@ void SunShadowModule::UpdateSunShadow(const RmViewRecord& element) {
     // The light: its direction for the view and the fit state looking along it
     nn::util::Float3 lightDir = {-0.0f, -1.0f, -0.0f};
     if (pLightSource != nullptr) {
-        SunLight* pLight = GetSunLight(pLightSource);
-        SunLightViewArgs args;
+        EnvObject* pObject = reinterpret_cast<EnvObject*>(pLightSource)->AsDirectionalLight();
+        EnvObjectView args;
         args.view = *pView;
+        args.inverseView = {};
         nn::util::MatrixInverse(&args.inverseView, *pView);
         args.projection = *pProj;
-        UpdateSunLightView(pLight, &args, view);
+        pObject->UpdateView(args, static_cast<s32>(view));
+        const auto* pLight = reinterpret_cast<const SunLight*>(pObject);
         nn::util::VectorNormalize(&lightDir, pLight->pDirections[view < pLight->directionCount ? view : 0]);
         shadow.hasLightFit = 1;
         CalcSunLightFit(&shadow.fitState, lightDir);
@@ -955,7 +998,7 @@ void SunShadowQuality::UpdateSplits(u32 view, const sead::Frustum& camera, const
     shadow.pCascadeNear[shadow.cascadeCount] = farDistance;
 
     if (refreshTarget == 1) {
-        shadow.target.RefreshDescription();
+        shadow.target.SyncSampledView();
         cascadeCount = 1;
     } else {
         cascadeCount = 3;

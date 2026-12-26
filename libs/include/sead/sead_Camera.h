@@ -87,6 +87,8 @@ public:
     void doUpdateMatrix(nn::util::MatrixRowMajor4x3f* pDst) const override { *pDst = m_DirectMatrix; }
 
     void setByMatrix(const nn::util::MatrixRowMajor4x3f& matrix) { m_DirectMatrix = matrix; }
+    /// updateViewMatrix of a camera that is known to be of this class (the game's have a table of the game's)
+    void updateDirectMatrix() { m_Matrix = m_DirectMatrix; }
     const nn::util::MatrixRowMajor4x3f& getDirectMatrix() const { return m_DirectMatrix; }
 
 private:

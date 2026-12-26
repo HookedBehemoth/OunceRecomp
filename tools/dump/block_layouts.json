@@ -275,7 +275,7 @@
      "offset": 672,
      "size": 256,
      "name": "shadow_cascade_matrices",
-     "writer": "ubo_shadow_cascade_write",
+     "writer": "gsys::SunShadowModule::UpdateViewShadow",
      "fields": [],
      "bytes": "= m25 +0x00"
     },
@@ -286,7 +286,7 @@
      "offset": 928,
      "size": 16,
      "name": "shadow_cascade_splits",
-     "writer": "ubo_shadow_cascade_write",
+     "writer": "gsys::SunShadowModule::UpdateViewShadow",
      "fields": [],
      "bytes": "9.5, 32.075, 160, FLT_MAX (= m25 +0x110)"
     },
@@ -297,7 +297,7 @@
      "offset": 944,
      "size": 8,
      "name": "shadow_texel_scale",
-     "writer": "ubo_shadow_cascade_write",
+     "writer": "gsys::SunShadowModule::UpdateViewShadow",
      "fields": [],
      "bytes": "1/1600 x2 (= m25 +0x108); was read as range/width",
      "conf": "C",
@@ -310,7 +310,7 @@
      "offset": 952,
      "size": 8,
      "name": "shadow_fade",
-     "writer": "ubo_shadow_cascade_write",
+     "writer": "gsys::SunShadowModule::UpdateViewShadow",
      "fields": [],
      "bytes": "(0,0) Sage Room, (80,0) Kokiri"
     },
@@ -321,7 +321,7 @@
      "offset": 960,
      "size": 64,
      "name": "shadow_cascade_params",
-     "writer": "ubo_shadow_cascade_write",
+     "writer": "gsys::SunShadowModule::UpdateViewShadow",
      "fields": [],
      "bytes": "zero but 1.0 in the last word"
     },
@@ -683,7 +683,7 @@
      "offset": 12352,
      "size": 1200,
      "name": "shadow_block",
-     "writer": "ubo_shadow_cascade_write,f_8049a790",
+     "writer": "gsys::SunShadowModule::UpdateViewShadow,f_8049a790",
      "fields": [
       {
        "offset": 0,

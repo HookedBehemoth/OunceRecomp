@@ -168,7 +168,6 @@
 84c85aa0 vt_movie_renderer      # the movie player's plain renderer (+0 game::MovieRenderer::Destruct, +0x10 game::MovieRenderer::Finalize, +0x18 movie_renderer_draw_plain): game::MovieRenderer
 84c30448 vt_model_event_handler  # the model unit's own event handler at its +0x90 (model_unit_construct; +0 f_8366cb20 drops the event, +0x10 cull_cube_query_gate_off: none listens): gsys::ModelEventHandler
 84c7cff8 vt_model_event_delegate  # the pre-actor model's event handler (actor_preactor_model_build; +0 f_800ac070 calls its member function, +8 f_83b0a4e0 its copy, +0x10 gsys::ModelEventHandler::DelegateListens): gsys::ModelEventHandler
-84babc00 vt_scene_lod_owner     # the scene's LOD owner part, a model's +0x88 (+0 f_831f48b0 the scene's LOD rule, +8 f_831f4d80 the entry the cull calls, which runs +0 inline when it holds it): gsys::SceneLodSettings
 84c1ab20 vt_gpu_pool_heap       # a heap pool of one block as agl::detail::MemoryPoolHeapGroup::CreateBlock makes it (+0 Alloc f_809df4a0, +0x18 GetFreeSize, +0x20 GetFreeUnits): agl::detail::MemoryPoolHeap
 84c1abe8 vt_gpu_pool_heap_fixed # a heap pool of bumped blocks (+0 Alloc f_834bd930, +8 CanAlloc f_834bd990, +0x18 f_834bda30): agl::detail::MemoryPoolHeapFixed
 84c1ac50 vt_gpu_pool_heap_ranged # a heap pool of a range heap's blocks (+0 f_834bdaa0, +8 gpu_pool_ranged_can_alloc, +0x20 gpu_pool_ranged_free_units): agl::detail::MemoryPoolHeapRanged

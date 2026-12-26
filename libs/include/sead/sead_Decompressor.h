@@ -273,6 +273,8 @@ static_assert(NN_OFFSETOF(SzsDecompressor, jobSender) == 0x128);
 GUEST_CALL() usize GetZstdFrameHeader(ZstdFrameHeader* pHeader, const void* pSource, usize size, s32 format);
 /// The decompressor's dictionary of the ID (sead::FindZstdDictionary; the ID must be there)
 GUEST_CALL() const ZstdDictionary* FindZstdDictionary(ZstdDecompressor* pDecompressor, u32 dictID);
+/// The size of the frame's content, -1 without one
+s32 GetZstdContentSize(const u8* pSource, usize size);
 /// A whole file decoded with a context in the workspace (kZstdDCtxSize bytes, 8-byte aligned): the decoded size or
 /// zstd's error code
 GUEST_REPLACE() usize DecompressZstdFrames(u8* pWorkspace, u8* pDestination, usize capacity, const u8* pSource, usize size,

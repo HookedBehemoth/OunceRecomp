@@ -533,7 +533,7 @@ struct CubeViewArray {
     void WriteSceneView();                                                         // gsys::RmViewRecord::WriteSceneView
     void WriteSystemTextureTable(u32 arg1);                                        // agl::SystemTextureTable::Write
     void SetViewCamera(u32 index, const nn::util::MatrixRowMajor4x3f& view, sead::Projection& projection,
-                       const nn::util::MatrixRowMajor4x3f& frustumCamera, const u64* pUnk470Source);   // view_camera_set
+                       const nn::util::MatrixRowMajor4x3f& frustumCamera, const u64* pUnk470Source);   // gsys::SetCameraView's function
     void WriteViewPool(u32 index, ViewCamera* pView, const nn::util::MatrixRowMajor4x4f& projection,
                        const sead::Frustum& frustum, u32 arg5, u32 arg6);           // gsys::RmViewRecord::WriteViewPool
 };

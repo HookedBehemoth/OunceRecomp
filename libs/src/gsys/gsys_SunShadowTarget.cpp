@@ -8,10 +8,14 @@ namespace gsys {
 
 void SunShadowTarget::SyncViews(s32 cascadeCount) {
     if (cascadeCount == 1 && (viewDescriptorSync & 1) == 0) {
-        RefreshDepthView(&depthView, GetDefaultShadowView());
+        depthView.Show(*agl::GetPrimitiveTexture(agl::PrimitiveTexture::DepthShadow));
         return;
     }
-    depthView.ApplyTextureData(GetShadowViewSource());
+    depthView.Show(*agl::GetPrimitiveTexture(agl::PrimitiveTexture::DepthShadowArray));
+}
+
+void SunShadowTarget::SyncSampledView() {
+    static_cast<agl::TextureSamplerData*>(pSampledView)->Show(*agl::GetPrimitiveTexture(agl::PrimitiveTexture::DepthShadowArray_0));
 }
 
 ShadowViewport CalcCascadeScissor(f32 viewWidth, f32 viewHeight, f32 margin, const nn::util::Float2& offset,

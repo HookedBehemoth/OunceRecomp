@@ -591,14 +591,15 @@
 80354060 gsys::LocalShadowManager::ReadLightVisibility
 80354ac0 gsys::RmViewRecord::WriteViewPool
 80355380 ubo_block_member_copy  # (from, to, ...) reads uniform memory with the CPU
+80355650 gsys::WriteViewFrustum
 80355990 gsys::Ssao::UpdateView
 80355d20 gsys::EnvWhiteBalance::Update
 80357060 gsys::SceneShadingAnalyzer::Update
-803594d0 view_slots_shadow_bind  # projection textures and static shadow bounds, per view
+803594d0 gsys::SunShadowModule::BindViewSlots
 80359c80 direct_projection_set  # (, matrix, rotation)
-8035a240 view_main_records_set  # views 0..2 from the pipeline's camera
-8035a410 view_camera_set
-8035a8c0 sead_persp_proj_inline_b  # holds an inlined projection update
+8035a240 gsys::UpdateMainCameraViews
+8035a410 gsys::SetCameraView
+8035a8c0 sead::Frustum::Set
 8035c940 scene_view_frame_reset  # clears the view mask
 8035cc70 env_file_reload_poll  # on a timer, when switched on
 8035d270 view_focus_smooth  # eases the view's focus values towards their targets
@@ -620,7 +621,7 @@
 80365940 ssb_alignment_get  # agl::ShaderStorageBlock's vtable +0x28
 80365950 cull_veg_task_records_write
 80365b70 agl::DepthBufferEx::WriteDepthGrid
-80365cf0 view_frustum_cluster_frame_begin  # copies the frustum, zeroes the counters, flips EnvObjIndex
+80365cf0 agl::ViewFrustumCluster::BeginFrame  # copies the frustum, zeroes the counters, flips EnvObjIndex
 80365f00 agl::DepthBufferEx::ReadDepthGrid
 80366600 light_probe_interpolator_init  # its program, and 5000 points' blocks
 80366930 gsys::BlockHolder::Flush
@@ -779,9 +780,10 @@
 8048f4e0 scene_env_height_map_params_b
 8048fee0 gsys::VfxGsysState::UpdateViewBlock
 80491580 gsys::UpdateVolumeFog
-80492370 sun_shadow_split_update
+80492370 gsys::SunShadowQuality::UpdateSplits
 80493480 scene_env_procedural_lights
 80493950 gsys::UpdateToneCurve
+80494020 gsys::SunShadowTarget::SyncSampledView
 80494360 scene_env_state  # volume mask, depth probes
 804946a0 scene_env_param_handle_list  # through the parents
 80494700 scene_env_procedural_update
@@ -1023,7 +1025,7 @@
 80668370 pass_scene_layers_b
 806685b0 pass_opaque  # G-buffer and forward opaque
 806687e0 sun_shadow_delegate_invoke  # calls the cascade delegate's member; virtual
-80668820 sun_shadow_cascade_job_call  # (A, &{cascade, F, holder}) when the cascade is enabled
+80668820 gsys::SunShadowModule::CallCascadeJobs
 806688c0 gsys::CallPassJobs
 80668fc0 pass_sun_shadow
 80669460 pass_sun_shadow_alloc  # the "shadow_map_depth" array, a layer per cascade
@@ -1135,9 +1137,9 @@
 80723ef0 gfx_param_nodes_ctor  # holds the cascade bias defaults
 80730cc0 sun_light_fit_set  # looks from the origin along the light
 80730ec0 gsys::CalcLightViewLookAt
-80731040 sun_shadow_view_update  # light basis, splits, cascade ranges and target, per view
+80731040 gsys::SunShadowModule::UpdateSunShadow
 807318b0 sun_shadow_record_refit  # for some records only: fits again and rebuilds the cull planes
-807319e0 shadow_target_sync  # the target's texture descriptors and view id
+807319e0 gsys::SunShadowTarget::SyncViews  # the target's texture descriptors and view id
 80731c40 cascade_planes_build  # with a light direction also the silhouette edges' planes
 80732900 cascade_records_fit  # every cascade; LiSPSM offsets on the first and last
 807329e0 cascade_record_fit  # box, clips, LiSPSM fit and the shadow texture matrix
@@ -1272,6 +1274,7 @@
 80839fc0 scene_banc_shadow_setting_apply  # the cloud shadow's fade-in start and range
 8083ad30 shadow_box_list_add
 8083adc0 gsys::GiveBackEyeOuter
+8083b100 gsys::WorldMgr::SelectStageWorld
 8083b770 game_banc_param_visit  # GameBancParam's fields; virtual
 8083fba0 bake_scene_stream_update
 80841840 gsys::ProbeStreamLevel::Update  # requests cells of a wanted level, releases those above
@@ -1291,10 +1294,10 @@
 80877eb0 game::TakeHolds
 8087a760 gsys::RegisterVfxCallbacks
 8087b9b0 gsys_vfx_mgr_init  # "gsysVfxMgr": the "EffectModel" heap and vfx3's system
-8087c1d0 vfx_manager_init  # constructor
+8087c1d0 gsys::VfxManager::Construct
 8087cbe0 gfx_blend_state_ctor
 80880160 vfx_gsys_blend_states_init  # alpha, additive and max blending
-80880350 gsys_vfx_mgr_blend_states_init
+80880350 gsys::VfxManager::InitBlendStates
 80880530 nn::gfx::InitializeState(nn::gfx::RasterizerState *, const nn::gfx::Device *, const nn::gfx::RasterizerStateInfo &)
 80880740 gfx_blend_state_info_default
 80880770 gfx_blend_target_state_info_default
@@ -1522,7 +1525,7 @@
 80a34640 tera_scene_request_levels  # (scene, levels, request) requests or drops the top levels
 80a34ab0 tera::Scene::SetFolder
 80a34dd0 tera_tscb_format_map  # a tscb format to the descriptor's
-80a34fa0 tera_scene_load_tscb  # byte-swaps; world scale, root size, areas
+80a34fa0 tera::Scene::Load
 80a36390 tera_descriptor_get_or_add  # (list, &kind) null when full
 80a364e0 tera_node_resources_set  # (node, allocator, n, list, callback) packed by slot
 80a366c0 tera::ResourceType::Create  # by type name: Height/Normal/Material/WaterMapResource and others
@@ -2533,7 +2536,7 @@
 82bcf340 actor_after_calcs_job_b
 82bde830 cull_precomputed  # per frame: base positions, their boxes, loads the PreComputedCulling .bcul files
 82be02d0 game::PrecomputedCulling::AddBasePosition
-82be0e10 pcc_bcul_parse  # drops 35 hard-coded hashes
+82be0e10 game::PrecomputedCullingSet::Parse  # drops 35 hard-coded hashes
 82be7a40 vfx_emission_settings_res_init
 82be7d00 vfx_particle_set_world_pos
 82be9970 vfx_model_renderer_start
@@ -2633,7 +2636,7 @@
 82e9f560 game::IsJumpInReach
 82ebf9a0 game::GetRiddenType
 82ee19d0 game::AtkRippleTracker::Update
-82ee2d80 tera_scene_game_setup  # virtual; the tera scene's views and resources
+82ee2d80 tera::GameSceneSetup::Apply
 82ee9130 game::UpdateLinkedContacts  # (contacts, rates) the same of the linked actors
 82f82e20 actor_draw_cull_flag_apply
 8306f530 frame_time_object_getter
@@ -2705,6 +2708,8 @@
 831f44f0 fluid_sim_gate  # whether pass_fluid_sim runs; also hands the velocity on
 831f4600 agl::record::SetConstantVec4Copy
 831f47b0 gsys::GetEnvFog  # the scene's fog of an env set
+831f48b0 gsys::SceneLodSettings::CalcLod
+831f4d80 gsys::SceneLodSettings::SelectLod  # the cull calls it
 831f6210 probe_point_msg_attach  # message 0xd4b48608: a probe slot for a model
 831f6370 probe_point_msg_detach  # message 0x31af0dfb: frees the model's slot
 831f7f00 gsys::DrawShadingRateOverlay
@@ -2793,6 +2798,7 @@
 83488e70 heap_operator_delete_array_size_aligned
 83489ad0 thread_vibration_calc
 8348ac50 sead_file_handle_try_read  # sead::FileDevice::tryRead (handle, out read, buffer, size)
+8348b090 sead::FileDevice::TryIsExistFile
 8348be50 agl::DisplayFrame::InitializeGraphicsSystem
 8348c540 nv_graphics_reallocate  # (memory, size, user)
 8348c570 nv_devtools_allocate
@@ -3207,7 +3213,7 @@
 836211c0 view_ctx_object_get
 83621ef0 gsys::SmaaSettings::Draw
 836225e0 gsys::SunShadowModule::TestCascadeBox
-83622b50 proj_shadow_items_bind  # each item's projector by ProjName
+83622b50 gsys::SunShadowModule::BindEnvObjects
 83626d20 pass_shadow_mask_temp
 83626e70 pass_shadow_mask_temp_draw
 836273f0 gsys::ReportRenderJob
@@ -3360,6 +3366,7 @@
 83acb6a0 agl::record::DisablePrimitiveRestart
 83acbd40 model_stub_draw_nothing_c  # an item draw; at most takes and drops a read lock
 83acbdb0 model_stub_draw_nothing_d
+83acc560 tera::PrepareFolder
 83acfb90 actor_baseproc_stage_late  # the second BaseProc step of stage C, with its join
 83ad0bf0 thread_baseproc_create_delete_calc
 83ad18e0 agl::TexResMgr::OnRetryMessage

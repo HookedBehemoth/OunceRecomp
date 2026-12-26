@@ -394,10 +394,10 @@ struct VfxManager {
     u8 reserved1afc[4] = {};
     VfxManagerConfig config{};                    // +0x1b00
 
-    /// vfx_manager_init f_8087c1d0, the constructor without the vtable pointer
-    void Init(const VfxManagerConfig& startConfig);
-    /// f_80880350: the three blend states (alpha, additive, max/min), on the global gfx device (from gsys_vfx_mgr_init)
-    void InitBlendStates(const nn::gfx::Device* pDevice);
+    /// The constructor
+    GUEST_REPLACE() void Construct();
+    /// The three blend states: alpha, additive, max/min
+    GUEST_REPLACE() void InitBlendStates();
 
     /// The frame's single calc: every emitter group (gsys_VfxCalc.cpp)
     void Calc();
@@ -465,10 +465,9 @@ static_assert(sizeof(VfxManager) == 0x1b48);
 
 /// vfx_manager_bind_default: the bind function a new manager has
 void BindNoVfxSystem(nn::vfx::System* pSystem, nn::vfx::CameraBlock& cb);
-/// The engine's (not ported): f_80d33650, the mutex's setup
-void InitVfxManagerMutex(nn::os::MutexType& mutex);
-/// The engine's constants: the block at g_83f04f8c (what it is for is not known), and the manager's name
-extern const u8 VfxManagerUnk13d8[];
+/// The manager's vtable, start values and name
+extern const u8 s_VfxManagerVirtuals[];
+extern const VfxManagerConfig s_VfxManagerConfig;
 extern const char VfxManagerName[];
 
 /// A pipeline's effects: the emitter groups its views draw
@@ -491,7 +490,6 @@ static_assert(NN_OFFSETOF(PipelineEffects, pPipeline) == 0x60);
 void CalcVfxGroup(nn::vfx::System& system, s32 group, s32 drawPass);
 
 s32 GetVfxCoreNumber();
-u64 GetVfxSystemTick();
 // ---- the water pass's effect draws (gsys_VfxWaterPass.cpp) ----
 
 struct VfxViewSetHolder {

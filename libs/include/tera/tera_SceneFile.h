@@ -1,5 +1,6 @@
 #pragma once
 
+#include "engine/engine_Boundary.h"
 #include "tera/tera_Node.h"
 
 namespace tera {
@@ -99,7 +100,9 @@ static_assert(NN_OFFSETOF(SceneFileArea, resources) == 0x64);
 
 // A terrain scene's file (.tscb).
 struct SceneFile {
-    static constexpr u32 kMagic = 0x42435354;        // "TSCB"
+    static constexpr u32 kMagic = 0x42435354;             // "TSCB"
+    static constexpr u32 kMagicCompressed = 0x5a435354;   // "TSCZ": a zstd frame follows the first 0x10 bytes
+    static constexpr u32 kPrefixSize = 0x10;
     static constexpr u32 kNativeOrder = 1;
 
     u32 magic;                                       // +0x00
@@ -146,15 +149,16 @@ private:
 };
 
 // Told when a scene's file is read.
-class SceneListener {
-public:
-    virtual void OnSceneRead(Scene& scene) = 0;
-    virtual bool IsSet() = 0;
+struct GUEST_CLASS() SceneListener {
+    GUEST_VIRTUAL(0x0) void OnSceneRead(Scene& scene);
+    GUEST_VIRTUAL(0x8) bool IsSet();
 };
 
 // The texture format (TextureFormatInfo's index) of a format in the file; 0 for the others
 u8 GetFileFormat(u32 format);
 
+// A compressed scene file ("TSCZ") in memory of the heap's; null when it does not decode
+SceneFile* DecompressSceneFile(sead::Heap* heap, const SceneFile& file, u32 size);
 // Takes a scene file in: the scene's values, its kinds of textures, materials and nodes. False when it is not one of
 // the versions read here.
 bool ReadSceneFile(Scene& scene, sead::Heap* heap, SceneFile& file);

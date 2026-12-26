@@ -187,12 +187,12 @@ void UpdateLod(RmScene& scene, ConsoleKind consoleMode) {
     }
     scene.lodReferenceHeight = 1080.0f;
     if (consoleMode == ConsoleKind::Handheld) {
-        scene.unkD90 = param.LodStartDistCoefForHandheld();
+        scene.lodStartDistCoef = param.LodStartDistCoefForHandheld();
         scene.lodReferenceHeight = 720.0f;
         scene.shadowOffsetViewzFactor = 4.0f / 3.0f;
         scene.unkEf4 = 2.0f / 3.0f;
     } else if (consoleMode == ConsoleKind::Docked) {
-        scene.unkD90 = param.LodStartDistCoefForConsole();
+        scene.lodStartDistCoef = param.LodStartDistCoefForConsole();
         scene.shadowOffsetViewzFactor = 1.0f;
         scene.unkEf4 = 1.0f;
     }
@@ -219,7 +219,7 @@ void UpdateViewCameras(RmScene& scene, const PipelineSlot& slot, s32 viewCount) 
         if (pHolder->pCamera == nullptr || pHolder->pProjection == nullptr) {
             const ItemCameras empty = GetEmptyCameras();
             pHolder->pCamera = static_cast<const sead::Camera*>(empty.pCamera);
-            pHolder->pProjection = static_cast<sead::Projection*>(empty.pProjection);
+            pHolder->pProjection = static_cast<sead::ProjectionRoot*>(empty.pProjection);
         }
         if (cameras.pCamera == nullptr || cameras.pProjection == nullptr) SetCameras(item, GetEmptyCameras());
 

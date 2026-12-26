@@ -9,6 +9,8 @@ namespace sead {
 enum class DepthMode : s8;
 enum class DeviceRotation : s32;
 
+class Projection;
+
 /// The game's orthographic projection, as far as a projection's matrix update is told to be its (the game inlines it)
 struct GUEST_CLASS(vt_sead_ortho_projection) OrthoProjectionRoot {
     GUEST_VIRTUAL_IS(0x58, sead_ortho_proj_update) bool IsOrthoUpdate() const;
@@ -18,9 +20,16 @@ struct GUEST_CLASS(vt_sead_ortho_projection) OrthoProjectionRoot {
 /// The projections' root, sead::Projection, has no table of its own in the image (its test is inlined in each class's).
 /// Projection below is libs' port, whose layout from +0x8 on is the game's
 struct GUEST_CLASS(vt_sead_perspective_projection) ProjectionRoot {
+    /// The game's object that libs' layout names a field of (its table of virtual functions is the game's)
+    static ProjectionRoot& Of(Projection& projection) { return reinterpret_cast<ProjectionRoot&>(projection); }
     /// The projection as the class of the type object (a guarded static of the game's: the cast compares its address),
     /// that class or one derived from it, else null (+0x0)
     GUEST_VIRTUAL(0x0) void* Cast(const void* pType) const;
+    GUEST_VIRTUAL(0x20) f32 GetNear() const;
+    GUEST_VIRTUAL(0x28) f32 GetFar() const;
+    GUEST_VIRTUAL(0x30) f32 GetFovy() const;
+    GUEST_VIRTUAL(0x38) f32 GetAspect() const;
+    GUEST_VIRTUAL(0x40) void GetOffset(nn::util::Float2* pOut) const;
     /// The projection matrix of the class (the global depth mode read by it)
     GUEST_VIRTUAL(0x58) void DoUpdateMatrix(nn::util::MatrixRowMajor4x4f* pOut) const;
     /// The device matrix of the projection matrix

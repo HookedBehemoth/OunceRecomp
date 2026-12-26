@@ -21,6 +21,7 @@
 #include "sead/sead_Delegate1.h"
 #include "sead/sead_Frustum.h"
 #include "sead/sead_MemberFunction.h"
+#include "gsys/gsys_LightCamera.h"
 #include "sead/sead_Projection.h"
 
 // The sun shadow's engine objects: one SunShadow per view (the "F" of the shadow module's depth shadow set), its
@@ -275,76 +276,14 @@ static_assert(sizeof(ShadowDepthViewInfo) == 0x68);
 static_assert(NN_OFFSETOF(ShadowDepthViewInfo, word28) == 0x28);
 static_assert(NN_OFFSETOF(ShadowDepthViewInfo, info) == 0x40);
 
-/// The descriptor words a texture view is registered with (ShadowTextureSampler::viewDescriptor; the texture view
-/// manager's).
-struct ShadowViewDescriptor {
-    u64 word00 = 0;            // +0x00
-    u32 word08 = 0;            // +0x08
-    u8 reserved0C[4] = {};     // +0x0c
-    u64 word10 = 0;            // +0x10
-    u64 word18 = 0;            // +0x18
-};
-static_assert(sizeof(ShadowViewDescriptor) == 0x20);
-
-/// A texture's data as a sampler takes it (agl's, 0xc0 bytes: the projection shadows have an array of them; not a
-/// ShadowTextureSampler, whose first 0xbb bytes have the same fields).
+/// A texture's data as a sampler takes it (the projection shadows have an array of them)
 using ShadowViewSource = agl::TextureData;
 static_assert(sizeof(ShadowViewSource) == 0xc0);
 
-// The render manager's texture views (the graphics system's inlined copies of agl's): views by id, reference counted;
-// a view is registered on its first reference and its slot freed on its last release.
-
-/// Takes a reference of view `id`; on its first, the slot is cleared and the view registered (its new id).
-s32 ReferenceView(agl::RenderManager& manager, s32 id, const ShadowViewDescriptor& descriptor, const void* pExtra);
-/// Releases a reference of view `id`; on its last, the slot goes onto the current free list (when it has room).
-void ReleaseView(agl::RenderManager& manager, s32 id);
-/// Registers a texture object over the view's memory (agl::RegisterTextureView): its id, -1: none
-s32 RegisterView(agl::RenderManager& manager, const ShadowViewDescriptor& descriptor, const void* pExtra, const vk::TextureView* pArg,
-                 const char* pName, u32 flags);
-
-/// The engine's: a sampler's id by its state (agl::RegisterSampler), the release of an id, and a new registration of a
-/// sampler's texture, through a view with the swizzle or (null) as it is (agl::TextureData::Reregister)
-struct ShadowTextureSampler;
-s32 RegisterSampler(agl::RenderManager& manager, const ShadowTextureSampler& sampler);
-void ReleaseSampler(s16& samplerId);
-void RegisterSamplerTexture(ShadowTextureSampler& sampler, const u8* pSwizzle);
-
-/// The graphics system's view source and default depth view (engine globals, not ported).
-const ShadowViewSource& GetShadowViewSource();
-/// The source of SyncSampledView (the graphics system's texture after GetShadowViewSource's).
-const ShadowViewSource& GetSampledViewSource();
-const void* GetDefaultShadowView();
-/// Refreshes a depth view's descriptor info from a default view (engine function, not ported).
-void RefreshDepthView(agl::TextureData* pView, const void* pDefaultView);
-
-/// A texture sampler of the shadow objects (agl's, 0xf8 bytes): the texture's view, its registration with the texture
-/// view manager and the sampling state.
-struct ShadowTextureSampler : agl::TextureSamplerData {
-    ShadowTextureSampler() = default;
-
-    /// Makes every channel read one channel of the texture (None: each its own; another value changes nothing).
-    void SetSwizzle(s32 source);
-
-    /// Samples the source's texture: its view copied, the old registered view released and the source's taken.
-    void ApplyTextureData(const ShadowViewSource& source);
-    /// The same, but the sampler is not marked
-    void ApplyView(const ShadowViewSource& source);
-    /// Registers the sampler and the texture's view again when something is dirty; false: nothing done here
-    /// (gsys_TextureSamplerUpdate.cpp)
-    bool Update();
-    /// The engine's constructor (not ported; the members' initializers here are not its state)
-    void Construct();
-};
-static_assert(sizeof(ShadowTextureSampler) == 0xf8);
+/// A texture sampler of the shadow objects: agl's
+using ShadowTextureSampler = agl::TextureSamplerData;
 
 /// The values the shadow objects set; what they select in the sampler is the graphics system's.
-/// The channel a sampler's swizzle reads
-namespace ShadowTextureChannel {
-constexpr u8 Red = 2;
-constexpr u8 Green = 3;
-constexpr u8 Blue = 4;
-constexpr u8 Alpha = 5;
-}  // namespace ShadowTextureChannel
 namespace ShadowTextureDimension {
 constexpr u32 Volume = 2;
 constexpr u32 Array2d = 3;
@@ -417,11 +356,9 @@ struct SunShadowTarget {
 
     /// Brings the target's texture views up to date for the cascade count (the sampled depth view's descriptors and
     /// the texture manager's registration; with one cascade and forceArray bit 0 clear, only the default view).
-    void SyncViews(s32 cascadeCount);
-    /// Makes the sampled view show the graphics system's texture (GetSampledViewSource; f_80494020).
-    void SyncSampledView();
-    /// Refreshes the target's description from the graphics system's (engine function, not ported).
-    void RefreshDescription();
+    GUEST_REPLACE() void SyncViews(s32 cascadeCount);
+    /// The sampled view shows no shadow
+    GUEST_REPLACE() void SyncSampledView();
     /// Sets the target up for drawing cascade k: the reallocation when flagged,
     /// the layer and slice, the view size and bounds, the viewport, the record's scissor rectangle (with
     /// scissorEnabled), the render target with its clear (`clear` bit 0: depth and stencil).
@@ -495,7 +432,7 @@ struct ShadowCascadeCallback {
     static const void* GetClass();
     static sead::MemberFunction GetCascadeJobCall();
 
-    /// Calls the function on the module (the callable's virtual function; engine function, not ported here).
+    /// Calls the function on the module
     void Invoke(ShadowCascadeArg* pArg) const;
 };
 static_assert(sizeof(ShadowCascadeCallback) == 0x20);
@@ -685,10 +622,6 @@ void BuildCascadePlanes(ShadowCascadePlanes& planes,
                         bool extrude,
                         f32 nearZ,
                         f32 farZ);
-
-/// The shadow texture bias (clip space to texture space) for a depth mode other than 0 and 1; an engine global (the
-/// identity in the game).
-const nn::util::MatrixRowMajor4x4f& GetShadowTextureBias();
 
 /// The view-space point of the body nearest the viewer (the greatest z), averaged over the vertices within epsilon
 /// of it; -FLT_MAX on every axis for an empty body.
@@ -929,7 +862,7 @@ static_assert(NN_OFFSETOF(LightDirectionReceiver, recordCount) == 0x1c0);
 static_assert(NN_OFFSETOF(LightDirectionReceiver, pRecords) == 0x1c8);
 static_assert(NN_OFFSETOF(LightDirectionReceiver, flags) == 0x248);
 
-/// The sun light the light source gives (GetSunLight): its per-view directions.
+/// The sun light (an EnvObject): its per-view directions.
 struct SunLight {
     u8 reserved000[0x1d8] = {};                     // +0x0
     u32 directionCount = 0;                         // +0x1d8: a view past it: direction 0
@@ -940,33 +873,29 @@ static_assert(sizeof(SunLight) == 0x1e8);
 static_assert(NN_OFFSETOF(SunLight, directionCount) == 0x1d8);
 static_assert(NN_OFFSETOF(SunLight, pDirections) == 0x1e0);
 
-/// The light source of the shadow module (SunShadowModule::pLightSource; GetSunLight gives its sun light).
+/// The light source of the shadow module (SunShadowModule::pLightSource): a directional light, an EnvObject
 struct ShadowLightSource;
-
-/// What UpdateSunLightView gets (0xa0 bytes): the camera's view, its inverse (left zero when it has none) and its
-/// projection.
-struct SunLightViewArgs {
-    nn::util::MatrixRowMajor4x3f view = {};         // +0x00
-    nn::util::MatrixRowMajor4x3f inverseView = {};  // +0x30
-    nn::util::MatrixRowMajor4x4f projection = {};   // +0x60
-};
-static_assert(sizeof(SunLightViewArgs) == 0xa0);
 
 /// The first cascade's camera view index of a pipeline (cascade k is view kCascadeCameraViewBase + k).
 constexpr u32 kCascadeCameraViewBase = 5;
 
-/// The word every pipeline camera view keeps (a graphics global; engine function, not ported).
-const u64* GetCameraViewUserData();
+/// The static depth shadow's camera view index of a pipeline
+constexpr u32 StaticShadowCameraView = 9;
+
+/// The word every pipeline camera view keeps: none
+inline constexpr u64 NoCameraViewUserData = 0;
 
 /// SunShadowModule::flags read by the sun shadow.
 enum class SunShadowModuleFlag : u16 {
     None = 0,
     StaticDepthShadow = 1u << 0,   // the static depth shadow pass
     KeepSplits = 1u << 1,          // the splits are the split update's (not the parameters')
+    StaticShadowOfCasters = 1u << 2,   // the static depth shadow's box is the shadow queue's shapes'
     MainCamera = 1u << 3,          // the view is the holder's camera, never the attachment's
     RawLispsmOffsets = 1u << 6,    // the LiSPSM offsets are the scales, not weighted by the light's angle
     NoEffects = 1u << 8,           // no effects are drawn into the cascades
     AllCascades = 1u << 9,         // the cascade keys draw every cascade's records
+    StaticShadowEachFrame = 1u << 10,   // the static depth shadow is asked for in every frame
     KeyBit19 = 1u << 12,           // into the cascade keys' pass flag bit 19
     FixedMapSize = 1u << 13,       // the map size does not follow the target's
     NoDepthClamp = 1u << 14,       // the cascade keys without the depth clamp
@@ -1351,12 +1280,15 @@ struct StaticShadowDraw {
     agl::TextureSamplerData sampler;                       // +0x480: on the texture in its own memory
     agl::TextureData texture;                    // +0x578: the filtered (or own-memory depth) texture
     agl::GPUMemAddress memory{};                           // +0x638: the own memory
-    u8 reserved658[0x6e8 - 0x658] = {};
+    LightCamera camera;                                    // +0x658: above the box, along the light
     sead::OrthoProjection projection;                      // +0x6e8: the static shadow's orthographic projection
     nn::util::MatrixRowMajor4x4f texMatrix = {};           // +0x798: from the world to the map
-    u8 reserved7d8[0x7fc - 0x7d8] = {};
+    sead::BoundBox3f box;                                  // +0x7d8: what is drawn into the map
+    nn::util::Float3 direction = {};                       // +0x7f0: the light's
     Mode mode = Mode::Variance;                            // +0x7fc
 
+    /// The camera, projection and texture matrix from the box and the light's direction
+    void FitToBox();
     /// The texture of the format and size is drawn to, cleared (pass_static_shadow_depth)
     void Begin(agl::DrawHolder& holder, agl::TextureFormat format, u32 size);
     /// Ends the depth pass; in VSM/ESM modes converts and blurs into the own-memory texture, and updates
@@ -1386,7 +1318,10 @@ static_assert(NN_OFFSETOF(StaticShadowDraw, blurTargetB) == 0x378);
 static_assert(NN_OFFSETOF(StaticShadowDraw, sampler) == 0x480);
 static_assert(NN_OFFSETOF(StaticShadowDraw, texture) == 0x578);
 static_assert(NN_OFFSETOF(StaticShadowDraw, memory) == 0x638);
+static_assert(NN_OFFSETOF(StaticShadowDraw, camera) == 0x658);
 static_assert(NN_OFFSETOF(StaticShadowDraw, projection) == 0x6e8);
+static_assert(NN_OFFSETOF(StaticShadowDraw, box) == 0x7d8);
+static_assert(NN_OFFSETOF(StaticShadowDraw, direction) == 0x7f0);
 static_assert(NN_OFFSETOF(StaticShadowDraw, texMatrix) == 0x798);
 static_assert(NN_OFFSETOF(StaticShadowDraw, mode) == 0x7fc);
 static_assert(sizeof(StaticShadowDraw) == 0x800);
@@ -1447,10 +1382,9 @@ struct SunShadowModule {
     f32 esmExponent = 0.0f;                                // +0xe24: the ESM exponent
     f32 staticShadowBias = 0.0f;                           // +0xe28
     u8 staticShadowFlags = 0;                              // +0xe2c: & 3: the static depth shadow pass on; bit 0: asked
-                                                           // (view_slots_shadow_bind), bit 0 = bit 1 once drawn (End)
+                                                           // (BindViewSlots), bit 0 = bit 1 once drawn (End)
     u8 reservedE2D[0x3] = {};                              // +0xe2d
-    f32 staticShadowBoxMin[3] = {};                        // +0xe30: an empty box (a min above its max): not drawn
-    f32 staticShadowBoxMax[3] = {};                        // +0xe3c
+    sead::BoundBox3f staticShadowBox;                      // +0xe30: an empty box (a min above its max): not drawn
     agl::utl::IParameterObj staticShadowParams;            // +0xe48: "static_depth_shadow_parameter"
     ShadowStringParam staticShadowLightName;               // +0xe80
     ShadowLightSource* pStaticLightSource = nullptr;       // +0xec8: staticShadowLightName's
@@ -1494,7 +1428,7 @@ struct SunShadowModule {
     GUEST_REPLACE() void UpdateFrame();
     /// Finds the environment objects the parameters name: the sun's light, the static depth shadow's and each
     /// projection shadow's projector.
-    void BindEnvObjects();
+    GUEST_REPLACE() void BindEnvObjects();
     // The set-up's engine calls (not ported)
     void InitPassSlots(sead::Heap* pHeap);
     void InitClipPlanes(u32 count, sead::Heap* pHeap);
@@ -1507,7 +1441,7 @@ struct SunShadowModule {
     /// The sun shadow's per-view update (the module's virtual +0x28, per frame and view): the camera, the shadow
     /// target, the override, the light's fit state and direction, the splits, the LiSPSM offsets, the cascades' set
     /// up (SunShadow::SetupCascades), the clip planes and the refits.
-    void UpdateSunShadow(const RmViewRecord& element);
+    GUEST_REPLACE() void UpdateSunShadow(const RmViewRecord& element);
     /// The shadows' values into the block of the view's first camera (the work item's RunView): the static depth shadow's, the masked
     /// lights', the cascades' and the projection shadows'. What no shadow gives is 0 (the game leaves bytes of its stack there)
     GUEST_REPLACE() void WriteViewBlock(RmViewRecord& view);
@@ -1521,20 +1455,25 @@ struct SunShadowModule {
     void EndView(agl::JobHolder* pHolder, const RmViewRecord& view, bool releasesAll);
     /// The cascade callback's member function: cascade arg.cascade's jobs (pass 1 + k of the view in the core's pass
     /// slot) when cascadeEnable has it.
-    void CallCascadeJobs(ShadowCascadeArg* pArg);
-    /// The view phase 2's binding of the view's shadow slots (not ported)
-    void BindViewSlots(RmViewRecord& view);
-    /// The view phase 3's shadow update of the view (not ported)
-    void UpdateViewShadow(RmViewRecord& view);
-    /// Binds the view's cascade cameras (after the sun shadow's update, per view): fits the cascades
-    /// (SunShadow::FitCascades), then per cascade sets its camera to the record's fitted view, its projection to
-    /// the fitted projection (left as it was when one is NaN) and the pipeline's camera view from them.
-    void BindCascadeCameras(RmViewRecord& element);
-
+    GUEST_REPLACE() void CallCascadeJobs(ShadowCascadeArg* pArg);
+    /// The view phase 2: the cascades' camera views, the static depth shadow's, the projection shadows' textures, and
+    /// what the shadow pre-pass is told of the view
+    GUEST_REPLACE() void BindViewSlots(RmViewRecord& view);
     /// Clip plane i (an index at or past clipPlaneCount is plane 0).
     ShadowClipPlane& GetClipPlane(s32 i) const {
         return pClipPlanes[static_cast<u32>(i) < static_cast<u32>(clipPlaneCount) ? i : 0];
     }
+
+private:
+    /// Binds the view's cascade cameras (after the sun shadow's update, per view): fits the cascades
+    /// (SunShadow::FitCascades), then per cascade sets its camera to the record's fitted view, its projection to
+    /// the fitted projection (left as it was when one is NaN) and the pipeline's camera view from them.
+    void BindCascadeCameras(RmViewRecord& element);
+    void BindStaticShadow(RmViewRecord& view);
+    /// The world box of the shapes in the view's shadow queue that cast into the static depth shadow
+    void MeasureStaticCasters(const RmViewRecord& view);
+    void BindProjectionTextures(RmViewRecord& view) const;
+    void WriteProjectionShadows(RmViewRecord& view) const;
 };
 static_assert(sizeof(SunShadowModule) == 0xf08);
 static_assert(NN_OFFSETOF(SunShadowModule, pParam) == 0x8);
@@ -1548,8 +1487,7 @@ static_assert(NN_OFFSETOF(SunShadowModule, lightName) == 0x2c8);
 static_assert(NN_OFFSETOF(SunShadowModule, lightType) == 0x310);
 static_assert(NN_OFFSETOF(SunShadowModule, esmExponent) == 0xe24);
 static_assert(NN_OFFSETOF(SunShadowModule, staticShadowDraw) == 0x608);
-static_assert(NN_OFFSETOF(SunShadowModule, staticShadowBoxMin) == 0xe30);
-static_assert(NN_OFFSETOF(SunShadowModule, staticShadowBoxMax) == 0xe3c);
+static_assert(NN_OFFSETOF(SunShadowModule, staticShadowBox) == 0xe30);
 static_assert(NN_OFFSETOF(SunShadowModule, staticShadowParams) == 0xe48);
 static_assert(NN_OFFSETOF(SunShadowModule, staticShadowLightName) == 0xe80);
 static_assert(NN_OFFSETOF(SunShadowModule, projectionShadowCount) == 0xed8);
@@ -1587,15 +1525,11 @@ static_assert(NN_OFFSETOF(SunShadowModule, pClipPlanes) == 0xf00);
 
 // The engine functions and objects the update calls (not ported).
 
-/// The light source's sun light (its virtual +0x58 with the engine's static light object).
-SunLight* GetSunLight(ShadowLightSource* pSource);
-/// The sun light's update for a view (its virtual +0x88); its directions are read after it.
-void UpdateSunLightView(SunLight* pLight, SunLightViewArgs* pArgs, u32 view);
 /// The sun shadow target's allocation (the override's reallocation).
 void AllocateSunShadowTarget(SunShadowTarget* pTarget, agl::JobHolder* pHolder, s32 cascadeCount, u32 levels);
-/// The camera and projection of a holder without its own (engine globals).
+/// What a view is drawn with that has none of its own
 const sead::Camera& GetDefaultCamera();
-sead::Projection& GetDefaultProjection();
+sead::ProjectionRoot& GetDefaultProjection();
 
 /// The light's fit state for a light direction: the light's view at the origin looking along it (its up the x axis
 /// crossed with it, or the z axis when that is degenerate), an identity projection looking down -z, ShadowFitFlag::Lit.
@@ -1731,7 +1665,7 @@ struct SunShadowQuality {
     /// the focus record's fovy ratio, the camera's side clip planes, the splits from the focus and the far range,
     /// the sun shadow's cascade count, splits, margins, record calc types and target size and layout, the cascade
     /// skip limits. The engine's debug prints of the values (formatted, then dropped) are left out.
-    void UpdateSplits(u32 view, const sead::Frustum& camera, const ShadowDepthRange* pDepthRange,
+    GUEST_REPLACE() void UpdateSplits(u32 view, const sead::Frustum& camera, const ShadowDepthRange* pDepthRange,
                       const ShadowDepthSource& depthSource, ShadowLayoutTarget* pLayoutTarget);
     /// Once, when the scene's quality object is made. The map sizes take the player's setting.
     GUEST_REPLACE() void Init(ShadowCalcContext& context, void* pHeap);

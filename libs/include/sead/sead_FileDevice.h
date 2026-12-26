@@ -73,6 +73,10 @@ public:
     /// FileDevice::tryRead as the engine inlines it: at most divSize at once, until a read comes back short
     bool TryRead(u32* pReadSize, FileHandle* pHandle, u8* pBuffer, u32 size);
 
+    /// FileDevice::tryIsExistFile: whether a file of the path exists; false when the device does not take calls or
+    /// could not tell (`pIsExist` is as it was)
+    GUEST_REPLACE() bool TryIsExistFile(bool* pIsExist, const SafeString& path);
+
     // ---- the game's ----
 
     /// Whether it opens files other than read-only (? asked on every open, used only for such an open; the content
@@ -86,6 +90,7 @@ public:
     GUEST_VIRTUAL(0x90) bool DoRead(u32* pReadSize, FileHandle* pHandle, u8* pBuffer, u32 size);
     /// The open file's size
     GUEST_VIRTUAL(0xb8) bool DoGetFileSize(u32* pSize, FileHandle* pHandle);
+    GUEST_VIRTUAL(0xc0) bool DoIsExistFile(bool* pIsExist, const SafeString& path);
     /// FileDevice::tryClose (f_80108c90)
     GUEST_CALL() bool TryClose(FileHandle* pHandle);
 

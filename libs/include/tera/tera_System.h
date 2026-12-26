@@ -15,9 +15,13 @@
 #include "sead/sead_TreeMap.h"
 #include "tera/tera_Node.h"
 
+namespace sead {
+class FileDevice;
+}
+
 namespace tera {
 
-class SceneListener;
+struct SceneListener;
 struct GridMesh;
 struct LodMesh;
 struct DrawOverride;
@@ -569,7 +573,7 @@ struct StreamFile {
 };
 
 struct StreamFileRequest {
-    void* editor;      // +0x00: the system's
+    sead::FileDevice* editor;   // +0x00: the system's
     const char* path;  // +0x08
     u32 name_hash;     // +0x10
     bool no_variant;   // +0x14
@@ -875,7 +879,7 @@ struct System {
     u32 target_set_count;           // +0x1c0
     u8 reserved1c4[0x4];
     TargetSet* target_sets;         // +0x1c8: one for each core
-    void* editor;                   // +0x1d0: into the file requests
+    sead::FileDevice* editor;       // +0x1d0: into the file requests
     u8 unk_1d8[0x200 - 0x1d8];
     u32 draw_off;                   // +0x200: no patches are selected
     u8 unk_204[0x438 - 0x204];
@@ -895,8 +899,6 @@ struct System {
 
     // True when a texture's file exists
     bool HasFile(const Scene& scene, const Node& node, const Descriptor& desc) const;
-    // The engine's (f_8348b090 with the system's device, not ported)
-    static void FindFile(void* device, bool* exists, const char* path);
 
     SceneListener& GetSceneListener() { return *reinterpret_cast<SceneListener*>(scene_listener); }
 

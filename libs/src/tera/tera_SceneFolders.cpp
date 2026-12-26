@@ -4,6 +4,7 @@
 
 #include "nn/os/os_Atomic.h"
 #include "sead/sead_Delegate1.h"
+#include "sead/sead_FileDevice.h"
 #include "tera/tera_Node.h"
 #include "tera/tera_Path.h"
 #include "tera/tera_System.h"
@@ -56,7 +57,7 @@ bool System::HasFile(const Scene& scene, const Node& node, const Descriptor& des
     path.Init();
     scene.MakeFileName(path.top, path.size, node, *scene.FindDescriptor(desc.id));
     bool exists = false;
-    FindFile(editor, &exists, path.top);
+    editor->TryIsExistFile(&exists, sead::SafeString(path.top));
     return exists;
 }
 
@@ -66,7 +67,7 @@ void Scene::SetSecondFolder(const char* path) {
     const bool isPlain = !HasVariable(folder.top);
     flags = SetFlagIf(flags, SceneFlag::kSecondFolderPlain, isPlain);
     if (NN_UTIL_HAS_ANY(System::GetInstance().flags, SystemFlag::Unk5) && isPlain) {
-        flags = SetFlagIf(flags, SceneFlag::kSecondFolderPlain, PrepareFolder(folder.top));
+        flags = SetFlagIf(flags, SceneFlag::kSecondFolderPlain, PrepareFolder(sead::SafeString(folder.top)));
     }
 }
 

@@ -72,6 +72,8 @@ gsys::DepthPickItem::SetRecord	0x48	gsys::DepthPicks::ReadItem+0x180
 gsys::DepthPickItem::SetWord	0x18	gsys::DepthPicks::ReadItem+0x1d0
 gsys::DrawRequest::Draw	0x0	gsys::DrawRequestQueue::Draw+0x238
 gsys::EnvObject::Cast	0x58	gsys::RenderPipeline::Build+0x15c
+gsys::EnvObject::GetName	0xa8	gsys::SunShadowModule::BindEnvObjects+0xd0
+gsys::EnvObject::UpdateView	0x88	gsys::SunShadowModule::UpdateSunShadow+0x2c8
 gsys::ModelCullCallback::OnCull	0x0	actor_model_time_lights_on+0xdc	# a head node's callbacks (+0x20)
 gsys::ModelGroupRecord::Delete	0x8	gsys::RenderPipelineManager::OnGroupEnd+0xfc
 gsys::ModelInstanceListener::OnGroupCreated	0x18	gsys::CreateModelGroup+0x35c
@@ -90,15 +92,18 @@ gsys::ViewBlockOwnerBase::Cast	0x58	gsys::ViewBlockShapeItem::WriteViewBlocks+0x
 gsys::XluDecalItem::Draw	0x10	decal_drawer_item_draw+0xb4	# a tail call: the ninth argument, the linear flag, in the stack slot
 sead::FrameworkCalls::CreateMethodTreeMgr	0x68	sead::Framework::Run+0x70	# pure in sead::Framework's table
 sead::TaskCalls::Prepare	0x50	sead::TaskMgr::PrepareNext+0x90	# any task class: the root task's table stops at +0x40
+tera::ResourceType::Cast	0x0	tera::GameSceneSetup::Apply+0xa64
 tera::ResourceType::Clone	0x28	tera_descriptor_copy+0x26c
 tera::ResourceType::DecodeTexels	0x60	tera::StreamManager::LoadTile+0x408
-tera::ResourceType::Destroy	0x10	tera_scene_load_tscb+0x258,tera::StreamManager::LoadTile+0x2d8
+tera::ResourceType::Destroy	0x10	tera::Scene::Load+0x258,tera::StreamManager::LoadTile+0x2d8
 tera::ResourceType::GetExtraSize	0x48	tera_descriptor_size_update+0x254
 tera::ResourceType::GetExtraVersion	0x58	tera::StreamManager::LoadTile+0x5b8
 tera::ResourceType::MakeExtra	0x50	tera::StreamManager::LoadTile+0x650
 tera::ResourceType::MakeImage	0x30	tera::ResourceData::Setup+0x664
 tera::ResourceType::Polish	0x40	tera::PolishTexture+0x5a4
 tera::ResourceType::ReadRecord	0xa0	tera_area_file_resource+0x130
+tera::SceneListener::IsSet	0x8	tera::Scene::Load+0xde0	# the system's +0x438
+tera::SceneListener::OnSceneRead	0x0	tera::Scene::Load+0x10c4	# the system's +0x438
 tera::StreamFileDevice::Read	0x10	tera::StreamManager::LoadTexture+0x210
 tera::StreamFileOwner::Release	0x0	tera::StreamManager::LoadTexture+0x6e4
 tera::StreamFrameHeap::Alloc	0x38	stream_allocate_from+0xc8	# the manager's +0x2a0

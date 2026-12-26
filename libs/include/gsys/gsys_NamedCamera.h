@@ -34,7 +34,7 @@ static_assert(NN_OFFSETOF(NamedCameraUser, link) == 0x1b0);
 struct NamedCamera {
     u8 reserved00[8] = {};
     const sead::LookAtCamera* pCamera = nullptr;   // +0x8
-    const sead::Projection* pProjection = nullptr;   // +0x10
+    const sead::ProjectionRoot* pProjection = nullptr;   // +0x10
     sead::ListNode users{};                          // +0x18: of NamedCameraUser
 };
 static_assert(NN_OFFSETOF(NamedCamera, users) == 0x18);

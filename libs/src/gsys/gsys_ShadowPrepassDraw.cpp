@@ -112,10 +112,7 @@ void PrepassDraw::SetSun(const SunShadow& sun, f32 splitOffset) {
 /// (f_83569a60)
 void PrepassDraw::SetStatic(const SunShadowModule& shadow) {
     if (m_Receiver.useStaticDepthShadow != 1 || (m_Receiver.useUpdatableStaticDepthShadow & 1) != 0) return;
-    const f32(&boxMin)[3] = shadow.staticShadowBoxMin;
-    const f32(&boxMax)[3] = shadow.staticShadowBoxMax;
-    const bool isEmpty = boxMin[0] > boxMax[0] || boxMin[1] > boxMax[1] || boxMin[2] > boxMax[2];
-    const bool isOn = NN_UTIL_HAS_ANY(shadow.flags, SunShadowModuleFlag::StaticDepthShadow) && shadow.pParam->staticDepthShadow == 1 && !isEmpty;
+    const bool isOn = NN_UTIL_HAS_ANY(shadow.flags, SunShadowModuleFlag::StaticDepthShadow) && shadow.pParam->staticDepthShadow == 1 && !shadow.staticShadowBox.IsUndef();
     const StaticShadowDraw& draw = shadow.staticShadowDraw;
     nn::util::MatrixRowMajor4x4f nowhere = {};
     nowhere.m[3][3] = 1.0f;
@@ -258,8 +255,8 @@ void PrepassDraw::DrawShadow(bool readsLinear) {
     if (m_Receiver.useDecalTrailSignedR == 1) values.channelScale[0] = kHalf;
     if (m_Receiver.useDecalTrailSignedB == 1) values.channelScale[2] = kHalf;
     GetTexelSize(values.texelSize, GetShownTexture(m_Record.pTexture));
-    std::copy_n(m_View.unk54c0, 2, values.unk18);
-    values.farDepthTestDist = m_Receiver.farDepthTestDist != 0.0f ? m_Receiver.farDepthTestDist : m_Record.moreValues.unk004;
+    std::copy_n(m_View.cameraUserData, 2, values.unk18);
+    values.farDepthTestDist = m_Receiver.farDepthTestDist != 0.0f ? m_Receiver.farDepthTestDist : m_Record.moreValues.frustum.farZ;
     const auto bindValues = [&](u32 slot, const auto& data) {
         const agl::UniformBlock& block = agl::GetUniformRing().Allocate(&data, sizeof data);
         agl::record::ResolveProgram(program.state.lock, program);
@@ -366,6 +363,36 @@ const SunShadow* GetSunShadow(const SunShadowModule& shadow, u32 viewSlot) {
 }
 
 }  // namespace
+
+void scene::ReceiverWithMode::BindView(u32 viewSlot, const sead::Frustum& frustum) {
+    if (flags != 1) return;
+    ShadowPrepassRecord& record = GetRecord(viewSlot);
+    ShadowPrepassValues& values = record.values;
+    WriteViewFrustum(frustum, record.moreValues.frustum);
+    record.worldToView = frustum.view;
+    record.viewToWorld = frustum.inverseView;
+    values.pcfWidth = pcfWidth;
+    if (useFarFade == 1) {
+        values.dynamicFadeStart = dynamicShadowFarFadeStart;
+        values.dynamicFadeScale = 1.0f / (dynamicShadowFarFadeEnd - dynamicShadowFarFadeStart);
+        values.staticFadeStart = staticShadowFarFadeStart;
+        values.staticFadeScale = 1.0f / (staticShadowFarFadeEnd - staticShadowFarFadeStart);
+    } else {
+        values.dynamicFadeStart = frustum.farZ;
+        values.dynamicFadeScale = 1.0f;
+        values.staticFadeStart = frustum.farZ;
+        values.staticFadeScale = 1.0f;
+    }
+    const nn::util::Float3& d = record.direction;
+    const auto& view = frustum.view.m;
+    values.direction = {view[0][1] * d.y + d.x * view[0][0] + d.z * view[0][2],
+                        view[1][1] * d.y + d.x * view[1][0] + d.z * view[1][2],
+                        view[2][1] * d.y + d.x * view[2][0] + d.z * view[2][2], 0.0f};
+    values.normal2ShadowRatio = normal2ShadowRatio;
+    values.normal2ShadowMul = normal2ShadowMul;
+    values.faceNormalBias = faceNormalBias;
+    record.isDepthReversed = NN_UTIL_HAS_ANY(frustum.flags, sead::FrustumFlag::ProjectionSign) ? 1 : 0;
+}
 
 void DrawShadowPrepass(SunShadowModule& shadow, agl::DrawHolder& holder, RmViewRecord& view, RenderPassConfig& config) {
     if (shadow.pParam->shadowPrePass != 1 || shadow.pLightReceiver == nullptr || shadow.pLightReceiver->flags != 1) return;

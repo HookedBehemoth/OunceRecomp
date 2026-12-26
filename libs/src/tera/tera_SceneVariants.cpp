@@ -5,9 +5,6 @@
 
 namespace tera {
 
-gsys::StageParamOwner* TerrainComponent::s_pStage = nullptr;
-gsys::ResourceReleaseQueue* TerrainComponent::s_pReleaseQueue = nullptr;
-
 namespace {
 
 constexpr const char* kVariants[] = {"adult", "adult2", "child", "", "dream", "dream2", "reverse"};
@@ -19,7 +16,7 @@ const char* GetVariant(u32 index) { return index < std::size(kVariants) ? kVaria
 bool TerrainComponent::FindVariants() {
     colour_variant = "";
     bake_variant = "";
-    gsys::GameBancParamResource* resource = gsys::AcquireStageResource(*s_pStage);
+    gsys::GameBancParamResource* resource = gsys::AcquireStageResource(*gsys::s_pStageOwner);
     if (resource == nullptr) return true;
 
     bool flag = true;
@@ -30,7 +27,7 @@ bool TerrainComponent::FindVariants() {
         colour_variant = GetVariant(stage->TerrainSceneCategoryForMaterial());
         bake_variant = GetVariant(stage->TerrainSceneCategoryForBake());
     }
-    gsys::ReleaseStageResource(resource, s_pReleaseQueue);
+    gsys::ReleaseStageResource(resource, gsys::s_pReleaseQueue);
     return flag;
 }
 

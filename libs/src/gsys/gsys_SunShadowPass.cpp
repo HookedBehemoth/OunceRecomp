@@ -2,6 +2,7 @@
 #include <limits>
 
 #include "gsys/gsys_PassKeyDraw.h"
+#include "gsys/gsys_PassJobs.h"
 #include "gsys/gsys_RenderPipeline.h"
 #include "gsys/gsys_SunShadow.h"
 
@@ -46,7 +47,7 @@ void SunShadowModule::CallCascadeJobs(ShadowCascadeArg* pArg) {
     const u32 cascade = static_cast<u32>(pArg->cascade);
     if (((static_cast<u32>(cascadeEnable) >> (cascade & 31)) & 1u) == 0) return;
     const ShadowPassSlot& slot = pPassSlots[core < passSlotCount ? core : 0u];
-    CallViewPass(*slot.pView, *pArg->pHolder, static_cast<s32>(cascade + 1));
+    CallPassJobs(*slot.pView, *reinterpret_cast<agl::DrawHolder*>(pArg->pHolder), cascade + 1);
 }
 
 void SunShadowModule::DrawPass(agl::JobHolder* pHolder, RmViewRecord& view) {

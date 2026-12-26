@@ -1609,7 +1609,8 @@ struct GUEST_CLASS(vt_shape_item, vt_instanced_shape_item, vt_delegate_shape_ite
     GUEST_VIRTUAL_DEFAULT(0x30, GetPartCountOwn) s32 GetPartCount(s32 lod) const;
     s32 GetPartCountOwn(s32 lod) const;
     /// Part part's box (shape_item_part_box_get)
-    GUEST_VIRTUAL(0x38) void GetPartBox(u32 unk, s32 part, f32 box[6]) const;
+    /// @return whether it has one
+    GUEST_VIRTUAL(0x38) bool GetPartBox(u32 unk, s32 part, f32 box[6]) const;
     /// The world sphere when the model's is not inline: the cull entry's (gsys::ShapeItemOfGame::GetSphereOwn)
     GUEST_VIRTUAL_DEFAULT(0x40, GetSphereOwn) void GetSphere(f32 sph[4]) const;
     void GetSphereOwn(f32 sph[4]) const;
@@ -1856,46 +1857,18 @@ namespace LodViewRecordFlag {
 constexpr u8 KeepLod = 1u << 0;
 }  // namespace LodViewRecordFlag
 
-/// The scene's parameter objects ([S+0xd50]); the LOD choice reads the ModelLodParam.
-struct LodSceneParams {
-    u8 reserved000[0x150] = {};                                // +0x000
-    const game::gfx::ModelLodParam* pModelLodParam = nullptr;  // +0x150
-};
-static_assert(NN_OFFSETOF(LodSceneParams, pModelLodParam) == 0x150);
-
-namespace SceneLodFlag {
-constexpr u64 ScreenSizeRule = 1ull << 22;
-constexpr u32 KeepStartLod = 1u << 3;
-constexpr u8 ForceKind3 = 1u << 4;
-constexpr u8 ForceKind0 = 1u << 5;
-constexpr u8 ForceKind1 = 1u << 6;
-constexpr u8 ForceKind2 = 1u << 7;
-}  // namespace SceneLodFlag
-
 struct InstanceViewRecord;
 struct LodQuery;
 
-/// The scene as the LOD owner ([model+0x88], the scene's part of vtable vt_scene_lod_owner): the words the LOD choice
-/// reads, named by the part's offsets (the fields below are libs' model of them, not at those offsets).
-struct GUEST_CLASS(vt_scene_lod_owner) SceneLodSettings {
-    virtual ~SceneLodSettings() = default;
-    /// The owner's LOD of one subject in one view (the vtable's first LOD function, f_831f48b0): the scene's rule.
-    s32 CalcLod(InstanceViewRecord& rec, const LodQuery& query) const;
-    /// The owner's LOD entry (the vtable's second, f_831f4d80, the one the cull calls; it runs the first inline when
-    /// the slot holds it). Not devirtualized: libs' CalcLod reads its model's fields, not the scene's.
-    GUEST_VIRTUAL(0x8) s32 SelectLod(InstanceViewRecord& rec, const LodQuery& query) const;
+/// The scene as its models' LOD owner ([model+0x88]): the first part of a RmScene, whose fields the rule reads
+struct SceneLodSettings {
+    /// The scene's rule for the LOD of one subject in one view: the gates, then the screen-size rule or the distance
+    /// rule; the LOD before the minimum clamp
+    GUEST_REPLACE() s32 CalcLod(InstanceViewRecord& rec, const LodQuery& query) const;
+    /// What the cull calls
+    GUEST_REPLACE() s32 SelectLod(InstanceViewRecord& rec, const LodQuery& query) const { return CalcLod(rec, query); }
 
-    const LodSceneParams* pParams = nullptr;  // +0xd50
-    f32 distanceOffset = 0.0f;                // +0xd84: added to the distance limit by the fovy rule
-    f32 fovy = 0.0f;                          // +0xd88: the fovy the fovy rule divides by; 0 turns it off
-    f32 distanceLimit = 0.0f;                 // +0xd8c: beyond it the distance rule keeps the start LOD
-    f32 startScale = 0.0f;                    // +0xd90: scales the model's start coefficient
-    u64 renderFlags = 0;                      // +0xe20: SceneLodFlag::ScreenSizeRule
-    u32 lodFlags = 0;                         // +0xe30: SceneLodFlag::KeepStartLod
-    u8 forcedMaxKinds = 0;                    // +0xe36: SceneLodFlag::ForceKind*
-    f32 screenHeight = 0.0f;                  // +0x1510
-    f32 screenScale = 0.0f;                   // +0x1514
-    f32 kindSizeFactor[4] = {};               // +0x1518: per model kind
+    u64 gameVtable = 0;   // +0x00
 };
 
 constexpr s32 NoForcedLod = -1;
@@ -2031,14 +2004,6 @@ struct LodQuery {
     const void* pSubject = nullptr;           // +0x38: the ModelInstance (subjectIsInstance) or the ModelUnit
     u32 subjectIsInstance = 0;                // +0x40
 };
-
-/// The scene's LOD rule (SceneLodSettings::CalcLod's default): the gates, then the screen-size rule or the distance
-/// rule; the LOD before the minimum clamp
-s32 EvalSceneLodRule(InstanceViewRecord& rec, const LodQuery& query);
-
-inline s32 SceneLodSettings::CalcLod(InstanceViewRecord& rec, const LodQuery& query) const {
-    return EvalSceneLodRule(rec, query);
-}
 
 extern const u8 s_OwnerlessDistanceRule;
 

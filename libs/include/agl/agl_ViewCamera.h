@@ -76,8 +76,7 @@ static_assert(NN_OFFSETOF(ViewCamera, id) == 0x46c);
 static_assert(sizeof(ViewCamera) == 0x480);
 
 /// The camera's view, frustum, cull volume and flags from a view matrix, a projection and the cull's camera matrix
-void UpdateViewCamera(ViewCamera& camera, const nn::util::MatrixRowMajor4x3f& viewMatrix, sead::Projection& projection,
-                      const nn::util::MatrixRowMajor4x3f& frustumCamera, u64 userData = 0,
-                      sead::DepthMode globalDepthMode = sead::DepthMode::kMinusOneToOne);
+void UpdateViewCamera(ViewCamera& camera, const nn::util::MatrixRowMajor4x3f& viewMatrix, sead::ProjectionRoot& projection,
+                      const nn::util::MatrixRowMajor4x3f& frustumCamera, u64 userData);
 
 }  // namespace agl

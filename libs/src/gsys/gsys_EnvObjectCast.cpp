@@ -23,11 +23,13 @@ EnvObject* EnvObject::AsDirectionalLight() { return ExpectClass(this, engine::pE
 EnvObject* EnvObject::AsAmbientLight() { return ExpectClass(this, engine::pEnvAmbientLightVtable); }
 EnvObject* EnvObject::AsHemisphereLight() { return ExpectClass(this, engine::pEnvHemisphereLightVtable); }
 EnvObject* EnvObject::AsFog() { return ExpectClass(this, engine::pEnvFogVtable); }
+EnvObject* EnvObject::AsProjector() { return ExpectClass(this, engine::pEnvProjectorVtable); }
 
 s16 EnvObject::GetDirectionalLightType() { return GetTypeIndex(engine::pEnvIndexDirectionalLight); }
 s16 EnvObject::GetAmbientLightType() { return GetTypeIndex(engine::pEnvIndexAmbientLight); }
 s16 EnvObject::GetHemisphereLightType() { return GetTypeIndex(engine::pEnvIndexHemisphereLight); }
 s16 EnvObject::GetFogType() { return GetTypeIndex(engine::pEnvIndexFog); }
+s16 EnvObject::GetProjectorType() { return GetTypeIndex(engine::pEnvIndexProjector); }
 
 VfxManager* GetPipelineVfxManager() { return s_pVfxManager; }
 

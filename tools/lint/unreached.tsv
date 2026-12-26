@@ -7,19 +7,16 @@ game::ActorJudge::JudgePresence	the models' makers and the actors' judge: being 
 game::ActorJudgePoints::Set	the models' makers and the actors' judge: being connected
 game::BindPreActor	the models' makers and the actors' judge: being connected
 game::PrecomputedCulling::Update	its comparison with the game's function and its connection are the next piece of work
-game::PrecomputedCullingSet::Parse	its comparison with the game's function and its connection are the next piece of work
 gsys::AllocModelViewRunBuffer	the models' makers and the actors' judge: being connected
 gsys::ApplySceneRenderingMode	a whole function of a frame, not finished (docs/libs-cpp-plan.md)
 gsys::BakeRecordManager::Initialize	not settled yet: which function of the game it is and who calls it
 gsys::BakeStream::Update	a whole function of a frame, not finished (docs/libs-cpp-plan.md)
 gsys::CalcHeightMapWords	gsys::UpdateSceneEnv calls it once it is finished
-gsys::CalcShadowCascadeWords	parts of the sun shadow's cascade handler (f_80425950), which is ported whole next
 gsys::CalcUnitBoneMatrix	not settled yet: which function of the game it is and who calls it
 gsys::CreateModelInfo	the models' makers and the actors' judge: being connected
 gsys::CreateModelInstancing	the models' makers and the actors' judge: being connected
 gsys::CreateModelShapeItem	the models' makers and the actors' judge: being connected
 gsys::EnvBaseSource::Update	not settled yet: which function of the game it is and who calls it
-gsys::EvalSceneLodRule	the scene's LOD rule (f_831f48b0): it is connected once SceneLodSettings has the game's offsets
 gsys::LightProbePoints::Dispatch	not settled yet: which function of the game it is and who calls it
 gsys::LocalDepthShadowComponent::SetBoxPad	its comparison with the game's function and its connection are the next piece of work
 gsys::LocalDepthShadowComponent::SetDirection	its comparison with the game's function and its connection are the next piece of work
@@ -37,21 +34,11 @@ gsys::RenderPipelineManager::RunCalcJobs	a whole function of a frame, not finish
 gsys::RunSceneFrameJob	a whole function of a frame, not finished (docs/libs-cpp-plan.md)
 gsys::RunSceneViewJob	its comparison with the game's function and its connection are the next piece of work
 gsys::SetupModelInstance	the models' makers and the actors' judge: being connected
-gsys::ShadowTextureSampler::Update	not settled yet: which function of the game it is and who calls it
-gsys::SunShadowModule::BindCascadeCameras	its comparison with the game's function and its connection are the next piece of work
-gsys::SunShadowModule::BindEnvObjects	its comparison with the game's function and its connection are the next piece of work
-gsys::SunShadowModule::CallCascadeJobs	its comparison with the game's function and its connection are the next piece of work
 gsys::SunShadowModule::Init	a whole function of a frame, not finished (docs/libs-cpp-plan.md)
-gsys::SunShadowModule::UpdateSunShadow	its comparison with the game's function and its connection are the next piece of work
-gsys::SunShadowQuality::UpdateSplits	its comparison with the game's function and its connection are the next piece of work
 gsys::UpdateSceneEnv	a whole function of a frame, not finished (docs/libs-cpp-plan.md)
 gsys::UpdateUnitFromScene	the models' makers and the actors' judge: being connected
-gsys::VfxManager::Init	its comparison with the game's function and its connection are the next piece of work
-gsys::VfxManager::InitBlendStates	its comparison with the game's function and its connection are the next piece of work
 gsys::WorldEnv::Apply	a whole function of a frame, not finished (docs/libs-cpp-plan.md)
 gsys::WorldEnv::Update	a whole function of a frame, not finished (docs/libs-cpp-plan.md)
-gsys::WorldMgr::SelectStageWorld	its comparison with the game's function and its connection are the next piece of work
-gsys::WriteViewProjectionTextures	parts of the sun shadow's cascade handler (f_80425950), which is ported whole next
 guest::CountCall	the code that ounce generates for the boundary calls it
 guest::FixedAddresses::GetKeyCount	only a libs test looks at it
 hsd::CacheFile::bytes	only a libs test looks at it
@@ -111,10 +98,6 @@ sead::DirectProjection::SetDirectMatrix	not looked at yet: g3d, vfx and sead com
 sead::Frustum::TestAabb	not looked at yet: g3d, vfx and sead come after the terrain and the shadows
 sead::Frustum::TestAabb5	not looked at yet: g3d, vfx and sead come after the terrain and the shadows
 tera::BuildGroundDraws	not settled yet: which function of the game it is and who calls it
-tera::GameSceneSetup::Apply	its comparison with the game's function and its connection are the next piece of work
-tera::ReadSceneFile	its comparison with the game's function and its connection are the next piece of work
-tera::Scene::FinishLoad	not settled yet: which function of the game it is and who calls it
-tera::Scene::SetUpFolders	its comparison with the game's function and its connection are the next piece of work
 tera::Scene::UpdateView	not settled yet: which function of the game it is and who calls it
 tera::SceneList::Add	not settled yet: which function of the game it is and who calls it
 vk::GetContiguousSize	only a libs test looks at it

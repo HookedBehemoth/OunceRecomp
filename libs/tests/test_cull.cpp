@@ -16,7 +16,6 @@
 
 // (the game's virtual functions the cull calls on its objects, as libs' objects here answer them: the scene's LOD rule,
 // a model's own shape items, a handler that listens)
-s32 gsys::SceneLodSettings::SelectLod(InstanceViewRecord& rec, const LodQuery& query) const { return CalcLod(rec, query); }
 u32 gsys::ModelUnit::GetShapeItemCount() const { return GetShapeItemCountOwn(); }
 gsys::ShapeListItem* gsys::ModelUnit::GetShapeItem(s32 k) const { return GetShapeItemOwn(k); }
 bool gsys::ModelEventHandler::HasListeners() const { return DelegateListens(); }
@@ -250,7 +249,8 @@ void TestDepthGridAndViewSetup() {
     identityView.m[1][1] = 1.0f;
     identityView.m[2][2] = 1.0f;
     sead::Frustum camFrustum{};
-    camFrustum.Set(identityView, persp, sead::DepthMode::kMinusOneToOne);
+    camFrustum.SetView(identityView);
+    camFrustum.SetProjection(persp, sead::DepthMode::kMinusOneToOne);
 
     gsys::GridProjEntry prodCols[4] = {}, prodRows[4] = {};
     gsys::GridProjEntry curCols[4] = {}, curRows[4] = {};
@@ -328,14 +328,14 @@ void TestInstanceLodSelection() {
     const f32 maxLevelDistScale = 1.0f;
     std::memcpy(lodParam + 0x50, &maxLevelDistScale, sizeof(maxLevelDistScale));
     lodParam[0x5d] = 1;   // (it sets the value)
-    gsys::LodSceneParams sceneParams{};
-    sceneParams.pModelLodParam = reinterpret_cast<const game::gfx::ModelLodParam*>(lodParam);
-    gsys::SceneLodSettings scene{};
-    scene.pParams = &sceneParams;
-    scene.renderFlags = gsys::SceneLodFlag::ScreenSizeRule;
-    scene.screenHeight = 1080.0f;
-    scene.screenScale = 1.0f;
-    scene.kindSizeFactor[0] = 1.0f;
+    gsys::ParamResource<gsys::ModelLodParam> lodParamResource{};
+    lodParamResource.pParam = reinterpret_cast<const game::gfx::ModelLodParam*>(lodParam);
+    static gsys::RmScene scene{};
+    scene.pLodParamResource = &lodParamResource;
+    scene.renderFlags = gsys::EnvRenderFlag::LodByScreenSize;
+    scene.lodReferenceHeight = 1080.0f;
+    scene.lodScreenScale = 1.0f;
+    scene.lodKindSizeFactors[0] = 1.0f;
     gsys::ModelInfo modelLod{};
     modelLod.maxDeviation[0] = 0.01f;
     modelLod.maxDeviation[1] = 0.05f;
@@ -358,8 +358,8 @@ void TestInstanceLodSelection() {
     NN_TEST_CHECK((rec.visibilityMask & gsys::LodViewMask::Cascade0) != 0u);
 
     // 3. Distance rule with 6 LODs spread
-    scene.renderFlags = 0u;
-    scene.distanceLimit = 0.0f;
+    scene.renderFlags = gsys::EnvRenderFlag::None;
+    scene.lodDistanceLimit = 0.0f;
     rec = {};
     rec.pLodSource = &rec.lod;
     rec.visibilityMask = gsys::LodViewMask::View;

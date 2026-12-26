@@ -59,9 +59,7 @@ void TellListener(RenderPipeline& pipeline, agl::DrawHolder* pHolder, u32 phase,
 void DrawStaticShadow(SunShadowModule& shadow, agl::DrawHolder* pHolder, RmViewRecord& view) {
     if ((view.flags54dc & kProbeView) == 0 || !NN_UTIL_HAS_ANY(shadow.flags, SunShadowModuleFlag::StaticDepthShadow)) return;
     if (shadow.pParam->staticDepthShadow != 1 || (shadow.staticShadowFlags & 3) == 0) return;
-    for (s32 i = 0; i < 3; ++i) {
-        if (shadow.staticShadowBoxMin[i] > shadow.staticShadowBoxMax[i]) return;
-    }
+    if (shadow.staticShadowBox.IsUndef()) return;
     constexpr s32 kStaticShadowPass = 0;
     if (!NN_UTIL_HAS_ANY(view.passes[kStaticShadowPass].flags, RenderPassEntryFlag::On)) return;
     shadow.staticShadowDraw.Begin(*pHolder, shadow.staticShadowChannel, static_cast<u32>(shadow.staticShadowSize));

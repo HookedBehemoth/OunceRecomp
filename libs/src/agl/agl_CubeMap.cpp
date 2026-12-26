@@ -305,7 +305,7 @@ void CubeManager::SetupFrame(const CubeFrameConstants& k) {
                     rect[2] = rect[2] + rect[2];
                     rect[3] = rect[3] + rect[3];
                 }
-                BeginViewFrustumClusterFrame(pClusters[camera < clusterCount ? camera : 0u], frustum);
+                pClusters[camera < clusterCount ? camera : 0u].BeginFrame(frustum);
                 views.SetViewCamera(camera, faceCamera.getViewMatrix(), cullProjection, faceCamera.getViewMatrix(),
                                     k.pUnk470Source);
 

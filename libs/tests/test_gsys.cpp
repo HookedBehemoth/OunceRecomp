@@ -26,25 +26,10 @@
 #include "gsys/gsys_Occluder.h"
 
 // Fakes of the engine functions the cull calls: the query blocks' report buffers (counted).
-const nn::util::MatrixRowMajor4x4f& gsys::GetShadowTextureBias() {
-    static const nn::util::MatrixRowMajor4x4f kIdentity = {{{1, 0, 0, 0}, {0, 1, 0, 0}, {0, 0, 1, 0}, {0, 0, 0, 1}}};
-    return kIdentity;
-}
 // The run-time cast of an object whose table is not the class's: it is another class's
 const void* agl::utl::CastParameterObject(const void*, const ParameterTypeId&) { return nullptr; }
 // The engine functions the sun shadow's update calls: fakes
-gsys::SunLight* gsys::GetSunLight(gsys::ShadowLightSource*) { return nullptr; }
-void gsys::UpdateSunLightView(gsys::SunLight*, gsys::SunLightViewArgs*, u32) {}
 void gsys::AllocateSunShadowTarget(gsys::SunShadowTarget*, agl::JobHolder*, s32, u32) {}
-void gsys::SunShadowTarget::RefreshDescription() {}
-s32 gsys::RegisterView(agl::RenderManager&, const ShadowViewDescriptor&, const void*, const vk::TextureView*, const char*, u32) { return -1; }
-const gsys::ShadowViewSource& gsys::GetShadowViewSource() {
-    static const ShadowViewSource source;
-    return source;
-}
-const gsys::ShadowViewSource& gsys::GetSampledViewSource() { return GetShadowViewSource(); }
-const void* gsys::GetDefaultShadowView() { return nullptr; }
-void gsys::RefreshDepthView(agl::TextureData*, const void*) {}
 void gsys::SetShadowViewport(const ShadowViewport&, agl::JobHolder*, agl::RenderBuffer&) {}
 void gsys::SetShadowScissor(const ShadowViewport&, agl::JobHolder*, agl::RenderBuffer&) {}
 void gsys::SetupShadowRenderTarget(agl::RenderBuffer&, agl::JobHolder*, const ShadowViewport&, u32, u32, const f32[33]) {}
@@ -55,15 +40,6 @@ void gsys::PopShadowRenderTarget(agl::RenderTarget*, agl::JobHolder*) {}
 u32 gsys::GetGraphicsSystemFlags() { return 0; }
 void gsys::ShadowCascadeCallback::Invoke(ShadowCascadeArg*) const {}
 void gsys::WritePassSystemTextureTable(RmViewRecord*, u32) {}
-const u64* gsys::GetCameraViewUserData() { return nullptr; }
-const sead::Camera& gsys::GetDefaultCamera() {
-    static const sead::DirectCamera kCamera;
-    return kCamera;
-}
-sead::Projection& gsys::GetDefaultProjection() {
-    static sead::DirectProjection projection;
-    return projection;
-}
 
 // agl's engine functions the linked units declare (not called here)
 void agl::ShaderProgram::Activate(agl::JobHolder&) const {}

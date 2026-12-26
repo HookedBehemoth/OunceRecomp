@@ -159,7 +159,7 @@ bool PrecomputedCullingSet::Parse(const u8* pData, u32 dataSize, sead::Heap* pHe
     if (pHashTable == nullptr) return false;
     auto* pValueTable = new (pHeap, alignof(u64), std::nothrow) u64[static_cast<u32>(tableSize)];
     if (pValueTable == nullptr) {
-        FreePrecomputedCullingTable(pHashTable, pHeap);
+        sead::FreeOnHeap(pHashTable, pHeap);
         return false;
     }
     pHashes = pHashTable;

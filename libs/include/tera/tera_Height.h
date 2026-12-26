@@ -238,8 +238,6 @@ void ViewSetSize(DrawView* view, const Scene* scene, f32 size);
 // ---- View Setup ----
 
 void SceneViewSetup(Scene* scene, u32 mode);
-// The engine's: 1 unless its settings byte (+0x2e9) is set
-u32 GetViewSetupMode();
 
 // ---- Ground Height ----
 

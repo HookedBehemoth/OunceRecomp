@@ -131,10 +131,10 @@ void FlipTextures(FluidView& fluidView, bool isRebased) {
     fluidView.density.Flip();
     fluidView.fogState.Flip();
     fluidView.velocity.Flip();
-    fluidView.fogStateSampler.ApplyTextureData(fluidView.fogState.GetCurrent());
-    fluidView.velocitySampler.ApplyTextureData(fluidView.velocity.GetCurrent());
-    fluidView.densitySampler.ApplyTextureData(fluidView.density.GetCurrent());
-    fluidView.drawDensitySampler.ApplyTextureData(isRebased ? fluidView.density.GetOther()
+    fluidView.fogStateSampler.Show(fluidView.fogState.GetCurrent());
+    fluidView.velocitySampler.Show(fluidView.velocity.GetCurrent());
+    fluidView.densitySampler.Show(fluidView.density.GetCurrent());
+    fluidView.drawDensitySampler.Show(isRebased ? fluidView.density.GetOther()
                                                             : fluidView.density.GetCurrent());
 }
 

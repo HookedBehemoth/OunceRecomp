@@ -161,18 +161,6 @@ u32 GetCoreIndex(nn::os::TlsSlot slot) {
     return static_cast<u32>(value) - 1;
 }
 
-u32 CallViewPass(RmViewRecord& view, agl::JobHolder& holder, s32 index) {
-    RenderPassEntry& entry = view.passes[index];
-    if (!NN_UTIL_HAS_ANY(entry.flags, RenderPassEntryFlag::On)) return 0;
-    PassCallKey call;
-    call.key = entry.key;   // (the viewport copy constructed: its vtable word the class's)
-    call.pQueue = &view.pQueues[GetPassQueueIndex(index, view.flags54dc)];
-    call.range = 0xffffffff00000000ull;   // start 0, count -1: the whole queue
-    call.pOut = &entry.out;
-    DrawPassByKey(view, holder, call);
-    return 1;
-}
-
 u32 GetPassQueueIndex(s32 index, u16 viewFlags54dc) {
     if (static_cast<u32>(index) <= static_cast<u32>(PassIndex::AfterToneMapping)) {
         const u64 bit = 1ull << index;

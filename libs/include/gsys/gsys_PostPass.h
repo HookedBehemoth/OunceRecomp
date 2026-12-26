@@ -51,7 +51,7 @@ inline void BindSampler(agl::JobHolder& holder, const agl::ShaderProgram& progra
     program.state.Update(program);
     const s32 location = program.GetTextureLocation(slot);
     if (location == -1) return;
-    sampler.Update();
+    sampler.Refresh();
     agl::BindTexture(holder, location, &sampler.textureId, &sampler.samplerId);
 }
 

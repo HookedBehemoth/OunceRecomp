@@ -28,7 +28,7 @@ void LocalShadowManager::UpdateLightViews(s32 first, s32 step) {
         const u32 list = static_cast<u32>(slot.lightIndex / lightsPerList);
         const u32 camera = static_cast<u32>(slot.lightIndex % lightsPerList);
         RmViewRecord& view = *pPassList[list < passListCount ? list : 0].pView;
-        SetCameraView(view, camera, light.camera.view, light.projection, light.camera.view, &kNoUserData);
+        SetCameraView(view, camera, light.camera.view, sead::ProjectionRoot::Of(light.projection), light.camera.view, &kNoUserData);
         WriteCameraBlock(view, camera);
     }
 }
@@ -47,7 +47,7 @@ void LocalShadowManager::UpdateCasterView(RmViewRecord& mainView, bool isFirstVi
         flags = flags | LocalManagerFlag::kCasterCameraSet;
     }
     RmViewRecord& view = *pCasterView;
-    SetCameraView(view, 0, depthMap.camera.view, depthMap.projection, depthMap.camera.view, &kNoUserData);
+    SetCameraView(view, 0, depthMap.camera.view, sead::ProjectionRoot::Of(depthMap.projection), depthMap.camera.view, &kNoUserData);
     WriteCameraBlock(view, 0);
     view.setupFlags = (view.setupFlags & ~kSetupFlag4) | kSetupFlags78;
     view.WriteSetup(0, 0, 0, 0, sead::Frustum::kIdentity43, {});

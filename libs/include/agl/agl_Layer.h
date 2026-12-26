@@ -47,7 +47,7 @@ struct LayerAttachment {
     u8 reserved040[0x148 - 0x40] = {};
     f32 nearZ = 0.0f;                         // +0x148: of the camera the layer follows
     u8 reserved14c[0x160 - 0x14c] = {};
-    sead::Projection* pProjection = nullptr;  // +0x160
+    sead::ProjectionRoot* pProjection = nullptr;  // +0x160
 
     const sead::Camera& GetCamera() const { return reinterpret_cast<const sead::Camera&>(camera); }
 };
@@ -549,7 +549,7 @@ struct GUEST_CLASS(vt_layer, vt_layer_3d) Layer {
     u8 reserved028[0x50 - 0x28] = {};
     Viewport viewport;                               // +0x050: an agl::Viewport
     const sead::Camera* pCamera = nullptr;           // +0x078: null: the default one
-    sead::Projection* pProjection = nullptr;         // +0x080: null: the default one
+    sead::ProjectionRoot* pProjection = nullptr;     // +0x080: null: the default one
     LayerState state = LayerState::None;             // +0x088
     LayerFlag flags = LayerFlag::None;               // +0x08a
     u8 reserved08c[5] = {};

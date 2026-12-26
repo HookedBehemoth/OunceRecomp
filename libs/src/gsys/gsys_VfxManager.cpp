@@ -3,8 +3,12 @@
 #include <iterator>
 #include <limits>
 
+#include "agl/agl_DrawHolder.h"
+#include "engine/engine_Calls.h"
 #include "gsys/gsys_VfxDraw.h"
 #include "nn/gfx/gfx_StateInfo.h"
+#include "nn/os/os_Mutex.h"
+#include "nn/os/os_Tick.h"
 #include "nn/vfx/vfx_Renderer.h"
 
 namespace gsys {
@@ -43,7 +47,14 @@ void VfxManagerNames::Init() {
 
 void BindNoVfxSystem(nn::vfx::System*, nn::vfx::CameraBlock& cb) { cb.reservedD8 = 0; }
 
-void VfxManager::Init(const VfxManagerConfig& startConfig) {
+namespace {
+
+u64 GetTick() { return static_cast<u64>(nn::os::GetSystemTick()); }
+
+}  // namespace
+
+void VfxManager::Construct() {
+    pVtable = s_VfxManagerVirtuals;
     unk0008 = 0;
     unk0010 = 0;
     unk1018 = 0;
@@ -53,7 +64,7 @@ void VfxManager::Init(const VfxManagerConfig& startConfig) {
     pSystem = nullptr;
     effectModelHeap = 0;
     names.Init();
-    for (nn::gfx::BlendState& state : blendStates) state = nn::gfx::BlendState{};   // (f_8087cbe0)
+    nn::util::FillMemory(blendStates, 0, sizeof(blendStates));
     for (VfxBlendTargetMemory& memory : blendTargetMemory) {
         memory.unk00 = 0;
         memory.unk02 = 0;
@@ -61,12 +72,12 @@ void VfxManager::Init(const VfxManagerConfig& startConfig) {
     unk1360 = 0;
     unk1364 = 1;
     flags = {};
-    pBindFunction = BindNoVfxSystem;
+    pBindFunction = reinterpret_cast<VfxBindFunction>(engine::addresses.pVfxNoBindFunction);
     unk1388 = 0;
     unk1390 = 0;
     unk1392 = 0;
     std::fill(std::begin(unk1394), std::end(unk1394), 0);
-    pUnk13d8 = VfxManagerUnk13d8;
+    pUnk13d8 = engine::pEmptyString;
     unk13e0 = 1.0f;
     unk13e4 = 0xc00;
     unk13e8 = -0xc01;
@@ -83,19 +94,19 @@ void VfxManager::Init(const VfxManagerConfig& startConfig) {
     unk141c = 0;
     for (VfxGroupEffects& group : groups) std::fill(std::begin(group.unk44), std::end(group.unk44), 0);
     std::fill(std::begin(profileTicks), std::end(profileTicks), 0);
-    for (u64& start : profileStart) start = GetVfxSystemTick();
+    for (u64& start : profileStart) start = GetTick();
     std::fill(std::begin(profileSlot), std::end(profileSlot), VfxProfileSlot::None);
     std::fill(std::begin(profileOff), std::end(profileOff), 0);
-    tickA = GetVfxSystemTick();
+    tickA = GetTick();
     unk1a08 = 0;
-    calcStart = GetVfxSystemTick();
+    calcStart = GetTick();
     isCalcTimed = 0;
     std::fill(std::begin(unk1a1c), std::end(unk1a1c), 0);
     unk1a2c[0] = 30.0f;
     unk1a2c[1] = 30.0f;
     pName = VfxManagerName;
     unk1a40 = 0;
-    InitVfxManagerMutex(groupsMutex);
+    nn::os::InitializeMutex(&groupsMutex, true, 0);
     unk1a68[0] = {0.0f, 0.0f, 0.0f, 0.0f};
     unk1a68[1] = {0.0f, 0.0f, 0.0f, 1.0f};
     std::fill(std::begin(unk1a88), std::end(unk1a88), -1);
@@ -105,10 +116,11 @@ void VfxManager::Init(const VfxManagerConfig& startConfig) {
     unk1ae8[0] = 0;
     unk1ae8[1] = 0;
     unk1af8 = -1;
-    config = startConfig;
+    config = s_VfxManagerConfig;
 }
 
-void VfxManager::InitBlendStates(const nn::gfx::Device* pDevice) {
+void VfxManager::InitBlendStates() {
+    const auto* pDevice = static_cast<const nn::gfx::Device*>(agl::GetRenderManager().pDevice);
     using nn::gfx::BlendFactor;
     using nn::gfx::BlendFunction;
     struct Factors {

@@ -12,9 +12,11 @@ namespace ViewFrustumClusterFlag {
 constexpr u32 kGateMask = 0x9u;
 constexpr u32 kGateEnabled = 0x1u;
 constexpr u32 kAddObjects = 7u;   // all three: objects are added
-constexpr u32 kGridEnabled = 1u << 1;
+constexpr u32 kGridEnabled = 1u << 1;   // the frame's projection is a perspective
+constexpr u32 kFrameBegun = 1u << 2;
 constexpr u32 kFrameMask = 3u << 2;   // cleared when the block is written
 constexpr u32 kFixedDepthRange = 1u << 4;
+constexpr u32 kKeepsFrustum = 1u << 19;   // BeginFrame leaves the frustum
 constexpr u32 kNoOcclusion = 0x800000u;
 }  // namespace ViewFrustumClusterFlag
 
@@ -117,7 +119,7 @@ struct ViewFrustumCluster {
     u32 depthMinMm = 0;                             // +0x044: the nearest and farthest object depth, in thousandths
     u32 depthMaxMm = 0;                             // +0x048
     u8 reserved04c[0x70 - 0x4c] = {};
-    sead::Frustum frustum{};                        // +0x070 (the frame's, view_frustum_cluster_frame_begin's copy)
+    sead::Frustum frustum{};                        // +0x070 (the frame's)
     u8 reserved2e0[0x390 - 0x2e0] = {};
     ViewFrustumClusterHeader header{};              // +0x390
     ShaderStorageBlock* pClusterData = nullptr;     // +0x420: storage slot 0 AglViewFrustumClusterDataSSBO (the output)
@@ -134,6 +136,9 @@ struct ViewFrustumCluster {
     /// The most objects of one list type
     static constexpr u32 kMaxObjects = 0x200;
 
+    /// Starts a frame, when the gate is on: the frustum, the counters and the depth range cleared, the index block's
+    /// other copy
+    GUEST_REPLACE() void BeginFrame(const sead::Frustum& viewFrustum);
     /// Adds an object to a list type when its sphere touches the frustum (always, when it has no position), and widens
     /// the depth range by it
     void AddObject(u32 type, u32 index, const nn::util::Float4& sphere, bool hasPosition);
@@ -169,8 +174,5 @@ static_assert(sizeof(ViewFrustumCluster) == 0x600);
 void DispatchViewFrustumCluster(ViewFrustumCluster& cluster, JobHolder& holder);
 /// The same recorded into the holder's command buffer
 void DispatchViewFrustumCluster(ViewFrustumCluster& cluster, DrawHolder& holder);
-// The engine's (view_frustum_cluster_frame_begin): when the gate is on, the frame's frustum (planes, near / far),
-// counters cleared, the depth range and the env object index buffer flipped
-void BeginViewFrustumClusterFrame(ViewFrustumCluster& cluster, const sead::Frustum& frustum);
 
 }  // namespace agl

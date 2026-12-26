@@ -1,5 +1,6 @@
 #pragma once
 
+#include "engine/engine_Boundary.h"
 #include "nn/types.h"
 #include "nn/util/util_MathTypes.h"
 
@@ -14,7 +15,7 @@ struct Layer;   // agl_Layer.h
 
 namespace sead {
 struct CameraView;
-class Projection;
+struct ProjectionRoot;
 struct Frustum;
 }  // namespace sead
 
@@ -218,22 +219,24 @@ void WriteViewCameraDepthGrid(const agl::UniformBlock& block,
                               const GridOccluder* pOccluder,
                               const DepthGridStaging* pDepthGrid);
 
-// ---- The main camera views (gsys_CameraViews.cpp; view_main_records_set) -------------------------------------------------------------------
+// ---- The main camera views (gsys_CameraViews.cpp) -------------------------------------------------------------------
 
 /// The main camera's views of a pipeline: the first three
 constexpr u32 kMainCameraViewCount = 3;
 
-/// Sets camera view `index` (view 0 past the count) of the element's pipeline (view_camera_set): the view, the frustum
+/// Sets camera view `index` (view 0 past the count) of the element's pipeline: the view, the frustum
 /// and the cull volume from a view matrix, a projection and the cull's camera matrix, and the word the view keeps.
-void SetCameraView(RmViewRecord& element, u32 index, const nn::util::MatrixRowMajor4x3f& view,
-                   sead::Projection& projection, const nn::util::MatrixRowMajor4x3f& cullView, const u64* pUserData);
+GUEST_REPLACE() void SetCameraView(RmViewRecord& element, u32 index, const nn::util::MatrixRowMajor4x3f& view,
+                   sead::ProjectionRoot& projection, const nn::util::MatrixRowMajor4x3f& cullView, const u64* pUserData);
 
 /// Sets the pipeline's main camera views, once a frame: each view's matrix and projection are the attachment's when the
 /// holder has one in use, else the holder's camera and projection (the defaults where it has none). The frustum of each
 /// is the attachment's camera too, unless `cullWithMainCamera`. Then the light cluster's frame begins on view 0's
 /// frustum.
-void UpdateMainCameraViews(RmViewRecord& element, bool cullWithMainCamera, agl::ViewFrustumCluster& cluster,
-                           const u64* pUserData);
+GUEST_REPLACE() void UpdateMainCameraViews(RmViewRecord& element, bool cullWithMainCamera);
+
+/// The frustum as the depth reconstruction reads it (without `one` and `heightRatio`)
+GUEST_REPLACE() void WriteViewFrustum(const sead::Frustum& f, ViewBlockFrustum& fr);
 
 // ---- View focus smoothing (shadow/view_focus_smooth) ------------------------
 

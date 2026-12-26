@@ -1,3 +1,4 @@
+#include "engine/engine_Calls.h"
 #include "tera/tera_Height.h"
 
 namespace tera {
@@ -24,6 +25,10 @@ void Scene::SetOffset(const nn::util::Float3& offset) {
     height_lo = offset_y;
     height_hi = height_scale + offset_y;
     MarkViewBlocks();
+}
+
+NormalMapType* NormalMapType::CastFrom(ResourceType* type) {
+    return static_cast<NormalMapType*>(type->Cast(engine::MakeTypeObject(engine::pTeraNormalMapType, engine::pTeraNormalMapTypeVtable)));
 }
 
 void Scene::SetNormalMapScale(f32 scale) {

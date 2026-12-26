@@ -40,20 +40,21 @@ void UpdateBa0(EnvBa0* pBa0, EnvView* pView, const sead::LookAtCamera* pLightAnc
     if (pHolder == nullptr) return;
 
     EnvBa0::View& view = pBa0->pViews[index < pBa0->viewCount ? index : 0];
-    view.pCamera = &GetViewCamera(*pHolder, *s_pDefaultCamera);
+    view.pCamera = &GetViewCamera(*pHolder, GetDefaultCamera());
     view.pProjection = nullptr;
     if (pHolder->pProjection == nullptr) return;
     // (only a perspective projection passes the cast)
-    view.pProjection = const_cast<sead::PerspectiveProjection*>(static_cast<const sead::PerspectiveProjection*>(
+    view.pProjection = const_cast<sead::ProjectionRoot*>(static_cast<const sead::ProjectionRoot*>(
         agl::utl::CastParameterObject(pHolder->pProjection, ShadowCasterTypeId)));
     if (view.pProjection == nullptr) return;
 
     view.position = view.pCamera->getWorldPosByMatrix();
-    view.viewProjection = MultiplyProjectionView(view.pProjection->GetProjectionMatrix(agl::GetGraphicsDepthMode()),
+    view.viewProjection = MultiplyProjectionView(view.pProjection->GetProjectionMatrix(),
                                                  view.pCamera->getViewMatrix());
     view.halfHeight = nn::util::math::tan(view.pProjection->GetFovy() * 0.5f);
     view.halfWidth = view.halfHeight * view.pProjection->GetAspect();
-    const nn::util::Float2 offset = view.pProjection->GetOffset();
+    nn::util::Float2 offset;
+    view.pProjection->GetOffset(&offset);
     view.offsetX = view.halfWidth * (offset.x * 2.0f);
     view.offsetY = view.halfHeight * (offset.y * 2.0f);
     view.index = index;

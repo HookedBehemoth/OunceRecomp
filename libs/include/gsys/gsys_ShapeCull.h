@@ -28,6 +28,9 @@ static_assert(NN_OFFSETOF(ShapeSphere, radius) == 0x10);
 
 // ---- Region A: Prepare ------------------------------------------------------
 
+/// The world sphere of the item's model, or of the item
+void ShapeItemSphere(const ShapeListItem& si, f32 sph[4]);
+
 struct ShapeViewCache;
 
 namespace ShapePassViewFlag {

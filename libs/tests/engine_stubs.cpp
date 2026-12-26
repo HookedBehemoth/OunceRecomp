@@ -177,7 +177,6 @@ ResourceReleaseQueue* const s_pReleaseQueue = nullptr;
 const void* const s_pCasterFallback = nullptr;
 const void* const s_pViewSetupA = nullptr;
 const void* const s_pViewSetupB = nullptr;
-const sead::Camera* const s_pDefaultCamera = nullptr;
 const CameraManager* const s_pCameraManager = nullptr;
 const u64* const s_pCameraUserData = nullptr;
 const char* const s_pOcarinaEventName = nullptr;

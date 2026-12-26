@@ -72,7 +72,7 @@ void EnvViewBlocks::Update(EnvView* pView, agl::ShaderStorageBlock*, agl::Shader
         agl::ViewCamera& viewOrFirst = views.pViews[index < views.viewCount ? index : 0];
         viewOrFirst.pCluster = &block.cluster;
         agl::ViewCamera& view = views.pViews[static_cast<s32>(index)];
-        agl::BeginViewFrustumClusterFrame(block.cluster, view.frustum);
+        block.cluster.BeginFrame(view.frustum);
 
         const nn::util::Float2 size = block.pSource->GetSize();
         reinterpret_cast<agl::env::CubeViewScreen*>(viewOrFirst.viewBlock.GetMemberData(agl::env::kCubeViewMemberScreen))

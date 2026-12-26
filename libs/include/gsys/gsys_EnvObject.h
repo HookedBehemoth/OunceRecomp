@@ -66,15 +66,14 @@ NN_UTIL_ENUM_FLAGS(EnvObjectFlagFc)
 
 /// An environment object (an engine class; its classes' tables not named)
 struct GUEST_CLASS() EnvObject {
-    /// The object as a class, its name (its virtual function) and the classes' type indices in an object set (the
-    /// game's globals). The projector, the light with a local depth shadow and the name are not ported.
+    /// The object as a class, and the classes' type indices in an object set (the game's globals). The light with a
+    /// local depth shadow is not ported.
     EnvObject* AsDirectionalLight();
     EnvObject* AsAmbientLight();
     EnvObject* AsHemisphereLight();
     EnvObject* AsFog();
     EnvObject* AsProjector();
     EnvObject* AsLocalShadowLight();
-    const char* GetName();
     static s16 GetDirectionalLightType();
     static s16 GetAmbientLightType();
     static s16 GetHemisphereLightType();
@@ -82,10 +81,9 @@ struct GUEST_CLASS() EnvObject {
     static s16 GetProjectorType();
     static s16 GetLocalShadowLightType();
 
-    /// The object's update, its update for a view, its data for the storage blocks (the data's count, 0: none; it may
+    /// The object's update, its data for the storage blocks (the data's count, 0: none; it may
     /// point the pointers at data of its own) and the cluster lists it belongs to (its virtual functions; not ported)
     void Update();
-    void UpdateView(const EnvObjectView& view, s32 index);
     s32 GetBlockData(EnvObjectBlockData& data);
     u32 GetClusterMask();
 
@@ -93,6 +91,9 @@ struct GUEST_CLASS() EnvObject {
     void Enable();
     /// The object as the class of the type object (sead's run-time cast), else null (+0x58)
     GUEST_VIRTUAL(0x58) void* Cast(const void* pType);
+    /// Its update for a view
+    GUEST_VIRTUAL(0x88) void UpdateView(const EnvObjectView& view, s32 index);
+    GUEST_VIRTUAL(0xa8) const sead::SafeString& GetName();
 
     u8 reserved00[0x40] = {};
     EnvObjectSet* pSet = nullptr;                          // +0x40

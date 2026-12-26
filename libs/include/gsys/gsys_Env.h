@@ -51,6 +51,7 @@ namespace sead {
 class Camera;
 class LookAtCamera;
 class PerspectiveProjection;
+struct ProjectionRoot;
 class Thread;
 }  // namespace sead
 
@@ -138,6 +139,7 @@ enum class EnvRenderFlag : u64 {   // RmScene::renderFlags
     ProbeAtScene = 1ull << 18,
     Unk20 = 1ull << 20,   // rendering modes Viewer, 4 and 5; alone: the cube probe's copy always moves
     Unk21 = 1ull << 21,   // with Unk20: not that; its writer is not known
+    LodByScreenSize = 1ull << 22,   // not by the distance
     PictureChanged = 1ull << 25,
     FrameFlagUnk0 = 1ull << 26,   // with the view state: EnvFrameFlag::Unk0
     Item21c = 1ull << 40,   // RmItem::unk21c = 1
@@ -151,6 +153,7 @@ enum class EnvLodFlag : u32 {   // RmScene::lodFlags
     StaticDepthShadow = 1u << 0,   // SceneShadowSetting::isEnableStaticDepthShadow
     Unk1 = 1u << 1,   // as StaticDepthShadow for the local shadow's fade; its writer is not known
     StaticLocalDepthShadow = 1u << 2,   // SceneShadowSetting::isEnableStaticLocalDepthShadow
+    KeepStartLod = 1u << 3,   // no model's LOD is chosen
     HoldsResolution = 1u << 5,   // the resolution's level is held
 };
 NN_UTIL_ENUM_FLAGS(EnvLodFlag)
@@ -165,6 +168,10 @@ enum class EnvFlag : u32 {   // RmScene::envFlags
     NoStaticShadow = 3u << 13,   // the static depth shadow is off
     KeepsNoseShadowDeformRatio = 1u << 18,   // the world leaves the scene's value
     SkyFogOff = 1u << 17,   // the item's skyFogOn is 0
+    LastLodOfKind3 = 1u << 20,   // the models of a ModelLodKind take their last LOD
+    LastLodOfKind0 = 1u << 21,
+    LastLodOfKind1 = 1u << 22,
+    LastLodOfKind2 = 1u << 23,
 };
 NN_UTIL_ENUM_FLAGS(EnvFlag)
 constexpr s32 EnvFlagBit_C10Value = 6;
@@ -503,7 +510,7 @@ struct EnvBa0 {
     /// A view's camera words
     struct View {
         const sead::Camera* pCamera = nullptr;               // +0x0
-        sead::PerspectiveProjection* pProjection = nullptr;  // +0x8: null: the view's projection is of another class
+        sead::ProjectionRoot* pProjection = nullptr;  // +0x8: null: the view's projection is of another class
         const ViewCamera* pFrustum = nullptr;                // +0x10
         const GridOccluder* pOccluder = nullptr;             // +0x18: the view's
         nn::util::Float3 position{};                         // +0x20
@@ -1552,7 +1559,7 @@ struct RmViewRecord {
     u8 reserved3798[0x3828 - 0x3798] = {};
     RenderPassEntry passes[RenderPassCount];            // +0x3828: by pass index
     agl::Viewport viewport;                             // +0x5498: the caster record's
-    f32 unk54c0[2] = {};                                // +0x54c0: the shadow pre-pass is given them
+    f32 cameraUserData[2] = {};                         // +0x54c0: its main cameras' user data, and the shadow pre-pass'
     u8 reserved54c8[8] = {};
     f32 nearFlagDepth = 0.0f;                                 // +0x54d0: the model view's (with object +0x3b70)
     f32 viewDepthLimit = 0.0f;                                 // +0x54d4: the model view's
@@ -2447,9 +2454,8 @@ NN_UTIL_ENUM_FLAGS(RmSceneFlag1178)
 /// The model scene's environment (the update's a0; game logic: scene_env_wm_apply and gsys::World
 /// write most of its words). The camera words at +0xf08.. are copies of the view camera's (ViewCamera +0x8..
 /// +0x26a), made by the update.
-struct RmScene {
-
-    u8 reserved00[0x968] = {};
+struct RmScene : SceneLodSettings {
+    u8 reserved08[0x960] = {};
     RmGate968* pGate968 = nullptr;           // +0x968
     u8 reserved970[8] = {};
     RmParamSet* pParams978 = nullptr;        // +0x978
@@ -2541,7 +2547,7 @@ struct RmScene {
     f32 lodDistanceOffset = 0.0f;            // +0xd84
     f32 lodFovy = 0.0f;                      // +0xd88
     f32 lodDistanceLimit = 0.0f;             // +0xd8c: phase 1 writes it
-    f32 unkD90 = 0.0f;                       // +0xd90
+    f32 lodStartDistCoef = 0.0f;             // +0xd90: scales a model's start coefficient
     // +0xd94: 0: the override settings mask the character light, or there are none and the mode is off
     f32 unkD94 = 0.0f;
     // +0xd98: by how much the view's size moves the LOD split distances 0 and 2
@@ -2671,7 +2677,8 @@ struct RmScene {
     f32 staticDepthShadowClampMin = 0.0f;    // +0x1508
     f32 staticDepthShadowClampMax = 0.0f;    // +0x150c
     f32 lodReferenceHeight = 0.0f;           // +0x1510
-    u8 reserved1514[0x14] = {};
+    f32 lodScreenScale = 0.0f;               // +0x1514
+    f32 lodKindSizeFactors[4] = {};          // +0x1518: by ModelLodKind
     f32 cloudShadowFadeInStart = 0.0f;       // +0x1528
     f32 cloudShadowFadeInRange = 0.0f;       // +0x152c
     f32 lightDirectionBlend = 0.0f;          // +0x1530: the main light's direction to EnvLights::pAddSpec's
@@ -2743,7 +2750,7 @@ static_assert(NN_OFFSETOF(RmScene, envFlags) == 0xe34);
 static_assert(NN_OFFSETOF(RmScene, baseFrameSize) == 0xe58);
 static_assert(NN_OFFSETOF(RmScene, pResolution) == 0xb48);
 static_assert(NN_OFFSETOF(RmScene, secondItemCount) == 0x998);
-static_assert(NN_OFFSETOF(RmScene, unkD90) == 0xd90);
+static_assert(NN_OFFSETOF(RmScene, lodStartDistCoef) == 0xd90);
 static_assert(NN_OFFSETOF(RmScene, restartsView) == 0xe40);
 static_assert(NN_OFFSETOF(RmScene, resolutionHoldFrames) == 0xe66);
 static_assert(NN_OFFSETOF(RmScene, lightActorCount) == 0x1180);
@@ -2874,7 +2881,6 @@ extern ResourceReleaseQueue* const s_pReleaseQueue;
 extern const void* const s_pCasterFallback;
 extern const void* const s_pViewSetupA;
 extern const void* const s_pViewSetupB;
-extern const sead::Camera* const s_pDefaultCamera;
 extern const CameraManager* const s_pCameraManager;
 extern const u64* const s_pCameraUserData;
 extern const char* const s_pOcarinaEventName;

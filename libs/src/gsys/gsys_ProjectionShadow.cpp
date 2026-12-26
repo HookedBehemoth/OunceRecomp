@@ -35,7 +35,7 @@ f32 WrapScroll(f32 position) {
 }  // namespace
 
 ProjectionShadow::ProjectionShadow() : IParameterIO("aglprojsdw", 0) {
-    sampler.Construct();
+    sampler.InitializeState();
     pOwner = this;
 
     biasScale.init({1.0f, 1.0f}, "bias_scale", "テクスチャSRT Scale", &params);
@@ -199,7 +199,7 @@ void SunShadowModule::UpdateFrame() {
         if (shadow.animated == 1) shadow.Animate(shadow.animationRate * frameStep);
         shadow.enabled = 1;
         shadow.UpdateProjection();
-        shadow.sampler.ApplyTextureData(pProjectionTextures->views[texture]);
+        shadow.sampler.Show(pProjectionTextures->views[texture]);
     }
 
     if (pShadowMask != nullptr && pParam->shadowMask == 1 && NN_UTIL_HAS_ANY(pShadowMask->enabled, ShadowMaskFlag::On)) {
@@ -218,7 +218,7 @@ const char* GetCString(ShadowStringParam& param) {
 }
 
 bool IsNamed(ShadowStringParam& name, EnvObject* pObject) {
-    return std::strcmp(GetCString(name), pObject->GetName()) == 0;
+    return std::strcmp(GetCString(name), pObject->GetName().cstr()) == 0;
 }
 
 EnvObject* FindDirectionalLight(const EnvObjectSet& objects, ShadowStringParam& name) {

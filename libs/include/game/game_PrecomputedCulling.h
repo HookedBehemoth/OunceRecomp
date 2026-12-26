@@ -28,7 +28,7 @@ struct PrecomputedCullingSet {
     static constexpr u32 FileVersion = 2;
 
     /// Reads a box's file. False when it is not one, when a hash is there twice or when there is no memory.
-    bool Parse(const u8* pData, u32 dataSize, sead::Heap* pHeap);
+    GUEST_REPLACE() bool Parse(const u8* pData, u32 dataSize, sead::Heap* pHeap);
 
     u8 reserved00[0x28] = {};
     u32 version = 0;                 // +0x28
@@ -279,9 +279,6 @@ struct PrecomputedCullingPositions {
         if (count < Capacity) positions[count++] = position;
     }
 };
-
-/// (not ported) Gives a table back to the heap it is of.
-void FreePrecomputedCullingTable(u64* pTable, sead::Heap* pHeap);
 
 /// The culling's flags
 enum class PrecomputedCullingFlag : u32 {

@@ -3,9 +3,14 @@
 
 #include <bit>
 #include <cstring>
+#include <new>
 
+#include "nn/os/os_ReaderWriterLock.h"
 #include "nn/util/util_Hash.h"
 #include "nn/util/util_Memory.h"
+#include "sead/sead_Decompressor.h"
+#include "sead/sead_Delegate1.h"
+#include "sead/sead_Heap.h"
 #include "tera/tera_System.h"
 
 namespace tera {
@@ -308,6 +313,35 @@ bool ReadSceneFile(Scene& scene, sead::Heap* heap, SceneFile& file) {
     }
     scene.SelectViewDescriptors();
     return true;
+}
+
+SceneFile* DecompressSceneFile(sead::Heap* heap, const SceneFile& file, u32 size) {
+    const u8* pFrame = reinterpret_cast<const u8*>(&file) + SceneFile::kPrefixSize;
+    const u32 frameSize = size - SceneFile::kPrefixSize;
+    const s32 fileSize = sead::GetZstdContentSize(pFrame, frameSize);
+    if (fileSize < 0) return nullptr;
+    constexpr s32 kFromEnd = -8;
+    u8* pFile = new (heap, kFromEnd, std::nothrow) u8[fileSize];
+    if (pFile == nullptr) return nullptr;
+    sead::DecompressZstdFrames(System::GetInstance().streams->unpack_workspace, pFile, static_cast<usize>(fileSize), pFrame, frameSize, nullptr, 0, nullptr);
+    return reinterpret_cast<SceneFile*>(pFile);
+}
+
+bool Scene::Load(sead::Heap* loadHeap, SceneFile& file, u32 size, const char* const& folder, bool isPrepared) {
+    nn::os::AcquireWriteLock(&views_lock);
+    Unload();
+    SetFolder(folder, !isPrepared);
+
+    SceneFile* pDecompressed = file.magic == SceneFile::kMagicCompressed ? DecompressSceneFile(loadHeap, file, size) : nullptr;
+    const bool isRead = file.magic == SceneFile::kMagicCompressed ? pDecompressed != nullptr && ReadSceneFile(*this, loadHeap, *pDecompressed)
+                                                                  : ReadSceneFile(*this, loadHeap, file);
+    if (pDecompressed != nullptr) sead::FreeOnHeap(pDecompressed, loadHeap);
+    if (isRead) {
+        SetUpFolders(loadHeap, isPrepared);
+        FinishLoad();
+    }
+    nn::os::ReleaseWriteLock(&views_lock);
+    return isRead;
 }
 
 }  // namespace tera

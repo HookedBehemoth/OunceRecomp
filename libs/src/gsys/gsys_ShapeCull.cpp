@@ -298,6 +298,8 @@ void UpdateInstanceSet(ModelUnit& model, ModelInstanceSet& X, const nn::g3d::Sha
 
 // ---- Region E2 helpers ------------------------------------------------------
 
+}  // namespace
+
 void ShapeItemSphere(const ShapeListItem& si, f32 sph[4]) {
     sph[0] = sph[1] = sph[2] = sph[3] = 0.0f;
     const ModelUnit& m2 = *si.pModel;
@@ -307,6 +309,8 @@ void ShapeItemSphere(const ShapeListItem& si, f32 sph[4]) {
     }
     si.GetSphere(sph);
 }
+
+namespace {
 
 u32 ShapeCascadeBits(const ShapeListItem& si, const SunShadowModule& shadows, u32 view, u32 castMask, u32 arena) {
     const s32 n = si.GetPartCount(0);

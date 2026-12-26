@@ -49,10 +49,6 @@ s32 gsys::GetVfxCoreNumber() {
     return 0;
 }
 
-u64 gsys::GetVfxSystemTick() {
-    return 0;
-}
-
 nn::util::MatrixColumnMajor4x3f nn::vfx::ParticleRenderer::CalcParticleMatrix(RenderInfo&, s32) {
     return {};
 }

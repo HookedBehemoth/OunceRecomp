@@ -22,6 +22,12 @@ const ZSTD_DDict* AsLibrary(const ZstdDictionary* pDictionary) { return reinterp
 
 }  // namespace
 
+s32 GetZstdContentSize(const u8* pSource, usize size) {
+    const unsigned long long contentSize = ZSTD_getFrameContentSize(pSource, size);
+    const bool isKnown = contentSize != ZSTD_CONTENTSIZE_ERROR && contentSize != ZSTD_CONTENTSIZE_UNKNOWN;
+    return isKnown ? static_cast<s32>(contentSize) : -1;
+}
+
 usize DecompressZstdFrames(u8* pWorkspace, u8* pDestination, usize capacity, const u8* pSource, usize size, const u8* pDict,
                            usize dictSize, const ZstdDictionary* pDDict) {
     ZSTD_DCtx* pDCtx = ZSTD_initStaticDCtx(pWorkspace, kZstdDCtxSize);
