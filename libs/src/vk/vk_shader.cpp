@@ -1102,15 +1102,6 @@ std::vector<uint32_t> emit_stage(VkShaderStageFlagBits stage, const Shader::Runt
     return Shader::Backend::SPIRV::EmitSPIRV(profile_graphics(stage), rt, program, bindings);
 }
 
-/// The generics a fragment stage reads linear in the screen (Shader::RuntimeInfo::screen_linear_generics)
-std::bitset<32> screen_linear_generics(const Shader::Info& fs) {
-    std::bitset<32> generics;
-    for (size_t i = 0; i < Shader::IR::NUM_GENERICS; i++)
-        if (fs.loads.Generic(i) && fs.interpolation[i] == Shader::Interpolation::NoPerspective) generics.set(i);
-    if (generics.any() && fs.loads_indexed_attributes) throw Shader::NotImplementedException("screen-linear inputs read by a computed index");
-    return generics;
-}
-
 /// A vertex program: its vertex stage, its geometry stage when it has one (stored last: stages vertex, fragment, geometry;
 /// translated for triangle input, the only input the draw path gives it), its fragment stage
 bool translate_variant(Variant& v, const Code& vsc, const Code* gsc, const Code* fsc,
@@ -1118,12 +1109,7 @@ bool translate_variant(Variant& v, const Code& vsc, const Code* gsc, const Code*
     try {
         Env vs_env{vsc, Shader::Stage::VertexB};
         auto vs = translate(vs_env);
-        std::optional<Env> fs_env;
-        std::unique_ptr<Translation> fs;
-        if (fsc) fs = translate(fs_env.emplace(*fsc, Shader::Stage::Fragment));
-        const std::bitset<32> screen_linear = fs && !gsc ? screen_linear_generics(fs->program.info) : std::bitset<32>{};
         Shader::RuntimeInfo vrt{};
-        vrt.screen_linear_generics = screen_linear;
         if (!gsc && !vs->program.info.stores[Shader::IR::Attribute::PointSize]) vrt.fixed_state_point_size = 1.0f;
         for (int i = 0; i < 16; i++) vrt.generic_input_types[i] = static_cast<Shader::AttributeType>(attr_types[i]);
         vrt.previous_stage_stores.mask.set();
@@ -1143,9 +1129,10 @@ bool translate_variant(Variant& v, const Code& vsc, const Code* gsc, const Code*
             st_game_words.fetch_add(gs_env.game_words, std::memory_order_relaxed);
         }
         if (fsc) {
-            st_game_words.fetch_add(fs_env->game_words, std::memory_order_relaxed);
+            Env fs_env{*fsc, Shader::Stage::Fragment};
+            auto fs = translate(fs_env);
+            st_game_words.fetch_add(fs_env.game_words, std::memory_order_relaxed);
             Shader::RuntimeInfo frt{};
-            frt.screen_linear_generics = screen_linear;
             frt.fragment_inputs_pushed = true;   // (its inputs are what it loads; what the stage before writes is the draw's data)
             frt.previous_stage_stores.mask.set();
             for (int i = 0; i < 8; i++) frt.color_output_types[i] = static_cast<Shader::AttributeType>(color_types[i]);

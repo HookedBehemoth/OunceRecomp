@@ -539,7 +539,8 @@ void set_dynamic(ListDraw& x, VkCommandBuffer cb, const DState& s, const PassRec
     }
     if (CH(discard)) vkCmdSetRasterizerDiscardEnable(cb, d.discard);
     if (CH(poly)) vkCmdSetPolygonModeEXT(cb, d.poly);
-    if (CH(clamp)) vkCmdSetDepthClampEnableEXT(cb, d.clamp);
+    // (the clip too: RADV does not clip a shader object's draw at the near and far plane while it is unset)
+    if (CH(clamp)) vkCmdSetDepthClampEnableEXT(cb, d.clamp), vkCmdSetDepthClipEnableEXT(cb, !d.clamp);
     if (CH(a2c)) vkCmdSetAlphaToCoverageEnableEXT(cb, d.a2c);
     if (CH(samples)) {
         const VkSampleMask mask[2] = {~0u, ~0u};

@@ -323,12 +323,7 @@ Id EmitGetAttribute(EmitContext& ctx, IR::Attribute attr, Id vertex) {
         }
         const Id pointer{
             AttrPointer(ctx, generic.pointer_type, vertex, generic.id, ctx.Const(element))};
-        Id value{ctx.OpLoad(generic.component_type, pointer)};
-        if (ctx.stage == Stage::Fragment && ctx.runtime_info.screen_linear_generics.test(index)) {
-            // (fork) over w: the fragment coordinate's w is 1 / w
-            const Id over_w{ctx.OpLoad(ctx.F32[1], AttrPointer(ctx, ctx.input_f32, vertex, ctx.input_position, ctx.Const(3u)))};
-            value = ctx.OpFMul(ctx.F32[1], value, over_w);
-        }
+        const Id value{ctx.OpLoad(generic.component_type, pointer)};
         if (ctx.wants_fragment_inputs) {   // (fork, RuntimeInfo::fragment_inputs_pushed)
             const Id f32{generic.load_op == InputGenericLoadOp::Bitcast ? ctx.OpBitcast(ctx.F32[1], value) : value};
             return ctx.FragmentInput(index, f32, ctx.Const(element));

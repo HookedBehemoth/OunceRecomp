@@ -123,11 +123,6 @@ struct RuntimeInfo {
     /// generic the stage before does not write (its bit clear in the push data's word at FRAGMENT_INPUTS_PUSH_OFFSET) reads
     /// (0, 0, 0, 1). previous_stage_stores unread
     bool fragment_inputs_pushed{};
-    /// (fork, direct back end) the generics the fragment stage reads linear in the screen (PixelImap::ScreenLinear), in both
-    /// of a program's stages: the vertex stage writes them times w, and the fragment stage reads them interpolated with
-    /// perspective, over w. The same value by the rules; the hardware's own is wrong on a triangle clipped because it reaches
-    /// behind the camera (seen on AMD: OoT's water volumes, whose vertex stage passes x / w on)
-    std::bitset<32> screen_linear_generics{};
 
     TessPrimitive tess_primitive{};
     TessSpacing tess_spacing{};

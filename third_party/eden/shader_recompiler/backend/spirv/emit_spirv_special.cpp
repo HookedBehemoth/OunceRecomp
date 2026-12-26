@@ -20,24 +20,6 @@ void ConvertDepthMode(EmitContext& ctx) {
     ctx.OpStore(ctx.output_position, vector);
 }
 
-/// (fork, RuntimeInfo::screen_linear_generics)
-void MultiplyScreenLinearGenerics(EmitContext& ctx) {
-    if (ctx.runtime_info.screen_linear_generics.none() || !ValidId(ctx.output_position)) {
-        return;
-    }
-    const Id w{ctx.OpCompositeExtract(ctx.F32[1], ctx.OpLoad(ctx.F32[4], ctx.output_position), 3u)};
-    for (size_t index = 0; index < ctx.output_generics.size(); ++index) {
-        const auto& info{ctx.output_generics[index][0]};
-        if (!ctx.runtime_info.screen_linear_generics.test(index) || !ValidId(info.id)) {
-            continue;
-        }
-        if (info.num_components != 4) {
-            throw NotImplementedException("Screen linear generic with transform feedback");
-        }
-        ctx.OpStore(info.id, ctx.OpVectorTimesScalar(ctx.F32[4], ctx.OpLoad(ctx.F32[4], info.id), w));
-    }
-}
-
 void SetFixedPipelinePointSize(EmitContext& ctx) {
     if (ctx.runtime_info.fixed_state_point_size) {
         const float point_size{*ctx.runtime_info.fixed_state_point_size};
@@ -168,9 +150,6 @@ void EmitEpilogue(EmitContext& ctx) {
     if (ctx.stage == Stage::VertexB && ctx.runtime_info.convert_depth_mode &&
         !ctx.profile.support_native_ndc) {
         ConvertDepthMode(ctx);
-    }
-    if (ctx.stage == Stage::VertexB) {
-        MultiplyScreenLinearGenerics(ctx);
     }
     if (ctx.stage == Stage::Fragment) {
         AlphaTest(ctx);

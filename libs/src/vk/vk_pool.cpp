@@ -48,8 +48,9 @@ VkPhysicalDeviceShaderAtomicFloatFeaturesEXT af{VK_STRUCTURE_TYPE_PHYSICAL_DEVIC
 VkPhysicalDeviceMeshShaderFeaturesEXT mesh_feat{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_MESH_SHADER_FEATURES_EXT};
 // (the translator's MaximallyReconvergesKHR, for the stages whose front asks for it)
 VkPhysicalDeviceShaderMaximalReconvergenceFeaturesKHR reconv{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SHADER_MAXIMAL_RECONVERGENCE_FEATURES_KHR};
-bool has_ext[9]{};
-enum { E_SHOBJ, E_ROBUST2, E_EDS3, E_PV, E_STENCIL, E_ATOMIC_FLOAT, E_M5, E_MESH, E_RECONV };
+VkPhysicalDeviceDepthClipEnableFeaturesEXT depth_clip{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DEPTH_CLIP_ENABLE_FEATURES_EXT};
+enum { E_SHOBJ, E_ROBUST2, E_EDS3, E_PV, E_STENCIL, E_ATOMIC_FLOAT, E_M5, E_MESH, E_RECONV, E_CLIP, E_COUNT };
+bool has_ext[E_COUNT]{};
 
 // ---- the set ----
 VkDescriptorSetLayout set_layout = VK_NULL_HANDLE;
@@ -483,7 +484,7 @@ void draw_device_extensions(const std::vector<VkExtensionProperties>& exts, std:
         {E_EDS3, VK_EXT_EXTENDED_DYNAMIC_STATE_3_EXTENSION_NAME}, {E_PV, VK_EXT_PROVOKING_VERTEX_EXTENSION_NAME},
         {E_STENCIL, VK_EXT_SHADER_STENCIL_EXPORT_EXTENSION_NAME}, {E_ATOMIC_FLOAT, VK_EXT_SHADER_ATOMIC_FLOAT_EXTENSION_NAME},
         {E_M5, VK_KHR_MAINTENANCE_5_EXTENSION_NAME}, {E_MESH, VK_EXT_MESH_SHADER_EXTENSION_NAME},
-        {E_RECONV, VK_KHR_SHADER_MAXIMAL_RECONVERGENCE_EXTENSION_NAME}};
+        {E_RECONV, VK_KHR_SHADER_MAXIMAL_RECONVERGENCE_EXTENSION_NAME}, {E_CLIP, VK_EXT_DEPTH_CLIP_ENABLE_EXTENSION_NAME}};
     for (const auto& e : list)
         if ((has_ext[e.k] = has(exts, e.name))) want.push_back(e.name);
     if (!has_ext[E_ROBUST2] && has(exts, VK_EXT_ROBUSTNESS_2_EXTENSION_NAME))   // (the same structure, before KHR)
@@ -495,6 +496,7 @@ void draw_device_extensions(const std::vector<VkExtensionProperties>& exts, std:
     if (has_ext[E_ATOMIC_FLOAT]) *tail = &af, tail = &af.pNext;
     if (has_ext[E_MESH]) *tail = &mesh_feat, tail = &mesh_feat.pNext;
     if (has_ext[E_RECONV]) *tail = &reconv, tail = &reconv.pNext;
+    if (has_ext[E_CLIP]) *tail = &depth_clip, tail = &depth_clip.pNext;
 }
 
 void draw_features_resolved(const VkPhysicalDeviceFeatures& f10, VkPhysicalDeviceVulkan12Features& f12,
@@ -543,6 +545,7 @@ void draw_features_resolved(const VkPhysicalDeviceFeatures& f10, VkPhysicalDevic
     else if (!has_ext[E_ROBUST2] || !robust2.nullDescriptor) caps.why = "no null descriptors (VK_KHR_robustness2 / VK_EXT_robustness2)";
     else if (!f12.bufferDeviceAddress || !f10.shaderInt64) caps.why = "no buffer device addresses or 64-bit integers in shaders";
     else if (caps.max_push < kPushBytes) caps.why = "push constants below 144 bytes";
+    else if (!has_ext[E_CLIP] || !depth_clip.depthClipEnable) caps.why = "no VK_EXT_depth_clip_enable";
     else if (!eds3_ok) caps.why = "not all of extended dynamic state 3";
     else caps.ok = true, caps.why = "";
 }

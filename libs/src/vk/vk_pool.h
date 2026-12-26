@@ -28,6 +28,7 @@ namespace hsd {
     X(vkCmdSetPrimitiveTopology) X(vkCmdSetPrimitiveRestartEnable) X(vkCmdSetDepthTestEnable)                          \
     X(vkCmdSetDepthWriteEnable) X(vkCmdSetDepthCompareOp) X(vkCmdSetStencilTestEnable) X(vkCmdSetStencilOp)            \
     X(vkCmdSetRasterizerDiscardEnable) X(vkCmdSetPolygonModeEXT) X(vkCmdSetDepthClampEnableEXT)                        \
+    X(vkCmdSetDepthClipEnableEXT)                                                                                      \
     X(vkCmdSetAlphaToCoverageEnableEXT) X(vkCmdSetColorBlendEnableEXT) X(vkCmdSetColorBlendEquationEXT)                \
     X(vkCmdSetColorWriteMaskEXT) X(vkCmdSetRasterizationSamplesEXT) X(vkCmdSetSampleMaskEXT)                           \
     X(vkCmdSetAlphaToOneEnableEXT) X(vkCmdSetLogicOpEnableEXT) X(vkCmdSetProvokingVertexModeEXT)                       \
