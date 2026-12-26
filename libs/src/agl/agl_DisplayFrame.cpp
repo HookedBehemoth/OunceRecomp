@@ -253,9 +253,10 @@ void DisplayFrame::WaitFrameDone() {
     const ounce::FrameWait wait;
     GraphicsDevice& device = GetGraphicsDevice();
     const s64 sleepSpan = nn::os::ConvertToTimeSpan(nn::os::GetSystemTickFrequency() / 10000);
-    const s64 limit = nn::os::GetSystemTick() + nn::os::GetSystemTickFrequency() * 2;
+    constexpr s64 kStuckSeconds = 60;
+    const s64 limit = nn::os::GetSystemTick() + nn::os::GetSystemTickFrequency() * kStuckSeconds;
     while (__atomic_load_n(&isPresented, __ATOMIC_ACQUIRE) == 0) {
-        if (nn::os::GetSystemTick() > limit) return;   // (no present: the frame is not shown)
+        if (nn::os::GetSystemTick() > limit) engine::Fatal("a test run's frame is not presented a minute after its end");
         nn::os::SleepThread(sleepSpan);
     }
     nn::os::LockMutex(&device.queueMutex);
