@@ -1,6 +1,7 @@
 #include <cstring>
 #include <utility>
 
+#include "nn/os/os_Atomic.h"
 #include "nn/util/util_Hash.h"
 #include "nn/util/util_Memory.h"
 #include "tera/tera_System.h"
@@ -253,7 +254,8 @@ StreamResult StreamManager::QueueJob(StreamJob* job) {
     queue.Push(job);
 
     const u32 count = thread != nullptr ? loads.count : 0;
-    const u32 before = std::exchange(signaled_jobs, count);
+    // (at once: the thread resets it as it takes the message, and a reset overwritten here is a wake-up lost for good)
+    const u32 before = nn::os::AtomicRef<u32>(signaled_jobs).exchange(count);
     if (before == 0 && signaled_jobs != 0) thread->SendMessage(1, sead::MessageQueue::BlockType::NoBlock);
     return StreamResult::Busy;
 }
