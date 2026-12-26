@@ -110,6 +110,8 @@ void list_unref(List* l) {
         if (x->packet && x->ended) st_pkt_bytes.fetch_sub((int64_t)x->pkt.size(), std::memory_order_relaxed), st_pkt_lists.fetch_sub(1, std::memory_order_relaxed);
         if (x->slot) cmd_slot_drop(x->slot);
         dump_free(x->dumps);
+        for (const vk::Texture& t : x->textures)
+            if (t.GetImage()) image_unhold(t.GetImage());
         if (x->dl) dlist_free(x);
         if (x->counted) mem_account_main(MO_M_LISTS, -(int64_t)x->counted);
         delete x;

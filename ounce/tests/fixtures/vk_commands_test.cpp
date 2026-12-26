@@ -1,7 +1,8 @@
 /* Game-free check of the direct typed Vulkan commands (libs/include/vk/vk_Commands.h + libs/src/vk/vk_Commands.cpp):
    - direct per-frame recording calls straight into typed pass/draw/state/compute functions (zero packet buffering);
    - packet recording (l->packet = true) buffers compact typed commands and cmd_replay_packet replays them faithfully;
-   - a count no list has stops the game, and a texture is kept as one copy a content. */
+   - a count no list has stops the game, and only a load-time list keeps textures, each
+     with a hold on its image. */
 #include <cassert>
 #include <cstddef>
 #include <cstdint>
@@ -29,6 +30,8 @@ namespace vk {
 /// (each texture an image of its own: an address that is only compared)
 vk::Image* TextureMade(const Texture& texture, const char*) { return reinterpret_cast<vk::Image*>(texture.GetSerial() * 16); }
 void TextureEnded(const Texture&) {}
+static int g_holds;
+void image_hold(Image*) { g_holds++; }
 }  // namespace vk
 
 namespace vk {
@@ -173,22 +176,26 @@ int main() {
     assert(stops([&] { vk::SetRenderTargets(&direct, 9, nullptr, nullptr, nullptr, nullptr); }));
     assert(stops([&] { vk::SetRenderEnableConditional(&direct, static_cast<ConditionalRenderMode>(2), 0); }));
 
-    /* A list names a texture by a copy of its own: one for the same content under another serial */
+    /* A list that records at once names the caller's texture; a load-time list has a copy, which outlives it, with a hold on its image */
     nn::gfx::TextureDesc desc;
     desc.format = nvn::Format::Rgba8;
     desc.width = 64;
     vk::Texture a{}, b{};
-    a.Initialize(desc, nullptr, 0, "test"), b.Initialize(desc, nullptr, 0, "test");
-    assert(a.GetSerial() != b.GetSerial());
-    vk::CopyTextureToTexture(&direct, &a, nullptr, nullptr, &b, nullptr, nullptr, nvn::CopyFlags::None);
-    assert(vk::g_copy_src && vk::g_copy_src != &a && vk::g_copy_src == vk::g_copy_dst && vk::g_copy_src->GetWidth() == 64);
-    assert(a.GetImage() != b.GetImage() && vk::g_copy_src->IsKeptCopy() && !vk::g_copy_src->GetImage() && !a.IsKeptCopy());
+    a.Initialize(desc, nullptr, 0, "test");
     desc.width = 32;
     b.Initialize(desc, nullptr, 0, "test");
     vk::CopyTextureToTexture(&direct, &a, nullptr, nullptr, &b, nullptr, nullptr, nvn::CopyFlags::None);
-    assert(vk::g_copy_src != vk::g_copy_dst && vk::g_copy_src->GetWidth() == 64 && vk::g_copy_dst->GetWidth() == 32);
+    assert(vk::g_copy_src == &a && vk::g_copy_dst == &b && direct.textures.empty() && vk::g_holds == 0);
+    vk::List load{};
+    load.packet = true;
+    vk::CopyTextureToTexture(&load, &a, nullptr, nullptr, &b, nullptr, nullptr, nvn::CopyFlags::None);
+    assert(load.textures.size() == 2 && vk::g_holds == 2);
+    const vk::Image* const image = a.GetImage();
+    a.Finalize();
+    vk::cmd_replay_packet(&direct, load.pkt.data(), load.pkt.size());
+    assert(vk::g_copy_src == &load.textures[0] && vk::g_copy_src->GetWidth() == 64 && vk::g_copy_src->GetImage() == image && vk::g_copy_dst->GetWidth() == 32);
     const vk::Texture none{};
-    assert(stops([&] { vk::CopyTextureToTexture(&direct, &none, nullptr, nullptr, &a, nullptr, nullptr, nvn::CopyFlags::None); }));
+    assert(stops([&] { vk::CopyTextureToTexture(&direct, &none, nullptr, nullptr, &b, nullptr, nullptr, nvn::CopyFlags::None); }));
 
     puts("PASS: direct recording and load-time packet replay");
     return 0;

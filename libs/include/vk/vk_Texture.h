@@ -72,12 +72,9 @@ public:
     /// has no image of its own
     vk::Image* GetImage() const { return m_pImage; }
 
-    /// The object as a list keeps it, which holds no image and is no texture to end or to move
+    /// The object as a display-list capture keeps it, which holds no image and is no texture to end or to move
     Texture MakeKeptCopy() const;
     bool IsKeptCopy() const { return m_Magic == kKeptMagic; }
-    /// Whether the two are alike in everything but the image and the serial, and a hash of just that
-    bool IsAlike(const Texture& other) const;
-    u64 HashContent() const;
 
 private:
     friend struct TextureLayoutAssert;

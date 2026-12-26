@@ -9,7 +9,6 @@
 #include <cstdint>
 #include <cstring>
 #include <mutex>
-#include <unordered_set>
 
 #include "os.h"
 #include "vk_compute.h"
@@ -236,22 +235,11 @@ void check_handles(int n) {
     if (n < 0 || n > 32) host::Fatal("bind of %d handles", n);
 }
 
-// Lists keep textures by pointer to an immutable copy: the caller may finalize or reuse a texture object after recording,
-// before the submit. One copy a content (the object without its serial and its image): the engine initializes its transient
-// targets again every frame, the same texture under a new serial. Copies live for the session (~100 bytes each)
-struct TexHash {
-    size_t operator()(const vk::Texture& t) const { return (size_t)t.HashContent(); }
-};
-struct TexSame {
-    bool operator()(const vk::Texture& a, const vk::Texture& b) const { return a.IsAlike(b); }
-};
-const vk::Texture* kept(const vk::Texture* t) {
+/// The texture a command names, as its list records it: a load-time list has a copy, as the caller may end the object before a call
+const vk::Texture* named(List* l, const vk::Texture* t) {
     if (!t) return nullptr;
     if (!t->GetSerial()) host::Fatal("a command names an uninitialized texture object %p", (const void*)t);
-    static std::mutex mu;
-    static auto& copies = *new std::unordered_set<vk::Texture, TexHash, TexSame>;   // (never destroyed: threads record until the end)
-    std::lock_guard lk(mu);
-    return &*copies.insert(t->MakeKeptCopy()).first;
+    return l->packet ? l->hold(*t) : t;
 }
 
 }  // namespace
@@ -325,7 +313,7 @@ void UpdateUniformBuffer(NativeCommandList* list, u64 dst, u64 size, const void*
 
 void CopyBufferToTexture(NativeCommandList* list, u64 buf, const vk::Texture* tex, const vk::TextureView* view, const nn::gfx::CopyRegion* region, nvn::CopyFlags flags) {
     CMD_ENTER(list, CMD_COPY_BUFFER_TO_TEXTURE);
-    tex = kept(tex);
+    tex = named(l, tex);
     if (l->packet || l->dl) {
         PCopyBT r{};
         r.buf = buf, r.tex = tex, r.flags = flags, r.has_view = view != nullptr;
@@ -339,7 +327,7 @@ void CopyBufferToTexture(NativeCommandList* list, u64 buf, const vk::Texture* te
 
 void CopyTextureToBuffer(NativeCommandList* list, const vk::Texture* tex, const vk::TextureView* view, const nn::gfx::CopyRegion* region, u64 buf, nvn::CopyFlags flags) {
     CMD_ENTER(list, CMD_COPY_TEXTURE_TO_BUFFER);
-    tex = kept(tex);
+    tex = named(l, tex);
     if (l->packet || l->dl) {
         PCopyBT r{};
         r.buf = buf, r.tex = tex, r.flags = flags, r.has_view = view != nullptr;
@@ -354,7 +342,7 @@ void CopyTextureToBuffer(NativeCommandList* list, const vk::Texture* tex, const 
 void CopyTextureToTexture(NativeCommandList* list, const vk::Texture* src, const vk::TextureView* sv, const nn::gfx::CopyRegion* sr,
                           const vk::Texture* dst, const vk::TextureView* dv, const nn::gfx::CopyRegion* dr, nvn::CopyFlags flags) {
     CMD_ENTER(list, CMD_COPY_TEXTURE_TO_TEXTURE);
-    src = kept(src), dst = kept(dst);
+    src = named(l, src), dst = named(l, dst);
     if (l->packet || l->dl) {
         PCopyTT r{};
         r.src = src, r.dst = dst, r.flags = flags, r.has_sv = sv != nullptr, r.has_dv = dv != nullptr;
@@ -388,7 +376,7 @@ void ClearDepthStencil(NativeCommandList* list, f32 depth, bool clears_depth, s3
 
 void ClearTexture(NativeCommandList* list, const vk::Texture* tex, const vk::TextureView* view, const nn::gfx::CopyRegion* region, const f32 rgba[4], s32 mask) {
     CMD_ENTER(list, CMD_CLEAR_TEXTURE);
-    tex = kept(tex);
+    tex = named(l, tex);
     if (l->packet || l->dl) {
         PClearTex r{};
         r.tex = tex, r.mask = mask, r.has_view = view != nullptr;
@@ -405,9 +393,9 @@ void SetRenderTargets(NativeCommandList* list, s32 n, const vk::Texture* const* 
                       const vk::Texture* depth, const vk::TextureView* dview) {
     CMD_ENTER(list, CMD_SET_RENDER_TARGETS);
     if (n < 0 || n > 8) host::Fatal("SetRenderTargets with %d targets", n);
-    const vk::Texture* kept_colors[8]{};
-    for (int i = 0; i < n; i++) kept_colors[i] = colors ? kept(colors[i]) : nullptr;
-    colors = kept_colors, depth = kept(depth);
+    const vk::Texture* targets[8]{};
+    for (int i = 0; i < n; i++) targets[i] = colors ? named(l, colors[i]) : nullptr;
+    colors = targets, depth = named(l, depth);
     if (l->packet || l->dl) {
         PSetRT r{};
         r.n = n;

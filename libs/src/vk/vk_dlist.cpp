@@ -170,7 +170,7 @@ void note_issuer(DlCap& c) {
 void tex(DlCap& c, uint32_t slot, const vk::Texture* t) {
     if (!t) return;
     DlTex r{};
-    r.slot = slot, r.t = *t;
+    r.slot = slot, r.t = t->MakeKeptCopy();   // (its image is found when the file is shown)
     append(c, DL_TEX, &r, sizeof r);
 }
 /// The texture objects a command names, as records before it (the objects are the game's, changed later)

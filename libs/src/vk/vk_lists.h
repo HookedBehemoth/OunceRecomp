@@ -3,12 +3,14 @@
 
 #include <atomic>
 #include <cstdint>
+#include <deque>
 #include <unordered_set>
 #include <vector>
 
 #include "vk_barrier.h"
 #include "vk_CommandList.h"
 #include "vk_Queue.h"
+#include "vk_Texture.h"
 #include "vk_internal.h"
 #include "vk_program.h"
 #include "nn/gfx/gfx_Enum.h"
@@ -16,6 +18,8 @@
 namespace vk {
 
 struct DlCap;
+void image_hold(Image* im);   // (vk_image.h)
+void image_unhold(Image* im);
 
 /// Internal command kind IDs (1:1 with libs/include/vk/vk_Commands.h + Call, used for per-list stats and load-time packet replay)
 enum CmdKind : uint8_t {
@@ -136,6 +140,11 @@ struct ListState {
     std::vector<uint8_t> pkt; // (the packet: per op {op, size} then the payload, 8-byte aligned; callees in place)
     uint32_t pkt_ops = 0;
     std::vector<ProgramRef> programs;   // (what its packet or its capture's records name)
+    std::deque<vk::Texture> textures;   // (those its packet names, each with a hold on its image)
+    const vk::Texture* hold(const vk::Texture& t) {
+        if (t.GetImage()) image_hold(t.GetImage());
+        return &textures.emplace_back(t);
+    }
     void hold(vk::Program* p) {
         if (p && (programs.empty() || programs.back().get() != p)) programs.emplace_back(p);
     }
