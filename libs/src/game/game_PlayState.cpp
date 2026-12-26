@@ -1,6 +1,9 @@
 #include "game/game_PlayState.h"
 
+#include "game/game_ActorModelFade.h"
 #include "gsys/gsys_Env.h"
+#include "gsys/gsys_NamedCamera.h"
+#include "sead/sead_Camera.h"
 
 namespace game {
 
@@ -16,6 +19,11 @@ bool IsLoadingMap() {
         if (slot.key == kIsLoadingBanc) return slot.index < pFlags->valueCount && (pFlags->pValues[slot.index].value & 1) != 0;
     }
     return false;
+}
+
+PlayerView GetPlayerView(const ActorFadeOwner& player) {
+    const ActorFadeModel& model = *player.pModelHolder->pModel;
+    return {gsys::FindNamedCamera(*gsys::s_pCameraManager, "Main")->pCamera->getPos(), model.alpha, model.shownMax, model.hiddenBits};
 }
 
 bool IsEventPlaying() { return gsys::s_pEventManager != nullptr && gsys::s_pEventManager->pPlaying != nullptr; }

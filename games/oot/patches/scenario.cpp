@@ -1,7 +1,7 @@
 /* Game patch: OoT's scenario commands (libs/src/ounce/ounce_Scenario.h passes on the commands it does not know; docs/testing.md
    "Drive a scene with a scenario"). Each is taken in the player's update (player.cpp), so it runs on the thread that updates Link, between his steps, and answers there:
 
-     where                        Link's position (the player actor's +0x31c)
+     where                        Link's position (the player actor's +0x31c), the camera's, and how far his model is faded
      teleport <x> <y> <z>         Link moved with the game's collision bookkeeping: phys_cct_change_position on his
                                   character controller (the actor's components +0x50, +0x20, +0x10, +0x8; the
                                   controller's vtable 0x84c54f10, whose +0xe8 is that function)
@@ -17,8 +17,9 @@
                                   system's byte +0x2288 has bit 0, made under its mutex +0x2290, in group 0 with no user
                                   data. The name is looked up in every loaded resource by vfx_eset_find_by_name; the
                                   create and the matrix are libs' (nn::vfx::System)
-     warp <banc> [<start>]        a map change as the entrance actors make it: the event Dm_SY_BancChangeGo requested with
-                                  NextBanc, NextStartPos, BootEventName Dm_SY_BancChangeArrive and IsCheckAir false.
+     warp <banc> [<start> [<event>]]  a map change as the entrance actors make it: the event Dm_SY_BancChangeGo requested with
+                                  NextBanc, NextStartPos, BootEventName (the event played on arrival, a door's
+                                  NextEventName: Dm_SY_BancChangeArrive) and IsCheckAir false.
                                   Refused while a map loads or an event plays;
                                   answered once the request is made (wait_until in_play waits for the new map)
      terrain_free <share>         (test-only) the share of the terrain stream's memory under which the game frees released
@@ -75,7 +76,10 @@ static uint64_t guest_text(int slot, const char *s) {
 
 static int where(uint64_t actor) {
     const float *p = (const float *)GP(actor + POSITION);
-    hos_scenario_answer(1, "Link at %.2f %.2f %.2f", (double)p[0], (double)p[1], (double)p[2]);
+    const game::PlayerView view = game::GetPlayerView(*reinterpret_cast<const game::ActorFadeOwner *>(GP(actor)));
+    hos_scenario_answer(1, "Link at %.2f %.2f %.2f, the camera at %.2f %.2f %.2f, his model's alpha %.2f of %.2f, hidden %#x",
+                        (double)p[0], (double)p[1], (double)p[2], (double)view.eye.x, (double)view.eye.y, (double)view.eye.z,
+                        (double)view.alpha, (double)view.shownMax, view.hiddenBits);
     return 1;
 }
 
@@ -193,14 +197,14 @@ static int effect(uint64_t actor, const char *args) {
 }
 
 static int warp(uint64_t actor, uint64_t sp, const char *args) {
-    char banc[128] = "", start[128] = "";
-    if (sscanf(args, "%127s %127s", banc, start) < 1) return 0;
+    char banc[128] = "", start[128] = "", arrival[128] = "Dm_SY_BancChangeArrive";
+    if (sscanf(args, "%127s %127s %127s", banc, start, arrival) < 1) return 0;
     const uint64_t events = (uint64_t)(uintptr_t)gsys::s_pEventManager;
     if (!events || G64(events + 104)) {
         hos_scenario_answer(0, "warp: an event plays (wait_until in_play first)");
         return 1;
     }
-    const uint64_t next = guest_text(2, banc), pos = guest_text(3, start), boot = guest_text(4, "Dm_SY_BancChangeArrive");
+    const uint64_t next = guest_text(2, banc), pos = guest_text(3, start), boot = guest_text(4, arrival);
     /* (the request on the guest stack below this frame, as SeqOneShotRequestEvent keeps it on its own) */
     const uint64_t arg = (sp - EVENT_ARG_SIZE - 0x100) & ~0xfULL;
     event_make_arg_sp(arg, arg);

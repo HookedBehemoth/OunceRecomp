@@ -1,0 +1,40 @@
+# In by the door's start and out by its other side, for four dungeons (a child; the names are the doors', docs/testing.md
+# "warp"). What a map brought goes when he leaves it: the effects' files with a radial blur ended the game on the way out
+# of the Fire Temple and of Dodongo's Cavern
+# He stays long enough in each for a picture (one each 120 presents). On the trail he arrives with the cave right behind him
+# and the camera over his head, so near that the game fades him out: he walks out from under it
+wait_until in_play 60
+warp FireTemple FireTemple
+wait_until in_play 60
+anchor
+where
+wait 150
+warp DeathMountainCrater_Child OutsideOfFireTemple Dm_SY_BancChangeArrive_DeathMountainCrater_02
+wait_until in_play 60
+where
+wait 150
+warp DodongoCavern DodongoCavern_MountainTrailSide
+wait_until in_play 60
+where
+wait 150
+warp DeathMountainTrail_Child MountainTrail_DodongoCavernSide Dm_SY_BancChangeArrive_DeathMountainTrail_03
+wait_until in_play 60
+stick L 0 1 60
+where
+wait 150
+warp InsideTheDekuTree Entrance Dm_SY_BancChangeArrive_InsideTheDekuTree_01
+wait_until in_play 60
+where
+wait 150
+warp KokiriForest_Child FrontDekuTree Dm_SY_BancChangeArrive_KokiriForest_01
+wait_until in_play 60
+where
+wait 150
+warp WaterTemple WaterTemple_FromLakeHylia
+wait_until in_play 60
+where
+wait 150
+warp HyruleField_Child OutsideOfWaterTemple
+wait_until in_play 60
+where
+wait 150

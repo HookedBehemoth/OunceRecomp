@@ -65,7 +65,8 @@ A scenario is a text file of what the player does and what must hold afterwards,
   `warp DodongoCavern DodongoCavern_MountainTrailSide`. The doors have it as `NextStartPosName` in the banc on the other side.
   Without a start Link can fall out of the map for ever, never 60 presents in play. With a start no door uses (`EntrancePos`)
   he stands right, but the arrival event does not play, and the game refuses each event after it, the next `warp` too (which
-  fails then). Follow it with `wait_until in_play`.
+  fails then). Follow it with `wait_until in_play`. A third word names the arrival event when it is not
+  `Dm_SY_BancChangeArrive`: the door's `NextEventName`.
 - `freeze` stands the world still while it is drawn, for comparing frames; `freeze early` freezes two runs alike whatever their
   loads took.
 

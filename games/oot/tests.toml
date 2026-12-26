@@ -141,6 +141,18 @@ scenario = "trail_warps.txt"
 saves = "{golden}/../sword_slash/user"
 set = ["fs.overlay={golden}/../sword_slash/overlay", "input.fixed_step=60", "debug.seed=1"]
 
+# Into the Fire Temple, Dodongo's Cavern, the Deku Tree and the Water Temple by the door and out again (a child, noon): the
+# loads and ends of what the dungeons' maps bring. Pictures from the arrival in the first on
+[tests.dungeons]
+max_presents = 7200
+anchor = "scenario"
+smoke_skip = 0
+smoke_last = 2760
+smoke_window = 120
+scenario = "dungeons.txt"
+saves = "{golden}/../sword_slash/user"
+set = ["fs.overlay={golden}/../sword_slash/overlay", "input.fixed_step=60", "debug.seed=1", "debug.rand=actor", "game.hour=12"]
+
 # Kakariko Village (child) from day to night and back four times, entered from itself with the clock set: the actors of
 # one time end while the others load. Some 1,800 model units with blocks end in a run, on threads
 # BaseProcCreateAndDeleteThread and PreActorModelCompose; a block written after its unit's end stops the run. It has no
