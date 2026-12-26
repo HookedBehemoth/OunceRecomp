@@ -199,7 +199,7 @@ void SnapshotModels::Draw(agl::DrawHolder& holder, RmViewRecord& view) {
     }
     Free(color);
     Free(depth);
-    pRequest->pShown->SetMemory(target.memory, false);
+    pRequest->pShown->PlaceOver(target, false);
     if (pRequest->isRepeated == 1) {
         RepeatSnapshotRequest(pRequest);
     } else {

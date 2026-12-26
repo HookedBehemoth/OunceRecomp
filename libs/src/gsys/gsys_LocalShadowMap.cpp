@@ -175,7 +175,7 @@ void LocalShadowMap::SetMemory(const agl::GPUMemAddress& memory) {
     texture.format = static_cast<agl::TextureFormat>(format);
     const u16 textureSize = static_cast<u16>(size);
     texture.SetUpShape(agl::DynamicTextureShape::Type_2d, textureSize, textureSize, 1, 1, agl::DynamicTextureShapeFlag::None, 0);
-    texture.Place(memory, 0);
+    texture.Move(memory);
     sampler.Show(texture);
     // DEVIATION(local-shadow-target-let-go): the game's target names the map drawn last until the next draw, which costs it nothing
     OUNCE_DEVIATION(local-shadow-target-let-go);

@@ -196,7 +196,7 @@ nn_sources = files(
     'src/agl/agl_DrawHolder.cpp', 'src/agl/agl_DrawState.cpp', 'src/gsys/gsys_PushQueues.cpp',
     'src/agl/agl_Layer.cpp',
     'src/agl/agl_LayerCreate.cpp',
-    'src/agl/agl_LayerList.cpp', 'src/agl/agl_GPUMemBlock.cpp', 'src/agl/agl_GraphicsSettings.cpp', 'src/agl/agl_DriverQueues.cpp', 'src/agl/agl_RenderManagerInit.cpp', 'src/agl/agl_LayerDisplay.cpp', 'src/agl/agl_Capture.cpp',
+    'src/agl/agl_LayerList.cpp', 'src/agl/agl_GPUMemBlock.cpp', 'src/agl/agl_GraphicsSettings.cpp', 'src/agl/agl_DriverQueues.cpp', 'src/agl/agl_RenderManagerInit.cpp', 'src/agl/agl_LayerDisplay.cpp', 'src/agl/agl_LayerDisplayTargets.cpp', 'src/agl/agl_Capture.cpp',
     'src/agl/agl_DrawRecord.cpp', 'src/agl/agl_FilterAA.cpp',
     'src/gsys/gsys_FrameRecording.cpp',
     'src/ui2d/ui2d_Capture.cpp', 'src/ui2d/ui2d_Constants.cpp', 'src/ui2d/ui2d_DrawState.cpp', 'src/ui2d/ui2d_Effects.cpp', 'src/ui2d/ui2d_GlyphTexture.cpp', 'src/ui2d/ui2d_TextureFile.cpp', 'src/font/font_ResFont.cpp', 'src/ui2d/ui2d_LayerDraw.cpp',

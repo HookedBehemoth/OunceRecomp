@@ -1484,7 +1484,7 @@
 809ec680 agl::RenderTarget::Show
 809ec950 pass_static_shadow_depth
 809ecae0 agl::RenderTarget::Show
-809ed030 agl_render_display
+809ed030 agl::lyr::LayerDisplay::SetUpTargets
 809ed4d0 lens_flare_occlusion_draw
 809edb50 gsys::CopyTexture
 809eded0 texture_object_assign  # (view texture, descriptor) also registers its view id

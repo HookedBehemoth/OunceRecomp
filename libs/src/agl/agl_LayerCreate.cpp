@@ -75,7 +75,7 @@ void LayerDisplay::Construct() {
     pTarget = nullptr;
     ConstructBuffer(renderBuffer);
     renderBuffer.SetVtable(engine::pRenderBufferVtable + 2);
-    for (u8& byte : reserved080) byte = 0;
+    pColorMemory = pDepthMemory = nullptr;
     ConstructTexture(ownColorTexture);
     ConstructTexture(ownDepthTexture);
     ConstructColorTarget(ownColorTarget);
@@ -89,7 +89,8 @@ void LayerDisplay::Construct() {
     blit.isFlipped = 0;
     blit.brightness = kBrightness;
     blit.debugKind = 0;
-    pReserved598[0] = pReserved598[1] = nullptr;
+    pReserved598 = nullptr;
+    pBlitMemory = nullptr;
     ConstructTexture(blitTexture);
     ConstructColorTarget(blitTarget);
     screenSize[0] = screenSize[1] = 0.0f;

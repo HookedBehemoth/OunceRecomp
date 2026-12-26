@@ -81,7 +81,7 @@ struct KeyHash {
 
 std::shared_mutex images_mu;   // (the tables, each image's count and end)
 std::unordered_set<Image*> images;
-std::unordered_map<Key, Image*, KeyHash> by_key;   // (textures over the same storage in the same shape share an image)
+std::unordered_map<Key, Image*, KeyHash> by_content;   // (the store's: every texture of a content shares its image)
 }  // namespace
 /// A terrain tile's memory (vk::HoldTile). Its textures share images by their place in it, wherever a compaction has it
 struct TileMemory {
@@ -323,7 +323,7 @@ Image* enter(std::unique_ptr<Image> x, const Key& k, TileMemory* tile) {
     im->key = k, im->tile = tile;
     if (tile) tile->images.push_back(im);
     images.insert(im);
-    by_key.emplace(k, im);
+    if (im->asset) by_content.emplace(k, im);
     return im;
 }
 
@@ -399,6 +399,14 @@ Image* make_asset(const vk::Texture* t, const Key& k, const AssetDesc& d, uint32
     return enter(std::move(x), k, nullptr);
 }
 
+/// The image that t, of the key, shares with the texture whose storage it lies in; null: their shapes differ
+Image* shared_with(const vk::Texture& t, Key k, const vk::Texture& over) {
+    Image* const im = over.GetImage();
+    if (!im) return nullptr;
+    k.gpu = im->key.gpu;
+    return k == im->key && (!im->pooled || im->gpu == t.GetGpuAddress()) ? im : nullptr;
+}
+
 /// Finds or makes the image of t, which is made of the content (images_mu held exclusively)
 Image* get(const vk::Texture* t, const vk::TextureContent& content) {
     if (content.pImage) return content.pImage;
@@ -407,7 +415,7 @@ Image* get(const vk::Texture* t, const vk::TextureContent& content) {
         AssetDesc d;
         if (!assets_desc(content.record, d)) no_image(Source(*t), "its record cannot be read");
         asset_key(d, k);
-        if (const auto it = by_key.find(k); it != by_key.end()) return st_asset_shared.fetch_add(1, std::memory_order_relaxed), it->second;
+        if (const auto it = by_content.find(k); it != by_content.end()) return st_asset_shared.fetch_add(1, std::memory_order_relaxed), it->second;
         return make_asset(t, k, d, content.record);
     }
     FormatInfo fi;
@@ -420,8 +428,12 @@ Image* get(const vk::Texture* t, const vk::TextureContent& content) {
         im->no_data = true;
         return im;
     }
+    if (content.pOver)
+        if (Image* const im = shared_with(*t, k, *content.pOver)) return im;
     TileMemory* const tile = tile_key(k);
-    if (const auto it = by_key.find(k); it != by_key.end()) return it->second;
+    if (tile)
+        for (Image* im : tile->images)
+            if (im->key == k) return im;
     return make(Source(*t), k, fi, bw, bh, bpb, tile);
 }
 
@@ -446,7 +458,7 @@ void destroy(Image* im) {
     }
     st_destroyed.fetch_add(1, std::memory_order_relaxed);
     if (im->tile) std::erase(im->tile->images, im);
-    by_key.erase(im->key);
+    if (im->asset) by_content.erase(im->key);
     images.erase(im);
     delete im;
 }
@@ -593,6 +605,15 @@ void TargetGiven(const vk::Texture& t) {
 
 bool image_stale(const Image* im) { return im && im->pooled && !im->owner.load(std::memory_order_relaxed); }
 void image_stale_bound() { st_pool_stale_bound.fetch_add(1, std::memory_order_relaxed); }
+
+bool ShowsImageOf(const vk::Texture& t, const vk::Texture& over) {
+    Key k;
+    FormatInfo fi;
+    int bw, bh, bpb;
+    if (t.GetImage() == over.GetImage() || !key_of(&t, k, fi, bw, bh, bpb)) return true;
+    std::shared_lock lk(images_mu);
+    return shared_with(t, k, over) == nullptr;
+}
 
 void TextureEnded(const vk::Texture& t) {
     if (Image* im = t.GetImage()) {

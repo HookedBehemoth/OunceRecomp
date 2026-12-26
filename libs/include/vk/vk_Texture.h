@@ -112,6 +112,8 @@ struct TextureLayoutAssert {
 /// A texture that is made gets its image with one count, which its end gives back (null: it has none)
 vk::Image* TextureMade(const Texture& texture, const char* pMaker, const TextureContent& content);
 void TextureEnded(const Texture& texture);
+/// Whether the texture has the image of the one whose storage it lies in, or cannot share it (their shapes differ)
+bool ShowsImageOf(const Texture& texture, const Texture& over);
 /// agl let go of the texture into its cache (registered still, its texels kept), or took it back: counted, nothing goes
 void TextureCached(const Texture& texture, bool isCached);
 

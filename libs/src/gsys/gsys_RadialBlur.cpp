@@ -86,8 +86,7 @@ void RadialBlur::View::ShowMemory(const Texture& memory, const agl::TextureData&
         blurred.format = like.format;
         blurred.SetUpShape(agl::DynamicTextureShape::Type_2d, width, height, 1, 1, flags, 0);
     }
-    blurred.memory = memory.memory;
-    blurred.Reregister(nullptr, false);
+    blurred.PlaceOver(*memory.pTexture, false);
 }
 
 void RadialBlur::View::BeginBlurred(agl::DrawHolder& holder, u32 width, u32 height) {

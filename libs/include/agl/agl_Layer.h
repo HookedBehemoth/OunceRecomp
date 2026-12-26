@@ -257,14 +257,16 @@ struct LayerDisplay {
     u8 reserved009[7] = {};
     void* pTarget = nullptr;             // +0x010
     RenderBuffer renderBuffer;           // +0x018
-    u8 reserved080[0x10] = {};
+    DynamicTexture* pColorMemory = nullptr;   // +0x080: whose memory the own textures lie in, unless another display's
+    DynamicTexture* pDepthMemory = nullptr;   // +0x088
     TextureData ownColorTexture;         // +0x090
     TextureData ownDepthTexture;         // +0x150
     RenderTargetDepth ownColorTarget;    // +0x210: (a color target of this size)
     RenderTargetDepth ownDepthTarget;    // +0x318
     RenderTargetDepth blitSource;        // +0x420: windowBlit's source (a color target)
     u8 windowBlit[0x70] = {};            // +0x528: an agl::WindowBlit
-    void* pReserved598[2] = {};
+    void* pReserved598 = nullptr;
+    const TextureData* pBlitMemory = nullptr;   // +0x5a0: what blitTarget draws to
     TextureData blitTexture;             // +0x5a8
     RenderTargetDepth blitTarget;        // +0x668: (a color target)
     f32 screenSize[2] = {};              // +0x770: the size of pTargetBuffer's area (SetSize)
@@ -306,6 +308,11 @@ struct LayerDisplay {
                     s32 jobCount, sead::Heap* pHeap);
     /// The area and the virtual size of its buffer, the viewport and the render buffer after them
     GUEST_REPLACE() void SetSize(const f32 (&newSize)[2], const s32 (&newVirtualSize)[2]);
+    static constexpr s32 NoTarget = -1;
+    /// Its own color and depth targets (NoTarget: none) of its screen's size, in memory of the frame's allocator or in the
+    /// other display's
+    GUEST_REPLACE() void SetUpTargets(s32 samples, const LayerDisplay* pShared, TextureFormat colorFormat, s32 colorIndex,
+                                      TextureFormat depthFormat, s32 depthIndex, bool hasZcullMemory);
 
     /// The lists before and after the layers: the display's own items, and its target cleared (a layer job of the kind Display)
     void RecordBeginEnd();

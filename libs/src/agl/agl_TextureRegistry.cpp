@@ -174,22 +174,40 @@ void TextureData::Unregister() {
 }
 
 void TextureData::Reregister(const vk::TextureView* pView, bool isForced) {
+    static const TextureData s_None;
+    RegisterOver(pView, isForced, textureId != NoTexture && IsRegistered(memory) ? *this : s_None);
+}
+
+void TextureData::PlaceOver(const TextureData& owner, bool isForced) {
+    memory = owner.memory;
+    RegisterOver(nullptr, isForced, owner);
+}
+
+void TextureData::Move(const GPUMemAddress& newMemory) {
+    memory = newMemory;
+    RegisterOver(nullptr, true, *this);
+}
+
+void TextureData::RegisterOver(const vk::TextureView* pView, bool isForced, const TextureData& over) {
     RenderManager& manager = GetRenderManager();
     if (memory.pPool == nullptr) {
         if (textureId != NoTexture) Unregister();
         return;
     }
-    if (textureId != NoTexture && IsRegistered(memory) && !(isForced && IsCompressible())) {
+    const auto getObject = [&](s32 id) -> const vk::Texture& { return manager.GetTexture(id).pHandle->pObject->nvnTexture; };
+    // (another texture's image may have been made again at the same place)
+    const bool isImageKept = over.textureId == NoTexture || textureId == NoTexture || vk::ShowsImageOf(getObject(textureId), getObject(over.textureId));
+    if (textureId != NoTexture && IsRegistered(memory) && isImageKept && !(isForced && IsCompressible())) {
         if (pView == nullptr) return;
         const s32 oldId = textureId;
         textureId = RegisterAgain(manager, oldId, pView);
         ReleaseTexture(manager, oldId);
         return;
     }
-    // Over the memory it had, the new object shows the old one's image. The old one goes after it, so the image stays
+    // (the old one goes after the new one is made, so an image that it hands on stays)
     const s32 oldId = textureId;
     vk::TextureContent content;
-    if (oldId != NoTexture && IsRegistered(memory)) content.pImage = manager.GetTexture(oldId).pHandle->pObject->nvnTexture.GetImage();
+    if (over.textureId != NoTexture) content.pOver = &getObject(over.textureId);
     textureId = RegisterNewTexture(manager, memory, shape, pView, nullptr, "agl::TextureData::Reregister", content);
     if (oldId != NoTexture) ReleaseTexture(manager, oldId);
     registeredMemory = memory;

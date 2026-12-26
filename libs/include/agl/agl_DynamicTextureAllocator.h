@@ -371,6 +371,10 @@ struct TextureData {
     static constexpr u32 Place_NotForced = 1u << 1;
     /// The texture over the memory, as Place_* say
     GUEST_REPLACE() void Place(const GPUMemAddress& newMemory, u32 placeFlags);
+    /// The texture over the other's memory, whose image it shows when their shapes are the same
+    void PlaceOver(const TextureData& owner, bool isForced);
+    /// The texture over new memory, with the image it has when its shape stays
+    void Move(const GPUMemAddress& newMemory);
     /// Another texture's description, registered as it is: a file's (its memory without a block)
     GUEST_REPLACE() void Show(const nn::gfx::ResTexture& texture);
     /// A reference of its registration given back
@@ -384,6 +388,10 @@ protected:
     void AddReference();
     bool IsRegistered(const GPUMemAddress& withMemory) const;
     bool IsCompressible() const;
+
+private:
+    /// Reregister; pOver: the texture whose image it shows when their shapes are the same
+    void RegisterOver(const vk::TextureView* pView, bool isForced, const TextureData& over);
 };
 static_assert(NN_OFFSETOF(TextureData, registeredMemory) == 0x70);
 static_assert(NN_OFFSETOF(TextureData, format) == 0xb8);

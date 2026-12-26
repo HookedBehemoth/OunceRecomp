@@ -190,4 +190,6 @@
     ENGINE_PLACE(VolumeMaskShadow) \
     ENGINE_PLACE(VolumeMaskTempDepth) \
     ENGINE_PLACE(VolumeMaskBlurTemp) \
-    ENGINE_PLACE(VolumeMaskTempShadow)
+    ENGINE_PLACE(VolumeMaskTempShadow) \
+    ENGINE_PLACE(DisplayColor) \
+    ENGINE_PLACE(DisplayDepth)

@@ -47,6 +47,7 @@ void OpenAssets(const char* pFolder);
 struct TextureContent {
     u32 record = 0;              ///< the store's record (0: none), whose image all textures of one content share
     Image* pImage = nullptr;     ///< another texture's image, which lives
+    const Texture* pOver = nullptr;   ///< the texture whose storage it lies in: they share the image when they have one shape
     bool isOwn = false;          ///< an image of its own, empty, wherever its storage lies
     const char* pMiss = nullptr; ///< it is the store's, which has no record of it: why. Making it is fatal
 };

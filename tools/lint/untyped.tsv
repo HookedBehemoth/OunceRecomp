@@ -574,7 +574,6 @@ libs/src/vfx/vfx_System.cpp	0	1	0
 libs/src/vfx/vfx_TemporaryBuffer.cpp	0	2	0
 libs/src/vk/vk_Commands.cpp	0	7	0
 libs/src/vk/vk_account.h	0	1	0
-libs/src/vk/vk_assets.cpp	0	1	0
 libs/src/vk/vk_cache_file.cpp	0	3	0
 libs/src/vk/vk_cache_file.h	0	2	0
 libs/src/vk/vk_check.cpp	0	1	0

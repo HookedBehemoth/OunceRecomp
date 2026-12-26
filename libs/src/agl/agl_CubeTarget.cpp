@@ -102,8 +102,7 @@ void CubeTarget::SetUpFaceTexture(TextureData& texture, const TextureData& alloc
                                   u8 samples, u32 size) {
     texture.format = format;
     texture.SetUpShape(DynamicTextureShape::Type_2d, size, size, 1, 1, DynamicTextureShapeFlag::None, samples);
-    texture.memory = allocated.memory;
-    texture.Reregister(nullptr, false);
+    texture.PlaceOver(allocated, false);
 }
 
 void CubeTarget::BeginTarget(DrawHolder& holder, const TextureData& texture, u32 textureLevel, u32 layer, bool hasDepth) {
