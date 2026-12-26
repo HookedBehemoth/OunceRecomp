@@ -711,6 +711,7 @@ void TestStall() {
 void TestRenderer() {
     static nn::os::SystemEvent s_Event;
     AudioRendererHandle handle{};
+    test_clock::Expect();
     NN_TEST_CHECK(OpenAudioRenderer(&handle, &s_Event, {}, nullptr, 0) == 0 && handle.value != 0);
     const auto waits = [](s64 ns) { return nn::os::TimedWaitSystemEvent(&s_Event.base, ns); };
     NN_TEST_CHECK(!waits(20000000) && GetAudioRendererElapsedFrameCount(nullptr) == 0);
