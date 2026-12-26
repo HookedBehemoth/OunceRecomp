@@ -569,6 +569,9 @@ bool finish(Variant& v, const Layout& lay) {
     if (caps.sg32_stages & VK_SHADER_STAGE_COMPUTE_BIT) ci.pNext = &sz;
     const auto t0 = clk::now();
     if (!v.spirv.empty()) v.object = parts::object_key(ci, (caps.sg32_stages & VK_SHADER_STAGE_COMPUTE_BIT) != 0);
+    // (no key: nothing to share, and a zero key would join every such program)
+    if (v.object && (v.cs = parts::object_take(v.object))) return true;
+    const bool making = v.object && !v.cs;
     VkResult r = VK_ERROR_UNKNOWN;
     bool from_binary = false;
     {   // (its binary, when this driver made it before from the same create info: no compile)
@@ -581,8 +584,12 @@ bool finish(Variant& v, const Layout& lay) {
             if (!from_binary) v.cs = VK_NULL_HANDLE, st_binary_failed.fetch_add(1, std::memory_order_relaxed);
         }
     }
-    if (!from_binary && v.spirv.empty()) return v.no_binary = true, false;
+    if (!from_binary && v.spirv.empty()) {
+        if (making) parts::object_put(v.object, VK_NULL_HANDLE);
+        return v.no_binary = true, false;
+    }
     if (!from_binary) r = vkCreateShadersEXT(dev.device, 1, &ci, nullptr, &v.cs);
+    if (making) parts::object_put(v.object, r == VK_SUCCESS ? v.cs : VK_NULL_HANDLE);
     const int64_t ns = std::chrono::duration_cast<std::chrono::nanoseconds>(clk::now() - t0).count();
     st_object_ns.fetch_add(ns, std::memory_order_relaxed);
     if (ns > 2'000'000'000ll)
@@ -627,7 +634,7 @@ VariantSet* make_variants(const Code& code, const Layout& lay, bool* kept) {
         }
         for (Variant* v : set->by_mask)   // (not all of them: none is used)
             if (v) {
-                if (v->cs) vkDestroyShaderEXT(dev.device, v->cs, nullptr);
+                parts::object_give_back(v->cs);
                 delete v;
             }
     }
@@ -662,7 +669,7 @@ VariantSet* make_variants(const Code& code, const Layout& lay, bool* kept) {
     (ok ? st_translated : st_failed).fetch_add(ok ? (int64_t)set->by_mask.size() : 1, std::memory_order_relaxed);
     if (!ok) {
         for (Variant* v : set->by_mask) {
-            if (v->cs) vkDestroyShaderEXT(dev.device, v->cs, nullptr);
+            parts::object_give_back(v->cs);
             delete v;
         }
         return nullptr;
@@ -1235,7 +1242,7 @@ PreResult compute_precompile(const uint8_t* ctl, const uint8_t* area, uint32_t a
     VariantSet* set = make_variants(code, code.lay, &kept);
     if (!set) return PRE_FAILED;
     for (Variant* v : set->by_mask) {   // (made for their binaries: destroyed again)
-        if (v->cs) vkDestroyShaderEXT(dev.device, v->cs, nullptr);
+        parts::object_give_back(v->cs);
         delete v;
     }
     delete set;

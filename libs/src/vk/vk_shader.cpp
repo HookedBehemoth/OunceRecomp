@@ -29,6 +29,7 @@
 #include <vector>
 
 #include "vk_check.h"
+#include "host/host_Log.h"
 #include "os.h"
 #include "vk_spv_late.h"
 #include "shader_recompiler/backend/bindings.h"
@@ -829,6 +830,55 @@ void save(uint64_t key, VkShaderEXT obj) {
 void index_now() { file.index_now(); }
 }  // namespace sobin
 
+// ---- the shader objects, graphics and compute: one for a key (sobin::key_of), whichever variants ask for it. The
+// variants of a program often differ in one stage only ----
+namespace objects {
+struct Entry {
+    VkShaderEXT object = VK_NULL_HANDLE;   // (null: the first to ask is making it)
+    int holders = 1;
+};
+std::mutex mu;
+std::condition_variable made;
+std::unordered_map<uint64_t, Entry> by_key;
+std::unordered_map<VkShaderEXT, uint64_t> keys;
+std::atomic<int64_t> st_shared{0};
+
+/// The object of the key, one holder more, waited for while another thread makes it. Null: the caller makes it and calls put
+VkShaderEXT take(uint64_t key) {
+    std::unique_lock lk(mu);
+    for (;;) {
+        const auto [e, is_new] = by_key.try_emplace(key);
+        if (is_new) return VK_NULL_HANDLE;
+        if (e->second.object) {
+            e->second.holders++;
+            st_shared.fetch_add(1, std::memory_order_relaxed);
+            return e->second.object;
+        }
+        made.wait(lk);
+    }
+}
+/// What take's caller made. Null: it could not be made, and the next to ask tries itself
+void put(uint64_t key, VkShaderEXT object) {
+    {
+        std::lock_guard lk(mu);
+        if (object) by_key.at(key).object = object, keys.emplace(object, key);
+        else by_key.erase(key);
+    }
+    made.notify_all();
+}
+/// One holder less, the object destroyed with the last (nothing for null)
+void give_back(VkShaderEXT object) {
+    if (!object) return;
+    std::lock_guard lk(mu);
+    const auto k = keys.find(object);
+    if (k == keys.end()) host::Fatal("a shader object is given back that no key names");
+    const auto e = by_key.find(k->second);
+    if (--e->second.holders) return;
+    by_key.erase(e), keys.erase(k);
+    vkDestroyShaderEXT(dev.device, object, nullptr);
+}
+}  // namespace objects
+
 /// The variant's push layout and draw-side tables (v.d), then its shader objects (none for a variant no draw can draw)
 bool finish(Variant& v) {
     DrawProg& d = v.d;
@@ -959,9 +1009,17 @@ bool finish(Variant& v) {
         ci.pCode = st.spirv.data();
         ci.pName = "main";
         if (caps.sg32_stages & st.vk_stage) ci.pNext = &sz;
-        VkShaderEXT obj = VK_NULL_HANDLE;
-        const auto t0 = clk::now();
         if (!st.spirv.empty()) st.object = sobin::key_of(ci, (caps.sg32_stages & st.vk_stage) != 0);
+        VkShaderEXT& place = st.vk_stage == VK_SHADER_STAGE_VERTEX_BIT ? d.vs : st.vk_stage == VK_SHADER_STAGE_MESH_BIT_EXT ? d.ms
+                           : st.vk_stage == VK_SHADER_STAGE_COMPUTE_BIT ? d.ts : st.vk_stage == VK_SHADER_STAGE_GEOMETRY_BIT ? d.gs : d.fs;
+        // (no key: nothing to share, and a zero key would join every such stage)
+        VkShaderEXT obj = st.object ? objects::take(st.object) : VK_NULL_HANDLE;
+        const bool making = st.object && !obj;
+        if (obj) {
+            place = obj;
+            continue;
+        }
+        const auto t0 = clk::now();
         VkResult r = VK_ERROR_UNKNOWN;
         bool from_binary = false;
         if (std::vector<uint8_t> bin = sobin::find(st.object); !bin.empty()) {   // (made before by this driver: no compile)
@@ -973,13 +1031,14 @@ bool finish(Variant& v) {
             else obj = VK_NULL_HANDLE, sobin::st_refused.fetch_add(1, std::memory_order_relaxed);
         }
         if (!from_binary && st.spirv.empty()) {   // (refused, and no SPIR-V to compile: translated again)
-            for (VkShaderEXT* o : {&d.vs, &d.fs, &d.gs, &d.ms, &d.ts})
-                if (*o) vkDestroyShaderEXT(dev.device, *o, nullptr), *o = VK_NULL_HANDLE;
+            if (making) objects::put(st.object, VK_NULL_HANDLE);
+            for (VkShaderEXT* o : {&d.vs, &d.fs, &d.gs, &d.ms, &d.ts}) objects::give_back(*o), *o = VK_NULL_HANDLE;
             return v.no_binary = true, false;
         }
         if (!from_binary) r = vkCreateShadersEXT(dev.device, 1, &ci, nullptr, &obj);
         if (r == VK_SUCCESS && !from_binary) sobin::save(st.object, obj);
         st_object_ns.fetch_add(std::chrono::duration_cast<std::chrono::nanoseconds>(clk::now() - t0).count(), std::memory_order_relaxed);
+        if (making) objects::put(st.object, r == VK_SUCCESS ? obj : VK_NULL_HANDLE);
         if (r != VK_SUCCESS) {
             st_object_failed.fetch_add(1, std::memory_order_relaxed);
             static std::atomic<int> told{0};
@@ -987,12 +1046,12 @@ bool finish(Variant& v) {
                                   st.vk_stage == VK_SHADER_STAGE_VERTEX_BIT ? "vertex" : st.vk_stage == VK_SHADER_STAGE_MESH_BIT_EXT ? "mesh"
                                   : st.vk_stage == VK_SHADER_STAGE_COMPUTE_BIT ? "task (compute)"
                                   : st.vk_stage == VK_SHADER_STAGE_GEOMETRY_BIT ? "geometry" : "fragment", (int)r);
+            for (VkShaderEXT* o : {&d.vs, &d.fs, &d.gs, &d.ms, &d.ts}) objects::give_back(*o), *o = VK_NULL_HANDLE;
             return false;
         }
         object_made(1, "a shader object");
         st_objects_made.fetch_add(1, std::memory_order_relaxed);
-        (st.vk_stage == VK_SHADER_STAGE_VERTEX_BIT ? d.vs : st.vk_stage == VK_SHADER_STAGE_MESH_BIT_EXT ? d.ms
-         : st.vk_stage == VK_SHADER_STAGE_COMPUTE_BIT ? d.ts : st.vk_stage == VK_SHADER_STAGE_GEOMETRY_BIT ? d.gs : d.fs) = obj;
+        place = obj;
     }
     if (d.skip) {
         static std::mutex mu;
@@ -1730,8 +1789,7 @@ PreResult shader_precompile(const PreStage* st, int n) {
     v->d.codes[0] = first.key, v->d.codes[1] = fsc ? fsc->key : 0, v->d.codes[2] = pc ? pc->key : gsc ? gsc->key : 0;
     v->d.task_code = task >= 0 ? codes[task].key : 0;
     const bool ok = finish(*v);   // (its objects: compiled from SPIR-V once per driver, their binaries kept)
-    for (VkShaderEXT o : {v->d.vs, v->d.fs, v->d.gs, v->d.ms, v->d.ts})
-        if (o) vkDestroyShaderEXT(dev.device, o, nullptr);
+    for (VkShaderEXT o : {v->d.vs, v->d.fs, v->d.gs, v->d.ms, v->d.ts}) objects::give_back(o);
     if (!ok) return PRE_FAILED;
     disk_save(*v, pair);
     return PRE_MADE;
@@ -1757,10 +1815,10 @@ void shader_held_stats(char* out, size_t cap) {
         std::lock_guard lk(c1_mu);
         distinct = c1_blocks.size();
     }
-    std::snprintf(out, cap, "; shaders: %lld objects for %lld draw variants, %lld compute objects (no byte figure either); "
+    std::snprintf(out, cap, "; shaders: %lld objects for %lld draw variants, %lld compute objects (no byte figure either), %lld times one shared; "
                   "constant blocks %lld asked, %zu distinct (%lld MB shared, not made again)",
                   (long long)st_objects_made.load(), (long long)(st_translated.load() + st_from_disk.load()),
-                  (long long)compute_objects_made(), (long long)st_c1_asked.load(), distinct, (long long)(st_c1_shared_bytes.load() >> 20));
+                  (long long)compute_objects_made(), (long long)objects::st_shared.load(), (long long)st_c1_asked.load(), distinct, (long long)(st_c1_shared_bytes.load() >> 20));
 }
 
 void shader_stats(char* out, size_t cap, double frames) {
@@ -1804,6 +1862,9 @@ uint64_t object_key(const VkShaderCreateInfoEXT& ci, bool size32) {
 }
 std::vector<uint8_t> object_binary(uint64_t key) { return sobin::find(key); }
 void object_keep(uint64_t key, VkShaderEXT obj) { sobin::save(key, obj); }
+VkShaderEXT object_take(uint64_t key) { return objects::take(key); }
+void object_put(uint64_t key, VkShaderEXT object) { objects::put(key, object); }
+void object_give_back(VkShaderEXT object) { objects::give_back(object); }
 bool object_has(uint64_t key) { return sobin::has(key); }
 std::string program_dir() { return exe_dir(); }
 uint8_t answer_of(uint32_t handle) { return live_answer(handle); }

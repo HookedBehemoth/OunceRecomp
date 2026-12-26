@@ -34,6 +34,12 @@ std::vector<uint8_t> object_binary(uint64_t key);
 bool object_has(uint64_t key);
 /// Keeps a shader object made from SPIR-V
 void object_keep(uint64_t key, VkShaderEXT obj);
+/// The one shader object of the key, held once more (waited for while another thread makes it). Null: the caller makes it and
+/// calls object_put, with null when it could not
+VkShaderEXT object_take(uint64_t key);
+void object_put(uint64_t key, VkShaderEXT object);
+/// Held once less, destroyed with its last holder
+void object_give_back(VkShaderEXT object);
 std::string program_dir();
 /// A texture handle's answer (pool_answer; not registered: Color2D)
 uint8_t answer_of(uint32_t handle);
