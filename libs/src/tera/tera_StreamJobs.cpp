@@ -2,6 +2,8 @@
 #include "nn/os/os_Atomic.h"
 #include "nn/util/util_Hash.h"
 #include "tera/tera_System.h"
+#include "vk/vk_address_map.h"
+#include "vk/vk_storage.h"
 
 namespace tera {
 namespace {
@@ -293,6 +295,7 @@ void StreamMemory::Free(agl::CompactibleHeap& from) {
 }
 
 void StreamManager::DestroyTexture(StreamTexture* texture) {
+    if (texture->gpu.pAddress != nullptr) vk::ReleaseTile(vk::GetGpuAddress(texture->gpu.GetAddress()));
     const auto freeMemory = [&] {
         if (texture->cpu.pAddress != nullptr) texture->cpu.Free(*texture->cpu_heaps->cpu);
         if (texture->gpu.pAddress != nullptr) texture->gpu.Free(*texture->gpu_heaps->gpu);

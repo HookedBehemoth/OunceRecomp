@@ -4,9 +4,12 @@
 #include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <map>
 #include <memory>
 #include <shared_mutex>
+#include <unordered_map>
 #include <unordered_set>
+#include <utility>
 #include <vector>
 
 #include "vk_check.h"
@@ -61,11 +64,7 @@ VkFormat depth_twin(VkFormat f) {
     }
 }
 
-struct Key {
-    uint64_t gpu;
-    uint32_t target, width, height, depth, levels, samples, layout, cls;
-    bool operator==(const Key& o) const { return !std::memcmp(this, &o, sizeof o); }
-};
+using Key = ImageKey;
 struct KeyHash {
     size_t operator()(const Key& k) const {
         uint64_t h = mix(k.gpu, k.target);
@@ -75,15 +74,33 @@ struct KeyHash {
     }
 };
 
-std::shared_mutex images_mu;   // (the table, each image's refs and death)
-std::unordered_map<Key, std::unique_ptr<Image>, KeyHash> images;
-std::vector<Image*> dying;   // (refs 0: destroyed by image_sweep)
-// A dead image of its own memory whose content only the GPU wrote (rendered or copied) is held in `dying` instead of
-// destroyed: the game initializes textures again over storage it does not write again (a terrain tile's normal map,
-// drawn once, its textures made anew after a save loads), and the storage still holds that content. It goes when a new
-// image overlaps its storage or is over kHeldBytes (images_mu).
-constexpr int64_t kHeldBytes = 256ll << 20;
-int64_t held_bytes = 0;
+std::shared_mutex images_mu;   // (the tables, each image's count and end)
+std::unordered_set<Image*> images;
+std::unordered_map<Key, Image*, KeyHash> by_key;   // (textures over the same storage in the same shape share an image)
+}  // namespace
+/// A terrain tile's memory (vk::HoldTile). Its textures share images by their place in it, wherever a compaction has it
+struct TileMemory {
+    uint64_t id, size;
+    std::vector<Image*> images;   // (over it: with textures, and with none where the GPU wrote them)
+};
+namespace {
+std::vector<std::unique_ptr<TileMemory>> tiles;
+std::map<uint64_t, TileMemory*> tile_places;   // (by address; a place it was moved from stays its own until another tile takes it)
+constexpr uint64_t kTileKey = 1ull << 63;
+TileMemory* tile_at(uint64_t gpu, uint64_t* offset) {
+    auto it = tile_places.upper_bound(gpu);
+    if (it == tile_places.begin()) return nullptr;
+    --it;
+    *offset = gpu - it->first;
+    return *offset < it->second->size ? it->second : nullptr;
+}
+/// (images_mu held exclusively) the tile at address from now on, and nobody else in its range
+void tile_put(TileMemory* tile, uint64_t address) {
+    auto it = tile_places.lower_bound(address);
+    if (it != tile_places.begin() && std::prev(it)->first + std::prev(it)->second->size > address) --it;
+    while (it != tile_places.end() && it->first < address + tile->size) it = tile_places.erase(it);
+    tile_places.emplace(address, tile);
+}
 // The transient pool (vk_image.h, docs/direct/transient-pool.md): the range of storage addresses the host named
 // (libs/src/agl/agl_DynamicTexturePlaces.cpp), its images, and the slot sizes the host told (images_mu; on, lo and hi are set once before
 // the first texture in the range is initialized).
@@ -93,16 +110,15 @@ struct Pool {
     std::vector<Image*> images;
     std::unordered_map<uint64_t, uint64_t> caps;   // (storage address -> the bytes of its slot)
 } pool;
-constexpr size_t kPoolImages = 1024;   // (image objects kept: those no texture is initialized over go, the longest unclaimed first, past it)
 constexpr uint64_t kPoolInUse = 2;     // (presents: a target claimed this recently may still be drawn or sampled by lists not sent)
-std::atomic<int64_t> st_pool_made{0}, st_pool_claims{0}, st_pool_pruned{0}, st_pool_took_live{0}, st_pool_nofit{0},
+std::atomic<int64_t> st_pool_made{0}, st_pool_claims{0}, st_pool_gone{0}, st_pool_took_live{0},
     st_pool_given{0}, st_pool_given_claimed{0}, st_pool_stale_bound{0}, st_pool_made_total{0}, st_pool_claims_total{0};
 void claim(Image* im, const char* how);   // (below)
 uint32_t next_id = 1;
 
 // (counts since the last line, and since the start)
-std::atomic<int64_t> st_made{0}, st_destroyed{0}, st_revived{0},
-    st_buffer_tex{0}, st_registered_new{0}, st_texels{0}, st_bytes{0},
+std::atomic<int64_t> st_made{0}, st_destroyed{0},
+    st_buffer_tex{0}, st_texels{0}, st_bytes{0},
     st_made_total{0}, st_asset_images{0}, st_asset_bytes{0}, st_asset_shared{0}, st_asset_fill_waits{0};
 
 enum { K_NONE, K_PLAIN, K_ASSET, K_ASSET_MISS, K_LINKED_PLAIN };
@@ -160,6 +176,14 @@ int key_of(const vk::Texture* t, Key& k, FormatInfo& fi, int& bw, int& bh, int& 
     return K_PLAIN;
 }
 
+/// (images_mu held) A texture over a tile's memory has its place in it for its key
+TileMemory* tile_key(Key& k) {
+    uint64_t offset = 0;
+    TileMemory* const tile = tile_at(k.gpu, &offset);
+    if (tile) k.gpu = kTileKey | tile->id << 32 | offset;
+    return tile;
+}
+
 /// An image initialized on this thread's upload: GENERAL from UNDEFINED (its content discarded), and zero where it can be cleared
 void init_image(Image& im) {
     Upload u = upload_begin(0);
@@ -186,12 +210,11 @@ void init_image(Image& im) {
     upload_end(u);
 }
 
-/// What an image is made for: a texture, or the storage that a texture's bytes moved to
+/// What an image is made for
 struct Source {
-    explicit Source(const vk::Texture& t) : shape(t.GetShape()), gpu(t.GetGpuAddress()), size(t.GetStorageSize()) {}
-    Source(const vk::TextureShape& s, uint64_t address, uint64_t bytes) : shape(s), gpu(address), size(bytes) {}
+    explicit Source(const vk::Texture& t) : shape(t.GetShape()), gpu(t.GetGpuAddress()) {}
     vk::TextureShape shape;
-    uint64_t gpu, size;
+    uint64_t gpu;
 };
 
 /// The renderer has no image for a texture: the end
@@ -297,42 +320,28 @@ void pool_image(const VkImageCreateInfo& ci, Image& im, const Source& t) {
 }
 
 void destroy(Image* im);
-/// an image's last reference went (images_mu held exclusively): the sweep destroys it unless a texture revives it
-void note_dead(Image* im) {
-    im->dead_present = present_count() + 1;
-    if (im->in_dying) return;
-    im->in_dying = true;
-    dying.push_back(im);
-}
-/// one holder of the image less (images_mu held exclusively)
+/// One holder of the image less (images_mu held exclusively). The image goes with its last one, at once: the game ends a texture when
+/// nothing that it gave the GPU uses it any more. Only a tile keeps what the GPU put into its memory (the normal map), as its memory
+/// does on the console: the next texture there finds the image
 void give_back(Image* im, const vk::Texture* t) {
     if (im->refs <= 0)
         hos_fatal(nullptr, "image #%u (%ux%u vk %d at %#llx) is given back more often than it was taken, by texture %llu", im->id, im->width, im->height,
                   (int)im->format, (unsigned long long)im->gpu, t ? (unsigned long long)t->GetSerial() : 0ull);
-    if (--im->refs == 0) note_dead(im);
+    if (--im->refs != 0) return;
+    if (im->tile && im->written.load(std::memory_order_relaxed) & (W_ATTACHMENT | W_COPY | W_TEXELS)) return;
+    destroy(im);
 }
-/// a dead image's end (images_mu held exclusively; the GPU done with it): out of `dying` and the table, destroyed
-void drop_dead(Image* im) {
-    dying.erase(std::remove(dying.begin(), dying.end(), im), dying.end());
-    if (im->held) held_bytes -= (int64_t)mem_size(im->mem), im->held = false;
-    for (auto it = images.begin(); it != images.end(); ++it)
-        if (it->second.get() == im) {
-            destroy(im);
-            images.erase(it);
-            return;
-        }
-}
-/// the held images whose storage overlaps lo..hi go (not one a texture has revived since the last sweep)
-void drop_held_over(uint64_t lo, uint64_t hi) {
-    for (size_t i = 0; i < dying.size();) {
-        Image* o = dying[i];
-        if (o->held && !o->refs && o->gpu < hi && lo < o->gpu + std::max<uint64_t>(o->span, 1)) drop_dead(o);
-        else i++;
-    }
+Image* enter(std::unique_ptr<Image> x, const Key& k, TileMemory* tile) {
+    Image* im = x.release();
+    im->key = k, im->tile = tile;
+    if (tile) tile->images.push_back(im);
+    images.insert(im);
+    by_key.emplace(k, im);
+    return im;
 }
 
 /// The image of t, made (images_mu held exclusively)
-Image* make(const Source& t, const Key& k, const FormatInfo& fi, int bw, int bh, int bpb) {
+Image* make(const Source& t, const Key& k, const FormatInfo& fi, int bw, int bh, int bpb, TileMemory* tile) {
     if (fi.format == VK_FORMAT_UNDEFINED || bpb <= 0) no_image(t, "Vulkan has no such format");
     auto x = std::make_unique<Image>();
     Image& im = *x;
@@ -353,8 +362,6 @@ Image* make(const Source& t, const Key& k, const FormatInfo& fi, int bw, int bh,
     } else {
         if (!mem_image(ci, im.image, im.mem, MO_IMAGE)) no_image(t, "no memory for it");
         init_image(im);
-        im.span = t.size, im.desc = t.shape;
-        drop_held_over(im.gpu, im.gpu + std::max<uint64_t>(im.span, 1));   // (that storage is this texture's now)
     }
     im.id = next_id++;
     st_made.fetch_add(1, std::memory_order_relaxed);
@@ -365,8 +372,7 @@ Image* make(const Source& t, const Key& k, const FormatInfo& fi, int bw, int bh,
         logf("direct: image #%u made at present %llu: %#llx %ux%ux%u x%u, %u levels, NVN format %#x, target %d (%u live textures before)",
              im.id, (unsigned long long)present_count(), (unsigned long long)im.gpu, im.width, im.height, im.depth, im.layers,
              im.levels, im.nvn_format, (int)d.target, (unsigned)images.size());
-    Image* out = x.get();
-    images.emplace(k, std::move(x));
+    Image* out = enter(std::move(x), k, tile);
     if (pooled) pool.images.push_back(out), claim(out, "made");
     return out;
 }
@@ -408,9 +414,7 @@ Image* make_asset(const vk::Texture* t, const Key& k, const AssetDesc& d, uint32
     st_bytes.fetch_add((int64_t)mem_size(im.mem), std::memory_order_relaxed);
     st_asset_images.fetch_add(1, std::memory_order_relaxed);
     st_asset_bytes.fetch_add((int64_t)mem_size(im.mem), std::memory_order_relaxed);
-    Image* out = x.get();
-    images.emplace(k, std::move(x));
-    return out;
+    return enter(std::move(x), k, nullptr);
 }
 
 /// Finds or makes t's image (images_mu held exclusively)
@@ -423,17 +427,19 @@ Image* get(const vk::Texture* t) {
     const int kind = key_of(t, k, fi, bw, bh, bpb, &a, &d);
     if (kind == K_NONE) return nullptr;
     if (kind == K_ASSET_MISS) no_image(Source(*t), a.why ? a.why : "its record cannot be read");
-    auto it = images.find(k);
-    if (it != images.end()) {
+    TileMemory* const tile = kind == K_PLAIN ? tile_key(k) : nullptr;
+    auto it = by_key.find(k);
+    if (it != by_key.end()) {
         if (kind == K_ASSET) st_asset_shared.fetch_add(1, std::memory_order_relaxed);
-        return it->second.get();
+        return it->second;
     }
     if (kind == K_ASSET) return make_asset(t, k, d, a.rec);
-    Image* im = make(Source(*t), k, fi, bw, bh, bpb);
+    Image* im = make(Source(*t), k, fi, bw, bh, bpb, tile);
     if (kind == K_LINKED_PLAIN) im->no_data = true;
     return im;
 }
 
+/// (images_mu held exclusively)
 void destroy(Image* im) {
     pool_image_gone(im);   // (its texture ids' entries nulled)
     if (im->asset) {
@@ -448,47 +454,29 @@ void destroy(Image* im) {
     if (im->pooled) {   // (the pool keeps its memory)
         pool.images.erase(std::remove(pool.images.begin(), pool.images.end(), im), pool.images.end());
         vkDestroyImage(dev.device, im->image, nullptr);
-        st_pool_pruned.fetch_add(1, std::memory_order_relaxed);
+        st_pool_gone.fetch_add(1, std::memory_order_relaxed);
     } else {
         mem_image_free(im->image, im->mem);
     }
     st_destroyed.fetch_add(1, std::memory_order_relaxed);
+    if (im->tile) std::erase(im->tile->images, im);
+    by_key.erase(im->key);
+    images.erase(im);
+    delete im;
 }
 
 }  // namespace
 
 namespace {
-/// (debug.image_refs) The image a texture holds against the one its key finds: the two must be one before the key goes
-/// (docs/libs-vulkan-plan.md, stage 5, step 7). A copy that a list keeps holds none: not compared
-bool image_refs_on() {
-    static const bool on = setting_bool(SET_DBG_IMAGE_REFS);
-    return on;
-}
-std::atomic<int64_t> st_ref_same{0}, st_ref_other{0}, st_ref_no_key{0}, st_ref_no_ref{0};
 Image* find_by_key(const vk::Texture* t) {   // (images_mu held)
     Key k;
     FormatInfo fi;
     int bw, bh, bpb;
     const int kind = key_of(t, k, fi, bw, bh, bpb);
     if (kind == K_NONE || kind == K_ASSET_MISS) return nullptr;
-    const auto it = images.find(k);
-    if (it != images.end()) return it->second.get();
-    return nullptr;
-}
-void compare_ref(const vk::Texture* t, const Image* by_key, const char* where) {
-    if (t->IsKeptCopy()) return;
-    const Image* ref = t->GetImage();
-    if (ref == by_key) return void(st_ref_same.fetch_add(1, std::memory_order_relaxed));
-    std::atomic<int64_t>& n = !by_key ? st_ref_no_key : !ref ? st_ref_no_ref : st_ref_other;
-    if (n.fetch_add(1, std::memory_order_relaxed) >= 24) return;
-    char key[256];
-    AssetRef a;
-    const bool linked = assets_of(t, a);
-    std::snprintf(key, sizeof key, "%s, record %u, plain %llu", linked ? "linked" : "not linked", a.rec, (unsigned long long)a.plain);
-    logf("direct: image refs: %s: texture serial %llu at %#llx %ux%ux%u, %u levels, NVN format %#x, target %d (%s): it holds %s, its key finds %s (#%u, %d refs, vk %d) at present %llu",
-         where, (unsigned long long)t->GetSerial(), (unsigned long long)t->GetGpuAddress(), t->GetShape().width, t->GetShape().height,
-         t->GetShape().depth, t->GetShape().levels, (int)t->GetFormat(), (int)t->GetTarget(), key, ref ? "an image" : "none", by_key ? "another" : "none",
-         by_key ? by_key->id : 0, by_key ? by_key->refs : 0, by_key ? (int)by_key->format : 0, (unsigned long long)present_count());
+    if (kind == K_PLAIN) tile_key(k);
+    const auto it = by_key.find(k);
+    return it != by_key.end() ? it->second : nullptr;
 }
 }  // namespace
 
@@ -505,7 +493,7 @@ Image* image_texture_created(const vk::Texture* t, const char* maker) {
     std::unique_lock lk(images_mu);
     Image* im = get(t);
     if (!im) return nullptr;
-    if (im->refs++ == 0 && im->dead_present) im->dead_present = im->dead_value = 0, st_revived.fetch_add(1, std::memory_order_relaxed);
+    im->refs++;
     if (im->pooled) claim(im, "initialized");   // (a texture over that storage now: the range is its image's)
     if (!im->asset) return im;
     // the first texture of an asset image fills it, here, before the game can register it; another one that comes
@@ -632,23 +620,11 @@ uint64_t image_need(const vk::TextureShape& d, uint64_t* align) {
 }
 
 void image_target_given(const vk::Texture* t) {
-    if (!t || !t->GetSerial() || !pool.on.load(std::memory_order_acquire) || t->GetGpuAddress() < pool.lo || t->GetGpuAddress() >= pool.hi) return;
-    Key k;
-    FormatInfo fi;
-    int bw, bh, bpb;
-    if (key_of(t, k, fi, bw, bh, bpb) != K_PLAIN) return;
-    st_pool_given.fetch_add(1, std::memory_order_relaxed);
-    {
-        std::shared_lock lk(images_mu);
-        auto it = images.find(k);
-        if (it != images.end() && it->second->owner.load(std::memory_order_relaxed)) {
-            it->second->claimed.store(present_count(), std::memory_order_relaxed);
-            return;
-        }
-    }
-    std::unique_lock lk(images_mu);
-    Image* im = get(t);
+    Image* const im = t->GetImage();
     if (!im || !im->pooled) return;
+    st_pool_given.fetch_add(1, std::memory_order_relaxed);
+    if (im->owner.load(std::memory_order_relaxed)) return void(im->claimed.store(present_count(), std::memory_order_relaxed));
+    std::unique_lock lk(images_mu);
     if (!im->owner.load(std::memory_order_relaxed)) st_pool_given_claimed.fetch_add(1, std::memory_order_relaxed);
     claim(im, "given out by the allocator");
 }
@@ -657,18 +633,16 @@ bool image_stale(const Image* im) { return im && im->pooled && !im->owner.load(s
 void image_stale_bound() { st_pool_stale_bound.fetch_add(1, std::memory_order_relaxed); }
 
 void image_texture_released(const vk::Texture* t) {
-    Image* im = t->GetImage();
-    if (im || image_refs_on()) {
+    if (Image* im = t->GetImage()) {
         std::unique_lock lk(images_mu);
-        if (image_refs_on()) compare_ref(t, find_by_key(t), "its end");
-        if (im) give_back(im, t);
+        give_back(im, t);
     }
     assets_released(t);
 }
 
 void image_hold(Image* im) {
     std::unique_lock lk(images_mu);
-    if (im->refs++ == 0 && im->dead_present) im->dead_present = im->dead_value = 0;
+    im->refs++;
 }
 void image_unhold(Image* im) {
     std::unique_lock lk(images_mu);
@@ -676,67 +650,44 @@ void image_unhold(Image* im) {
 }
 
 namespace {
-std::atomic<int64_t> st_storage_moves{0}, st_moved_images{0};
-/// from's content into to, an image of the same shape (images_mu held exclusively), on this thread's upload
-void copy_content(const Image& from, Image& to) {
-    Upload u = upload_begin(0);
-    VkMemoryBarrier2 b{VK_STRUCTURE_TYPE_MEMORY_BARRIER_2};   // (what was sent before draws into the one and reads both)
-    b.srcStageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT;
-    b.srcAccessMask = VK_ACCESS_2_MEMORY_WRITE_BIT;
-    b.dstStageMask = VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT;
-    b.dstAccessMask = VK_ACCESS_2_TRANSFER_READ_BIT | VK_ACCESS_2_TRANSFER_WRITE_BIT;
-    VkDependencyInfo d{VK_STRUCTURE_TYPE_DEPENDENCY_INFO};
-    d.memoryBarrierCount = 1;
-    d.pMemoryBarriers = &b;
-    vkCmdPipelineBarrier2(u.cb, &d);
-    std::vector<VkImageCopy> levels(from.levels);
-    for (uint32_t i = 0; i < from.levels; i++) {
-        VkImageCopy& c = levels[i];
-        c.srcSubresource = c.dstSubresource = {from.aspect, i, 0, from.layers};
-        c.extent = {std::max(1u, from.width >> i), std::max(1u, from.height >> i), std::max(1u, from.depth >> i)};
-    }
-    vkCmdCopyImage(u.cb, from.image, VK_IMAGE_LAYOUT_GENERAL, to.image, VK_IMAGE_LAYOUT_GENERAL, from.levels, levels.data());
-    upload_end(u);
-    to.written.store(from.written.load(std::memory_order_relaxed), std::memory_order_relaxed);
-}
+std::atomic<int64_t> st_storage_moves{0};
 }  // namespace
 
 }  // namespace hsd
 
+void vk::HoldTile(uint64_t address, uint64_t size) {
+    using namespace hsd;
+    static uint64_t ids = 0;   // (images_mu)
+    std::unique_lock lk(images_mu);
+    tile_put(tiles.emplace_back(new TileMemory{++ids, size, {}}).get(), address);
+}
+
+void vk::ReleaseTile(uint64_t address) {
+    using namespace hsd;
+    std::unique_lock lk(images_mu);
+    uint64_t offset = 0;
+    TileMemory* const tile = tile_at(address, &offset);
+    if (!tile || offset != 0) hos_fatal(nullptr, "a tile's memory at %#llx is released, and no tile holds it", (unsigned long long)address);
+    std::erase_if(tile_places, [&](const auto& place) { return place.second == tile; });
+    for (Image* im : std::exchange(tile->images, {})) {
+        im->tile = nullptr;
+        if (im->refs == 0) destroy(im);
+    }
+    std::erase_if(tiles, [&](const auto& x) { return x.get() == tile; });
+}
+
 void vk::MoveStorage(uint64_t to, uint64_t from, uint64_t size) {
     using namespace hsd;
-    if (!to || !from || !size || assets_heap_holds(from) || assets_heap_holds(to)) return;
-    if (from < to + size && to < from + size) {
-        // (a compaction goes through its work area, a pool of its own: into it, then out to the freed place. The images at
-        // the new place go before the old place's are copied, which an overlap would lose)
-        hos_fatal(nullptr, "texture storage is moved onto itself: %#llx <- %#llx, %llu bytes", (unsigned long long)to, (unsigned long long)from,
-                  (unsigned long long)size);
-    }
-    // (No list that is recorded and not sent draws into the old place, so a copy sent now is after the drawing: only the
-    // polish draws into a tile, its block is locked from the load until three frames after the drawing was recorded (the
-    // polish answers 3, which f_8078bc00 counts down before it unlocks), and a compaction moves no locked block. A list
-    // not sent that reads the old place reads its old image, which stays for eight presents.)
+    if (!to && !from) return;   // (memory in no pool: the stream's CPU heap, which no texture lies in)
+    if (assets_heap_holds(from) || assets_heap_holds(to)) return;   // (its images are found by their records)
     std::unique_lock lk(images_mu);
+    uint64_t offset = 0;
+    TileMemory* const tile = tile_at(from, &offset);
+    if (!tile || offset != 0 || size < tile->size)
+        hos_fatal(nullptr, "texture storage that no tile holds is moved: %#llx <- %#llx, %llu bytes", (unsigned long long)to, (unsigned long long)from,
+                  (unsigned long long)size);
+    tile_put(tile, to);
     st_storage_moves.fetch_add(1, std::memory_order_relaxed);
-    drop_held_over(to, to + size);   // (that storage is another's now)
-    std::vector<std::pair<Key, Image*>> moved;
-    for (auto& [k, x] : images) {
-        Image* im = x.get();
-        if (im->asset || im->pooled || im->no_data || !im->span || k.gpu != im->gpu) continue;
-        if (!im->refs && im->gpu < to + size && to < im->gpu + im->span) im->written.store(0, std::memory_order_relaxed);
-        if (im->gpu >= from && im->gpu + im->span <= from + size && im->written.load(std::memory_order_relaxed)) moved.emplace_back(k, im);
-    }
-    for (auto [k, im] : moved) {
-        k.gpu = to + (im->gpu - from);
-        const auto it = images.find(k);
-        Image* there = it != images.end() ? it->second.get() : nullptr;
-        if (!there) {
-            there = make(Source(im->desc, k.gpu, im->span), k, vk_format((int)im->desc.format), im->bw, im->bh, im->bpb);
-            note_dead(there);   // (until the texture is made over it)
-        }
-        copy_content(*im, *there);
-        st_moved_images.fetch_add(1, std::memory_order_relaxed);
-    }
 }
 
 namespace hsd {
@@ -753,25 +704,12 @@ VkComponentMapping image_swizzle(const Image* im, VkComponentMapping g) {
 }
 
 void image_texture_cached(const vk::Texture* t, bool cached) {
-    if (!t || !t->GetSerial()) return;
-    Key k;
-    FormatInfo fi;
-    int bw, bh, bpb;
-    if (key_of(t, k, fi, bw, bh, bpb) == K_NONE) return;
+    Image* im = t->GetImage();
+    if (!im) return;
     std::unique_lock lk(images_mu);
-    auto it = images.find(k);
-    if (it == images.end()) return;
-    Image* im = it->second.get();
     im->cached_refs += cached ? 1 : -1;
     if (im->cached_refs < 0)
         hos_fatal(nullptr, "image #%u leaves the texture cache more often than it came into it, by texture %llu", im->id, (unsigned long long)t->GetSerial());
-}
-
-void image_texture_registered(const vk::Texture* t) {
-    if (!t || t->GetTarget() == nvn::TextureTarget::TargetBuffer) return;
-    if (image_find(t)) return;
-    std::unique_lock lk(images_mu);   // (registered without its initialization seen: made now)
-    if (get(t)) st_registered_new.fetch_add(1, std::memory_order_relaxed);
 }
 
 void image_key_describe(const vk::Texture* t, char* out, size_t cap) {   // (why a texture's image is what it is, for logs)
@@ -788,13 +726,9 @@ void image_key_describe(const vk::Texture* t, char* out, size_t cap) {   // (why
 }
 
 Image* image_find(const vk::Texture* t) {
-    Image* im;
-    {
-        std::shared_lock lk(images_mu);
-        im = find_by_key(t);
-        if (image_refs_on()) compare_ref(t, im, "a use");
-    }
-    return im;
+    if (!t->IsKeptCopy()) return t->GetImage();
+    std::shared_lock lk(images_mu);
+    return find_by_key(t);
 }
 
 int image_view_format(const vk::Texture* t, const vk::TextureView* v) { return v && v->HasFormat() ? (int)v->GetFormat() : (int)t->GetFormat(); }
@@ -953,77 +887,9 @@ void image_upload_region(const vk::Texture* t, unsigned level, unsigned layer0, 
     assets_note_upload(source, packed, hos_now_ns() - t0);
 }
 
-std::atomic<int64_t> dying_bytes{0};
-int64_t image_dying_bytes() { return dying_bytes.load(std::memory_order_relaxed); }
-void image_sweep(uint64_t present) {
-    if (image_refs_on() && present % 600 == 0)
-        logf("direct: image refs: %lld the key's image, %lld another, %lld whose key finds none, %lld that hold none",
-             (long long)st_ref_same.load(), (long long)st_ref_other.load(), (long long)st_ref_no_key.load(), (long long)st_ref_no_ref.load());
-    std::unique_lock lk(images_mu, std::try_to_lock);   // (a texture being made: the next present)
-    if (!lk.owns_lock()) return;
-    {   // (what the images waiting to die hold: VRAM already given back, for the free VRAM the host reads)
-        int64_t b = 0;
-        for (const Image* im : dying)
-            if (!im->refs && im->dead_present && !im->held) b += (int64_t)mem_size(im->mem);
-        dying_bytes.store(b, std::memory_order_relaxed);
-    }
-    // (the transient pool's images hold no memory of their own: one no texture is initialized over is kept as an object,
-    // for the next texture of its storage and shape, until the pool has more than kPoolImages; then the longest unclaimed go)
-    if (pool.images.size() > kPoolImages) {
-        size_t over = pool.images.size() - kPoolImages;
-        std::vector<Image*> idle;
-        for (Image* im : dying)
-            if (im->pooled && !im->refs && im->dead_present) {
-                if (im->prune) over = over ? over - 1 : 0;
-                else idle.push_back(im);
-            }
-        std::sort(idle.begin(), idle.end(), [](const Image* a, const Image* b) {
-            return a->claimed.load(std::memory_order_relaxed) < b->claimed.load(std::memory_order_relaxed);
-        });
-        for (size_t i = 0; i < idle.size() && i < over; i++) idle[i]->prune = true;
-    }
-    for (size_t i = 0; i < dying.size();) {
-        Image* im = dying[i];
-        bool gone = false;
-        if (im->refs > 0 || !im->dead_present) {
-            dying[i] = dying.back(), dying.pop_back();   // (revived)
-            im->in_dying = false;
-            im->prune = false;
-            if (im->held) held_bytes -= (int64_t)mem_size(im->mem), im->held = false;
-            continue;
-        }
-        if ((im->pooled && !im->prune) || im->held) {   // (kept)
-            i++;
-            continue;
-        }
-        if (present >= im->dead_present + 8) {   // (8 presents for the lists that name it to be sent, then the GPU done)
-            if (!im->dead_value) im->dead_value = sync_pushed();
-            else if (sync_completed() >= im->dead_value) gone = true;
-        }
-        if (!gone) {
-            i++;
-            continue;
-        }
-        const int64_t size = (int64_t)mem_size(im->mem);
-        if (!im->pooled && !im->asset && !im->no_data && im->span &&
-            (im->written.load(std::memory_order_relaxed) & (W_ATTACHMENT | W_COPY)) && held_bytes + size <= kHeldBytes) {
-            im->held = true, held_bytes += size;
-            i++;
-            continue;
-        }
-        dying[i] = dying.back(), dying.pop_back();
-        for (auto it = images.begin(); it != images.end(); ++it)
-            if (it->second.get() == im) {
-                destroy(im);
-                images.erase(it);
-                break;
-            }
-    }
-}
-
 void image_mem_split(ImageSplit& s) {
     std::shared_lock lk(images_mu);
-    for (const auto& [k, im] : images) {
+    for (const Image* im : images) {
         s.images++;
         const bool colour = im->compressed || (im->aspect & VK_IMAGE_ASPECT_COLOR_BIT);
         if (im->pooled) {   // (no memory of its own: its range of the pool counts while it owns it)
@@ -1047,13 +913,13 @@ void image_mem_split(ImageSplit& s) {
 void image_stats(char* out, size_t cap) {
     int64_t live = 0, color = 0, depth = 0, bc = 0, rendered = 0, copied = 0, texels = 0, store = 0, terrain = 0, glyph = 0,
             untouched = 0, assets = 0, unfilled = 0, nd = 0, nd_bits[8] = {}, nd_never = 0;
-    uint64_t own_live[3] = {}, own_dying[3] = {}, own_n[3] = {}, refs_hist[4] = {}, many_refs_bytes = 0;
+    uint64_t own_live[3] = {}, own_tile[3] = {}, own_n[3] = {}, refs_hist[4] = {}, many_refs_bytes = 0;
     uint64_t cache_n = 0, cache_bytes = 0, cache_part = 0;   // (images every texture of which is in agl's LRU cache)
     std::unordered_map<uint64_t, uint32_t> gpus;
     std::unordered_map<uint64_t, std::pair<uint64_t, uint32_t>> shapes;   // (w, h, layers, format -> bytes, images)
     {
         std::shared_lock lk(images_mu);
-        for (const auto& [k, im] : images) {
+        for (const Image* im : images) {
             live++;
             (im->compressed ? bc : (im->aspect & VK_IMAGE_ASPECT_COLOR_BIT) ? color : depth)++;
             if (im->asset) assets++, unfilled += im->fill.load(std::memory_order_relaxed) != 2;
@@ -1066,10 +932,10 @@ void image_stats(char* out, size_t cap) {
                 if (im->cached_refs >= im->refs) cache_n++, cache_bytes += mem_size(im->mem);
                 else cache_part++;
             }
-            if (!im->asset && !im->pooled) {   // (the images not from the store, by kind, held or waiting to die, and the oldest ones)
+            if (!im->asset && !im->pooled) {   // (the images not from the store, by kind, held by textures or by a tile alone, and the oldest ones)
                 const int c = im->compressed ? 2 : (im->aspect & VK_IMAGE_ASPECT_COLOR_BIT) ? 0 : 1;
                 const uint64_t b = mem_size(im->mem);
-                (im->refs > 0 ? own_live : own_dying)[c] += b;
+                (im->refs > 0 ? own_live : own_tile)[c] += b;
                 own_n[c]++;
                 if (im->refs > 0) refs_hist[std::min(im->refs, 4) - 1]++;
                 gpus[im->gpu]++;
@@ -1086,17 +952,17 @@ void image_stats(char* out, size_t cap) {
             else untouched++;
         }
     }
-    std::snprintf(out, cap, "images: %lld made since the last line (%lld since the start), %lld destroyed, %lld revived; %lld "
+    std::snprintf(out, cap, "images: %lld made since the last line (%lld since the start), %lld destroyed; %lld "
                   "live (%lld colour, %lld depth, %lld compressed; by their first source: %lld rendered, %lld copied or cleared, %lld "
                   "from the store, %lld terrain uploads, %lld glyph uploads, %lld texel writes, %lld never written), %.0f MB (assets: "
                   "%lld images, %.0f MB, %lld not filled; %lld textures found their content's image made, %lld waited for its fill), "
-                  " buffer textures %lld; made at registration %lld; texel writes %lld",
+                  "buffer textures %lld; texel writes %lld",
                   (long long)st_made.exchange(0), (long long)st_made_total.load(), (long long)st_destroyed.exchange(0),
-                  (long long)st_revived.exchange(0), (long long)live, (long long)color, (long long)depth, (long long)bc,
+                  (long long)live, (long long)color, (long long)depth, (long long)bc,
                   (long long)rendered, (long long)copied, (long long)store, (long long)terrain, (long long)glyph, (long long)texels,
                   (long long)untouched, st_bytes.load() / 1048576.0, (long long)assets, st_asset_bytes.load() / 1048576.0,
                   (long long)unfilled, (long long)st_asset_shared.load(), (long long)st_asset_fill_waits.load(),
-                  (long long)st_buffer_tex.load(), (long long)st_registered_new.load(), (long long)st_texels.load());
+                  (long long)st_buffer_tex.load(), (long long)st_texels.load());
     const size_t n = std::strlen(out);
     std::snprintf(out + n, cap > n ? cap - n : 0, "; textures loaded with no data: %lld images, written by rendering %lld, copies %lld, "
                   "texel writes %lld, clears %lld, never %lld", (long long)nd, (long long)nd_bits[0], (long long)nd_bits[1],
@@ -1104,12 +970,12 @@ void image_stats(char* out, size_t cap) {
     uint64_t shared_addr = 0;
     for (const auto& [g, n] : gpus) shared_addr += n > 1 ? n : 0;
     const size_t n2 = std::strlen(out);
-    std::snprintf(out + n2, cap > n2 ? cap - n2 : 0, "; not from the store (MB held by a texture / waiting to die): colour %llu / %llu "
+    std::snprintf(out + n2, cap > n2 ? cap - n2 : 0, "; not from the store (MB held by a texture / by a tile alone): colour %llu / %llu "
                   "(%llu images), depth %llu / %llu (%llu), compressed %llu / %llu (%llu); held by 1, 2, 3, 4+ textures %llu %llu %llu "
                   "%llu (%llu MB by more than one); images sharing a storage address with another %llu",
-                  (unsigned long long)(own_live[0] >> 20), (unsigned long long)(own_dying[0] >> 20), (unsigned long long)own_n[0],
-                  (unsigned long long)(own_live[1] >> 20), (unsigned long long)(own_dying[1] >> 20), (unsigned long long)own_n[1],
-                  (unsigned long long)(own_live[2] >> 20), (unsigned long long)(own_dying[2] >> 20), (unsigned long long)own_n[2],
+                  (unsigned long long)(own_live[0] >> 20), (unsigned long long)(own_tile[0] >> 20), (unsigned long long)own_n[0],
+                  (unsigned long long)(own_live[1] >> 20), (unsigned long long)(own_tile[1] >> 20), (unsigned long long)own_n[1],
+                  (unsigned long long)(own_live[2] >> 20), (unsigned long long)(own_tile[2] >> 20), (unsigned long long)own_n[2],
                   (unsigned long long)refs_hist[0], (unsigned long long)refs_hist[1], (unsigned long long)refs_hist[2],
                   (unsigned long long)refs_hist[3], (unsigned long long)(many_refs_bytes >> 20), (unsigned long long)shared_addr);
     {
@@ -1131,28 +997,26 @@ void image_stats(char* out, size_t cap) {
 
 /// The transient pool's line: its bytes are a constant; what moves is image objects
 void image_pool_stats(char* out, size_t cap) {
-        size_t n_pool = 0, owners = 0, held = 0;
+        size_t n_pool = 0, owners = 0;
         {
             std::shared_lock lk(images_mu);
             n_pool = pool.images.size();
-            for (const Image* im : pool.images) owners += im->owner.load(std::memory_order_relaxed), held += im->refs > 0;
+            for (const Image* im : pool.images) owners += im->owner.load(std::memory_order_relaxed);
         }
-        std::snprintf(out, cap, "transient pool: a range of %llu MB (device memory in blocks: the vram line), %llu image objects "
-                      "kept (%llu own their range, %llu with a texture initialized over them; bound %llu), since the last line %lld "
-                      "made (%lld since the start), %lld destroyed over the bound, %lld claims with a discard and clear (%lld since "
+        std::snprintf(out, cap, "transient pool: a range of %llu MB (device memory in blocks: the vram line), %llu images "
+                      "(%llu own their range), since the last line %lld "
+                      "made (%lld since the start), %lld destroyed, %lld claims with a discard and clear (%lld since "
                       "the start), %lld targets given out by the allocator (%lld of them not their range's owner: claimed); since "
                       "the start: %lld taken while in use, %lld draws binding an image that is "
                       "not its range's owner", (unsigned long long)(mem_pool_size() >> 20), (unsigned long long)n_pool,
-                      (unsigned long long)owners, (unsigned long long)held, (unsigned long long)kPoolImages,
-                      (long long)st_pool_made.exchange(0), (long long)st_pool_made_total.load(), (long long)st_pool_pruned.exchange(0),
+                      (unsigned long long)owners,
+                      (long long)st_pool_made.exchange(0), (long long)st_pool_made_total.load(), (long long)st_pool_gone.exchange(0),
                       (long long)st_pool_claims.exchange(0), (long long)st_pool_claims_total.load(), (long long)st_pool_given.exchange(0),
                       (long long)st_pool_given_claimed.exchange(0), (long long)st_pool_took_live.load(),
                       (long long)st_pool_stale_bound.load());
     const size_t n = std::strlen(out);
     if (const int64_t moves = st_storage_moves.exchange(0); moves)
-        std::snprintf(out + n, cap - n, "\ndirect: storage moved by a heap's compaction outside the asset heap: %lld blocks, "
-                                   "%lld images copied with them", (long long)moves,
-                                   (long long)st_moved_images.exchange(0));
+        std::snprintf(out + n, cap - n, "\ndirect: storage moved by a heap's compaction outside the asset heap: %lld blocks", (long long)moves);
 }
 
 }  // namespace hsd

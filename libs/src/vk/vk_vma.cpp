@@ -311,7 +311,7 @@ std::atomic<int64_t> vram_free_now{-1};
 /// device-local heaps less those waiting to be destroyed, the largest device-local heap's size, and this process's usage of
 /// it (VK_EXT_memory_budget's heapUsage is the process's own)
 std::atomic<int64_t> vram_textures_now{-1}, vram_heap_size{-1}, vram_usage_now{-1};
-void mem_budget_sample(int64_t pending) {
+void mem_budget_sample() {
     VkPhysicalDeviceMemoryProperties2 p;
     VkPhysicalDeviceMemoryBudgetPropertiesEXT bp;
     heap_budgets(p, bp);
@@ -321,10 +321,10 @@ void mem_budget_sample(int64_t pending) {
             (best < 0 || p.memoryProperties.memoryHeaps[h].size > p.memoryProperties.memoryHeaps[best].size))
             best = (int)h;
     if (best < 0) return;
-    vram_textures_now.store(acct_bytes[MO_IMAGE_STORE][0].load(std::memory_order_relaxed) - pending, std::memory_order_relaxed);
+    vram_textures_now.store(acct_bytes[MO_IMAGE_STORE][0].load(std::memory_order_relaxed), std::memory_order_relaxed);
     vram_heap_size.store((int64_t)p.memoryProperties.memoryHeaps[best].size, std::memory_order_relaxed);
-    vram_usage_now.store((int64_t)bp.heapUsage[best] - pending, std::memory_order_relaxed);
-    vram_free_now.store((int64_t)bp.heapBudget[best] - (int64_t)bp.heapUsage[best] + pending, std::memory_order_relaxed);
+    vram_usage_now.store((int64_t)bp.heapUsage[best], std::memory_order_relaxed);
+    vram_free_now.store((int64_t)bp.heapBudget[best] - (int64_t)bp.heapUsage[best], std::memory_order_relaxed);
 }
 
 /// The device-local heaps: the driver's usage and budget (heap_budgets), and VMA's blocks and allocations in them

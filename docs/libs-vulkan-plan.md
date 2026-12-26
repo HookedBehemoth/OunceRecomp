@@ -74,49 +74,17 @@ tiles included, and nothing asks any more which texture lives at an address. No 
 | 3 | (done) A texture's description is libs' (`nn::gfx::TextureDesc`), its storage size, alignment and classes are functions of it | the 36 `nvnTextureBuilder*` | `gfx_Texture`, `agl_RenderManagerInit`, `agl_RenderTarget`, `agl_TextureRegistry`, `agl_WindowBlit`, `gsys_SmaaSetup`, `ui2d_GlyphTexture` | nothing; `agl_TextureData.cpp` calls stay as they are |
 | 4 | (done) The object is `vk::Texture` in NVN's 0x80 bytes: made, ended, moved and asked directly; a move keeps the serial, and the maker's name is an argument | `nvnTextureInitialize`, `Finalize`, the getters | `nn::gfx::Texture`, `agl_TextureRegistry`, `agl_TextureData` (rebind, move) | 3; the texture data manager's commits (wt/textures), which touch `agl_TextureData` |
 | 5 | (done) The renderer takes `vk::Texture` and `vk::TextureView`; its shape and storage layout are `vk::TextureShape` and `vk::TextureLayout`, in place of `nvn_tex` and `nvn_texdesc`. | none | `libs/src/vk`, `ounce_NvnTexels`, `ounce_TransientPool` | 2, 4 |
-| 6 | (done) A texture holds a counted reference to its image, beside the image's key (storage address and shape); `debug.image_refs` compares both | none | `vk_image`, `vk_pool`, `vk_pass`, the lists' kept textures | 5 |
-| 7 | The key goes. Each case of "the same storage and shape has the same content" gets an owner: transient targets made again each frame, terrain normal maps, tiles made again over storage nobody writes | none | `vk_image`, `ounce_TransientPool`, `tera_TileUpload` | 6 |
+| 6 | (done) A texture holds a counted reference to its image, beside the image's key (storage address and shape) | none | `vk_image`, `vk_pool`, `vk_pass`, the lists' kept textures | 5 |
+| 7 | (done) An image goes with its last texture, at once. A terrain tile holds what the GPU drew into its memory (`vk::HoldTile`) | none | `vk_image`, `tera_StreamLoad`, `tera_StreamJobs` | 6 |
 | 8 | A render target's slot owns its images; SMAA's edge data, a texture read as a buffer, gets a buffer | none | `agl::DynamicTextureAllocator`, `gsys_Smaa` | 7 |
 
-#### Step 7: the image goes with its last holder
+#### Whose image it is
 
-The key does two jobs today. It finds the image of a texture that a list kept, and it gives a texture made again over the
-same storage the image with the old content. Each gets a holder with counts.
-
-- **A list holds the images it names**, as it holds its memory regions (`List::mem_refs`) and programs: one count an image,
-  taken when a command names it (targets, copies, clears), for a packet as for a list with command buffers. A packet that is
-  copied into its caller gives the caller counts of its own. The kept copy of the texture (`kept()`) then lies in the list,
-  not in a table for the session.
-- **It gives them back when the list is freed** (`list_unref`): after its last holder, its last caller and its last
-  submission. A submission lets go of its lists when their work is sent, not when it is done. So the image still waits
-  for the timeline value of the work sent until then, as now (`dead_value`).
-- **A list that is never submitted** is freed by its last holder on the same path, so nothing else is needed. One that is
-  kept (a bank of a recorder that is not used again, a model's lists) keeps its images: the log's line counts the images
-  that only a list holds.
-- **A sampled texture is not named by a list.** Draws read it by its id from the descriptor pool, and the handle may be read
-  as late as the submission. Only the 8 presents after the last texture's end keep such an image until those lists are
-  sent. They stay, for every image; a count in the pool's entry would keep the image of each id that is not used again.
-- **Content that outlives its texture** has these holders: the transient pool, for a slot's images (until step 8); the
-  tile, for a terrain tile and its normal map, from its load until its memory is given to another; the texture store's
-  record, for a prepared texture, by its content as now. A move of a tile's memory then hands the image on, and
-  `vk::MoveStorage` copies nothing.
-
-First a count, before anything goes: with `debug.image_refs`, every texture that finds an image which was there before,
-by these kinds and "another". "Another" has to be 0, or to get a holder, in hyrule_field, trail_warps and a load of a save.
-
-Step 7 must not break:
-
-- a transient target made again each frame, under another serial, that keeps its image;
-- a normal map that is drawn once, whose texture is made again after a save loads;
-- textures of one storage in two formats of the same size a texel, which share an image;
-- a tile that moves while a list not yet sent reads the old place;
-- a texture ended between a list's recording and its submission.
-
-**Test.** `gpu_cmd_api_test` with counted images: a list records a copy from a texture; the texture ends; another is made
-over its storage; the presents pass. The first image has to be there, and the list's command has to name it, until the list
-is freed. Then it goes, once. The same with a list that is never submitted, with a packet called twice, and with a sampled
-texture, which goes by its presents alone. In the game: trail_warps with `debug.validation=1`, where an image destroyed in
-use is an error (`VUID-vkDestroyImage-image-01000`).
+- **A texture holds its image**, and the last one's end destroys it: the game ends a texture when nothing that it gave the GPU
+  uses it any more. Textures over one storage in one shape share an image, and so do prepared textures of one content.
+- **A terrain tile holds the images that the GPU wrote**, from its load until its memory is freed. Its normal map is drawn
+  once, and the texture over it is made again after a save loads. A compaction moves the tile, never the image.
+- **A list's copy of a texture holds nothing**, and finds the image by its key. That is the key's only use beside sharing.
 
 Rules that come from the game's code:
 
@@ -125,7 +93,6 @@ Rules that come from the game's code:
 - The game copies `agl::TextureData` (0xc0 bytes: the place, the shape, a registered id), not the texture object. That no
   code copies the object itself is likely, not proven: copies of a fixed size were not searched. A copy must not count.
 - A compaction moves a texture's storage and never its image: end and making at the new place keep the serial.
-- An image lives 8 presents past its last texture, and until the GPU is done with it.
 - The storage stays an address range with no Vulkan buffer: the game's heaps, compaction and eviction work on it.
 
 The twin's child runs the game's bodies, which fill builders on their stacks. As pools and buffers do, it answers the procs

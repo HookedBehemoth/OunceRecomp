@@ -110,7 +110,7 @@ bool make_mapped(VkDeviceSize size, VkBufferUsageFlags usage, VkBuffer& buffer, 
 std::mutex pool_mu;   // (registrations: the slots, the set's writes)
 /// What a texture id's entries hold: its image, and per view type the sampled and the storage view written there
 struct Slot {
-    const Image* im = nullptr;
+    Image* im = nullptr;
     VkImageView view[2][kPoolViewTypes]{};
 };
 std::unique_ptr<Slot[]> slots;
@@ -657,6 +657,10 @@ void pool_texture_registered(int id, const vk::Texture* t, const vk::TextureView
             (want.view[k][r] ? k ? st_storage : st_entries : st_nulls).fetch_add(1, std::memory_order_relaxed);
         }
     w.flush();
+    if (s.im != want.im) {
+        if (s.im) std::erase(s.im->ids, (uint32_t)id);
+        if (want.im) want.im->ids.push_back((uint32_t)id);
+    }
     s = want;
 }
 
@@ -707,11 +711,10 @@ void pool_samplers_present() {
 }
 
 void pool_image_gone(const Image* im) {
-    if (!ready || !im) return;
+    if (!ready) return;
     std::lock_guard lk(pool_mu);
-    for (uint32_t id = 0; id < kSlots; id++) {
+    for (const uint32_t id : im->ids) {
         Slot& s = slots[id];
-        if (s.im != im) continue;
         Writes w;
         for (uint32_t r = 0; r < kViewTypes; r++)
             for (int k = 0; k < 2; k++)

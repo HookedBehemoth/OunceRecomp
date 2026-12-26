@@ -276,7 +276,6 @@ void stats(int64_t* draws, int64_t* pipelines) {
 }
 void register_texture(int id, const vk::Texture* t, const vk::TextureView* v) {
     count(R_TEX);
-    image_texture_registered(t);
     pool_texture_registered(id, t, v);
 }
 void register_sampler(int id, const nn::gfx::SamplerState* p) {

@@ -2,6 +2,8 @@
 
 #include "nn/util/util_Hash.h"
 #include "tera/tera_System.h"
+#include "vk/vk_address_map.h"
+#include "vk/vk_storage.h"
 
 namespace tera {
 namespace {
@@ -71,6 +73,7 @@ StreamTexture* StreamManager::MakeTexture(const StreamAllocation& allocation, co
     if (allocation.gpu_memory != nullptr) {
         texture->gpu_heaps = allocation.gpu_heaps;
         allocation.gpu_heaps->gpu->Describe(texture->gpu, reinterpret_cast<u64>(allocation.gpu_memory));
+        vk::HoldTile(vk::GetGpuAddress(texture->gpu.GetAddress()), static_cast<u64>(texture->gpu.size));
     }
     texture->cpu_align = static_cast<u16>(info.cpu_align);
     texture->gpu_align = static_cast<u16>(info.gpu_align);

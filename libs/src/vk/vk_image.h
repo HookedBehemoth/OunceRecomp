@@ -1,17 +1,17 @@
-// One image per NVN texture: made when the texture is initialized (or registered, if it was not seen first), never at a
-// draw; kept by its storage and shape, so a texture the game initializes again every frame over the same storage (the
-// transient targets) keeps its image. An image lives while a texture is initialized over it, and 8 presents more. The
-// transient targets' images are bound in one device allocation at their storage offsets (the transient pool) and are
-// kept as objects up to a bound. Every image lives in VK_IMAGE_LAYOUT_GENERAL. An ASTC texture's image is in the
-// texture store's format for it (BC7), loaded or made by the game. A texture with no image this GPU can hold (a format
-// with no Vulkan twin, a size the driver refuses) ends the run; a buffer texture gets none. An image's texels come only from the texture store, a game patch's upload, or the GPU's own writes
-// (rendering, copies, clears): a texture the store has no record of and one with packaged data that is not the store's
-// end the run. The back end never
-// reads texture storage; the CPU's writes into it, which no image gets, are found with debug.texwatch.
+// One image per NVN texture: made when the texture is initialized, never at a draw. Textures over the same storage in the
+// same shape share it, and it goes with the last of them; a terrain tile keeps what the GPU put into its memory while it
+// has the memory (vk::HoldTile). The transient targets' images are bound in one device allocation at their storage
+// offsets (the transient pool). Every image lives in VK_IMAGE_LAYOUT_GENERAL. An ASTC texture's image is in the texture
+// store's format for it (BC7), loaded or made by the game. A texture with no image this GPU can hold (a format with no
+// Vulkan twin, a size the driver refuses) ends the run; a buffer texture gets none. An image's texels come only from the
+// texture store, a game patch's upload, or the GPU's own writes (rendering, copies, clears): a texture the store has no
+// record of and one with packaged data that is not the store's end the run. The back end never reads texture storage; the
+// CPU's writes into it, which no image gets, are found with debug.texwatch.
 #pragma once
 
 #include <atomic>
 #include <cstdint>
+#include <cstring>
 #include <mutex>
 #include <unordered_map>
 #include <vector>
@@ -32,7 +32,17 @@ bool has_stencil(VkFormat f);
 const char* format_name(VkFormat f);   // (without VK_FORMAT_: R16G16B16A16_SFLOAT)
 int nvn_block_size(int format, int* bw, int* bh);
 
+struct TileMemory;   // (vk_image.cpp)
+/// What textures share an image by: its storage and shape, or the content of a prepared texture
+struct ImageKey {
+    uint64_t gpu;
+    uint32_t target, width, height, depth, levels, samples, layout, cls;
+    bool operator==(const ImageKey& o) const { return !std::memcmp(this, &o, sizeof o); }
+};
 struct Image {
+    ImageKey key{};
+    TileMemory* tile = nullptr;   // (the terrain tile whose memory it is over; images_mu held)
+    std::vector<uint32_t> ids;    // (the texture ids registered with it; vk_pool.cpp's lock held)
     VkImage image = VK_NULL_HANDLE;
     Mem* mem = nullptr;
     VkFormat format = VK_FORMAT_UNDEFINED;
@@ -42,9 +52,6 @@ struct Image {
     uint32_t width = 1, height = 1, depth = 1, levels = 1, layers = 1;
     int nvn_format = 0, bpb = 0, bw = 1, bh = 1;
     uint64_t gpu = 0;
-    vk::TextureShape desc{};   // (an image of its own memory: the texture it was made for)
-    uint64_t span = 0;   // (an image of its own memory: its texture's storage bytes from gpu)
-    bool held = false;   // (dead, kept for its storage's content: vk_image.cpp kHeldBytes)
     uint32_t id = 0;
     bool compressed = false;
     bool storage = false;   // (made with STORAGE usage: the pools' storage bindings hold views of it)
@@ -68,9 +75,6 @@ struct Image {
     uint64_t pool_off = 0, pool_size = 0;
     std::atomic<bool> owner{false};
     std::atomic<uint64_t> claimed{0};   // (the present of its last claim)
-    bool prune = false;                 // (image_sweep: over the cache's bound, destroyed when the GPU is done with it)
-    uint64_t dead_present = 0, dead_value = 0;
-    bool in_dying = false;   // (an entry of vk_image.cpp's `dying`: at most one, also when it is revived and dies again)
     std::mutex views_mu;
     std::unordered_map<uint64_t, VkImageView> views;   // (attachment views)
     /// (the pools' set) the sampled and storage views its texture ids' entries hold: made once each, destroyed with it
@@ -103,8 +107,6 @@ void image_target_given(const vk::Texture* t);
 bool image_stale(const Image* im);
 void image_stale_bound();   // (a draw bound one: counted for the pool's line)
 void image_texture_cached(const vk::Texture* t, bool cached);   // agl's LRU cache: counted on the image
-int64_t image_dying_bytes();   // (the bytes of images waiting to be destroyed)
-void image_texture_registered(const vk::Texture* t);
 /// The image of an NVN texture (null: a buffer texture or none made)
 Image* image_find(const vk::Texture* t);
 /// (logs) what t's image is keyed by: its kind and its asset link
@@ -132,8 +134,6 @@ VkComponentMapping image_swizzle(const Image* im, VkComponentMapping guest);
 /// An extra reference on an image (a check reading it back), dropped by image_unhold
 void image_hold(Image* im);
 void image_unhold(Image* im);
-/// Images whose textures are all gone for a while, and done on the GPU, destroyed (the Presentation Thread, at a present)
-void image_sweep(uint64_t present);
 void image_stats(char* out, size_t cap);
 void image_pool_stats(char* out, size_t cap);   // (the transient pool's line of the 600-present block)
 

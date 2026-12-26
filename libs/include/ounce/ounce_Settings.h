@@ -165,7 +165,6 @@ extern "C" {
     S(DBG_ASSETCHECK, "debug.assetcheck", DEV, "", "prepared textures compared with the game's")                              \
     B(DBG_ASSETDUMP, "debug.assetdump", DEV, 0, "prepared textures dumped")                                                   \
     B(DBG_TEXWATCH, "debug.texwatch", DEV, 0, "CPU writes into texture storage")                                              \
-    B(DBG_IMAGE_REFS, "debug.image_refs", DEV, 0, "each texture's image compared with the one its key finds")                 \
     S(DBG_WATCH, "debug.watch", DEV, "", "<expr>[:<bytes>],...: guest writes that change those bytes, with the writer (guestlog's expressions)") \
     S(DBG_RESIZE, "debug.resize", DEV, "", "<w>x<h>@<present>[+...]: the window resized then")                                \
     E(DBG_RAND, "debug.rand", DEV, 0, "game|actor", "OoT, test-only: the global sead::Random: the game's; actor: each actor's update draws from its own (games/oot/patches/rand_streams.c), and nn::vfx's set seeds come from the sets' names (ounce::StableVfxSetSeed)") \

@@ -164,7 +164,7 @@ void mem_flush(Mem* mem);
 void mem_invalidate(Mem* mem);
 uint64_t mem_size(Mem* mem);
 void mem_stats(char* out, size_t cap);
-void mem_budget_sample(int64_t pending);   // (free VRAM once a present, with the bytes of images waiting to die)
+void mem_budget_sample();   // (free VRAM once a present)
 extern std::atomic<int64_t> vram_textures_now, vram_heap_size, vram_usage_now;   // (gpu_vram_textures)
 extern std::atomic<int64_t> vram_free_now;   // (the heaps' usage and budget, VMA's blocks)
 extern std::atomic<int64_t> st_objects;   // (Vulkan objects made since the start: images, views, buffers, pools, command buffers)

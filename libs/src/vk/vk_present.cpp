@@ -533,8 +533,7 @@ void present(gpu_queue* queue, const vk::Texture& t, const int* crop) {   // (th
     if (presents % kMemoryPeriod == 0) memory_lines();
     const uint64_t n = asked.fetch_add(1, std::memory_order_acq_rel) + 1;
     strict_present(n);   // (arming)
-    image_sweep(n);
-    mem_budget_sample(image_dying_bytes());   // 
+    mem_budget_sample();
     assets_present(n);
     dump_present(n);
     dlist_present(n);   // (debug.dlist)

@@ -11,7 +11,7 @@ freed targets registered for long.
   before an alias is used, and it resets the driver's compression metadata.
 - **A slot goes to another image only 3 presents after its last use** (`kReuseAfter`), because a list can reach the queue up
   to 2 presents after it was begun. The discard is sent at once, so an unsent list that still used the old owner would break.
-- An image object holds no memory and is kept for the next texture of its storage and shape.
+- An image object holds no memory and goes with its texture.
 - **Parking:** a freed target that the game asks for again each frame keeps its texture object and descriptor
   for 6 frames.
 - Persistent targets of the same allocator have memory of their own.
