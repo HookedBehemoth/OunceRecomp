@@ -23,10 +23,11 @@ constexpr uint32_t kRecs = 4096, kOcc = 4096, kSegs = 4;
 struct Rec {   // (report_resolve.comp's)
     uint64_t addr;
     uint32_t kind, n;
-    uint32_t occ[kSegs];
 };
-static_assert(sizeof(Rec) == 32);
+static_assert(sizeof(Rec) == 16);
 constexpr uint32_t kInRegion = 0x80000000u;   // (of kind: the resolve program writes the report at its address too)
+/// A block of a command slot's queries and report records. A slot has one, and another when its lists take more: a frame whose
+/// passes are all recorded by one thread (the first of a scene, no pass key known) needs about 5970 in Kokiri Forest
 struct QSlot {
     VkQueryPool occ = VK_NULL_HANDLE, ts = VK_NULL_HANDLE;
     VkBuffer buf = VK_NULL_HANDLE;
@@ -34,25 +35,31 @@ struct QSlot {
     uint8_t* map = nullptr;
     VkDeviceAddress addr = 0;
     uint32_t recs = 0, occs = 0;   // (used since the reset: the owner thread's alone)
+    QSlot* next = nullptr;
     Rec* rec() const { return (Rec*)map; }
-    static constexpr VkDeviceSize kOccAt = sizeof(Rec) * kRecs, kTsAt = kOccAt + 8 * kOcc, kOutAt = kTsAt + 8 * kRecs,
-                                  kBytes = kOutAt + 16 * kRecs;   // (out: each record's 16 bytes, for guest memory)
+    static constexpr VkDeviceSize kOccAt = sizeof(Rec) * kRecs, kTsAt = kOccAt + 8 * kSegs * kRecs, kOutAt = kTsAt + 8 * kRecs,
+                                  kBytes = kOutAt + 16 * kRecs;   // (occ: kSegs results a record; out: its 16 bytes, for guest memory)
+};
+/// An occlusion query: its block and its index there
+struct Query {
+    QSlot* q;
+    uint32_t i;
 };
 /// A report waiting to be written: its record, and the queries it sums
 struct Pend {
     QSlot* q;
     uint32_t rec, n;
-    uint32_t occ[kSegs];
+    Query occ[kSegs];
 };
 struct ListQuery {
     bool counting = false;   // (a samples-passed reset seen: the counter runs)
     bool has_ops = false;    // (it begins queries of its own: a job like that is not executed inside its caller's query)
     int32_t open = -1;       // (the occlusion query active in the command buffer now)
     QSlot* open_q = nullptr;
-    uint32_t segs[kSegs]{}, nsegs = 0;   // (the queries since the reset, ended)
+    Query segs[kSegs]{};
+    uint32_t nsegs = 0;   // (the queries since the reset, ended)
     bool over = false;                   // (more stretches than kSegs since the reset)
     bool clobbered = false;              // (a job with counters of its own ran since the reset: NVN's counter is the job's then)
-    QSlot* segs_q = nullptr;
     std::vector<Pend> pend;
     std::vector<std::pair<QSlot*, uint32_t>> written;   // (the records its resolve steps write: copied out at each submission's end)
     bool cond_want = false, cond_on = false;   // (a condition set; begun in the command buffer)
@@ -101,18 +108,12 @@ void count(int k, int64_t n = 1) {
         strict_event(kNames[k], "%lld at present %llu", (long long)n, (unsigned long long)present_count());
 }
 
-[[noreturn]] void no_room(const char* what, uint32_t most) {
-    hos_fatal(nullptr, "a command slot has room for %u %s, and its lists take more", most, what);
-}
-
 ListQuery& qx(List* l) {
     if (!l->qctx) l->qctx = new ListQuery;
     return *l->qctx;
 }
 
-QSlot* slot_of(List* l) {
-    QSlot*& q = l->slot->q;
-    if (q) return q;
+QSlot* make_block() {
     QSlot* n = new QSlot;
     VkQueryPoolCreateInfo pi{VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO};
     pi.queryType = VK_QUERY_TYPE_OCCLUSION, pi.queryCount = kOcc;
@@ -135,7 +136,16 @@ QSlot* slot_of(List* l) {
     pResetQueryPool(dev.device, n->ts, 0, kRecs);
     static std::atomic<int> told{0};
     if (present_count() > 1200 && told++ < 8) logf("direct: query pools made for a command slot at present %llu", (unsigned long long)present_count());
-    return q = n;
+    return n;
+}
+/// The list's slot's block with room for a query and a record
+QSlot* slot_of(List* l) {
+    QSlot** at = &l->slot->q;
+    int blocks = 1;
+    for (; *at && ((*at)->occs == kOcc || (*at)->recs == kRecs); at = &(*at)->next) blocks++;
+    if (*at) return *at;
+    if (blocks > 1) logf("direct: a command slot has %d blocks of queries at present %llu", blocks, (unsigned long long)present_count());
+    return *at = make_block();
 }
 
 void cond_end(ListQuery& x, VkCommandBuffer cb) {
@@ -146,8 +156,7 @@ void stretch_end(ListQuery& x, VkCommandBuffer cb, bool keep) {
     if (x.open < 0) return;
     pEndQuery(cb, x.open_q->occ, (uint32_t)x.open);
     if (keep) {
-        if (x.segs_q != x.open_q) x.nsegs = 0, x.segs_q = x.open_q;   // (the counter's stretches all of one slot: a list's)
-        if (x.nsegs < kSegs) x.segs[x.nsegs++] = (uint32_t)x.open;
+        if (x.nsegs < kSegs) x.segs[x.nsegs++] = {x.open_q, (uint32_t)x.open};
         else x.over = true;
     }
     x.open = -1, x.open_q = nullptr;
@@ -229,7 +238,6 @@ void report(List* l, ListQuery& x, uint64_t type_in, uint64_t addr, bool renderi
     if (addr & 7) hos_fatal(nullptr, "a counter is reported to %#llx, which is not aligned to 8 bytes", (unsigned long long)addr);
     VkCommandBuffer cb = cmd(l);
     QSlot* q = slot_of(l);
-    if (q->recs == kRecs) no_room("reports", kRecs);
     const uint32_t ri = q->recs++;
     Rec& r = q->rec()[ri];
     r.addr = addr, r.kind = type | (memory_holds(addr, 16) ? kInRegion : 0), r.n = 0;
@@ -240,10 +248,8 @@ void report(List* l, ListQuery& x, uint64_t type_in, uint64_t addr, bool renderi
         if (x.nsegs > 1) count(Q_SUMMED);
         if (x.over) hos_fatal(nullptr, "a report counts the samples of more than %u renderings", kSegs);
         if (x.clobbered) count(Q_CLOBBERED);
-        if (x.segs_q == q || !x.nsegs) {
-            r.n = p.n = x.nsegs;
-            for (uint32_t k = 0; k < x.nsegs; k++) r.occ[k] = p.occ[k] = x.segs[k];
-        }
+        r.n = p.n = x.nsegs;
+        std::copy_n(x.segs, x.nsegs, p.occ);
     }
     const VkPipelineStageFlags2 stage = type == NVN_COUNTER_TYPE_TIMESTAMP_TOP ? VK_PIPELINE_STAGE_2_TOP_OF_PIPE_BIT : VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT;
     pWriteTimestamp2(cb, stage, q->ts, ri);
@@ -299,11 +305,16 @@ void query_device_created() {
 }
 
 void query_slot_reset(QSlot* q) {
-    if (!q) return;
-    if (q->recs) readback_drain();   // (its records' last values out before the slot's next work writes them)
-    if (q->occs) pResetQueryPool(dev.device, q->occ, 0, q->occs);
-    if (q->recs) pResetQueryPool(dev.device, q->ts, 0, q->recs);
-    q->occs = q->recs = 0;
+    for (const QSlot* b = q; b; b = b->next)
+        if (b->recs) {   // (the records' last values out before the slot's next work writes them)
+            readback_drain();
+            break;
+        }
+    for (; q; q = q->next) {
+        if (q->occs) pResetQueryPool(dev.device, q->occ, 0, q->occs);
+        if (q->recs) pResetQueryPool(dev.device, q->ts, 0, q->recs);
+        q->occs = q->recs = 0;
+    }
 }
 
 void query_reset_counter(List* l, uint64_t type) {
@@ -312,7 +323,7 @@ void query_reset_counter(List* l, uint64_t type) {
     count(Q_RESETS);
     x.has_ops = true;
     if (x.open >= 0) stretch_end(x, l->cur, false);   // (its samples are not counted)
-    x.counting = true, x.nsegs = 0, x.segs_q = nullptr, x.over = false, x.clobbered = false;
+    x.counting = true, x.nsegs = 0, x.over = false, x.clobbered = false;
 }
 
 void query_report_counter(List* l, uint64_t type, uint64_t addr, bool rendering, CmdOf cmd) {
@@ -353,7 +364,6 @@ void query_draw(List* l, VkCommandBuffer cb) {
     ListQuery& x = *l->qctx;
     if (x.counting && x.open < 0) {
         QSlot* q = slot_of(l);
-        if (q->occs == kOcc) no_room("occlusion queries", kOcc);
         x.open = (int32_t)q->occs++, x.open_q = q;
         pBeginQuery(cb, q->occ, (uint32_t)x.open, VK_QUERY_CONTROL_PRECISE_BIT);
         count(Q_QUERIES);
@@ -393,33 +403,32 @@ void query_flush(List* l, CmdOf cmd) {
     ListQuery& x = *l->qctx;
     VkCommandBuffer cb = cmd(l);
     count(Q_FLUSHES);
-    // (the queries' results into their slots' buffers: each slot's runs of consecutive indices)
+    // (the queries' results into their records' places: a copy for each run of records and queries that go up by one together)
     std::sort(x.pend.begin(), x.pend.end(), [](const Pend& a, const Pend& b) { return a.q != b.q ? a.q < b.q : a.rec < b.rec; });
-    std::vector<uint32_t> occ;
-    for (size_t i = 0; i < x.pend.size();) {
-        size_t j = i;
-        QSlot* q = x.pend[i].q;
-        occ.clear();
-        while (j < x.pend.size() && x.pend[j].q == q) {
-            for (uint32_t k = 0; k < x.pend[j].n; k++) occ.push_back(x.pend[j].occ[k]);
-            j++;
-        }
-        auto runs = [&](std::vector<uint32_t>& v, VkQueryPool pool, VkDeviceSize at) {
-            std::sort(v.begin(), v.end());
-            v.erase(std::unique(v.begin(), v.end()), v.end());
-            for (size_t a = 0; a < v.size();) {
-                size_t b = a + 1;
-                while (b < v.size() && v[b] == v[b - 1] + 1) b++;
-                pCopyResults(cb, pool, v[a], (uint32_t)(b - a), q->buf, at + 8ull * v[a], 8, VK_QUERY_RESULT_64_BIT | VK_QUERY_RESULT_WAIT_BIT);
-                a = b;
-            }
-        };
-        runs(occ, q->occ, QSlot::kOccAt);
-        std::vector<uint32_t> ts;
-        for (size_t k = i; k < j; k++) ts.push_back(x.pend[k].rec);
-        runs(ts, q->ts, QSlot::kTsAt);
+    const auto copy = [cb](VkQueryPool pool, uint32_t first, uint32_t n, const Pend& to, VkDeviceSize at, VkDeviceSize stride) {
+        pCopyResults(cb, pool, first, n, to.q->buf, at + stride * to.rec, stride, VK_QUERY_RESULT_64_BIT | VK_QUERY_RESULT_WAIT_BIT);
+    };
+    const size_t count_of = x.pend.size();
+    for (size_t i = 0; i < count_of;) {
+        const Pend& a = x.pend[i];
+        size_t j = i + 1;
+        while (j < count_of && x.pend[j].q == a.q && x.pend[j].rec == a.rec + (j - i)) j++;
+        copy(a.q->ts, a.rec, (uint32_t)(j - i), a, QSlot::kTsAt, 8);
         i = j;
     }
+    for (uint32_t k = 0; k < kSegs; k++)
+        for (size_t i = 0; i < count_of;) {
+            const Pend& a = x.pend[i];
+            size_t j = i + 1;
+            if (k < a.n) {
+                const auto follows = [&](const Pend& b, uint32_t d) {
+                    return b.q == a.q && b.rec == a.rec + d && k < b.n && b.occ[k].q == a.occ[k].q && b.occ[k].i == a.occ[k].i + d;
+                };
+                while (j < count_of && follows(x.pend[j], (uint32_t)(j - i))) j++;
+                copy(a.occ[k].q->occ, a.occ[k].i, (uint32_t)(j - i), a, QSlot::kOccAt + 8 * k, 8 * kSegs);
+            }
+            i = j;
+        }
     VkMemoryBarrier2 mb{VK_STRUCTURE_TYPE_MEMORY_BARRIER_2};
     mb.srcStageMask = VK_PIPELINE_STAGE_2_COPY_BIT, mb.srcAccessMask = VK_ACCESS_2_TRANSFER_WRITE_BIT;
     mb.dstStageMask = VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, mb.dstAccessMask = VK_ACCESS_2_SHADER_STORAGE_READ_BIT;
