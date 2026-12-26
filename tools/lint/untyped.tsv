@@ -228,7 +228,7 @@ libs/include/tera/tera_Polish.h	2	2	0
 libs/include/tera/tera_SceneFile.h	24	0	0
 libs/include/tera/tera_SceneList.h	7	0	0
 libs/include/tera/tera_SceneSetup.h	8	0	0
-libs/include/tera/tera_System.h	55	2	0
+libs/include/tera/tera_System.h	55	1	0
 libs/include/ui2d/ui2d_Capture.h	0	0	4
 libs/include/ui2d/ui2d_Constants.h	1	2	4
 libs/include/ui2d/ui2d_Effects.h	0	0	5
@@ -535,7 +535,6 @@ libs/src/sead/sead_SzsDecompressor.cpp	3	0	2
 libs/src/sead/sead_ZstdDecompressor.cpp	3	0	1
 libs/src/tera/tera_DescriptorCopy.cpp	6	0	0
 libs/src/tera/tera_GraphicsFrame.cpp	4	0	0
-libs/src/tera/tera_GridMesh.cpp	1	0	0
 libs/src/tera/tera_GroundDraw.cpp	2	0	0
 libs/src/tera/tera_GroundSelect.cpp	4	0	0
 libs/src/tera/tera_Height.cpp	0	2	0

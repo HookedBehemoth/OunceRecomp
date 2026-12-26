@@ -1473,7 +1473,6 @@ private:
     /// The world box of the shapes in the view's shadow queue that cast into the static depth shadow
     void MeasureStaticCasters(const RmViewRecord& view);
     void BindProjectionTextures(RmViewRecord& view) const;
-    void WriteProjectionShadows(RmViewRecord& view) const;
 };
 static_assert(sizeof(SunShadowModule) == 0xf08);
 static_assert(NN_OFFSETOF(SunShadowModule, pParam) == 0x8);

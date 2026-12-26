@@ -31,9 +31,7 @@ void WriteMatrix(const agl::UniformBlock& block, s32 member, const MatrixRowMajo
 f32 Clamp(f32 value) { return value < 0.0f ? 0.0f : value > 1.0f ? 1.0f : value; }
 
 void WriteStaticShadow(const SunShadowModule& module, const agl::UniformBlock& block, SunShadowViewValues& values) {
-    const f32* pMin = module.staticShadowBoxMin;
-    const f32* pMax = module.staticShadowBoxMax;
-    const bool isEmpty = pMin[0] > pMax[0] || pMin[1] > pMax[1] || pMin[2] > pMax[2];
+    const bool isEmpty = module.staticShadowBox.IsUndef();
     const bool isOn = NN_UTIL_HAS_ANY(module.flags, SunShadowModuleFlag::StaticDepthShadow) && module.pParam->staticDepthShadow == 1 && !isEmpty;
     if (isOn) {
         values.staticMatrix = module.staticShadowDraw.texMatrix;

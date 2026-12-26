@@ -11,6 +11,7 @@ gsys::ApplySceneRenderingMode	a whole function of a frame, not finished (docs/li
 gsys::BakeRecordManager::Initialize	not settled yet: which function of the game it is and who calls it
 gsys::BakeStream::Update	a whole function of a frame, not finished (docs/libs-cpp-plan.md)
 gsys::CalcHeightMapWords	gsys::UpdateSceneEnv calls it once it is finished
+gsys::CalcShadowCascadeWords	the sun shadow's view block writes the cascades itself; this helper is the test's
 gsys::CalcUnitBoneMatrix	not settled yet: which function of the game it is and who calls it
 gsys::CreateModelInfo	the models' makers and the actors' judge: being connected
 gsys::CreateModelInstancing	the models' makers and the actors' judge: being connected
