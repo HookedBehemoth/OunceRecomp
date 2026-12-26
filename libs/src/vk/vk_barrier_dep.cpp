@@ -28,6 +28,7 @@ constexpr VkAccessFlags2 kDataAccess = kAttachments | kTransfers |
 const Dep kAfterDispatch{kCompute, kGraphics | kCopies, kStorageWrite, kDataAccess, 0};
 const Dep kBeforeTransfer{kFragments, kCopies | VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, kAttachmentWrites | kStorageWrite,
                           kTransfers | VK_ACCESS_2_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT, 0};
+const Dep kBeforeBufferClear{kGraphics, kCopies, kStorageWrite, VK_ACCESS_2_TRANSFER_WRITE_BIT, 0};
 const Dep kAfterTransfer{kCopies, kGraphics | kCompute | kCopies, VK_ACCESS_2_TRANSFER_WRITE_BIT, kDataAccess, 0};
 const Dep kAfterClearDraw{VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, kGraphics | kCompute | kCopies, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT,
                           kDataAccess, 0};

@@ -56,6 +56,8 @@ Dep nvn_barrier_dep(int32_t bits);
 extern const Dep kAfterDispatch;
 /// What the draws before a copy or a texture clear wrote, before it
 extern const Dep kBeforeTransfer;
+/// The draws that read or wrote a buffer, before it is cleared
+extern const Dep kBeforeBufferClear;
 /// A copy's, texture clear's or buffer op's writes before the work after it
 extern const Dep kAfterTransfer;
 /// A texture clear made as a rendering, before the work after it

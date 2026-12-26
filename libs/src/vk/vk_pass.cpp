@@ -503,10 +503,10 @@ void barrier_impl(List* l, int32_t bits) {
 /// The flags of a copy that change no texel's place
 constexpr int kCopyHints = NVN_COPY_FLAGS_LINEAR_FILTER_BIT | NVN_COPY_FLAGS_ENGINE_2D_BIT;
 
-/// The rendering ended, for a copy or a texture clear after its draws
-void suspend_for_transfer(List* l) {
+/// The rendering ended, for a copy or a clear after its draws
+void suspend_for_transfer(List* l, const Dep& after_draws = kBeforeTransfer) {
     suspend(l);
-    if (l->dirty & List::DIRTY_GFX) l->wait |= kBeforeTransfer;
+    if (l->dirty & List::DIRTY_GFX) l->wait |= after_draws;
 }
 
 /// The size of the level that a copy or a clear names (a 1D array's rows are its layers: image_sub's to check)
@@ -737,7 +737,7 @@ void pass_dispatch_indirect(List* l, uint64_t addr) {
 void pass_clear_buffer(List* l, uint64_t dst, uint64_t size, uint32_t value) {
     const Handling handling(l);
     outside_op(l, "a buffer clear");
-    suspend(l), compute_clear_buffer(l, dst, size, value, &cmd);
+    suspend_for_transfer(l, kBeforeBufferClear), compute_clear_buffer(l, dst, size, value, &cmd);
 }
 void pass_set_render_targets(List* l, int n, const vk::Texture* const* colors, const vk::TextureView* const* cviews,
                              const vk::Texture* depth, const vk::TextureView* dview) {
