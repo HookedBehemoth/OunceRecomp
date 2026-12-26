@@ -7,6 +7,7 @@
 #include "nn/util/util_EnumFlags.h"
 #include "nn/util/util_MathTypes.h"
 #include "sead/sead_OffsetList.h"
+#include "sead/sead_TreeMap.h"
 #include "settings/ActiveCameraAlphaParam.h"
 
 namespace game {
@@ -32,11 +33,15 @@ struct ActorFadeOwner;
 
 /// The fade model's flags (+0x120)
 enum class ActorFadeModelFlag : u32 {
+    HiddenChanged = 1u << 0,
     AlphaChanged = 1u << 8,
+    ShownMaxChanged = 5u << 8,   // (with the alpha's)
+    ShownChanged = 1u << 13,
 };
 NN_UTIL_ENUM_FLAGS(ActorFadeModelFlag)
 /// The fade model's state bits (+0x128)
 enum class ActorFadeModelState : u8 {
+    Unk1 = 1u << 1,
     Busy = 1u << 2,         // the actor keeps ActorCalcFlag::ModelBusy while it is set
     NoShownStep = 0xc,      // either bit: the shown value is not stepped
     ShownMax = 1u << 7,     // shownMax bounds the shown value (else 1)
@@ -50,9 +55,11 @@ struct ActorFadeModel {
     u8 reserved020[0x7c - 0x20];
     f32 alpha;                       // +0x7c
     f32 shownMax;                    // +0x80
-    u8 reserved084[4];
-    f32 shown;                       // +0x88: stepped by 1/6 a frame toward shownMax or 0 (actor_model_shown_set)
-    u8 reserved08c[0x120 - 0x8c];
+    f32 unk84;                       // +0x84: 1, or shownMax (state bit 6)
+    f32 shown;                       // +0x88: stepped by 1/6 a frame toward shownMax or 0 (SetActorModelShown)
+    u8 reserved08c[0xe4 - 0x8c];
+    u8 hiddenBits;                   // +0x0e4: any: hidden
+    u8 reserved0e5[0x120 - 0xe5];
     ActorFadeModelFlag flags;        // +0x120
     u8 reserved124[4];
     ActorFadeModelState state;       // +0x128
@@ -81,10 +88,17 @@ struct ActorProcWatch;
 struct ActorPartFlags;
 struct ActorOpaqueComponent;
 struct ActorModelSwitchTarget;
+struct ActorController;
+struct ActorModelSource;
+struct ActorComponent1d8;
+struct ActorComponent2f0;
+struct ActorComponent200;
+struct ActorComponent220;
 
 /// The actor's components (actor +0x270); each null when the actor has none
 struct ActorFadeModelHolder {
-    u8 reserved000[0x10];
+    const ActorController* pController;      // +0x000
+    ActorModelSource* pModelSource;          // +0x008
     ActorCalcBody* pBody;                    // +0x010
     u8 reserved018[0x68 - 0x18];
     ActorModelSwitch* pSwitch;               // +0x068
@@ -96,16 +110,19 @@ struct ActorFadeModelHolder {
     ActorModelFade* pFade;                   // +0x108
     u8 reserved110[0x1d0 - 0x110];
     ActorWalkList* pWalkList;                // +0x1d0
-    u8 reserved1d8[0x1f8 - 0x1d8];
+    const ActorComponent1d8* pComponent1d8;  // +0x1d8
+    u8 reserved1e0[0x1f8 - 0x1e0];
     ActorCalcComponent* pCalcComponent;      // +0x1f8
-    ActorOpaqueComponent* pComponent200;     // +0x200: f_804c2ad0's
+    ActorComponent200* pComponent200;        // +0x200
     u8 reserved208[0x220 - 0x208];
-    ActorOpaqueComponent* pComponent220;     // +0x220: f_82e35d90's
+    ActorComponent220* pComponent220;        // +0x220
     u8 reserved228[0x260 - 0x228];
     ActorFadeModel* pModel;                  // +0x260
     u8 reserved268[0x2d0 - 0x268];
     ActorLocalShadow* pLocalShadow;          // +0x2d0
-    u8 reserved2d8[0x358 - 0x2d8];
+    u8 reserved2d8[0x2f0 - 0x2d8];
+    const ActorComponent2f0* pComponent2f0;  // +0x2f0
+    u8 reserved2f8[0x358 - 0x2f8];
     ActorPartList* pParts;                   // +0x358
     ActorLinkedPartB* pLinkedPartB;          // +0x360
     ActorLinkedPartA* pLinkedPartA;          // +0x368
@@ -169,13 +186,21 @@ struct ActorAttachment {
 
 /// The actor's state (+0x2c): the ones libs looks at
 enum class ActorState : s32 {
+    Unk3 = 3,
     Active = 4,
     Deleting = 5,
+    Sleeping = 6,
 };
 /// The actor's state flags (+0x30)
 enum class ActorStateFlag : u32 {
+    SleepKinds = 0x3ff,         // a bit for each kind of request to sleep (RequestActorB)
+    StopKinds = 0xfc00,         // the same of RequestActorC
     Deleting = 1u << 16,
     Sleeping = 1u << 18,
+    Unk19 = 1u << 19,
+    Stopping = 1u << 20,
+    Unk21 = 1u << 21,
+    DeletingKind2 = 1u << 22,
 };
 NN_UTIL_ENUM_FLAGS(ActorStateFlag)
 /// The actor's calc flags of the frame (+0x6a4)
@@ -196,11 +221,23 @@ enum class ActorFlag760 : u32 {
 };
 NN_UTIL_ENUM_FLAGS(ActorFlag760)
 
+/// An event's name, hashed
+struct ActorEventKey {
+    u32 hash;
+
+    s32 Compare(const ActorEventKey& other) const { return hash < other.hash ? -1 : hash > other.hash ? 1 : 0; }
+};
+
 /// The actor (an engine actor; its class is not known): the fade's and the model calc's fields
 struct GUEST_CLASS() ActorFadeOwner {
     /// whether the actor is awake: its model switch follows flags464 then, and its model units may be among the nearest
     /// (the class's own: its request names no function)
     GUEST_VIRTUAL(0x110) bool IsAwake();
+    /// told of a request to delete it, of one that its uses refuse, of one to sleep, of one to stop
+    GUEST_VIRTUAL(0xe0) void OnDeleteRequested(s32 kind);
+    GUEST_VIRTUAL(0xe8) void OnDeleteRefused();
+    GUEST_VIRTUAL(0xf0) void OnSleepRequested(s32 kind);
+    GUEST_VIRTUAL(0x100) void OnStopRequested(s32 kind);
     /// the request of the frame for actor_request_a (true: one, its kind in *pKind)
     GUEST_VIRTUAL(0x118) bool GetRequestA(s32* pKind);
     /// the same for actor_request_b
@@ -232,9 +269,11 @@ struct GUEST_CLASS() ActorFadeOwner {
     ActorRecord* pRecord;                     // +0x3d8
     u8 reserved3e0[0x464 - 0x3e0];
     u32 flags464;                             // +0x464: bits 0..1: the model's own steps; bit 5: the model switch off
-    u8 reserved468[0x4a8 - 0x468];
-    u32 flags4a8;                             // +0x4a8: bit 0: the record's link to update
-    u32 request;                              // +0x4ac: bits 0..1 the request function (actor_request_a..c), 2..5 its kind
+    sead::TreeMap<ActorEventKey, s32> events;   // +0x468
+    nn::os::MutexType eventMutex;             // +0x488
+    u32 flags4a8;                             // +0x4a8: bit 0: the record's link to update; 12: an event was sent or taken
+    u32 request;                              // +0x4ac: bits 0..1 the request function (actor_request_a..c), 2..5 its kind;
+                                              // 12..15 how many model units are linked
     u8 reserved4b0[0x518 - 0x4b0];
     u8 flags518;                              // +0x518: bits 0..3: a model-only frame still checks ActorCalcFlag::Skip
     u8 flags519;                              // +0x519: bit 2: the model switch is on
@@ -255,6 +294,8 @@ static_assert(NN_OFFSETOF(ActorFadeOwner, scale) == 0x34c);
 static_assert(NN_OFFSETOF(ActorFadeOwner, boundsMin) == 0x3b8);
 static_assert(NN_OFFSETOF(ActorFadeOwner, pRecord) == 0x3d8);
 static_assert(NN_OFFSETOF(ActorFadeOwner, flags464) == 0x464);
+static_assert(NN_OFFSETOF(ActorFadeOwner, events) == 0x468);
+static_assert(NN_OFFSETOF(ActorFadeOwner, eventMutex) == 0x488);
 static_assert(NN_OFFSETOF(ActorFadeOwner, request) == 0x4ac);
 static_assert(NN_OFFSETOF(ActorFadeOwner, flags519) == 0x519);
 static_assert(NN_OFFSETOF(ActorFadeOwner, calcFlags) == 0x6a4);
@@ -308,10 +349,7 @@ __attribute__((weak)) extern const ActorFadeGameState* const s_pActorFadeGameSta
 
 /// The fade's step of the frame: the target mode moves the fade toward the parameter's target, the visibility mode
 /// toward the blocks' coverage (and writes the blocks' transforms every eighth frame while it fades), the delegated
-/// mode is actor_model_fade_update_delegated's; then the model's alpha (actor_model_fade_update)
+/// mode only writes the blocks (actor_model_fade_update_delegated); then the model's alpha (actor_model_fade_update)
 GUEST_REPLACE(actor_model_fade_update) void UpdateActorModelFade(ActorModelFade& fade, const f32& frameRate);
-
-// The game's functions it calls
-GUEST_CALL(actor_model_fade_update_delegated) void UpdateActorModelFadeDelegated(ActorModelFade& fade);
 
 }  // namespace game

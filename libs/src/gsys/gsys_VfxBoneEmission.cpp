@@ -66,7 +66,7 @@ const BoneModelList* FindOwnerModels(const nn::vfx::EmitterSet* pSet) {
     game::ProcLink& link = pUserData->pOwner->link;
     if (!link.IsAlive()) return nullptr;
     nn::os::MutexType* pUseLock = nullptr;
-    const auto* pProc = static_cast<const u8*>(link.Acquire(&pUseLock));
+    const auto* pProc = reinterpret_cast<const u8*>(link.Acquire(&pUseLock));
     const BoneModelList* pList = nullptr;
     if (pProc != nullptr) {
         const u8* pUnit = *reinterpret_cast<const u8* const*>(pProc + 0x270);

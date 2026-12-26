@@ -169,7 +169,7 @@ VfxManager* const s_pVfxManager = nullptr;
 ProbeManager* const s_pProbeManager = nullptr;
 PictureSettings* s_pPictureSettings = nullptr;
 SystemTask* const s_pSystemTask = nullptr;
-const ThreadSystem* const s_pThreadSystem = nullptr;
+ThreadSystem* const s_pThreadSystem = nullptr;
 static const ThreadRegistry s_StubThreadRegistry{};   // the thread's slot is 0
 const ThreadRegistry* const s_pThreadRegistry = &s_StubThreadRegistry;
 const VolumeFogHistorySource* const s_pVolumeFogHistorySource = nullptr;

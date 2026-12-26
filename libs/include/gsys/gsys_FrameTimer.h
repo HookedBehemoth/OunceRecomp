@@ -4,6 +4,11 @@
 #include "nn/os/os_Thread.h"
 #include "nn/types.h"
 #include "sead/sead_Buffer.h"
+#include "sead/sead_OffsetList.h"
+
+namespace game {
+struct Proc;
+}  // namespace game
 
 namespace sead {
 class Heap;
@@ -53,9 +58,9 @@ static_assert(NN_OFFSETOF(FrameTimer, usesCoreRecords) == 0x1c4);
 struct JobThreadIds {
     u8 reserved00[0x20] = {};
     u32 coreThreadIds[6] = {};        // +0x20
-    void* pCoreProcs[6] = {};         // +0x38
+    game::Proc* pCoreProcs[6] = {};         // +0x38
     u32 extraThreadId = 0;            // +0x68
-    void* pExtraProc = nullptr;       // +0x70
+    game::Proc* pExtraProc = nullptr;       // +0x70
 };
 static_assert(NN_OFFSETOF(JobThreadIds, coreThreadIds) == 0x20);
 static_assert(NN_OFFSETOF(JobThreadIds, extraThreadId) == 0x68);
@@ -76,8 +81,8 @@ struct ProcStep {
 
 /// One proc waits for another: its jobs come after the other's
 struct ProcOrder {
-    const void* pFirst = nullptr;
-    const void* pSecond = nullptr;
+    game::Proc* pFirst = nullptr;
+    game::Proc* pSecond = nullptr;
 };
 
 /// *[g_84c9dc40]
@@ -92,8 +97,15 @@ struct ThreadSystem {
     u8 reserved2c4[0x318 - 0x2c4] = {};
     sead::Buffer<ProcOrder> procOrders{};        // +0x318
     u8 reserved328[0x350 - 0x328] = {};
-    mutable nn::os::MutexType procOrderMutex;    // +0x350
-    u8 reserved370[0x440 - 0x370] = {};
+    nn::os::MutexType procOrderMutex;            // +0x350
+    u8 reserved370[0x3c8 - 0x370] = {};
+    nn::os::MutexType procStateMutex;            // +0x3c8
+    /// The procs with a request of their state to be looked at: two lists in turn (procStateList: the one that takes them),
+    /// the third the job's own
+    sead::OffsetList<game::Proc> procStateLists[3]{};   // +0x3e8
+    s32 procStateList = 0;                       // +0x430
+    u8 reserved434[4] = {};
+    const game::Proc* pStateProc = nullptr;      // +0x438: the one whose state changes now
     u32 frame = 0;                               // +0x440: the frames counted
     u8 reserved444[0x44c - 0x444] = {};
     ProcStep procStep;                           // +0x44c
@@ -103,6 +115,8 @@ static_assert(NN_OFFSETOF(ThreadSystem, pJobThreads) == 0x80);
 static_assert(NN_OFFSETOF(ThreadSystem, procOrders) == 0x318);
 static_assert(NN_OFFSETOF(ThreadSystem, procOrderMutex) == 0x350);
 static_assert(NN_OFFSETOF(ThreadSystem, procStep) == 0x44c);
+static_assert(NN_OFFSETOF(ThreadSystem, procStateLists) == 0x3e8);
+static_assert(NN_OFFSETOF(ThreadSystem, pStateProc) == 0x438);
 static_assert(NN_OFFSETOF(ThreadSystem, mainThreadId) == 0x450);
 static_assert(NN_OFFSETOF(ThreadSystem, procThreadCount) == 0x2c0);
 
@@ -129,7 +143,7 @@ struct ThreadRegistry {
 static_assert(NN_OFFSETOF(ThreadRegistry, threadSlot) == 0x48);
 
 struct FrameTimer;
-__attribute__((weak)) extern const ThreadSystem* const s_pThreadSystem;
+__attribute__((weak)) extern ThreadSystem* const s_pThreadSystem;
 __attribute__((weak)) extern const ThreadRegistry* const s_pThreadRegistry;
 __attribute__((weak)) extern const FrameTimer* const s_pFrameTimer;
 

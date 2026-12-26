@@ -6,6 +6,8 @@
 #include "game/game_ActorModelFade.h"
 #include "game/game_ProcLink.h"
 #include "nn/types.h"
+#include "nn/vfx/vfx_System.h"
+#include "sead/sead_Buffer.h"
 #include "nn/util/util_ContainerOf.h"
 #include "nn/util/util_EnumFlags.h"
 #include "nn/util/util_MathTypes.h"
@@ -53,13 +55,23 @@ struct ActorCalcRates {
 GUEST_REPLACE(actor_model_calc) void CalcActorModel(ActorFadeOwner& actor, const ActorCalcArgs& args);
 
 // The game's functions it calls (the request functions' kinds: see ActorFadeOwner::requestState)
-GUEST_CALL(actor_request_a) bool RequestActorA(ActorFadeOwner& actor, s32 kind);
-GUEST_CALL(actor_request_b) bool RequestActorB(ActorFadeOwner& actor, s32 kind);
-GUEST_CALL(actor_request_c) bool RequestActorC(ActorFadeOwner& actor, s32 kind);
-GUEST_CALL(actor_request_d) void RequestActorD(ActorFadeOwner& actor, s32 kind);
 GUEST_CALL(actor_post_calc) void CalcActorPost(ActorFadeOwner& actor, const ActorCalcArgs& args);
-GUEST_CALL(actor_calc_sync_flag) void SyncActorCalcFlag(ActorFadeOwner& actor);
-GUEST_CALL(actor_event_send) void SendActorEvent(ActorFadeOwner& actor, u32 hash, s32 kind);
+
+/// A request to delete the actor, to sleep, to stop, each for a reason (kind): whether it is the first (of A: whether it is
+/// one now). The proc threads look at them later. A is refused while the actor has uses of the kind's sort
+GUEST_REPLACE(actor_request_a) bool RequestActorA(ActorFadeOwner& actor, s32 kind);
+GUEST_REPLACE(actor_request_b) bool RequestActorB(ActorFadeOwner& actor, s32 kind);
+GUEST_REPLACE(actor_request_c) bool RequestActorC(ActorFadeOwner& actor, s32 kind);
+/// B, left in the request word of an active actor whose body defers requests
+GUEST_REPLACE(actor_request_d) void RequestActorD(ActorFadeOwner& actor, s32 kind);
+
+/// An event left for the actor by its hash, with a value (a later one replaces it); nothing for an actor this thread may not
+/// use now, or for one that sleeps (state 3 or 6) and does not listen then
+GUEST_REPLACE(actor_event_send) void SendActorEvent(ActorFadeOwner& actor, u32 hash, s32 value);
+/// Takes an event: whether there was one
+bool TakeActorEvent(ActorFadeOwner& actor, u32 hash);
+/// The event that shows the model again, taken, and EventSent with it (actor_calc_sync_flag)
+void SyncActorCalcFlag(ActorFadeOwner& actor);
 
 }  // namespace game
 
@@ -74,6 +86,7 @@ struct ActorOpaqueComponent {
 enum class ActorCalcRequestFlag : u8 {
     Defers = 1u << 2,           // a request is left in the actor's request word for it
     Deferred = 1u << 3,
+    Unk4 = 1u << 4,
     NoRequestMask = 0x34,       // ... equal to Defers alone: no request is made
 };
 NN_UTIL_ENUM_FLAGS(ActorCalcRequestFlag)
@@ -92,13 +105,38 @@ struct GUEST_CLASS() ActorModelSwitchTarget {
     GUEST_VIRTUAL(0x160) bool IsSwitchedOff();
 };
 
+/// An effect of a model switch
+struct ActorSwitchEffect {
+    u8 reserved00[0xb8];
+    nn::vfx::EmitterSetHandle handle;                   // +0xb8
+};
+static_assert(NN_OFFSETOF(ActorSwitchEffect, handle) == 0xb8);
+struct ActorSwitchEffectGroup {
+    u8 reserved00[0x80];
+    sead::OffsetList<ActorSwitchEffect> listA;          // +0x80
+    sead::OffsetList<ActorSwitchEffect> listB;          // +0x98
+};
+static_assert(NN_OFFSETOF(ActorSwitchEffectGroup, listB) == 0x98);
+struct ActorSwitchEffects {
+    u8 reserved00[0x28];
+    sead::OffsetList<ActorSwitchEffectGroup> groups;    // +0x28
+};
+static_assert(NN_OFFSETOF(ActorSwitchEffects, groups) == 0x28);
+
 /// The model switch (+0x68)
 struct ActorModelSwitch {
+    static constexpr u8 EffectsHidden = 1u << 1;
+
     u8 reserved00[0x10];
     ActorFadeOwner* pActor;                             // +0x10: whose components' target it sets
-    u8 reserved18[0x88 - 0x18];
+    u8 reserved18[0x70 - 0x18];
+    ActorSwitchEffects* pEffects;                       // +0x70
+    u8 reserved78[0x88 - 0x78];
     s8 linkState;                                       // +0x88: negative: the record's switch stays on
+    u8 flags;                                           // +0x89
 };
+static_assert(NN_OFFSETOF(ActorModelSwitch, pEffects) == 0x70);
+static_assert(NN_OFFSETOF(ActorModelSwitch, flags) == 0x89);
 static_assert(NN_OFFSETOF(ActorModelSwitch, pActor) == 0x10);
 static_assert(NN_OFFSETOF(ActorModelSwitch, linkState) == 0x88);
 
@@ -320,13 +358,70 @@ static_assert(NN_OFFSETOF(ActorWalkList, pEntries) == 0x28);
 struct GUEST_CLASS() ActorCalcComponent {
     GUEST_VIRTUAL(0x108) void Calc(const ActorCalcRates* pRates);
 
-    u8 reserved00[0x38];
+    u8 reserved00[0x18];
+    ActorFadeOwner* pActor;                             // +0x18
+    u8 reserved20[0x18];
     u64 runState;                                       // +0x38: 1: running
 };
 static_assert(NN_OFFSETOF(ActorCalcComponent, runState) == 0x38);
 
+/// The actor's controller (+0x000) and its values by name
+struct ActorControllerParam {
+    u8 reserved000[0x188];
+    sead::Buffer<const char*> boolNames;                // +0x188
+    sead::Buffer<u8> bools;                             // +0x198
+};
+static_assert(NN_OFFSETOF(ActorControllerParam, boolNames) == 0x188);
+static_assert(NN_OFFSETOF(ActorControllerParam, bools) == 0x198);
+struct ActorController {
+    u8 reserved00[0x10];
+    const ActorControllerParam* pParam;                 // +0x10
+};
+static_assert(NN_OFFSETOF(ActorController, pParam) == 0x10);
+
+/// What the actor's model comes from (+0x008)
+struct GUEST_CLASS() ActorModelSource {
+    /// the model, or null (the class's own: its +0x18)
+    GUEST_VIRTUAL(0x100) const void* GetModel();
+};
+/// The components +0x1d8 and +0x2f0: what libs reads of them
+struct ActorComponent1d8 {
+    u8 reserved000[0x140];
+    u32 slot;                                           // +0x140: in the other actor's component +0x200
+};
+static_assert(NN_OFFSETOF(ActorComponent1d8, slot) == 0x140);
+struct ActorComponent2f0 {
+    u8 reserved00[0xa0];
+    u8 flags;                                           // +0xa0: bit 3: shows a model; bit 5: the model stays as it is
+};
+static_assert(NN_OFFSETOF(ActorComponent2f0, flags) == 0xa0);
+/// The component +0x200: its slots
+struct ActorComponent200 {
+    struct Slot {
+        u8 reserved00[0xa0];
+        u8 flagsA;                                      // +0xa0: bit 2: hides what is in it
+        u8 reservedA1[3];
+        u8 flagsB;                                      // +0xa4: bit 0: shown all the same
+        u8 reservedA5[3];
+    };
+
+    u8 reserved000[0x4b0];
+    Slot slots[8];                                      // +0x4b0
+};
+static_assert(sizeof(ActorComponent200::Slot) == 0xa8);
+/// The component +0x220: an actor in a slot of another's component +0x200
+struct ActorComponent220 {
+    u8 reserved000[0x18];
+    ActorFadeOwner* pActor;                             // +0x018
+    u8 reserved020[0x110 - 0x20];
+    ProcLink slotOwner;                                 // +0x110: whose slots
+    ProcLink slotUser;                                  // +0x128: whose component +0x1d8 has the slot's number
+};
+static_assert(NN_OFFSETOF(ActorComponent220, slotOwner) == 0x110);
+
 /// LocalDepthShadowParam::Type: the ones libs looks at
 enum class LocalDepthShadowType : s32 {
+    Unk2 = 2,                   // shown whole in a dungeon when it lies straight below
     NoShownStep = 8,            // the model's shown value is not stepped
 };
 
@@ -340,7 +435,10 @@ static_assert(NN_OFFSETOF(ActorLocalShadowResource, pParam) == 0x150);
 struct ActorLocalShadow {
     u8 reserved00[0x20];
     const ActorLocalShadowResource* pResource;           // +0x20
+    u8 reserved28[4];
+    u32 isSecond;                                       // +0x2c: of the scene's second shadows
 };
+static_assert(NN_OFFSETOF(ActorLocalShadow, isSecond) == 0x2c);
 static_assert(NN_OFFSETOF(ActorLocalShadow, pResource) == 0x20);
 
 /// The linked proc's event kind: the ones libs looks at
@@ -468,23 +566,32 @@ struct GameFrame {
 static_assert(NN_OFFSETOF(GameFrame, frame) == 0x1c4);
 __attribute__((weak)) extern const GameFrame* const s_pGameFrame;
 
+// ---- game_ActorRequests.cpp ----
+
+/// Whether the calc component's actor is in the pouch's equipment (actor_calc_component_running)
+bool IsCalcComponentRunning(const ActorCalcComponent& component);
+/// Counts a model unit of the actor linked, or no more (15 at most; actor_model_unit_on/off)
+void LinkModelUnit(ActorFadeOwner& actor);
+void UnlinkModelUnit(ActorFadeOwner& actor);
+/// Whether the unit moves with its model, and all units of the actors that come after its own do
+/// (actor_model_unit_shown_locked)
+bool IsModelUnitShownLocked(const ActorModelUnitA& unit);
+/// The model's shown value; in a dungeon a shadow straight below is shown whole (actor_model_shown_set)
+void SetActorModelShown(ActorFadeModel& model, f32 shown);
+/// The switch's effects hidden while the actor has the event for it with -1 (actor_model_switch_reset)
+void ResetModelSwitch(ActorModelSwitch& modelSwitch);
+/// The model hidden while the slot the actor is in hides it (actor_component220_calc)
+void CalcComponent220(ActorComponent220& component);
+
 // The components' steps (the game's)
-GUEST_CALL(actor_calc_component_running) bool IsCalcComponentRunning(ActorCalcComponent* pComponent);
-GUEST_CALL(actor_model_unit_on) void LinkModelUnit(ActorOpaqueComponent* pUnit);
-GUEST_CALL(actor_model_unit_off) void UnlinkModelUnit(ActorOpaqueComponent* pUnit);
-GUEST_CALL(actor_model_unit_shown_locked) bool IsModelUnitShownLocked(ActorModelUnitA* pUnit);
-GUEST_CALL(actor_model_shown_set) void SetActorModelShown(ActorFadeModel* pModel, f32 shown);
-GUEST_CALL(actor_model_switch_reset) void ResetModelSwitch(ActorModelSwitch* pSwitch);
 GUEST_CALL(actor_part_list_step_a) void StepPartListA(ActorPartList* pParts);
 GUEST_CALL(actor_part_list_step_b) void StepPartListB(ActorPartList* pParts);
 GUEST_CALL(actor_part_list_step_c) void StepPartListC(ActorPartList* pParts);
 GUEST_CALL(actor_part_list_step_d) void StepPartListD(ActorPartList* pParts);
 GUEST_CALL(actor_part_list_step_e) void StepPartListE(ActorPartList* pParts);
-GUEST_CALL(actor_component200_calc) void CalcComponent200(ActorOpaqueComponent* pComponent, const ActorCalcRates* pRates);
-GUEST_CALL(actor_component220_calc) void CalcComponent220(ActorOpaqueComponent* pComponent, const ActorCalcRates* pRates);
+GUEST_CALL(actor_component200_calc) void CalcComponent200(ActorComponent200* pComponent, const ActorCalcRates* pRates);
 GUEST_CALL(actor_component420_calc) void CalcComponent420(ActorOpaqueComponent* pComponent, const ActorCalcRates* pRates);
 GUEST_CALL(actor_event_link_event) ActorLinkEvent GetEventLinkEvent(ActorEventLink* pLink);
-GUEST_CALL(actor_part_a_linked_actor) ActorFadeOwner* GetLinkedPartActor(ProcLink* pLink, s32 index, bool isLocked);
 GUEST_CALL(actor_part_b_apply) void ApplyLinkedPartB(ActorOpaqueComponent* pTarget);
 GUEST_CALL(actor_link_unit_view_bit0) void UpdateActorLinkUnit(ActorLinkUnits* pUnits, ActorRecord* pRecord);
 GUEST_CALL(actor_model_state_update) void UpdateActorModelState(ActorFadeModel* pModel, const ActorCalcRates* pRates);

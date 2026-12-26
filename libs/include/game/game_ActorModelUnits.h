@@ -61,7 +61,8 @@ static_assert(NN_OFFSETOF(ActorBody, motionKind) == 0x258);
 GUEST_CALL(phys_body_linear_velocity) void GetBodyLinearVelocity(const ActorBody* pBody, nn::util::Float3* pVelocity, bool isWorld);
 GUEST_CALL(phys_body_angular_velocity) void GetBodyAngularVelocity(const ActorBody* pBody, nn::util::Float3* pVelocity, bool isWorld);
 /// Whether each element of the two matrices differs by at most eps
-GUEST_CALL(math_matrix34_nearly_equal) bool IsMatrixNearlyEqual(f32 eps, const nn::util::MatrixRowMajor4x3f* pA, const nn::util::MatrixRowMajor4x3f* pB);
+/// No element further apart than eps (math_matrix34_nearly_equal)
+bool IsMatrixNearlyEqual(f32 eps, const nn::util::MatrixRowMajor4x3f& a, const nn::util::MatrixRowMajor4x3f& b);
 
 /// The kinematic object of the unit's physics: its motion's step and its shape state
 struct ActorRigidMotion {
@@ -295,8 +296,6 @@ static_assert(NN_OFFSETOF(ActorUnitView, node) == 0x518);
 
 /// A list of units by their list node (+0x30): the job's lists and the thread's
 using ActorUnitList = sead::OffsetList<ActorModelUnitA>;
-/// The source's units appended to the list's (the source left empty)
-GUEST_CALL(model_unit_list_append) void AppendUnitList(ActorUnitList* pList, ActorUnitList* pSource);
 
 /// The nearest units of a rank category (six, by their key: the distance, or minus its inverse when the test says so)
 struct ActorUnitRank {

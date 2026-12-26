@@ -352,7 +352,7 @@ void EmissionSettingsModule::InheritActorVelocity(nn::vfx::ParticleAccessor& par
     if (pOwner == nullptr || !pOwner->link.IsSet() || !pOwner->link.IsAlive()) return;
     pOwner->link.Touch();
     nn::os::MutexType* pUseLock = nullptr;
-    const u8* pProc = static_cast<const u8*>(pOwner->link.Acquire(&pUseLock));
+    const u8* pProc = reinterpret_cast<const u8*>(pOwner->link.Acquire(&pUseLock));
     if (pProc == nullptr) return;
 
     nn::util::Float3 actor = *reinterpret_cast<const nn::util::Float3*>(pProc + 0x388);

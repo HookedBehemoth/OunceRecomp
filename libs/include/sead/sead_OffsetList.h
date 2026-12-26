@@ -148,6 +148,20 @@ struct OffsetList {
         node.insertBefore(head);
         count++;
     }
+    /// The other list's items put at the end, in one piece; it is empty then
+    void append(OffsetList& other) {
+        if (this == &other || other.count == 0) return;
+        ListNode* const pFirst = other.head.next;
+        ListNode* const pLast = other.head.prev;
+        pFirst->prev = head.prev;
+        head.prev->next = pFirst;
+        pLast->next = &head;
+        head.prev = pLast;
+        count += other.count;
+        other.count = 0;
+        other.head.prev = &other.head;
+        other.head.next = &other.head;
+    }
     /// The item put before another of the list
     void insertBefore(T* item, T* next) {
         nodeOf(item)->insertBefore(*nodeOf(next));

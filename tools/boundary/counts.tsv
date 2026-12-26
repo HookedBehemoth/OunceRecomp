@@ -44,7 +44,7 @@ engine_slot	engine_CallList	11
 extra_name	image_symbols	17
 guest_call	agl	33
 guest_call	engine	25
-guest_call	game	42
+guest_call	game	25
 guest_call	gfx	3
 guest_call	gsys	118
 guest_call	hrhost	11
@@ -76,7 +76,7 @@ replace	agl	375
 replace	engine	105
 replace	font	2
 replace	g3d	5
-replace	game	18
+replace	game	23
 replace	gfx	46
 replace	gsys	291
 replace	hrhost	4
@@ -115,7 +115,7 @@ virtual_is	engine	9
 virtual_is	gsys	16
 virtual_is	sead	2
 virtual_unchecked	agl	5
-virtual_unchecked	game	20
+virtual_unchecked	game	25
 virtual_unchecked	gsys	25
 virtual_unchecked	sead	2
 virtual_unchecked	tera	17

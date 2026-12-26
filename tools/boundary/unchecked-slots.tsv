@@ -16,7 +16,12 @@ game::ActorFadeOwner::GetTimeGroup	0x1c8	model_prev_transform_write+0x28d8,model
 game::ActorFadeOwner::IsAwake	0x110	actor_model_calc+0x514,model_prev_transform_write+0x1f2c
 game::ActorFadeOwner::IsStampMarked	0x2e0	actor_post_calc+0xb0	# compared with the default
 game::ActorFadeOwner::OnCalcUnflagged	0x210	actor_model_calc+0x7e8
+game::ActorFadeOwner::OnDeleteRefused	0xe8	actor_request_a+0x1e0
+game::ActorFadeOwner::OnDeleteRequested	0xe0	actor_request_a+0x158
+game::ActorFadeOwner::OnSleepRequested	0xf0	actor_request_b+0x160
+game::ActorFadeOwner::OnStopRequested	0x100	actor_request_c+0x164
 game::ActorModelLink::Cast	0x0	model_prev_transform_write+0x24c4	# compared with two of the game's first
+game::ActorModelSource::GetModel	0x100	actor_model_show+0x38	# compared with the class's own first
 game::ActorModelSwitchTarget::IsSwitchedOff	0x160	model_prev_transform_write+0x8a0,model_prev_transform_write+0x92c	# compared with the default
 game::ActorModelSwitchTarget::SetSwitch	0x158	actor_model_calc+0x574
 game::ActorQueryBounds::Cast	0x0	model_prev_transform_write+0x2890,model_prev_transform_write+0x3044	# the query's block

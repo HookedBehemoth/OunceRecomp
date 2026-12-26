@@ -107,6 +107,39 @@ void WriteBlocks(ActorModelFade& fade, const ActiveCameraAlphaParam* pParam, con
     }
 }
 
+/// The blocks written every eighth frame while the fade fades and something is shown (true), else without coverage
+bool UpdateBlocks(ActorModelFade& fade, const ActiveCameraAlphaParam* pParam) {
+    // (as plain integers: the helpers' calls, seen before they are inlined, move the test ahead of the stage's)
+    constexpr u16 kForcesAB = nn::util::ToUnderlying(ActorFadeGameFlag::ForceA | ActorFadeGameFlag::ForceB);
+    constexpr u16 kForcesC = nn::util::ToUnderlying(ActorFadeGameFlag::ForceC);
+    const u16 stateFlags = static_cast<u16>(s_pActorFadeGameState->flags);
+    const bool forced = (stateFlags & kForcesAB) != 0 || (stateFlags & kForcesC) != 0;
+    if (nn::util::HasAny(fade.flags, ActorModelFadeFlag::Fades) && (gsys::s_pEventManager->pPlaying == nullptr || forced)) {
+        const u8 counter = fade.frameCounter;
+        bool due = counter == ActorModelFade::kFrameCounterOff;
+        if (!due) {
+            fade.frameCounter = static_cast<u8>(counter + 1);
+            due = counter > 7;
+        }
+        const gsys::RmScene* pScene = gsys::s_pEnvPlayer->pScene;
+        if (due && pScene != nullptr) WriteBlocks(fade, pParam, *pScene);
+        return true;
+    }
+    for (s32 i = 0; i < fade.blockCount; ++i) fade.ppBlocks[i]->coverage = 0.0f;
+    fade.frameCounter = 0;
+    return false;
+}
+
+/// The delegated mode: the blocks alone, the fade is another's
+void UpdateDelegated(ActorModelFade& fade) {
+    const ActiveCameraAlphaParam* pParam = TakeParam(fade);
+    if (fade.pOwner->state == ActorState::Active) {
+        UpdateBlocks(fade, pParam);
+    } else {
+        fade.frameCounter = 0;
+    }
+}
+
 /// The target mode: toward the parameter's target (1 while the fade does not fade, at a sixth a frame)
 void UpdateTarget(ActorModelFade& fade, f32 frameRate) {
     const ActiveCameraAlphaParam* pParam = TakeParam(fade);
@@ -175,25 +208,7 @@ void UpdateVisibility(ActorModelFade& fade, f32 frameRate) {
         }
     }
 
-    // (as plain integers: the helpers' calls, seen before they are inlined, move the test ahead of the stage's)
-    constexpr u16 kForcesAB = nn::util::ToUnderlying(ActorFadeGameFlag::ForceA | ActorFadeGameFlag::ForceB);
-    constexpr u16 kForcesC = nn::util::ToUnderlying(ActorFadeGameFlag::ForceC);
-    const u16 stateFlags = static_cast<u16>(s_pActorFadeGameState->flags);
-    const bool forced = (stateFlags & kForcesAB) != 0 || (stateFlags & kForcesC) != 0;
-    if (nn::util::HasAny(fade.flags, ActorModelFadeFlag::Fades) && (gsys::s_pEventManager->pPlaying == nullptr || forced)) {
-        const u8 counter = fade.frameCounter;
-        bool due = counter == ActorModelFade::kFrameCounterOff;
-        if (!due) {
-            fade.frameCounter = static_cast<u8>(counter + 1);
-            due = counter > 7;
-        }
-        const gsys::RmScene* pScene = gsys::s_pEnvPlayer->pScene;
-        if (due && pScene != nullptr) WriteBlocks(fade, pParam, *pScene);
-        return;
-    }
-    for (s32 i = 0; i < fade.blockCount; ++i) fade.ppBlocks[i]->coverage = 0.0f;
-    fade.fade = 1.0f;
-    fade.frameCounter = 0;
+    if (!UpdateBlocks(fade, pParam)) fade.fade = 1.0f;
 }
 
 }  // namespace
@@ -207,7 +222,7 @@ void UpdateActorModelFade(ActorModelFade& fade, const f32& frameRate) {
         fade.targetScale = 0.0f;
         return;
     case FadeMode::Delegated:
-        UpdateActorModelFadeDelegated(fade);
+        UpdateDelegated(fade);
         return;
     case FadeMode::Visibility:
         UpdateVisibility(fade, frameRate);

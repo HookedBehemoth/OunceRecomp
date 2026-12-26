@@ -29,7 +29,7 @@ constexpr u32 RequestMask = 0x3f;
 /// part list (the watch's handle taken and given back)
 bool IsCalcComponentKept(ActorFadeModelHolder& holder) {
     ActorCalcComponent* pComponent = holder.pCalcComponent;
-    return pComponent != nullptr && (pComponent->runState == 1 || IsCalcComponentRunning(pComponent));
+    return pComponent != nullptr && (pComponent->runState == 1 || IsCalcComponentRunning(*pComponent));
 }
 bool IsWatchedProcKept(const ActorFadeModelHolder& holder) {
     const ActorProcWatch* pWatch = holder.pProcWatch;
@@ -126,7 +126,7 @@ void StepModelShown(ActorFadeOwner& actor, ActorFadeModel& model, ActorModelUnit
     const component::LocalDepthShadowParam& shadow = *pModelHolder->pLocalShadow->pResource->pParam;
     if (shadow.IsDirBelow() && !shadow.IsHideShadowOnCalcSkip()) return;
     if (pUnit == nullptr || static_cast<LocalDepthShadowType>(shadow.Type()) == LocalDepthShadowType::NoShownStep) return;
-    if (IsModelUnitShownLocked(pUnit) || (!nn::util::HasAny(pUnit->flags, ActorUnitFlag::Steps))) return;
+    if (IsModelUnitShownLocked(*pUnit) || (!nn::util::HasAny(pUnit->flags, ActorUnitFlag::Steps))) return;
     const bool isHidden = (nn::util::HasAny(pUnit->wants2, ActorUnitWant::Hidden) ||
                            nn::util::HasAny(pUnit->hiddenFlags, ActorUnitHiddenFlag::Forced)) &&
                           pUnit->hiddenKind == 1 && !nn::util::HasAny(actor.flags760, ActorFlag760::KeepShown);
@@ -134,11 +134,11 @@ void StepModelShown(ActorFadeOwner& actor, ActorFadeModel& model, ActorModelUnit
         const f32 bound = nn::util::HasAny(model.state, ActorFadeModelState::ShownMax) ? model.shownMax : 1.0f;
         if (model.shown < bound) {
             const f32 next = model.shown + ShownStep;
-            SetActorModelShown(&model, next <= bound ? next : bound);
+            SetActorModelShown(model, next <= bound ? next : bound);
         }
     } else if (0.0f < model.shown) {
         const f32 next = model.shown - ShownStep;
-        SetActorModelShown(&model, 0.0f <= next ? next : 0.0f);
+        SetActorModelShown(model, 0.0f <= next ? next : 0.0f);
     }
 }
 
@@ -182,7 +182,7 @@ void UpdateEventLink(ActorEventLink& link) {
     u8 needsUseLock = 0;
     ActorLinkEvent event;
     if (link.linkKind == 1 && link.link.IsAlive() && link.link.id != ProcLink::NoId &&
-        link.link.TakeProc(link.pTakeArg, &needsUseLock) != nullptr &&
+        link.link.TakeProc(reinterpret_cast<Proc*>(link.pTakeArg), &needsUseLock) != nullptr &&
         (event = GetEventLinkEvent(&link)) != ActorLinkEvent::None) {
         link.event = event;
     } else if (link.event != ActorLinkEvent::None) {
@@ -201,7 +201,7 @@ void UpdateLinkedPartA(ActorLinkedPartA& part) {
         u8* pComponent = pHolder != nullptr ? reinterpret_cast<u8*>(pHolder->pComponent200) : nullptr;
         auto* pLink = reinterpret_cast<ProcLink*>(pComponent + 0x68);
         if (pLink->IsAlive()) {
-            ActorFadeOwner* pLinked = GetLinkedPartActor(pLink, 0, true);
+            ActorFadeOwner* pLinked = reinterpret_cast<ActorFadeOwner*>(pLink->TakeProcWithoutUse(nullptr));
             if (pLinked != nullptr) {
                 const u8* pLinkedHolder = reinterpret_cast<const u8*>(pLinked->pModelHolder);
                 const u8* pLinkedState = *reinterpret_cast<const u8* const*>(pLinkedHolder + 0x298);
@@ -269,7 +269,7 @@ void CalcComponents(ActorFadeOwner& actor, const ActorCalcRates& rates) {
         if ((pHolder = actor.pModelHolder) == nullptr) return;
     }
     if (pHolder->pComponent220 != nullptr) {
-        CalcComponent220(pHolder->pComponent220, &rates);
+        CalcComponent220(*pHolder->pComponent220);
         if ((pHolder = actor.pModelHolder) == nullptr) return;
     }
     UpdateModel(actor, *pHolder, rates);
@@ -287,10 +287,10 @@ void SyncUnitLink(Unit& unit, Flag linkedFlag, Want wantFlag, Want wants) {
     const bool isLinked = nn::util::HasAny(unit.flags, linkedFlag);
     const bool wantsLinked = nn::util::HasAny(wants, wantFlag);
     if (!isLinked && wantsLinked) {
-        LinkModelUnit(unit.pUnit);
+        LinkModelUnit(*reinterpret_cast<ActorFadeOwner*>(unit.pUnit));
         unit.flags |= linkedFlag;
     } else if (isLinked && !wantsLinked) {
-        UnlinkModelUnit(unit.pUnit);
+        UnlinkModelUnit(*reinterpret_cast<ActorFadeOwner*>(unit.pUnit));
         unit.flags &= ~linkedFlag;
     }
 }
@@ -321,7 +321,7 @@ void UpdateModelSwitch(ActorFadeOwner& actor, ActorModelSwitch& modelSwitch) {
         isOn = (actor.flags464 & 0x20) == 0;
         if (isOn == ((actor.flags519 & SwitchOn) != 0)) return;
     }
-    ResetModelSwitch(&modelSwitch);
+    ResetModelSwitch(modelSwitch);
     modelSwitch.pActor->pModelHolder->pSwitchTarget->SetSwitch(isOn);
     actor.flags519 = (actor.flags519 & ~SwitchOn) | (isOn ? SwitchOn : 0);
 }

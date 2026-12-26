@@ -200,6 +200,7 @@
 800cda80 actor_model_unit_shown_locked  # true: the model's shown value is not stepped
 800cdbe0 actor_model_calc
 800d3d50 actor_model_unit_on  # links the unit when wanted and not linked yet
+800d3db0 proc_state_queue  # (thread system, proc) its state requests are looked at next
 800d3f10 actor_model_switch_reset  # before its actor's vfunc 0x158(on)
 800d4120 actor_link_unit_view_bit0  # sets the linked units' view bit 0 from the actor's flags
 800d4350 actor_part_list_step_a  # the first of a frame's five steps
@@ -360,6 +361,7 @@
 8022b6f0 event_release_link
 8022d9c0 gamedata_get_bool  # by MurmurHash3 of the name
 8022e220 event_acquire_link  # the linked proc or null; *arg2: hold the use lock while using it
+8022f7b0 actor_event_take  # (actor, hash) whether the event was there
 802320b0 actor_component420_calc  # (component, rates)
 80247fb0 phys_filter_shape_test  # the game collision filter's vtable +0x30; mesh shapes go through phys_filter_mesh_tag
 80249b00 phys_filter_mesh_tag  # a mesh shape's user data by shapeTag
@@ -1373,6 +1375,7 @@
 80966940 gfx_device_setup
 80966a20 gfx_device_lock_draw_context
 80972f70 actor_info_bounds_calc
+809742c0 actor_model_show  # (s0 the bound, model)
 809856a0 model_unit_material_param_set_by_name  # (value, unit, name) in every material
 8098a900 shader_variations_release
 8098a9f0 shader_program_dtor

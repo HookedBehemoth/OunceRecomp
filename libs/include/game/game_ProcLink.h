@@ -5,23 +5,42 @@
 #include "engine/engine_Boundary.h"
 #include "nn/os/os_Mutex.h"
 #include "nn/types.h"
+#include "nn/util/util_EnumFlags.h"
 
 namespace game {
+
+struct Proc;
 
 /// An entry of the game's table of procs
 struct ProcLinkHolder {
     nn::os::MutexType mutex;      // +0x00
     nn::os::MutexType useMutex;   // +0x20: held while a proc taken from it is used
-    void* pProc;                  // +0x40
+    Proc* pProc;                  // +0x40
     u32 id;                       // +0x48
     u32 unk4c;                    // +0x4c: zero again when a link with unk15 is released
     u64 useCounts;                // +0x50: the links of each of seven uses, 9 bits each (CountProcUses)
+
+    /// Whether any link is counted for the use (a count that is not kept: no)
+    bool IsUsed(s32 use) const {
+        constexpr u64 NotCounted = 0x1ff;
+        const u64 count = useCounts >> (use * 9) & NotCounted;
+        return count != 0 && count != NotCounted;
+    }
+
     u8 unk58;                     // +0x58: 1: unk4c is zeroed also for a proc that is gone
 };
 static_assert(NN_OFFSETOF(ProcLinkHolder, pProc) == 0x40);
 static_assert(NN_OFFSETOF(ProcLinkHolder, id) == 0x48);
 static_assert(NN_OFFSETOF(ProcLinkHolder, useCounts) == 0x50);
 static_assert(NN_OFFSETOF(ProcLinkHolder, unk58) == 0x58);
+
+/// The list of ThreadSystem::procStateLists a proc is in
+enum class ProcQueueFlag : u32 {
+    None = 0,
+    Queued = 1u << 1,   // in one of the two in turn: in the second with Second
+    Second = 1u << 2,   // without Queued: in the third
+};
+NN_UTIL_ENUM_FLAGS(ProcQueueFlag)
 
 /// What the links read of a proc
 struct GUEST_CLASS() Proc {
@@ -49,7 +68,8 @@ struct GUEST_CLASS() Proc {
     u32 id;                       // +0x018
     u8 reserved01c[0x2c - 0x1c];
     s32 state;                    // +0x02c
-    u8 reserved030[8];
+    u32 stateFlags;               // +0x030
+    ProcQueueFlag queueFlags;     // +0x034
     const void* pJobs[4][8];      // +0x038
     u8 reserved138[0x1b0 - 0x138];
     ProcLinkHolder* pHolder;      // +0x1b0
@@ -63,8 +83,29 @@ static_assert(NN_OFFSETOF(Proc, pHolder) == 0x1b0);
 static_assert(NN_OFFSETOF(Proc, handleCount) == 0x1b8);
 static_assert(NN_OFFSETOF(Proc, orders) == 0x1c8);
 
+/// Whether the calling thread may use the proc now: while a group of procs' jobs runs, only the proc whose job this is, one
+/// without a job in the group, or one with an order to it
+bool IsProcOpen(const Proc& proc);
+/// The proc that comes after another in its order i, or null (without the orders' lock)
+Proc* GetOrderedAfter(const Proc& proc, u32 i);
+/// The lock of the procs' requests, which the proc threads do not take
+class ProcStateLock {
+public:
+    ProcStateLock();
+    ~ProcStateLock();
+    ProcStateLock(const ProcStateLock&) = delete;
+    ProcStateLock& operator=(const ProcStateLock&) = delete;
+
+    bool IsTaken() const { return m_IsTaken; }
+
+private:
+    bool m_IsTaken;
+};
+/// Puts the proc in the list whose requests are looked at next, unless its state changes right now (f_800d3db0)
+void QueueProcState(Proc& proc);
+
 /// A proc that is there and not going away: its state (+0x2c) is not one of 7 to 11
-bool IsProcAlive(const void* pProc);
+bool IsProcAlive(const Proc* pProc);
 
 /// Whether the calling thread is one of those that test links without the holder's lock (the game's proc threads:
 /// the thread system's ring, its main thread and its job threads)
@@ -88,18 +129,20 @@ struct ProcLink {
     void Touch() const;
     /// Refers to the proc, counted for the uses: the old link released, then linked to the proc unless it is going away.
     /// Whether it refers to a proc that is alive
-    GUEST_REPLACE(event_set_link) bool SetProc(void* pProc, u16 newUses);
+    GUEST_REPLACE(event_set_link) bool SetProc(Proc* pProc, u16 newUses);
     /// Refers to what `source` refers to
     GUEST_REPLACE(event_copy_link) bool CopyFrom(const ProcLink& source, u16 newUses = 0);
     /// TakeProc under the holder's lock (unless IsProcThread): the proc, or null. *ppUseLock: the holder's use lock
     /// when the game asks for it to be held while the proc is used, else null
-    void* Acquire(nn::os::MutexType** ppUseLock);
+    Proc* Acquire(nn::os::MutexType** ppUseLock);
     /// The link released
     GUEST_REPLACE(event_release_link) void Release();
+    /// The proc of TakeProc under the holder's lock, null also when the holder's use lock would have to be held
+    Proc* TakeProcWithoutUse(Proc* pUser);
     /// The linked proc for pUser (null: the proc whose job this thread runs), or null. While procs' jobs run, only when
     /// the proc has no job in the step that runs or its order to pUser is set; *pNeedsUseLock is set when the holder's use
     /// lock must be held while it is used
-    GUEST_REPLACE(event_acquire_link) void* TakeProc(void* pUser, u8* pNeedsUseLock);
+    GUEST_REPLACE(event_acquire_link) Proc* TakeProc(Proc* pUser, u8* pNeedsUseLock);
 
 private:
     friend class ProcHandle;

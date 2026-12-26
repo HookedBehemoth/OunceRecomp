@@ -24,7 +24,7 @@ private:
     nn::os::MutexType* m_pMutex;
 };
 
-bool IsProcReady(const void* pProc) { return static_cast<const Proc*>(pProc)->state > 1; }
+bool IsProcReady(const Proc* pProc) { return pProc->state > 1; }
 
 /// One more or one less of each use's count: from 0 to 0x1fe and round again (0x1ff: not counted)
 void CountProcUses(u64& counts, u16 uses, bool isMore) {
@@ -48,7 +48,7 @@ void CountProcUses(u64& counts, u16 uses, bool isMore) {
 }
 
 /// The proc whose job the calling thread runs, or null
-void* GetJobProc(const gsys::ThreadSystem& system) {
+Proc* GetJobProc(const gsys::ThreadSystem& system) {
     const gsys::JobThreadIds* pJobs = system.pJobThreads;
     if (pJobs == nullptr) return nullptr;
     const auto* pThread =
@@ -61,18 +61,18 @@ void* GetJobProc(const gsys::ThreadSystem& system) {
 }
 
 /// Whether the target comes before the proc in the procs' orders (isBefore), or after it, at any distance
-bool IsProcOrderedOneWay(const gsys::ThreadSystem& system, const Proc& proc, const void* pTarget, bool isBefore) {
+bool IsProcOrderedOneWay(const gsys::ThreadSystem& system, const Proc& proc, const Proc* pTarget, bool isBefore) {
     for (u32 i = 0; i < proc.orders.count; ++i) {
         const gsys::ProcOrder& order = system.procOrders.get(proc.orders.Get(i));
         if ((isBefore ? order.pSecond : order.pFirst) != &proc) continue;
-        const void* pOther = isBefore ? order.pFirst : order.pSecond;
+        const Proc* pOther = isBefore ? order.pFirst : order.pSecond;
         if (pOther == nullptr) continue;
-        if (pOther == pTarget || IsProcOrderedOneWay(system, *static_cast<const Proc*>(pOther), pTarget, isBefore)) return true;
+        if (pOther == pTarget || IsProcOrderedOneWay(system, *pOther, pTarget, isBefore)) return true;
     }
     return false;
 }
 
-bool IsProcOrdered(const gsys::ThreadSystem& system, const Proc& proc, const void* pTarget) {
+bool IsProcOrdered(gsys::ThreadSystem& system, const Proc& proc, const Proc* pTarget) {
     const bool isLocked = !IsProcThread();
     if (isLocked) nn::os::LockMutex(&system.procOrderMutex);
     const bool isOrdered = IsProcOrderedOneWay(system, proc, pTarget, true) || IsProcOrderedOneWay(system, proc, pTarget, false);
@@ -82,8 +82,8 @@ bool IsProcOrdered(const gsys::ThreadSystem& system, const Proc& proc, const voi
 
 }  // namespace
 
-bool IsProcAlive(const void* pProc) {
-    return static_cast<u32>(static_cast<const Proc*>(pProc)->state - 7) >= 5;
+bool IsProcAlive(const Proc* pProc) {
+    return static_cast<u32>(pProc->state - 7) >= 5;
 }
 
 bool IsProcThread() {
@@ -106,6 +106,47 @@ bool IsProcThread() {
     return pJobs->extraThreadId == id;
 }
 
+bool IsProcOpen(const Proc& proc) {
+    gsys::ThreadSystem& system = *gsys::s_pThreadSystem;
+    const gsys::ProcStep step = system.procStep;
+    if (step.kind != gsys::ProcStepKind::Group || step.phase == gsys::ProcStep::None || step.group == gsys::ProcStep::None) return true;
+    const Proc* const pUser = GetJobProc(system);
+    if (pUser == nullptr) return false;
+    return pUser == &proc || proc.GetJob(step.phase, step.group) == nullptr ||
+           IsProcOrdered(system, *pUser, &proc);
+}
+
+Proc* GetOrderedAfter(const Proc& proc, u32 i) {
+    const gsys::ProcOrder& order = gsys::s_pThreadSystem->procOrders.get(proc.orders.Get(i));
+    return order.pFirst == &proc ? order.pSecond : nullptr;
+}
+
+ProcStateLock::ProcStateLock() : m_IsTaken(!IsProcThread()) {
+    if (m_IsTaken) nn::os::LockMutex(&gsys::s_pThreadSystem->procStateMutex);
+}
+ProcStateLock::~ProcStateLock() {
+    if (m_IsTaken) nn::os::UnlockMutex(&gsys::s_pThreadSystem->procStateMutex);
+}
+
+void QueueProcState(Proc& proc) {
+    gsys::ThreadSystem& system = *gsys::s_pThreadSystem;
+    nn::os::LockMutex(&system.procStateMutex);
+    const s32 list = system.procStateList;
+    const bool isQueued = NN_UTIL_HAS_ALL(proc.queueFlags, ProcQueueFlag::Queued);
+    const bool isSecond = NN_UTIL_HAS_ALL(proc.queueFlags, ProcQueueFlag::Second);
+    if (system.pStateProc != &proc && !(isQueued && isSecond == (list != 0))) {
+        if (isQueued) {
+            system.procStateLists[isSecond ? 1 : 0].erase(&proc);
+        } else if (isSecond) {
+            system.procStateLists[2].erase(&proc);
+        }
+        system.procStateLists[static_cast<u32>(list) < 2 ? list : 0].pushBack(&proc);
+        proc.queueFlags = (proc.queueFlags & ~ProcQueueFlag::Second) | ProcQueueFlag::Queued |
+                          (list != 0 ? ProcQueueFlag::Second : ProcQueueFlag::None);
+    }
+    nn::os::UnlockMutex(&system.procStateMutex);
+}
+
 bool ProcLink::IsAliveUnlocked() const {
     if (!IsSet() || pHolder->id != id) return false;
     return pHolder->pProc != nullptr && IsProcAlive(pHolder->pProc);
@@ -119,8 +160,7 @@ bool ProcLink::IsAlive() const {
 
 void ProcLink::Touch() const { const HolderLock lock(pHolder); }
 
-bool ProcLink::SetProc(void* pProc, u16 newUses) {
-    Proc* const pNew = static_cast<Proc*>(pProc);
+bool ProcLink::SetProc(Proc* pNew, u16 newUses) {
     if (pNew != nullptr && id == pNew->id && pHolder == pNew->pHolder && uses == newUses && (unk15 & 1) == 0) return IsAlive();
     if (IsSet()) Release();
     if (pNew == nullptr) return false;
@@ -167,8 +207,8 @@ void ProcLink::Release() {
     id = NoId;
 }
 
-void* ProcLink::TakeProc(void* pUser, u8* pNeedsUseLock) {
-    const gsys::ThreadSystem& system = *gsys::s_pThreadSystem;
+Proc* ProcLink::TakeProc(Proc* pUser, u8* pNeedsUseLock) {
+    gsys::ThreadSystem& system = *gsys::s_pThreadSystem;
     const gsys::ProcStep step = system.procStep;
     if (step.kind != gsys::ProcStepKind::Group && step.kind != gsys::ProcStepKind::Single) {
         const HolderLock lock(pHolder);
@@ -180,21 +220,29 @@ void* ProcLink::TakeProc(void* pUser, u8* pNeedsUseLock) {
     if (pUser == nullptr) pUser = GetJobProc(system);
     const HolderLock lock(pHolder);
     if (!IsAliveUnlocked()) return nullptr;
-    void* const pProc = pHolder->pProc;
+    Proc* const pProc = pHolder->pProc;
     if (pProc == pUser) return pProc;
     if (!IsProcReady(pProc)) return nullptr;
     const bool isGroup = step.kind == gsys::ProcStepKind::Group && step.phase != gsys::ProcStep::None && step.group != gsys::ProcStep::None;
-    if (!isGroup || static_cast<const Proc*>(pProc)->GetJob(step.phase, step.group) == nullptr) return pProc;
-    return pUser != nullptr && IsProcOrdered(system, *static_cast<const Proc*>(pUser), pProc) ? pProc : nullptr;
+    if (!isGroup || pProc->GetJob(step.phase, step.group) == nullptr) return pProc;
+    return pUser != nullptr && IsProcOrdered(system, *pUser, pProc) ? pProc : nullptr;
 }
 
-void* ProcLink::Acquire(nn::os::MutexType** ppUseLock) {
+Proc* ProcLink::TakeProcWithoutUse(Proc* pUser) {
+    if (!IsSet()) return nullptr;
+    const HolderLock lock(pHolder);
+    u8 needsUseLock = 0;
+    Proc* const pProc = TakeProc(pUser, &needsUseLock);
+    return needsUseLock == 0 ? pProc : nullptr;
+}
+
+Proc* ProcLink::Acquire(nn::os::MutexType** ppUseLock) {
     *ppUseLock = nullptr;
     const bool isLocked = !IsProcThread();
     ProcLinkHolder* pLocked = pHolder;
     if (isLocked) nn::os::LockMutex(&pLocked->mutex);
     u8 needsUseLock = 0;
-    void* pProc = TakeProc(nullptr, &needsUseLock);
+    Proc* pProc = TakeProc(nullptr, &needsUseLock);
     if (pProc != nullptr && (needsUseLock & 1) != 0) {
         if (isLocked) nn::os::UnlockMutex(&pLocked->mutex);
         ProcLinkHolder* pUser = pHolder;
@@ -212,7 +260,7 @@ ProcHandle::ProcHandle(const ProcLink& link, const void* pType) {
     if (!link.IsSet()) return;
     const HolderLock lock(link.pHolder);
     if (!link.IsAliveUnlocked()) return;
-    Proc* const pLinked = static_cast<Proc*>(link.pHolder->pProc)->Cast(pType);
+    Proc* const pLinked = link.pHolder->pProc->Cast(pType);
     if (pLinked == nullptr || pLinked->state < 2 || pLinked->state > 6) return;
     if (!IsProcThread()) {
         nn::os::AtomicRef<s32> count(pLinked->handleCount);

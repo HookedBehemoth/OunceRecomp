@@ -200,7 +200,7 @@ LinkStep FollowLink(ActorModelUnitA& unit) {
         }
         return {pLink, nullptr, false};
     }
-    const ActorFadeOwner* pProc = static_cast<const ActorFadeOwner*>(pHolder->pProc);
+    const ActorFadeOwner* pProc = reinterpret_cast<const ActorFadeOwner*>(pHolder->pProc);
     ActorModelUnitA* pNext = nullptr;
     if (pProc->pModelHolder != nullptr) {
         pNext = pProc->pModelHolder->pUnitA;
@@ -467,7 +467,7 @@ bool HasBodyMoved(const ActorModelUnitA& unit, const ActorUnitPhysics& physics, 
         if (!IsBodyStill(body)) return true;
         if (!isMain) return false;
         const nn::util::MatrixRowMajor4x3f m = GetActorMatrix(actor);
-        return !IsMatrixNearlyEqual(kMatrixStill, &body.transform, &m);
+        return !IsMatrixNearlyEqual(kMatrixStill, body.transform, m);
     }
     // the main body, tested by its anchor: one that is free (or none) asks for the transform's test
     bool isFree = true;
@@ -481,7 +481,7 @@ bool HasBodyMoved(const ActorModelUnitA& unit, const ActorUnitPhysics& physics, 
     if (!IsBodyStill(body)) return true;
     if (!isFree) return false;
     const nn::util::MatrixRowMajor4x3f m = GetActorMatrix(actor);
-    return !IsMatrixNearlyEqual(kMatrixStill, &body.transform, &m);
+    return !IsMatrixNearlyEqual(kMatrixStill, body.transform, m);
 }
 
 const ActorBodyGroup* GetGroup(const ActorUnitPhysics& physics, u32 index) {
@@ -503,7 +503,7 @@ u64 UpdateMotion(ActorModelUnitA& unit, u64 shownFlags, const ActorBody* pSingle
             moved = 1;
             if (IsBodyStill(*pSingle)) {
                 const nn::util::MatrixRowMajor4x3f m = GetActorMatrix(GetActor(unit));
-                moved = IsMatrixNearlyEqual(kMatrixStill, &pSingle->transform, &m) ? 0 : 1;
+                moved = IsMatrixNearlyEqual(kMatrixStill, pSingle->transform, m) ? 0 : 1;
             }
         } else {
             moved = nn::util::HasAny(bodyFlags, ActorBodyFlag::Lit);
@@ -702,7 +702,7 @@ made:
         bool isMoved = true;
         if (IsBodyStill(*pSingle)) {
             const nn::util::MatrixRowMajor4x3f m = GetActorMatrix(actor);
-            isMoved = !IsMatrixNearlyEqual(kMatrixStill, &pSingle->transform, &m);
+            isMoved = !IsMatrixNearlyEqual(kMatrixStill, pSingle->transform, m);
         }
         state = isMoved ? (static_cast<u64>(unit.flags) | UnitFlag::Moved) : (static_cast<u64>(unit.flags) & ~UnitFlag::Moved);
     }
@@ -1350,7 +1350,7 @@ void UpdateActorModelUnits(ActorModelUnitJob& job) {
         }
 
         nn::os::LockMutex(&job.mutex);
-        for (s32 i = 0; i < 3; ++i) AppendUnitList(&job.lists[i], &lists[i]);
+        for (s32 i = 0; i < 3; ++i) job.lists[i].append(lists[i]);
         for (const ActorUnitRank& local : ranks) {
             const s32 count = local.count < ActorUnitRank::Capacity ? local.count : ActorUnitRank::Capacity;
             for (s32 i = 0; i < count; ++i) {

@@ -403,6 +403,7 @@ nn_sources = files(
     'src/game/game_ActorModelGroup.cpp',
     'src/game/game_ActorTransformBlock.cpp',
     'src/game/game_ProcLink.cpp',
+    'src/game/game_ActorRequests.cpp',
     'src/game/game_WaterRipple.cpp',
     'src/game/game_ActorState.cpp',
     'src/game/game_GameDataExpression.cpp',
