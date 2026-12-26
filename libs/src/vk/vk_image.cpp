@@ -21,6 +21,9 @@
 #include "vk_image.h"
 #include "vk_TransientPool.h"
 #include "vk_Storage.h"
+#include "vk_Texture.h"
+#include "vk_TextureLayout.h"
+#include "vk_Assets.h"
 
 namespace vk {
 namespace {
@@ -478,18 +481,18 @@ Image* find_by_key(const vk::Texture* t) {   // (images_mu held)
 }
 }  // namespace
 
-Image* image_texture_created(const vk::Texture* t, const char* maker) {
-    if (t && t->GetTarget() == nvn::TextureTarget::TargetBuffer) {
+Image* TextureMade(const vk::Texture& t, const char* maker) {
+    if (t.GetTarget() == nvn::TextureTarget::TargetBuffer) {
         st_buffer_tex.fetch_add(1, std::memory_order_relaxed);
         return nullptr;
     }
     AssetRef a;
-    const bool asset = assets_created(t, a);   // (A-rt: the record its load named, kept for its serial)
+    const bool asset = assets_created(&t, a);   // (A-rt: the record its load named, kept for its serial)
     if (asset && !a.rec && !a.plain)
-        host::Fatal("the store has no record of a texture that the game loaded: %#llx %ux%u NVN format %#x, made by %s: %s", (unsigned long long)t->GetGpuAddress(),
-                  t->GetShape().width, t->GetShape().height, (int)t->GetFormat(), maker, a.why);
+        host::Fatal("the store has no record of a texture that the game loaded: %#llx %ux%u NVN format %#x, made by %s: %s", (unsigned long long)t.GetGpuAddress(),
+                  t.GetShape().width, t.GetShape().height, (int)t.GetFormat(), maker, a.why);
     std::unique_lock lk(images_mu);
-    Image* im = get(t);
+    Image* im = get(&t);
     if (!im) return nullptr;
     im->refs++;
     if (im->pooled) claim(im, "initialized");   // (a texture over that storage now: the range is its image's)
@@ -545,7 +548,7 @@ void claim(Image* im, const char* how) {
 }
 }  // namespace
 
-void image_pool_range(uint64_t lo, uint64_t hi) {
+void SetTransientRange(uint64_t lo, uint64_t hi) {
     std::unique_lock lk(images_mu);
     if (pool.on.load(std::memory_order_relaxed))
         host::Fatal("a second range for the transient targets, %#llx..%#llx", (unsigned long long)lo, (unsigned long long)hi);
@@ -573,13 +576,13 @@ void image_pool_range(uint64_t lo, uint64_t hi) {
          (unsigned long long)(vk::kTransientBlock >> 20));
 }
 
-void image_pool_slot(uint64_t gpu, uint64_t cap) {
+void SetTransientPlace(uint64_t gpu, uint64_t cap) {
     if (!pool.on.load(std::memory_order_acquire) || gpu < pool.lo || gpu >= pool.hi) return;
     std::unique_lock lk(images_mu);
     pool.caps[gpu] = cap;
 }
 
-uint64_t image_need(const vk::TextureShape& d, uint64_t* align) {
+uint64_t MeasureImage(const vk::TextureShape& d, uint64_t* align) {
     if (align) *align = 0;
     if (!dev.device || d.target == nvn::TextureTarget::TargetBuffer) return 0;
     const FormatInfo fi = vk_format(d.format);
@@ -610,8 +613,8 @@ uint64_t image_need(const vk::TextureShape& d, uint64_t* align) {
     return it->second.first;
 }
 
-void image_target_given(const vk::Texture* t) {
-    Image* const im = t->GetImage();
+void TargetGiven(const vk::Texture& t) {
+    Image* const im = t.GetImage();
     if (!im || !im->pooled) return;
     st_pool_given.fetch_add(1, std::memory_order_relaxed);
     if (im->owner.load(std::memory_order_relaxed)) return void(im->claimed.store(present_count(), std::memory_order_relaxed));
@@ -623,12 +626,12 @@ void image_target_given(const vk::Texture* t) {
 bool image_stale(const Image* im) { return im && im->pooled && !im->owner.load(std::memory_order_relaxed); }
 void image_stale_bound() { st_pool_stale_bound.fetch_add(1, std::memory_order_relaxed); }
 
-void image_texture_released(const vk::Texture* t) {
-    if (Image* im = t->GetImage()) {
+void TextureEnded(const vk::Texture& t) {
+    if (Image* im = t.GetImage()) {
         std::unique_lock lk(images_mu);
-        give_back(im, t);
+        give_back(im, &t);
     }
-    assets_released(t);
+    assets_released(&t);
 }
 
 void image_hold(Image* im) {
@@ -694,13 +697,13 @@ VkComponentMapping image_swizzle(const Image* im, VkComponentMapping g) {
             one(g.a, VK_COMPONENT_SWIZZLE_A)};
 }
 
-void image_texture_cached(const vk::Texture* t, bool cached) {
-    Image* im = t->GetImage();
+void TextureCached(const vk::Texture& t, bool cached) {
+    Image* im = t.GetImage();
     if (!im) return;
     std::unique_lock lk(images_mu);
     im->cached_refs += cached ? 1 : -1;
     if (im->cached_refs < 0)
-        host::Fatal("image #%u leaves the texture cache more often than it came into it, by texture %llu", im->id, (unsigned long long)t->GetSerial());
+        host::Fatal("image #%u leaves the texture cache more often than it came into it, by texture %llu", im->id, (unsigned long long)t.GetSerial());
 }
 
 void image_key_describe(const vk::Texture* t, char* out, size_t cap) {   // (why a texture's image is what it is, for logs)
@@ -823,9 +826,15 @@ bool image_sub(const vk::Texture* t, const vk::TextureView* v, const nn::gfx::Co
     return true;
 }
 
-void image_write_texels(const vk::Texture* t, unsigned level, unsigned layer0, const nn::gfx::CopyRegion* r, const uint8_t* src,
-                        uint64_t row, uint64_t img) {
-    image_upload_region(t, level, layer0, *r, src, row, img, W_TEXELS);
+void WriteTexels(const vk::Texture* t, const vk::TextureView* v, const nn::gfx::CopyRegion& region, const uint8_t* src) {
+    if (v != nullptr && v->HasFormat() && v->GetFormat() != t->GetFormat()) {
+        host::Fatal("texels written to texture %#llx through a view of format %#x (its own: %#x)", (unsigned long long)t->GetGpuAddress(),
+                  (unsigned)v->GetFormat(), (int)t->GetFormat());
+    }
+    const FormatBlock block = GetFormatBlock(t->GetFormat());
+    const uint64_t row = (uint64_t)((region.width > 0 ? region.width : 0) + block.width - 1) / block.width * (uint64_t)block.bytes;
+    const uint64_t rows = (uint64_t)((region.height > 0 ? region.height : 0) + block.height - 1) / block.height;
+    image_upload_region(t, v != nullptr ? v->GetFirstLevel() : 0, v != nullptr ? v->GetFirstLayer() : 0, region, src, row, row * rows, W_TEXELS);
     st_texels.fetch_add(1, std::memory_order_relaxed);
 }
 

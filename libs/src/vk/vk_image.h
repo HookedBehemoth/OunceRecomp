@@ -91,22 +91,9 @@ struct Image {
 };
 enum : uint8_t { W_ATTACHMENT = 1, W_COPY = 2, W_TEXELS = 4, W_CLEAR = 8, W_STORE = 16, W_TERRAIN = 32 };
 
-/// The image of a texture that is made, with a count for it (null: a buffer texture); the count goes with the
-/// texture's end
-Image* image_texture_created(const vk::Texture* t, const char* maker);
-void image_texture_released(const vk::Texture* t);
-/// (the transient pool) The host names the pool's range of storage addresses, once (vk::SetTransientRange)
-void image_pool_range(uint64_t lo, uint64_t hi);
-/// The bytes of the slot at storage address gpu, for the texture initialized there next (vk::SetTransientPlace)
-void image_pool_slot(uint64_t gpu, uint64_t cap);
-/// What an image of a texture of this description needs in the pool: bytes and alignment (0: no image of it)
-uint64_t image_need(const vk::TextureShape& d, uint64_t* align);
-/// The game's allocator gave the target t out (vk::TargetGiven): its image claims its range if it is not the owner
-void image_target_given(const vk::Texture* t);
 /// (diagnosis: 1 an image in the pool that is not its range's owner: its content is another target's)
 bool image_stale(const Image* im);
 void image_stale_bound();   // (a draw bound one: counted for the pool's line)
-void image_texture_cached(const vk::Texture* t, bool cached);   // agl's LRU cache: counted on the image
 /// The image of an NVN texture (null: a buffer texture or none made)
 Image* image_find(const vk::Texture* t);
 /// (logs) what t's image is keyed by: its kind and its asset link
@@ -122,10 +109,7 @@ nvn::Format image_view_format(const vk::Texture* t, const vk::TextureView* v);
 /// A sampled view's format for an ASTC NVN format: the image's own (the store's BC7, BC5 for a normal map, or an older
 /// store's choice), in its sRGB or UNORM twin as the NVN format says
 VkFormat image_astc_view_format(const Image* im, nvn::Format nvn_format);
-/// WriteTexels: the linear texels copied into the image at the call (the calling thread's upload, sent at once)
-void image_write_texels(const vk::Texture* t, unsigned level, unsigned layer0, const nn::gfx::CopyRegion* r, const uint8_t* src,
-                        uint64_t row, uint64_t img);
-/// The same for the texels of a terrain tile (W_TERRAIN: vk::UploadTexels)
+/// The texels of a terrain tile (W_TERRAIN: vk::UploadTexels), and of WriteTexels
 void image_upload_region(const vk::Texture* t, unsigned level, unsigned layer0, const nn::gfx::CopyRegion& r, const uint8_t* src,
                          uint64_t row, uint64_t img, uint8_t source);
 /// A view's swizzle on an image: the guest's (R..A, ZERO, ONE as VkComponentSwizzle) composed with an asset
