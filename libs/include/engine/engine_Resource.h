@@ -1501,8 +1501,8 @@ GUEST_REPLACE(resource_pack_load) PackResource* LoadPackResource(Handle& handle,
 GUEST_CALL(job_queue_move_job) void MoveJob(engine::JobQueue* pQueue, engine::Job* pJob, u8 priority);
 /// Whether the path is left out of the pack (f_836decd0)
 GUEST_CALL(res_pack_skip_check) void CheckPackSkip(void* pUnk50, PackSkip* pSkip, const sead::SafeString* pPath);
-/// The pack's name (f_836d7e80); false: none
-GUEST_CALL(resource_handle_extension_get) bool GetPackExtension(sead::SafeString* pName, const Handle* pPack);
+/// The pack's extension (f_836d7e80); false: none
+GUEST_CALL(resource_handle_extension_get) bool GetPackExtension(sead::SafeString* pExtension, const Handle* pPack);
 /// The path of the file in the pack (f_836dcb50)
 GUEST_CALL(res_pack_path_make) void MakePackPath(ResourceMgr* pMgr, PathBuffer* pPath, const sead::SafeString* pPackName);
 /// The factory as the resource factory class (its class check, Factory::CastTo, against the class's description), or
