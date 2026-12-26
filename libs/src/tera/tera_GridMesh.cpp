@@ -35,62 +35,9 @@ f32 DivInt(f32 a, f32 b) {
     return (r != r) ? std::numeric_limits<f32>::quiet_NaN() : r;
 }
 
-bool StrEqual(const char* a, const char* b) {
-    while (*a && *a == *b) {
-        ++a;
-        ++b;
-    }
-    return *a == *b;
-}
-
 }  // namespace
 
 // ---- Grid Mesh ----
-
-u32 GridIndexCount(u32 cellsX, u32 cellsY, u32 flags) {
-    const u32 w = cellsX + 1u;
-    const u32 h = cellsY + 1u;
-    const u32 hi = w > h ? w : h;
-    const u32 lo = w < h ? w : h;
-    const u32 runs = hi - 1u;
-    if (runs == 0) return 4;
-    u32 chunk = (flags & kChunked) ? kChunk : lo;
-    const u32 last = lo - 1u;
-    u32 start = 0;
-    u32 count = 0;
-    do {
-        u32 span = start + chunk;
-        span = span > last ? lo - start : chunk;
-        const bool first = start == 0;
-        const u32 joint = first ? 4u : 6u;
-        chunk -= first ? 1u : 0u;
-        u32 body = span > 1u ? (span << 1) - 2u : 0u;
-        body += joint;
-        const u32 lead = count == 0 ? 0xfffffffeu : 0u;
-        start = start > 1u ? start : 1u;
-        count = body * runs + (lead + count);
-        start = chunk + start;
-    } while (start <= last);
-    return count;
-}
-
-void GridMeshInit(GridMesh* m, u64 vertexStream, IndexBuffer* indexStream, u32 grid, u32* vertexCounter, u32* indexCounter) {
-    const u32 w = static_cast<u32>(kGridDims[grid][0]);
-    const u32 h = static_cast<u32>(kGridDims[grid][1]);
-    m->unk_18 = 0;
-    m->vertex_stream = vertexStream;
-    m->indices = indexStream;
-    m->first_index = *indexCounter;
-    m->cells_x = w - 1u;
-    m->cells_y = h - 1u;
-    m->base_vertex = *vertexCounter;
-    m->vertex_count = h * w;
-    m->flags = kInitFlags;
-    m->index_count = GridIndexCount(m->cells_x, m->cells_y, m->flags);
-    m->flags |= kPlaced;
-    *vertexCounter += m->vertex_count;
-    *indexCounter += m->index_count;
-}
 
 void GridWriteVertices(u8* dst, u32 offU, u32 offV, u32 stride, u32 divU, u32 divV, u32 x0, u32 x1, u32 y0, u32 y1,
                        u32 chunk) {
@@ -337,44 +284,6 @@ void GridMesh::BeginPrimitiveRestart(agl::DrawHolder& holder) const {
 }
 void GridMesh::EndPrimitiveRestart(agl::DrawHolder& holder) const {
     nn::gfx::CommandBuffer(holder.pCommands).SetPrimitiveRestart(false, 0);
-}
-
-RenderType RenderTypeOption(const char* modelName, const char* shapeName, u32* bit) {
-    *bit = 0;
-    if (!StrEqual(modelName, "TeraTerrain")) return RenderType::kNone;
-    struct Entry {
-        const char* name;
-        u32 bit;
-        RenderType type;
-    };
-    static constexpr Entry kShapes[] = {
-        {"NormalNear", 0x1, RenderType::kNormal},
-        {"NormalMiddle", 0x2, RenderType::kNormal},
-        {"NormalFar", 0x4, RenderType::kNormal},
-        {"DegeneracyX", 0x8, RenderType::kHiatusX},
-        {"DegeneracyY", 0x10, RenderType::kHiatusY},
-    };
-    for (const Entry& en : kShapes) {
-        if (StrEqual(shapeName, en.name)) {
-            *bit = en.bit;
-            return en.type;
-        }
-    }
-    return RenderType::kNone;
-}
-
-const char* RenderTypeValue(RenderType t) {
-    switch (t) {
-        case RenderType::kNormal:
-            return "tera_render_normal";
-        case RenderType::kHiatusX:
-            return "tera_render_hiatus_x";
-        case RenderType::kHiatusY:
-            return "tera_render_hiatus_y";
-        case RenderType::kNone:
-            break;
-    }
-    return nullptr;
 }
 
 }  // namespace tera

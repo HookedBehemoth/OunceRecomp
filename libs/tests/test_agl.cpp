@@ -146,14 +146,6 @@ void TestViewFrustumCluster() {
     NN_TEST_CHECK(zEmpty == 1);
     NN_TEST_CHECK(emptyHeader.sizeY == 1u && emptyHeader.sizeX == 1u);
 
-    nn::util::MatrixRowMajor4x3f viewMtx{};
-    viewMtx.m[0][0] = 1.0f;
-    viewMtx.m[1][1] = 1.0f;
-    viewMtx.m[2][2] = 1.0f;
-    agl::ViewFrustumClusterUbo ubo{};
-    agl::WriteViewFrustumClusterUbo(header, viewMtx, lanes, in.types, ubo);
-    NN_TEST_NEAR(ubo.viewMatrix.m[0][0], 1.0f, 1e-6f);
-    NN_TEST_CHECK(ubo.envObjNumArray[1] == 5u);
 }
 
 void TestDisplayFrameAndWindow() {

@@ -5,24 +5,6 @@
 
 namespace agl {
 
-bool DrawContext::SetGeometryMode(const ShapeResource& shape) {
-    const u8 mode = shape.geometryMode;
-    const u8 last = geometryMode;
-    if (mode != last) {
-        geometryMode = mode;
-        const u32 f = flags;
-        if (mode == GeometryMode::kMode1 || (f & ContextFlag::kGeometryMode1) != 0) {
-            flags = (f & ~ContextFlag::kGeometryMode1) |
-                    (mode == GeometryMode::kMode1 ? ContextFlag::kGeometryMode1 : 0u);
-        }
-    }
-    return mode != last;
-}
-
-bool SetGeometryMode(DrawContext& ctx, const ShapeResource& shape) {
-    return ctx.SetGeometryMode(shape);
-}
-
 nn::gfx::ShaderStage ToGfxShaderStage(agl::ShaderStage stage) {
     switch (stage) {
         case agl::ShaderStage::Vertex:

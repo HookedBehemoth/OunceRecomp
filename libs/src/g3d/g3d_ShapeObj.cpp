@@ -560,49 +560,4 @@ void WriteShapeUnitRow(ShapeUnit& unit, const ShapeMemberTable& table, s32 row, 
 
 // ---- ResMesh / Shape draw state ---------------------------------------------
 
-void ResMesh::SetDrawState(const ResShapeMaterial& material) {
-    const GeometryModeSource* pProgram = slots[0].pProgram;
-
-    geometryMode = ShapeGeometryMode_None;
-    if (pProgram != nullptr && pProgram->pOwner != nullptr && pProgram->pOwner->pBytes != nullptr) {
-        const GeometryModeBytes* pBytes = pProgram->pOwner->pBytes;
-        if (pBytes->unk06 != GeometryModeBytes::None) {
-            geometryMode = ShapeGeometryMode_FromByte6;
-        } else if (pBytes->unk07 != GeometryModeBytes::None) {
-            geometryMode = ShapeGeometryMode_FromByte7;
-        }
-    }
-
-    if (material.programCount >= 1 && material.ppPrograms != nullptr && material.ppPrograms[0] != nullptr) {
-        const u32 kind = material.ppPrograms[0]->meshKindWord;
-        meshKind = static_cast<MeshKind>(kind < ResMaterialProgram::MeshKindLimit ? kind : 0u);
-    }
-
-    if (handle != NoHandle) ReleaseShapeHandle(&handle);
-    handle = NoHandle;
-
-    u32 geometry = ShapeStateKey::GeometryNone;
-    if (geometryMode == ShapeGeometryMode_FromByte6) {
-        geometry = 0;
-    } else if (geometryMode == ShapeGeometryMode_FromByte7) {
-        geometry = ShapeStateKey::GeometryFromByte7;
-    }
-    u32 materialBits = (material.unk15a & ResShapeMaterial::Unk15aMask) == 1u ? 0u : ShapeStateKey::Material15a;
-    if ((material.unk158 & ResShapeMaterial::Unk158Mask) == 1u) {
-        materialBits += ShapeStateKey::Material158;
-    }
-    const u32 key = (materialBits | geometry) << ShapeStateKey::ModeShift;
-
-    for (s32 i = 0; i < SlotCount; ++i) {
-        ShapeStateSlot& s = slots[i];
-        s.stateKey = key;
-        if (s.pProgram == nullptr) continue;
-
-        const u64 objectAddress = reinterpret_cast<uptr>(s.pProgramObject);
-        const u32 programHash = ~nn::util::UpdateCrc32c(nn::util::Crc32InitialValue, objectAddress);
-        s.stateKey = key | ((programHash & ShapeStateKey::ProgramHashMask) << ShapeStateKey::ProgramHashShift) |
-                     (nameHash & ShapeStateKey::NameHashMask);
-    }
-}
-
 }  // namespace nn::g3d

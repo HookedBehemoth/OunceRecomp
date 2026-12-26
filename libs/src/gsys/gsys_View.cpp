@@ -14,38 +14,6 @@
 
 namespace gsys {
 
-void InitSceneClocks(SceneClocks& clocks) {
-    for (SceneClock& c : clocks.clocks) {
-        c.period = 120.0f;
-        c.time = 0.0f;
-    }
-}
-
-void SetDefaultSceneClockPeriods(SceneClocks& clocks) {
-    clocks.clocks[0].period = 600.0f;
-    clocks.clocks[1].period = 3600.0f;
-    clocks.clocks[2].period = 216000.0f;
-}
-
-bool SetSceneClockScale(SceneClocks& clocks, u8 gateByte, u32 pauseFlag) {
-    if (((gateByte >> ResolutionUpdateGateBit) & 1u) == 0) return false;
-    clocks.timeScale = (pauseFlag & TimeStopFlag) != 0 ? 0.0f : 1.0f;
-    clocks.flags |= SceneClockFlag::kScaleSet;
-    return true;
-}
-
-void AdvanceSceneClocks(SceneClocks& clocks, f32 frameStep) {
-    const bool stopped = (clocks.flags & SceneClockFlag::kStopStep) != 0 &&
-                         ((clocks.flags3b18 >> SceneClockFlag::kStopStepOverrideBit) & 1u) == 0;
-    const f32 scale = stopped ? 0.0f : clocks.timeScale;
-    const f32 step = frameStep * scale;
-    clocks.frameStep = step;
-    for (SceneClock& c : clocks.clocks) c.Advance(step);
-    clocks.stepCopy35c0 = step;
-    clocks.stepCopyD10 = step;
-    clocks.stepCopy1b30 = step;
-}
-
 void CopyBlockMembers(const agl::UniformBlock& src, const agl::UniformBlock& dst, const BlockMemberCopyArgs& args) {
     using Args = BlockMemberCopyArgs;
     u32 dstCopy = args.dstCopy == Args::CurrentCopy ? args.srcCopy : args.dstCopy;
@@ -62,31 +30,10 @@ void CopyBlockMembers(const agl::UniformBlock& src, const agl::UniformBlock& dst
     std::memcpy(pDst + dst.GetLayout()->pMembers[args.dstFirst].offset, pSrc + first.offset, static_cast<usize>(size));
 }
 
-void WriteViewBlockClocks(const agl::UniformBlock& block, const SceneClocks& clocks, u32 frameCounter) {
-    if (block.GetCpuAddress() == nullptr) return;
-    const f32 phases[4] = {
-        clocks.clocks[0].time / clocks.clocks[0].period,
-        clocks.clocks[1].time / clocks.clocks[1].period,
-        clocks.clocks[2].time / clocks.clocks[2].period,
-        clocks.clocks[3].time / clocks.clocks[3].period,
-    };
-    nn::util::CopyMemory(block.GetCpuAddress() + block.GetLayout()->pMembers[ViewBlockClockMember].offset, phases,
-                         sizeof(phases));
-    const u64 frame = frameCounter;
-    nn::util::CopyMemory(block.GetCpuAddress() + block.GetLayout()->pMembers[ViewBlockFrameMember].offset, &frame,
-                         sizeof(frame));
-}
-
 void CopyViewClocks(const agl::UniformBlock& mainBlock, const agl::UniformBlock& viewBlock) {
     BlockMemberCopyArgs args;
     args.srcFirst = args.srcLast = args.dstFirst = ViewBlockClockMember;
     CopyBlockMembers(mainBlock, viewBlock, args);
-}
-
-void UpdateViewPoolClocks(const RenderViewCamera* pCameras, s32 cameraCount, u32 view) {
-    if (view == 0) return;
-    const u32 index = view < static_cast<u32>(cameraCount) ? view : 0;
-    CopyViewClocks(pCameras[0].viewBlock, pCameras[index].viewBlock);
 }
 
 void WriteViewCameraDepthGrid(const agl::UniformBlock& block,

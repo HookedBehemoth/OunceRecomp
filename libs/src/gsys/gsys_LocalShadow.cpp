@@ -211,10 +211,6 @@ void LocalShadowLight::AddCasterBounds(const ModelGroup& group) {
     });
 }
 
-void LocalShadowLight::SetCameraFrustumBounds(const LocalShadowCameraRecord& camera) {
-    CalcCameraFrustumBounds(&casterBounds, camera, camera.nearZ, 30.0f, camera.fovy, camera.aspect);
-}
-
 void LocalShadowLight::UpdateSources(const LocalShadowManager& manager, const LocalShadowSourceFrame& frame) {
     // The camera's position, negated (R^T t of its view)
     const auto& m = frame.cameraView.m;
@@ -351,110 +347,6 @@ void LocalShadowLight::UpdateSources(const LocalShadowManager& manager, const Lo
     } else {
         minDepth = length;
     }
-}
-
-// ---- the pass ----------------------------------------------------------------------------------------------------
-
-namespace {
-
-constexpr u16 kTargetKindFullHeight = 3;
-constexpr u32 kPassBarrierBits = 0x92;
-constexpr u32 kPassBarrierBitsExtended = 0x192;   // with GetGraphicsSystemFlags() bit 1
-
-}  // namespace
-
-LocalShadowFrameRect CalcLocalShadowFrameRect(const LocalShadowTargetWords& target) {
-    const u32 shift = target.mipShift & 31u;
-    const u32 mipWidth = static_cast<u32>(target.width) >> shift;
-    const u32 mipHeight = static_cast<u32>(target.height) >> shift;
-    const u32 width = mipWidth > 1 ? mipWidth : 1;
-    const u32 minHeight = target.kind == kTargetKindFullHeight ? target.height : 1u;
-    const u32 height = minHeight > mipHeight ? minHeight : mipHeight;
-    LocalShadowFrameRect rect;
-    rect.virtualWidth = static_cast<f32>(width);
-    rect.virtualHeight = static_cast<f32>(height);
-    rect.viewport = {0.0f, 0.0f, rect.virtualWidth, rect.virtualHeight};
-    return rect;
-}
-
-LocalShadowEndRect CalcLocalShadowEndRect(const LocalShadowFrameRect& rect, sead::DeviceRotation rotation) {
-    const f32 width = rect.virtualWidth, height = rect.virtualHeight;
-    // The device rectangle (x and y swapped for rotations 1 and 2; empty past 5)
-    const u32 r = static_cast<u32>(rotation);
-    f32 x0 = FLT_MAX, y0 = FLT_MAX, x1 = -FLT_MAX, y1 = -FLT_MAX;
-    if (r == 1 || r == 2) {
-        x0 = height > 0.0f ? 0.0f : height, x1 = height > 0.0f ? height : 0.0f;
-        y0 = width > 0.0f ? 0.0f : width, y1 = width > 0.0f ? width : 0.0f;
-    } else if (r <= 5) {
-        x0 = width > 0.0f ? 0.0f : width, x1 = width > 0.0f ? width : 0.0f;
-        y0 = height > 0.0f ? 0.0f : height, y1 = height > 0.0f ? height : 0.0f;
-    }
-    // Its origin by the rotation (mirrored along the flipped axes)
-    f32 originY, originX;
-    switch (rotation) {
-    case sead::DeviceRotation::kRot90: originY = height - x1, originX = y0; break;
-    case sead::DeviceRotation::kRot270: originX = width - y1, originY = x0; break;
-    case sead::DeviceRotation::kRot180: originX = width - x1, originY = height - y1; break;
-    case sead::DeviceRotation::kFlipX: originX = width - x1, originY = y0; break;
-    case sead::DeviceRotation::kFlipY: originY = height - y1, originX = x0; break;
-    default: originY = y0, originX = x0; break;
-    }
-    const bool swapped = r == 1 || r == 2;
-    const f32 extentY = swapped ? x1 - x0 : y1 - y0;
-    const f32 extentX = swapped ? y1 - y0 : x1 - x0;
-    // Into the viewport (y from its top)
-    const nn::util::Float4& vp = rect.viewport;
-    const f32 vpWidth = vp.z - vp.x, vpHeight = vp.w - vp.y;
-    const f32 left = vpWidth * originX / width + vp.x;
-    const f32 bottom = (vp.w - vp.y * 2.0f) - vpHeight * originY / height;
-    const f32 right = left + vpWidth * extentX / width;
-    const f32 top = bottom - vpHeight * extentY / height;
-    LocalShadowEndRect out;
-    out.x = static_cast<s32>(left);
-    out.y = static_cast<s32>(top);
-    const f32 pixelWidth = right - static_cast<f32>(out.x), pixelHeight = bottom - static_cast<f32>(out.y);
-    out.width = pixelWidth > 0.0f ? static_cast<u32>(pixelWidth) : 0u;   // (a negative extent is empty)
-    out.height = pixelHeight > 0.0f ? static_cast<u32>(pixelHeight) : 0u;
-    return out;
-}
-
-/// The pass view's texture table slot the casters' views take (meaning U)
-constexpr s32 kPassViewTexture = 25;
-
-void LocalShadowManager::DrawShadows(agl::JobHolder* pHolder, const LocalShadowEntryInputs& in) {
-    if (!in.rendererPresent || in.rendererState != 1) return;
-    if (NN_UTIL_HAS_ANY(flags, LocalManagerFlag::kOff)) return;
-
-    // The casters' views take the pass view's word and their system texture tables
-    for (u32 i = 0; i < passListCount; i++) {
-        RmViewRecord* pView = pPassList[i].pView;
-        pView->SetTexture(kPassViewTexture, in.pView->pTextures[kPassViewTexture]);
-        WritePassSystemTextureTable(pView, 0);
-    }
-
-    nn::os::LockMutex(&mutex);
-    LocalShadowTargets targets;
-    const LocalShadowTargetWords target = SetupLocalShadowTargets(&targets, in);
-    const LocalShadowFrameRect rect = CalcLocalShadowFrameRect(target);
-    SetupLocalShadowFrameBuffer(&targets, in, rect);
-
-    for (s32 i = 0; i < activeLightCount; i++) DrawLight(*ppActiveLights[i], pHolder, in, &targets);
-
-    const LocalShadowEndRect end = CalcLocalShadowEndRect(rect, agl::s_ViewportMode);
-    ShadowCommandBufferSetScissor(pHolder->commandBuffer, end.x, end.y, end.width, end.height);
-    ShadowCommandBufferSetViewport(pHolder->commandBuffer, end.x, end.y, end.width, end.height);
-    ShadowCommandBufferSetDepthRange(pHolder->commandBuffer, 0.0f, 1.0f);
-    PushLocalShadowFrameBuffer(&targets, pHolder);
-    SetLocalShadowRenderTargets(&targets, pHolder);
-    if (IsLocalShadowVfxPending()) DrawLocalShadowVfx(&targets, pHolder, in, rect);
-    PopLocalShadowFrameBuffer(&targets, pHolder);
-    if ((in.callFlags & 1) != 0 && NN_UTIL_HAS_ANY(flags, LocalManagerFlag::kPostPass)) {
-        DrawLocalShadowPostPass(*this, pHolder, &targets, in);
-    }
-    const u32 bits = (GetGraphicsSystemFlags() & 2) != 0 ? kPassBarrierBitsExtended : kPassBarrierBits;
-    pHolder->commandBuffer.Barrier(bits);
-    ReleaseLocalShadowTargets(&targets);
-    nn::os::UnlockMutex(&mutex);
 }
 
 }  // namespace gsys

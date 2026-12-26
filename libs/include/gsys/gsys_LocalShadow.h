@@ -282,8 +282,6 @@ struct GUEST_CLASS(vt_local_shadow_light) LocalShadowLight {
     void AddCasterBounds(const CasterModelBounds& model);
     /// The models of one caster list in order.
     void AddCasterBounds(const ModelGroup& group);
-    /// Light types kNoJitter and kCameraFrustum: the casters' bounds are the main camera's frustum to 30.0.
-    void SetCameraFrustumBounds(const LocalShadowCameraRecord& camera);
     /// After the box: the distance fade (the focus position's xz distance to the bounds' centre), the direction D
     /// (the sun's, the dungeon's from the actor's local z, -local y, the intensity blend's or the wind's, the
     /// manager's override, directionSet or straight down), the blend intensity, the AO fade above the camera and the
@@ -635,20 +633,11 @@ struct LocalShadowManager {
     /// The light's depth map from its casters, unless it is still good
     void DrawLightMap(agl::DrawHolder& holder, const LocalShadowLightSlot& slot);
 
-    /// The local depth shadows' pass (LocalDepthShadow::drawDepth), on hr's own steps: with a renderer in state 1 and not kOff, the
-    /// casters' views take the pass view's word and their system texture tables, then under the mutex the targets
-    /// and the frame buffer are set up, each light of the list draws (DrawLight), and the pass ends: the scissor,
-    /// viewport and depth range, the render targets, the vfx draw when pending, the frame buffer pop, the post pass
-    /// (call flag bit 0 and kPostPass), a barrier and the targets' release.
-    void DrawShadows(agl::JobHolder* pHolder, const LocalShadowEntryInputs& in);
-    /// One light of the pass's list: its depth map from its casters and its resolve onto the mask (engine function,
-    /// not ported yet).
     /// The casters' per-shape depth bias (the casters key's draw delegate: draw_bias_per_shape)
     void DrawBiasPerShape(const PassShapeDraw& draw);
     /// The same of the stored maps (f_806ae3a0)
     GUEST_REPLACE() void DrawStaticBiasPerShape(const PassShapeDraw& draw);
-    void DrawLight(const LocalShadowLightSlot& slot, agl::JobHolder* pHolder, const LocalShadowEntryInputs& in,
-                   LocalShadowTargets* pTargets);
+
 
     /// The model's light caster shapes into its light's pass list (gsys::ModelManagerLink::SubmitShadowListsOwn's light
     /// part): the model's light (its slot by ModelInfo::localShadowLight, its pass list by the index over
@@ -688,94 +677,6 @@ private:
 };
 
 // ---- per-frame inputs and the resolve's blocks -------------------------------------------------------------------
-
-/// The mask target words the pass entry takes the viewport size from
-struct LocalShadowTargetWords {
-    u16 width = 0;       // +0x40 of the target info
-    u16 height = 0;      // +0x42
-    u16 kind = 0;        // +0x4a: 3 takes the height unshifted
-    u8 mipShift = 0;     // 0 after the object's init
-};
-
-/// The frame buffer object's rectangle
-struct LocalShadowFrameRect {
-    f32 virtualWidth = 0.0f;
-    f32 virtualHeight = 0.0f;
-    nn::util::Float4 viewport = {};   // min x, min y, max x, max y
-};
-
-/// The main camera's values the resolve block reads
-struct LocalShadowMainCamera {
-    nn::util::MatrixRowMajor4x3f invView = {};  // the camera's world matrix
-    nn::util::MatrixRowMajor4x3f view = {};     // the camera's view matrix
-    nn::util::MatrixRowMajor4x4f projection = {};   // the camera's projection matrix (updated by the caller)
-    f32 nearZ = 0.0f;
-    f32 farZ = 0.0f;
-    f32 fovy = 0.0f;
-    f32 aspect = 0.0f;
-};
-
-/// The engine's words the casters' pass key carries (addresses of engine objects, compared by the job records)
-struct LocalShadowPassKeyWords {
-    u64 viewportVtable = 0;           // agl::Viewport's (the key's viewport)
-};
-
-/// The pass's inputs besides the manager and the holder
-struct LocalShadowEntryInputs {
-    bool rendererPresent = false;     // the pass runs only with a renderer
-    u8 rendererState = 0;             // the pass runs only when 1
-    s32 rendererVariant = 0;          // 1 selects the second mask and record (meaning U)
-    RmViewRecord* pView = nullptr;     // the pass's view element (+8 the view index); its passWord goes to the casters'
-                                      // views
-    u32 callFlags = 0;                // bit 0 allows the post pass
-    const LocalShadowMainCamera* pCamera = nullptr;   // the main camera (the resolve block)
-    LocalShadowPassKeyWords passKey = {};
-};
-
-/// The pass's frame objects (the engine's stack objects: the mask and depth target views, the mask texture and the
-/// frame buffer over them), set up, used and released by the engine functions below.
-struct LocalShadowTargets {
-    u8 storage[0x400] = {};
-};
-
-/// The scissor / viewport rectangle the pass ends with (x, y, width, height in pixels)
-struct LocalShadowEndRect {
-    s32 x = 0, y = 0;
-    u32 width = 0, height = 0;
-};
-
-/// The frame buffer's virtual size and viewport from the mask target: the target's size at its mip (at least 1; a
-/// kind 3 target keeps its full height).
-LocalShadowFrameRect CalcLocalShadowFrameRect(const LocalShadowTargetWords& target);
-/// The pass's closing scissor / viewport: the frame buffer's viewport by the device rotation (x and y swapped for
-/// rotations 1 and 2, mirrored for the others), in pixels.
-LocalShadowEndRect CalcLocalShadowEndRect(const LocalShadowFrameRect& rect, sead::DeviceRotation rotation);
-
-/// The engine functions the pass calls (not ported; the view's system texture table is gsys_Env.h's): the targets'
-/// set up (their size words out) and release, the frame buffer's set up, push, render targets and pop, the vfx gate
-/// and draw, the post pass, and the NVN scissor, viewport and depth range.
-LocalShadowTargetWords SetupLocalShadowTargets(LocalShadowTargets* pTargets, const LocalShadowEntryInputs& in);
-void SetupLocalShadowFrameBuffer(LocalShadowTargets* pTargets, const LocalShadowEntryInputs& in,
-                                 const LocalShadowFrameRect& rect);
-void PushLocalShadowFrameBuffer(LocalShadowTargets* pTargets, agl::JobHolder* pHolder);
-void SetLocalShadowRenderTargets(LocalShadowTargets* pTargets, agl::JobHolder* pHolder);
-bool IsLocalShadowVfxPending();
-void DrawLocalShadowVfx(LocalShadowTargets* pTargets, agl::JobHolder* pHolder, const LocalShadowEntryInputs& in,
-                        const LocalShadowFrameRect& rect);
-void PopLocalShadowFrameBuffer(LocalShadowTargets* pTargets, agl::JobHolder* pHolder);
-void DrawLocalShadowPostPass(LocalShadowManager& manager, agl::JobHolder* pHolder, LocalShadowTargets* pTargets,
-                             const LocalShadowEntryInputs& in);
-void ReleaseLocalShadowTargets(LocalShadowTargets* pTargets);
-void ShadowCommandBufferSetScissor(nn::gfx::CommandBuffer& commandBuffer, s32 x, s32 y, u32 width, u32 height);
-void ShadowCommandBufferSetViewport(nn::gfx::CommandBuffer& commandBuffer, s32 x, s32 y, u32 width, u32 height);
-void ShadowCommandBufferSetDepthRange(nn::gfx::CommandBuffer& commandBuffer, f32 nearZ, f32 farZ);
-
-/// The mask target's size words the block reads
-struct ResolveTargetSize {
-    u16 width = 0;
-    u16 height = 0;
-    u16 kind = 0;                     // 3: the height is taken unclamped (a 0 height divides by 0)
-};
 
 /// The resolve's constant block (0x200 bytes, a ring copy); the words the fill does not write are left as they were
 struct LocalShadowBlock {
@@ -838,23 +739,6 @@ struct LocalShadowSourceFrame {
     nn::util::MatrixRowMajor4x3f cameraView = {};   // the camera record's view matrix
 };
 
-/// The main camera's record the frustum bounds of light types kNoJitter / kCameraFrustum are taken from (the fields
-/// read here; the frustum construction reads its matrices)
-struct LocalShadowCameraRecord {
-    u8 reserved000[0x1c8] = {};
-    f32 nearZ = 0.0f;                         // +0x1c8
-    u8 reserved1cc[4] = {};
-    f32 fovy = 0.0f;                          // +0x1d0
-    f32 aspect = 0.0f;                        // +0x1d4
-};
-static_assert(NN_OFFSETOF(LocalShadowCameraRecord, nearZ) == 0x1c8);
-static_assert(NN_OFFSETOF(LocalShadowCameraRecord, fovy) == 0x1d0);
-static_assert(NN_OFFSETOF(LocalShadowCameraRecord, aspect) == 0x1d4);
-
-/// The world AABB of the camera's frustum with the given near, far, fovy and aspect (engine function, not ported).
-void CalcCameraFrustumBounds(sead::BoundBox3f* pOut, const LocalShadowCameraRecord& camera, f32 nearZ, f32 farZ,
-                             f32 fovy, f32 aspect);
-
 /// One caster model's bounds as the box sources read them after the model's world-bounds update
 struct CasterModelBounds {
     nn::util::Float3 sphereCenter = {};       // [model+0x60]+0x0
@@ -868,33 +752,6 @@ struct LightCameraInput {
     sead::DepthMode globalDepthMode = sead::DepthMode::kMinusOneToOne;  // the global depth mode (0, 1, else)
 };
 
-// ---- the light's draw: the engine functions it calls (not ported) --------------------------------------------------
-
-/// The light's map as the render target (gsys::LocalShadowMap::Begin on the light's +0x100, mode 1: set and cleared)
-void BeginLocalShadowMap(LocalShadowLight* pLight, agl::JobHolder* pHolder, s32 mode);
-/// The map target's pop off the holder's target stack (the target's virtual function)
-void PopLocalShadowMapTarget(LocalShadowDepthTarget* pTarget, agl::JobHolder* pHolder);
-/// The map's texture handle into *pTextureHandle (unless another path publishes it: handleBusy)
-void PublishLocalShadowMapHandle(LocalShadowLight* pLight);
-/// The resolve's barrier, viewport, scissor, depth range and the mask target (the frame buffer's): returns the mask
-/// target's size words
-ResolveTargetSize BeginLocalShadowResolve(LocalShadowTargets* pTargets, agl::JobHolder* pHolder);
-/// The blend / depth state (agl::record::Apply, with the light's AO scale)
-void SetLocalShadowBlendState(const agl::DrawState& state, agl::JobHolder* pHolder, f32 aoScale);
-/// The resolve program's bind, and its textures (the light's depth map with its compare sampler, the linear depth)
-void BindLocalShadowResolveProgram(const LocalShadowResolveProgram* pProgram, agl::JobHolder* pHolder);
-void BindLocalShadowResolveTextures(const LocalShadowResolveProgram* pProgram, LocalShadowLight* pLight,
-                                    agl::JobHolder* pHolder);
-/// The block's place in the constant ring (null when the ring has no buffer)
-LocalShadowBlock* AllocLocalShadowBlock();
-/// The block's, the camera's and the environment's uniform blocks bound and the unit cube drawn
-void DrawLocalShadowResolve(const LocalShadowResolveProgram* pProgram, LocalShadowBlock* pBlock,
-                            agl::JobHolder* pHolder);
-/// The mask target's pop
-void EndLocalShadowResolve(LocalShadowTargets* pTargets, agl::JobHolder* pHolder);
-
-/// The resolve's blend state: false when the light writes neither output (aoType 0 and shadowAlpha <= 0)
-bool MakeLocalShadowBlendState(agl::DrawState* pState, const LocalShadowLight& light);
 /// The resolve program's variation by the light's options (PCF_TYPE, GLASS_TRUTH_DISCARD, ENABLE_ROTATE_JITTERING,
 /// ENABLE_OUTPUT_SHADOW, OUTPUT_AO_TYPE, ENABLE_PIXEL_DIST_FADEOUT): the sum of each option's value times its stride
 /// (an option past the count takes option 0's); variation 0 for a sum <= 0, else variation sum (past the count: 1)
@@ -902,9 +759,6 @@ const LocalShadowResolveProgram* SelectLocalShadowResolveProgram(const LocalShad
                                                                  const LocalShadowLight& light);
 /// The block's values that are the light's own
 void FillLocalShadowLightValues(LocalShadowBlock* pBlock, const LocalShadowLight& light);
-/// The resolve block from the light, the main camera and the mask target's size
-void FillLocalShadowBlock(LocalShadowBlock* pBlock, const LocalShadowLight& light, const LocalShadowMainCamera& camera,
-                          const ResolveTargetSize& size);
 
 // ---- the casters' lists ------------------------------------------------------------------------------------------
 // gsys::ModelManagerLink::SubmitShadowListsOwn (gsys_ShapeCull.h; gsys::CullModel inlines the

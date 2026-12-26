@@ -23,9 +23,6 @@ public:
     /// The last readings of the motion sensors, newest first: how many; 0: none, the controller lies still
     int ReadMotion(std::span<host::media::MotionSample> out);
 
-    /// When the game last read the pad (host::NowNs); 0: never
-    int64_t GetLastReadNs() const { return m_LastReadNs.load(std::memory_order_relaxed); }
-
 private:
     void StartScript();
     int64_t GetScriptMs(int64_t nowNs) const;

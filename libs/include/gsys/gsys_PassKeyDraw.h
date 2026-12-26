@@ -63,7 +63,6 @@ void DrawPassInline(RenderQueue* pQueue, agl::JobHolder* pHolder, const PassCall
 /// The queue's record of the key, null when no job was recorded for it
 const PassKeyRecord* FindPassKeyRecord(const RenderQueue& queue, const RenderPassKey& key);
 
-u32 CalcPassKeyChecksum(const PassCallKey& key);
 u32 CalcPassKeyChecksum(const RenderPassKey& key);
 
 // Draws a pass by its key: the jobs recorded for the key in call order, else the inline draw.

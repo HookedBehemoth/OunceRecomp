@@ -103,18 +103,6 @@ bool GatherViewFrustumClusterCounters(const u32* pCounters, s32 count, u32 envOb
     return any;
 }
 
-void WriteViewFrustumClusterUbo(const ViewFrustumClusterHeader& header,
-                                const nn::util::MatrixRowMajor4x3f& viewMatrix,
-                                const u32 envObjNumArray[16],
-                                u8 types,
-                                ViewFrustumClusterUbo& outUbo) {
-    outUbo.header = header;
-    outUbo.viewMatrix = viewMatrix;
-    const u32 vec4Count = (static_cast<u32>(types) + 3u) >> 2;
-    const u32 copyCount = (vec4Count < 4u ? vec4Count : 4u) * 4u;
-    nn::util::CopyMemory(outUbo.envObjNumArray, envObjNumArray, copyCount * sizeof(u32));
-}
-
 void DispatchViewFrustumCluster(ViewFrustumCluster& cluster, JobHolder& holder) {
     if ((cluster.flags & ViewFrustumClusterFlag::kGateMask) != ViewFrustumClusterFlag::kGateEnabled) return;
     if (cluster.pClusterData == nullptr || cluster.pBoundingData == nullptr) return;

@@ -23,12 +23,6 @@ namespace {
 
 constexpr f32 kMinSphereGap = 1e-4f;
 
-inline f32 F32FromBits(u32 u) {
-    f32 f = 0.0f;
-    std::memcpy(&f, &u, sizeof f);
-    return f;
-}
-
 inline u64 Lsl64(u64 v, u32 s) { return v << (s & 63u); }
 inline u64 Lsr64(u64 v, u32 s) { return v >> (s & 63u); }
 
@@ -588,10 +582,6 @@ u32 PrepareCpuShapes(ModelUnit& model, u32 flags, const ModelView* pViews, u32 v
 
     if (model.pQueryBlock != nullptr) model.pQueryBlock->nearViews = 0;
     fr.viewTests = F & ShapeCullFlag::kViewTests;
-    return CalcModelViewsIndex(F, model.pInstanceSet != nullptr, model.pMaterialSet->cullBits, *pViews);
-}
-
-u32 ComputeModelViewsIndex(u32 F, const ModelUnit& model, const ModelView* pViews) {
     return CalcModelViewsIndex(F, model.pInstanceSet != nullptr, model.pMaterialSet->cullBits, *pViews);
 }
 

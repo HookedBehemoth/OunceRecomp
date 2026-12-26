@@ -59,9 +59,6 @@ static_assert(sizeof(GridMesh) == 0x38);
 
 extern const s32 kGridDims[45][2];
 
-u32 GridIndexCount(u32 cellsX, u32 cellsY, u32 flags);
-// Places grid `grid` (kGridDims) on the streams at the counters and advances them (m: a constructed mesh).
-void GridMeshInit(GridMesh* m, u64 vertexStream, IndexBuffer* indexStream, u32 grid, u32* vertexCounter, u32* indexCounter);
 void GridWriteVertices(u8* dst, u32 offU, u32 offV, u32 stride, u32 divU, u32 divV, u32 x0, u32 x1, u32 y0, u32 y1,
                        u32 chunk);
 void StripIndices(u16* dst, u32 a, u32 b, u32 c, u32 d, u32 flag, u32 base, u32 chunk, u8 lead);
@@ -110,17 +107,5 @@ struct MaskCacheArgs {
 };
 
 MaskCacheEntry* MaskCacheLookup(const MaskCacheArgs& a);
-
-// ---- Shader Options ----
-
-enum class RenderType : u8 {
-    kNone = 0,
-    kNormal,
-    kHiatusX,
-    kHiatusY,
-};
-
-RenderType RenderTypeOption(const char* modelName, const char* shapeName, u32* bit);
-const char* RenderTypeValue(RenderType t);
 
 }  // namespace tera

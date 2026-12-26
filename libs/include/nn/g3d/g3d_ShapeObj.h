@@ -422,8 +422,6 @@ struct ResMesh {
     static constexpr s32 SlotCount = 23;
     static constexpr s32 NoHandle = -1;
 
-    void SetDrawState(const ResShapeMaterial& material);
-
     ShapeStateSlot slots[SlotCount];                     // +0x000..+0x5bf
     u8 reserved5c0[0xde] = {};                           // +0x5c0
     u8 geometryMode = ShapeGeometryMode_None;            // +0x69e

@@ -178,8 +178,4 @@ u32 TexResMgr::BindResTextures(const BindTexturesArg& arg) {
     return ok;
 }
 
-u32 BindResTextures(TexResMgr& mgr, const BindTexturesArg& arg) {
-    return mgr.BindResTextures(arg);
-}
-
 }  // namespace agl

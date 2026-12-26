@@ -101,7 +101,6 @@ public:
 
     /// The region's texels, tightly packed; the view (null: none) gives the level and the first layer
     static void WriteTexels(const vk::Texture* pNativeTexture, const vk::TextureView* pView, const CopyRegion* pRegion, const u8* pTexels);
-    static void ReadTexels(const vk::Texture* pNativeTexture, const vk::TextureView* pView, const CopyRegion* pRegion, u8* pTexels);
 
 protected:
     u8 m_State = 0;                 // +0x00: 1 once initialized

@@ -398,18 +398,6 @@ void Node::AscendUvToParent(f32& u, f32& v, f32& scale) const {
     v = kChildUvOrigin[quadrant][1] * 0.5f + v * 0.5f;
 }
 
-namespace {
-thread_local Descriptor* t_defaultDescriptor = nullptr;
-}  // namespace
-
-Descriptor* Descriptor::Default() {
-    // (the game's, unless one is set)
-    if (t_defaultDescriptor != nullptr) return t_defaultDescriptor;
-    return &s_TerrainDescriptor;
-}
-
-void Descriptor::SetDefault(Descriptor* desc) {
-    t_defaultDescriptor = desc;
-}
+Descriptor* Descriptor::Default() { return &s_TerrainDescriptor; }
 
 }  // namespace tera

@@ -28,10 +28,6 @@ constexpr u8 kUnloadPriority = 0xd;
 constexpr HandleStatus kAllocates = HandleStatus::NoReason;   // TakeFoundUnit's: a unit is to be allocated
 constexpr UnitStatus kTakenStatuses[5] = {UnitStatus::Read, UnitStatus::Made, UnitStatus::Made, UnitStatus::Ready, UnitStatus::Ready};
 
-const engine::JobThread* GetCurrentThread() {
-    return reinterpret_cast<const engine::JobThread*>(nn::os::GetTlsValue(gsys::s_pThreadRegistry->threadSlot));
-}
-
 /// The main thread's urgent queued jobs (priority 7 and above) waited for and run there, then a unit taken
 ResourceUnit* TakeAfterUrgentJobs(ResourceMgr& mgr) {
     engine::JobQueue* pQueue = mgr.pMainThread->pQueue;

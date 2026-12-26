@@ -557,8 +557,6 @@ static_assert(NN_OFFSETOF(BindTexturesArg, secondRequest) == 0x38);
 static_assert(NN_OFFSETOF(BindTexturesArg, dummyOwner) == 0x48);
 static_assert(sizeof(BindTexturesArg) == 0x50);
 
-u32 BindResTextures(TexResMgr& mgr, const BindTexturesArg& arg);
-
 /// What holds the graphics system's texture manager (an object of 0xa0 bytes that f_83ad4580 deletes)
 struct TexResMgrHolder {
     u8 reserved00[8] = {};

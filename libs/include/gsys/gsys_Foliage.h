@@ -63,10 +63,8 @@ struct FoliageParamIdMap {
     u32 used = 0;                           // +0x08
     u32 capacity = 0;                       // +0x0c
 
-    void Clear();
     // The key with the value, unless the map holds it
     void Insert(u32 key, u32 value = 0u);
-    void Set(u32 key, u32 value);
     const FoliageParamIdSlot* FindSlot(u32 key) const;
     s32 Find(u32 key) const;
     s32 LookupByPath(const char* pPath) const;
@@ -1181,8 +1179,6 @@ struct FoliageGatherQuery {
     GUEST_REPLACE() FoliageGatherSubmit Submit();
     // Takes the number of results the GPU wrote
     void ReadBack();
-    // Makes a done query free again and its blocks empty
-    void Reset();
 };
 static_assert(NN_OFFSETOF(FoliageGatherQuery, state) == 0x08);
 static_assert(NN_OFFSETOF(FoliageGatherQuery, unk18) == 0x18);

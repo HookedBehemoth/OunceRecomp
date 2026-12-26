@@ -580,14 +580,6 @@ f32 Log(f32 x) {
     return static_cast<f32>(y);
 }
 
-f32 Exp(f32 x) {
-    const u32 ix = FloatToBits(x);
-    if ((ix & 0x7fffffffu) > kInfBits) return InvalidFloat(x);
-    if (ix == kInfBits) return x;
-    if (ix == kNegInfBits) return 0.0f;
-    return Exp2Scaled(static_cast<f64>(x) * kInvLn2x32, 0);
-}
-
 f32 Pow(f32 x, f32 y) {
     u32 ix = FloatToBits(x);
     const u32 iy = FloatToBits(y);

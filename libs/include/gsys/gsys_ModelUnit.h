@@ -1159,8 +1159,6 @@ u64 GetParamTypeSize(u32 type);
 f32 GetUnitViewParamDefault(const PassUnit& unit, s32 material, s32 view);
 /// The ModelUnit's SetViewParam: the parameter's component of the view
 bool SetUnitViewParamDefault(ModelUnit& unit, s32 material, s32 view, f32 value);
-/// The view parameter of one material or AllMaterials, in one view or AllViews; what changed is rebuilt
-void SetModelViewAlpha(PassMaterialSet& set, PassUnit& unit, f32 value, s32 material, s32 view);
 /// The same on a model unit (its SetViewParam)
 GUEST_REPLACE() void SetModelViewAlpha(PassMaterialSet* pSet, ModelUnit* pUnit, s32 material, s32 view, f32 value);
 constexpr s32 AllMaterials = -1;

@@ -36,25 +36,4 @@ void FoliageGatherQuery::ReadBack() {
     nn::os::AtomicRef<u32>(state).compare_exchange_strong(seen, State_Done);
 }
 
-void FoliageGatherQuery::Reset() {
-    resultCount = 0;
-    const auto resetBlock = [this] {
-        const agl::ShaderStorageBlock& block = GetCurrentBlock();
-        constexpr s32 kMaxElement = 3;
-        const u32 stride = block.GetMemberStride(0) * sizeof(u32);
-        u8* pCounters = block.GetMemberAddress(0);
-        const u32 count = 0;
-        const s32 max = MaxResults;
-        nn::util::CopyMemory(pCounters, &count, sizeof(count));
-        nn::util::CopyMemory(pCounters + kMaxElement * stride, &max, sizeof(max));
-    };
-    resetBlock();
-    if (bufferCount >= 2) {
-        currentIndex = 1u - currentIndex;
-        resetBlock();
-    }
-    u32 seen = State_Done;
-    nn::os::AtomicRef<u32>(state).compare_exchange_strong(seen, State_Free);
-}
-
 }  // namespace gsys

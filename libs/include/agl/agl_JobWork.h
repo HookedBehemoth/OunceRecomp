@@ -23,15 +23,6 @@ public:
     Scope& operator=(const Scope&) = delete;
 };
 
-/// While it lives, what this thread's jobs ask for is dropped (they are only compared)
-class DropScope {
-public:
-    DropScope();
-    ~DropScope();
-    DropScope(const DropScope&) = delete;
-    DropScope& operator=(const DropScope&) = delete;
-};
-
 /// Each true when the commands are those of this thread's job: kept, the caller does nothing more
 bool KeepWait(const NvnCommandBufferObject* pCommands, nn::gfx::Event& event, u32 value);
 bool KeepBarrier(const NvnCommandBufferObject* pCommands, u32 bits);

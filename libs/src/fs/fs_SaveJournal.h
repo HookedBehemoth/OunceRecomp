@@ -48,7 +48,6 @@ public:
     std::string GetProblem();
 
     const std::string& GetFolder() const { return m_Folder; }
-    const std::string& GetStagingFolder() const { return m_Staging; }
     bool IsPlayers() const { return m_IsPlayers; }
     /// There is a last save, and no part of a new one in it
     bool HasWholeSave();

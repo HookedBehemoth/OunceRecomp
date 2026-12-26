@@ -101,19 +101,6 @@ s32 DrawMeshSubmeshRangeTris(const LodMesh& mesh,
     return TrianglesFromIndices(indexCount);
 }
 
-void BuildShapeMaterialSlotTable(const ShapeMaterialSlot slots[ShapeSlotCount], u8 outTable[ShapeSlotCount]) {
-    u32 next = 0;
-    for (s32 u = 0; u < ShapeSlotCount; ++u) {
-        if (slots[u].program == 0) continue;
-        const u32 owner = slots[u].ownerSlot;
-        if (static_cast<u32>(u) == owner) {
-            outTable[u] = static_cast<u8>(next++);
-        } else {
-            outTable[u] = outTable[owner];
-        }
-    }
-}
-
 void UpdateSubmeshWorldBoxes(sead::CullBox* pWorldBoxes,
                              const nn::g3d::ResShape& resource,
                              const f32* pMatrices,

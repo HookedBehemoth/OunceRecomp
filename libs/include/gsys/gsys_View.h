@@ -41,31 +41,6 @@ struct SceneClock {
 };
 static_assert(sizeof(SceneClock) == 0x08);
 
-namespace SceneClockFlag {
-constexpr u32 kStopStep = 1u << 0;
-constexpr s32 kStopStepOverrideBit = 5;
-constexpr u32 kScaleSet = 1u << 13;
-}  // namespace SceneClockFlag
-
-constexpr s32 ResolutionUpdateGateBit = 1;
-constexpr u32 TimeStopFlag = 1u << 0;
-
-struct SceneClocks {
-    u32 flags = 0;
-    u32 flags3b18 = 0;
-    f32 timeScale = 0.0f;
-    f32 frameStep = 0.0f;
-    SceneClock clocks[4] = {};
-    f32 stepCopy35c0 = 0.0f;
-    f32 stepCopyD10 = 0.0f;
-    f32 stepCopy1b30 = 0.0f;
-};
-
-void InitSceneClocks(SceneClocks& clocks);
-void SetDefaultSceneClockPeriods(SceneClocks& clocks);
-bool SetSceneClockScale(SceneClocks& clocks, u8 gateByte, u32 pauseFlag);
-void AdvanceSceneClocks(SceneClocks& clocks, f32 frameStep);
-
 // ---- The views' uniform blocks (c3) and their member copies ----------------------------------------------------------
 
 constexpr s32 ViewBlockPreviousMatricesMember = 4;
@@ -231,11 +206,8 @@ void WriteViewCameraMembers(const RenderViewCamera& camera, const nn::util::Matr
 
 /// Copies members srcFirst..srcLast of one block to another's members from dstFirst
 void CopyBlockMembers(const agl::UniformBlock& src, const agl::UniformBlock& dst, const BlockMemberCopyArgs& args);
-void WriteViewBlockClocks(const agl::UniformBlock& block, const SceneClocks& clocks, u32 frameCounter);
 /// Copies the main view's clock phases into another view's block (gsys::RmViewRecord::WriteViewPool, ubo_view_camera_write).
-/// UpdateViewPoolClocks takes view 0's record past the count; the main view itself is left alone.
 void CopyViewClocks(const agl::UniformBlock& mainBlock, const agl::UniformBlock& viewBlock);
-void UpdateViewPoolClocks(const RenderViewCamera* pCameras, s32 cameraCount, u32 view);
 /// The inverse of an affine 3x4 by its cofactors; the identity when the determinant is 0
 nn::util::MatrixRowMajor4x3f InverseAffine(const nn::util::MatrixRowMajor4x3f& v);
 /// projection * view

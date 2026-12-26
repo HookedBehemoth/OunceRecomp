@@ -165,10 +165,6 @@ void GlyphTexture::Plot(const GlyphPicture& picture, GlyphRecord& record, bool i
     place.height = static_cast<f32>(cellHeight + Overlap) / static_cast<f32>(height);
 }
 
-const u8* GlyphTexture::GetPlotted() const {
-    return pTexels != nullptr && !pTexels->plotted.empty() ? pTexels->plotted.data() : nullptr;
-}
-
 void GlyphTexture::EndPlots() {
     if (!IsMade() || pTexels == nullptr) return;
     const s32 rows = nn::util::Min(y + rowHeight, height);

@@ -381,9 +381,8 @@ struct Descriptor {
     void UpdateTextureSize();
 
     static Descriptor* Default();
-    static void SetDefault(Descriptor* desc);
 };
-/// The engine's descriptor, the default one unless another is set
+/// The engine's default descriptor
 extern Descriptor s_TerrainDescriptor;
 static_assert(NN_OFFSETOF(Descriptor, dependency_kinds) == 0x0a);
 static_assert(NN_OFFSETOF(Descriptor, dependency_slots) == 0x0d);

@@ -16,24 +16,6 @@ constexpr u32 kCompressedMemoryKind = 8;
 
 const nn::util::Float3 kOne = {1.0f, 1.0f, 1.0f};
 
-// A texture without a height or a depth of its own counts as one
-u16 GetMinHeight(const ShadowTextureInfo& info) {
-    if (info.dimension == ShadowTextureDimension::Array2d) return info.height;
-    return 1;
-}
-
-u16 GetMinDepth(const ShadowTextureInfo& info) {
-    switch (info.dimension) {
-        case 4:
-        case 6:
-        case 8:
-        case 9:
-            return info.depth;
-        default:
-            return 1;
-    }
-}
-
 }  // namespace
 
 void ShadowTextureSampler::SetSwizzle(s32 source) {

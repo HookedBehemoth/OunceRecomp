@@ -55,15 +55,6 @@ static_assert(NN_OFFSETOF(ViewFrustumClusterHeader, invProjX) == 0x40);
 static_assert(NN_OFFSETOF(ViewFrustumClusterHeader, farZ) == 0x50);
 static_assert(NN_OFFSETOF(ViewFrustumClusterHeader, flags3c) == 0x5c);
 
-struct ViewFrustumClusterUbo {
-    ViewFrustumClusterHeader header{};          // +0x00 (cViewFrustumClusterHeader)
-    nn::util::MatrixRowMajor4x3f viewMatrix{};  // +0x90 (cViewMatrix)
-    u32 envObjNumArray[16] = {};                // +0xc0 (cEnvObjNumArray)
-};
-static_assert(sizeof(ViewFrustumClusterUbo) == 0x100);
-static_assert(NN_OFFSETOF(ViewFrustumClusterUbo, viewMatrix) == 0x90);
-static_assert(NN_OFFSETOF(ViewFrustumClusterUbo, envObjNumArray) == 0xc0);
-
 struct ViewFrustumClusterParams {
     u32 flags = 0u;
     s32 maxZ = 0;
@@ -88,12 +79,6 @@ s32 BuildViewFrustumClusterHeader(const ViewFrustumClusterParams& params,
                                   ViewFrustumClusterHeader& header);
 
 bool GatherViewFrustumClusterCounters(const u32* pCounters, s32 count, u32 envObjNumArray[16]);
-
-void WriteViewFrustumClusterUbo(const ViewFrustumClusterHeader& header,
-                                const nn::util::MatrixRowMajor4x3f& viewMatrix,
-                                const u32 envObjNumArray[16],
-                                u8 types,
-                                ViewFrustumClusterUbo& outUbo);
 
 struct DrawHolder;
 struct JobHolder;

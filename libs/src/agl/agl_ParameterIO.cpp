@@ -17,13 +17,6 @@ void ParameterBase::initializeParameter(const char* pName, const char* pLabel, c
     pObj->m_ParameterCount = pObj->m_ParameterCount + 1;
 }
 
-ParameterBase* IParameterObj::findParameter(u32 nameHash) const {
-    for (ParameterBase* p = m_pFirstParameter; p != nullptr; p = p->getNext()) {
-        if (p->getNameHash() == nameHash) return p;
-    }
-    return nullptr;
-}
-
 void ParameterList::addObj(IParameterObj* pObj, const char* pName) {
     pObj->m_pNameEntry = nullptr;
     pObj->m_NameHash = CalcParameterNameHash(pName);
@@ -52,13 +45,6 @@ void ParameterList::removeObj(IParameterObj* pObj) {
     }
     if (pNext == nullptr) m_pLastObj = pBefore;
     pObj->m_pNext = nullptr;
-}
-
-IParameterObj* ParameterList::findObj(u32 nameHash) const {
-    for (IParameterObj* p = m_pFirstObj; p != nullptr; p = p->m_pNext) {
-        if (p->m_NameHash == nameHash) return p;
-    }
-    return nullptr;
 }
 
 }  // namespace agl::utl

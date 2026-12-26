@@ -37,12 +37,7 @@ MatrixRowMajor4x3f MatrixMultiplyFusedWLast(const MatrixRowMajor4x3f& a, const M
 /// m * (v, 1): a point
 Float3 VectorTransform(const Float3& v, const MatrixRowMajor4x3f& m);
 Float3 VectorTransform(const Float3& v, const MatrixColumnMajor4x3f& m);
-/// m * v
-Float4 VectorTransform(const Float4& v, const MatrixRowMajor4x4f& m);
-/// m * (v, 1) divided by its w: a point through a projection
-Float3 VectorTransformCoord(const Float3& v, const MatrixRowMajor4x4f& m);
 /// m * (v, 0): a direction
-Float3 VectorTransformNormal(const Float3& v, const MatrixRowMajor4x3f& m);
 Float3 VectorTransformNormal(const Float3& v, const MatrixColumnMajor4x3f& m);
 
 }  // namespace nn::util

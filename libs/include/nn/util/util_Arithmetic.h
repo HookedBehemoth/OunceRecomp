@@ -15,7 +15,6 @@ inline s32 DivideOrZero(s32 value, s32 divisor) {
 
 f32 Sqrt(f32 x);
 f32 Log(f32 x);
-f32 Exp(f32 x);
 f32 Pow(f32 x, f32 y);
 void SinCos(f32* pOutSin, f32* pOutCos, f32 radian);
 void SinCosEst(f32* pOutSin, f32* pOutCos, f32 radian);

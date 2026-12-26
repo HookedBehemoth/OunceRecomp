@@ -82,9 +82,6 @@ public:
     u32 getNameHash() const { return m_NameHash; }
     IParameterObj* getNext() const { return m_pNext; }
 
-    /// The parameter with this name hash, or null.
-    ParameterBase* findParameter(u32 nameHash) const;
-
 private:
     friend class ParameterBase;
     friend class ParameterList;
@@ -110,8 +107,6 @@ public:
 
     IParameterObj* getFirstObj() const { return m_pFirstObj; }
     u32 getNameHash() const { return m_NameHash; }
-    /// The object with this name hash, or null.
-    IParameterObj* findObj(u32 nameHash) const;
 
 protected:
     void setName(const char* pName) { m_NameHash = CalcParameterNameHash(pName); }

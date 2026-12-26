@@ -88,7 +88,6 @@ public:
     void BindTextures(ProgramStage stage, s32 first, s32 count, const DescriptorHandle* pHandles) const;
     /// Handles read from the array when the list is submitted, not now
     void BindTexturesDeferred(ProgramStage stage, s32 first, s32 count, const DescriptorHandle* pHandles) const;
-    void BindImage(s32 slot, ShaderStage stage, const DescriptorSlot& imageSlot) const;
     void BindImage(ProgramStage stage, s32 slot, DescriptorHandle handle) const;
     void BindImages(ProgramStage stage, s32 first, s32 count, const DescriptorHandle* pHandles) const;
     void PushComputeConstants(s32 offset, u32 size, const void* pData) const;
@@ -113,8 +112,6 @@ public:
     /// One instance (NVN's plain call: other command bytes than the instanced one)
     void DrawElements(DrawPrimitive primitive, IndexType indexType, u64 indexAddress, s32 indexCount) const;
     void DrawElementsIndirect(DrawPrimitive primitive, IndexType indexType, u64 indexAddress, u64 indirectAddress) const;
-    void DrawElementsIndirect(PrimitiveTopology topology, IndexFormat indexFormat, const GpuAddress& indexAddress,
-                              const GpuAddress& indirectAddress) const;
     void DrawMeshTasks(u32 first, u32 count) const;
     void DrawMeshTasksIndirect(u64 indirectAddress) const;
     void Dispatch(s32 groupCountX, s32 groupCountY, s32 groupCountZ) const;
@@ -142,9 +139,7 @@ public:
     void SignalEvent(Event& event, u32 value) const;
     /// The work after it waits until the event has the value
     void WaitEvent(Event& event, u32 value) const;
-    void ResetCounter() const;
     void ResetCounter(CounterType type) const;
-    void ReportCounter(u64 address) const;
     void ReportCounter(CounterType type, u64 address) const;
 
     // What the game sets and the renderer has no use for: points and line widths come out of the shaders, the tiled cache,

@@ -649,10 +649,6 @@ void ApplyViewAlpha(PassMaterialSet& set, Unit& unit, f32 value, s32 material, s
 
 }  // namespace
 
-void SetModelViewAlpha(PassMaterialSet& set, PassUnit& unit, f32 value, s32 material, s32 view) {
-    ApplyViewAlpha(set, unit, value, material, view);
-}
-
 void SetModelViewAlpha(PassMaterialSet* pSet, ModelUnit* pUnit, s32 material, s32 view, f32 value) {
     ApplyViewAlpha(*pSet, *pUnit, value, material, view);
 }

@@ -194,7 +194,6 @@ public:
     const u8* GetParamValues() const { return m_pParamValues; }
     /// Changed since the flags were cleared (of a parameter with a place in the block)
     bool IsDirty(u32 paramIndex) const { return (m_Dirty.pSharedMask[paramIndex / 32] >> paramIndex % 32 & 1u) != 0; }
-    void ClearDirtyFlags();
     /// Tells the callback when it is another texture
     void SetTexture(u32 sampler, const nn::gfx::TextureView* pTexture, u64 descriptor);
     const nn::gfx::TextureView* GetTexture(u32 index) const { return m_ppTextures[index]; }

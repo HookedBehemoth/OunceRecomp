@@ -112,10 +112,6 @@ void MaterialObj::SetDirtyFlag(usize paramIndex) {
     m_Dirty.flags = m_Dirty.flags | MaterialDirtyFlag::SharedPending;
 }
 
-void MaterialObj::ClearDirtyFlags() {
-    for (s32 i = 0; i < m_Dirty.wordCount; ++i) m_Dirty.pSharedMask[i] = 0;
-}
-
 u8* MaterialObj::EditParam(u32 paramIndex) {
     if (m_pRes->GetUniformOffsets()[paramIndex] >= 0) SetDirtyFlag(paramIndex);
     return m_pParamValues + m_pRes->GetParamTable()->GetParams()[paramIndex].GetOffset();

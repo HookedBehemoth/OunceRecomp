@@ -77,7 +77,6 @@ struct EnvBaseRequest {
     u8 jumpsLocalLayers = 0;         // +0x4ce
     u8 pad4cf = 0;
 
-    explicit EnvBaseRequest(const EnvPaletteRequest& request);
 };
 static_assert(NN_OFFSETOF(EnvBaseRequest, timeOfDay) == 0x4c0);
 static_assert(sizeof(EnvBaseRequest) == 0x4d0);

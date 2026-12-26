@@ -26,45 +26,6 @@ u32 gsys::ShapeItemOfGame::GetPassWord(s32 k) const { return GetPassWordOwn(k); 
 
 namespace {
 
-void TestSceneClocks() {
-    gsys::SceneClocks sc{};
-    gsys::InitSceneClocks(sc);
-    for (const auto& c : sc.clocks) {
-        NN_TEST_NEAR(c.period, 120.0f, 1e-6f);
-        NN_TEST_NEAR(c.time, 0.0f, 1e-6f);
-    }
-
-    gsys::SetDefaultSceneClockPeriods(sc);
-    NN_TEST_NEAR(sc.clocks[0].period, 600.0f, 1e-6f);
-    NN_TEST_NEAR(sc.clocks[1].period, 3600.0f, 1e-6f);
-    NN_TEST_NEAR(sc.clocks[2].period, 216000.0f, 1e-6f);
-    NN_TEST_NEAR(sc.clocks[3].period, 120.0f, 1e-6f);
-
-    // Gate bit 1 clear -> ignored
-    NN_TEST_CHECK(!gsys::SetSceneClockScale(sc, 0u, 0u));
-    // Gate bit 1 set, pause clear -> scale 1.0
-    NN_TEST_CHECK(gsys::SetSceneClockScale(sc, 2u, 0u));
-    NN_TEST_NEAR(sc.timeScale, 1.0f, 1e-6f);
-    NN_TEST_CHECK((sc.flags & gsys::SceneClockFlag::kScaleSet) != 0);
-
-    // Advance past clock 3 period (120) and verify wrap
-    gsys::AdvanceSceneClocks(sc, 250.0f);
-    NN_TEST_NEAR(sc.clocks[0].time, 250.0f, 1e-5f);
-    NN_TEST_NEAR(sc.clocks[3].time, 10.0f, 1e-5f);  // 250 % 120
-    NN_TEST_NEAR(sc.stepCopy1b30, 250.0f, 1e-5f);
-
-    // Stop flag freezes step unless override bit 5 is set
-    sc.flags |= gsys::SceneClockFlag::kStopStep;
-    gsys::AdvanceSceneClocks(sc, 10.0f);
-    NN_TEST_NEAR(sc.frameStep, 0.0f, 1e-6f);
-    NN_TEST_NEAR(sc.clocks[3].time, 10.0f, 1e-5f);
-
-    sc.flags3b18 |= (1u << gsys::SceneClockFlag::kStopStepOverrideBit);
-    gsys::AdvanceSceneClocks(sc, 10.0f);
-    NN_TEST_NEAR(sc.frameStep, 10.0f, 1e-5f);
-    NN_TEST_NEAR(sc.clocks[3].time, 20.0f, 1e-5f);
-}
-
 void TestViewBlockCopiesAndDepthGrid() {
     agl::UniformBlockMember entries[24] = {};
     entries[gsys::ViewBlockClockMember] = {1u, 0x40u, 4u, 0u};
@@ -90,18 +51,9 @@ void TestViewBlockCopiesAndDepthGrid() {
         views[i].viewBlock.SetCopies(2);
     }
 
-    gsys::SceneClocks sc{};
-    sc.clocks[0] = {10.0f, 1.0f};
-    sc.clocks[1] = {10.0f, 2.0f};
-    sc.clocks[2] = {10.0f, 3.0f};
-    sc.clocks[3] = {10.0f, 4.0f};
-    gsys::WriteViewBlockClocks(views[0].viewBlock, sc, 77u);
-
-    u64 frameWord = 0;
-    nn::util::CopyMemory(&frameWord, mem0 + 0xb8u, sizeof(frameWord));
-    NN_TEST_CHECK(frameWord == 77u);
-
-    gsys::UpdateViewPoolClocks(views, 2, 1);
+    const f32 phases[4] = {0.1f, 0.2f, 0.3f, 0.4f};
+    nn::util::CopyMemory(mem0 + 0x40u, phases, sizeof(phases));
+    gsys::CopyViewClocks(views[0].viewBlock, views[1].viewBlock);
 
     f32 copied[4] = {};
     nn::util::CopyMemory(copied, mem1 + 0x40u, sizeof(copied));
@@ -505,7 +457,6 @@ void TestCullInstancesView() {
 }  // namespace
 
 int main() {
-    TestSceneClocks();
     TestViewBlockCopiesAndDepthGrid();
     TestLodNibbleAndVisibleList();
     TestCascadeTestsAndCubeRecord();

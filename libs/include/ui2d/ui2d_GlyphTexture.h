@@ -156,8 +156,6 @@ struct GlyphTexture {
                               const CharacterSizes& sizes, s32 character);
     /// The texture gets the texels, if they are other ones
     GUEST_REPLACE() void EndPlots();
-    /// (checks) the texels since BeginPlots; null: none
-    const u8* GetPlotted() const;
 
 private:
     bool TakeCell(s32& outX, s32& outY, s32 cellWidth, s32 cellHeight);

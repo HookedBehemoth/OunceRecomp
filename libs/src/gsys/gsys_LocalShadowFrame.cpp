@@ -23,8 +23,6 @@ constexpr f32 kMinSunIntensity = 0.1f;
 constexpr s32 kBiasOutside = 0;
 constexpr s32 kBiasDungeon = 1;
 
-s32 AddAtomic(s32& value, s32 add) { return nn::os::AtomicRef<s32>(value).fetch_add(add); }
-
 }  // namespace
 
 void LocalShadowTree::Free(LocalShadowTreeNode* pNode) {

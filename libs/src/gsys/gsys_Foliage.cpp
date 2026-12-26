@@ -65,15 +65,6 @@ usize ExtractFoliageParamPathStem(const char* pPath, char* pOut, usize outCapaci
     return stemLen;
 }
 
-void FoliageParamIdMap::Clear() {
-    if (pSlots && capacity > 0) {
-        for (u32 i = 0; i < capacity; ++i) {
-            pSlots[i] = {0u, 0u};
-        }
-    }
-    used = 0;
-}
-
 void FoliageParamIdMap::Insert(u32 key, u32 value) {
     if (key == 0 || !pSlots || capacity == 0) return;
     const u32 start = key % capacity;
@@ -86,21 +77,6 @@ void FoliageParamIdMap::Insert(u32 key, u32 value) {
             return;
         }
         if (k == key) return;
-        i = NextProbeSlot(i, capacity);
-    } while (i != start);
-}
-
-void FoliageParamIdMap::Set(u32 key, u32 value) {
-    if (key == 0 || !pSlots || capacity == 0) return;
-    const u32 start = key % capacity;
-    u32 i = start;
-    do {
-        const u32 k = pSlots[i].key;
-        if (k == key) {
-            pSlots[i].value = value;
-            return;
-        }
-        if (k == 0) return;
         i = NextProbeSlot(i, capacity);
     } while (i != start);
 }

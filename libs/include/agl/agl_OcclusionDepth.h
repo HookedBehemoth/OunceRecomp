@@ -19,30 +19,6 @@ namespace agl {
 
 struct DrawHolder;
 
-struct DecodedShaderLocation {
-    bool valid = false;
-    s32 vertexSlot = -1;
-    s32 fragmentSlot = -1;
-    s32 geometrySlot = -1;
-    s32 computeSlot = -1;
-};
-
-DecodedShaderLocation DecodeShaderLocation(u32 locationWord);
-
-u64 CalcUniformBlockMemberAddress(u64 baseAddress,
-                                  u32 size,
-                                  u16 elementCount,
-                                  u8 copiesByte,
-                                  u32 alignment,
-                                  s32 element);
-
-struct TargetSize {
-    u32 width = 1u;
-    u32 height = 1u;
-};
-
-TargetSize CalcTargetDimensions(u16 width, u16 height, u16 targetType, u8 level);
-
 struct ViewportBounds {
     f32 x0 = 0.0f;
     f32 y0 = 0.0f;

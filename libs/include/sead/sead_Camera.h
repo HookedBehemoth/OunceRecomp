@@ -48,16 +48,8 @@ public:
     void updateViewMatrix() { doUpdateMatrix(&m_Matrix); }
     const nn::util::MatrixRowMajor4x3f& getViewMatrix() const { return m_Matrix; }
 
-    /// The camera's position, its look direction (toward -z of camera space), right and up vectors in world space,
-    /// read from the view matrix.
+    /// The camera's position, read from the view matrix
     nn::util::Float3 getWorldPosByMatrix() const;
-    nn::util::Float3 getLookVectorByMatrix() const;
-    nn::util::Float3 getRightVectorByMatrix() const;
-    nn::util::Float3 getUpVectorByMatrix() const;
-    /// A world position in camera space.
-    nn::util::Float3 worldPosToCameraPosByMatrix(const nn::util::Float3& worldPos) const;
-    /// A camera space position in world space.
-    nn::util::Float3 cameraPosToWorldPosByMatrix(const nn::util::Float3& cameraPos) const;
 
 protected:
     nn::util::MatrixRowMajor4x3f m_Matrix = {};  // +0x08

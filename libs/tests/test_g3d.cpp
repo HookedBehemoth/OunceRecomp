@@ -369,36 +369,6 @@ void TestShapeBlock() {
     NN_TEST_CHECK(blocks[0].vertexSkinCount == 0);
 }
 
-void TestMeshDrawState() {
-    nn::g3d::GeometryModeBytes bytes;
-    bytes.unk07 = 3;
-    nn::g3d::GeometryModeOwner owner;
-    owner.pBytes = &bytes;
-    nn::g3d::GeometryModeSource program;
-    program.pOwner = &owner;
-    nn::g3d::ResMaterialProgram matProgram;
-    matProgram.meshKindWord = 2;
-    const nn::g3d::ResMaterialProgram* programs[1] = {&matProgram};
-    nn::g3d::ResShapeMaterial material;
-    material.programCount = 1;
-    material.ppPrograms = programs;
-    material.unk158 = 1;
-    material.unk15a = 1;
-
-    static nn::g3d::ResMesh mesh;
-    mesh.nameHash = 0x1234;
-    mesh.slots[0].pProgram = &program;
-    mesh.slots[0].pProgramObject = &owner;
-    mesh.SetDrawState(material);
-    NN_TEST_CHECK(mesh.geometryMode == nn::g3d::ShapeGeometryMode_FromByte7);
-    NN_TEST_CHECK(mesh.meshKind == nn::g3d::MeshKind_MeshTaskGroups);
-    NN_TEST_CHECK(mesh.handle == -1);
-    const u32 key = (nn::g3d::ShapeStateKey::Material158 | nn::g3d::ShapeStateKey::GeometryFromByte7)
-                    << nn::g3d::ShapeStateKey::ModeShift;
-    NN_TEST_CHECK(mesh.slots[1].stateKey == key);
-    const u32 hash = ~nn::util::UpdateCrc32c(0xffffffffu, static_cast<u64>(reinterpret_cast<uptr>(&owner)));
-    NN_TEST_CHECK(mesh.slots[0].stateKey == (key | ((hash & 0x1fffu) << 7) | 0x34u));
-}
 }  // namespace
 
 int main() {
@@ -408,6 +378,5 @@ int main() {
     TestShapeHelpers();
     TestShapeBlendShape();
     TestShapeBlock();
-    TestMeshDrawState();
     return nn::test::g_Failures == 0 ? 0 : 1;
 }

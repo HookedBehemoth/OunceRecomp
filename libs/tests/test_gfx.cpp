@@ -194,10 +194,9 @@ void TestCommandBuffer() {
     cmd.SetScissors(1, 1, scissors);
     NN_TEST_CHECK(Count("SetScissor") == 2 && Last("SetScissor").args[3] == 4);
 
-    cmd.DrawElementsIndirect(nn::gfx::PrimitiveTopology_TriangleList, nn::gfx::IndexFormat_Uint32, address, address);
     cmd.DrawMeshTasks(0, 4);
     cmd.DrawMeshTasksIndirect(address.GetValue());
-    NN_TEST_CHECK(Count("DrawElementsIndirect") == 1 && Count("DrawMeshTasks") == 1 && Count("DrawMeshTasksIndirect") == 1);
+    NN_TEST_CHECK(Count("DrawMeshTasks") == 1 && Count("DrawMeshTasksIndirect") == 1);
 
     const nn::gfx::DescriptorHandle handles[2] = {nn::gfx::GetImageHandle(42), nn::gfx::GetImageHandle(43)};
     cmd.BindTextures(nn::gfx::ProgramStage::TessEvaluation, 0, 2, handles);

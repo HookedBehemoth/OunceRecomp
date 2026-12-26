@@ -61,8 +61,6 @@ void StandardAllocator::Finalize() {
     m_IsInitialized = 0;
 }
 
-void* StandardAllocator::Allocate(size_t size) { return Allocate(size, Granule); }
-
 void* StandardAllocator::Allocate(size_t size, size_t alignment) {
     if (m_IsInitialized == 0) return nullptr;
     alignment = nn::util::Max<size_t>(alignment, Granule);

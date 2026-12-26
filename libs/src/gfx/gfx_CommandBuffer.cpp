@@ -236,10 +236,6 @@ void CommandBuffer::BindTexturesDeferred(ProgramStage stage, s32 first, s32 coun
     vk::BindTextures(Record(m_pNativeCommandBuffer), stage, first, count, pHandles, pHandles);
 }
 
-void CommandBuffer::BindImage(s32 slot, ShaderStage stage, const DescriptorSlot& imageSlot) const {
-    BindImage(ToProgramStage(stage), slot, GetImageHandle(static_cast<s32>(imageSlot.GetIndex())));
-}
-
 void CommandBuffer::BindImage(ProgramStage stage, s32 slot, DescriptorHandle handle) const { BindImages(stage, slot, 1, &handle); }
 
 void CommandBuffer::BindImages(ProgramStage stage, s32 first, s32 count, const DescriptorHandle* pHandles) const {
@@ -357,11 +353,6 @@ void CommandBuffer::DrawElements(DrawPrimitive primitive, IndexType indexType, u
                       indexCount, 0, 0, 1, indexAddress);
 }
 
-void CommandBuffer::DrawElementsIndirect(PrimitiveTopology topology, IndexFormat indexFormat, const GpuAddress& indexAddress,
-                                         const GpuAddress& indirectAddress) const {
-    DrawElementsIndirect(ToDrawPrimitive(topology), ToIndexType(indexFormat), indexAddress.GetValue(), indirectAddress.GetValue());
-}
-
 void CommandBuffer::DrawElementsIndirect(DrawPrimitive primitive, IndexType indexType, u64 indexAddress, u64 indirectAddress) const {
     vk::DrawElementsIndirect(Record(m_pNativeCommandBuffer), primitive, indexType, indexAddress, indirectAddress);
 }
@@ -451,9 +442,7 @@ void CommandBuffer::WaitEvent(Event& event, u32 value) const {
     vk::WaitEvent(Record(m_pNativeCommandBuffer), &event.m_State, value);
 }
 
-void CommandBuffer::ResetCounter() const { ResetCounter(CounterType::SamplesPassed); }
 void CommandBuffer::ResetCounter(CounterType type) const { vk::ResetCounter(Record(m_pNativeCommandBuffer), type); }
-void CommandBuffer::ReportCounter(u64 address) const { ReportCounter(CounterType::SamplesPassed, address); }
 void CommandBuffer::ReportCounter(CounterType type, u64 address) const {
     vk::ReportCounter(Record(m_pNativeCommandBuffer), type, address);
 }

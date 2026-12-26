@@ -54,30 +54,7 @@ void gsys::SunShadowTarget::Release() {}
 void gsys::PopShadowRenderTarget(agl::RenderTarget*, agl::JobHolder*) {}
 u32 gsys::GetGraphicsSystemFlags() { return 0; }
 void gsys::ShadowCascadeCallback::Invoke(ShadowCascadeArg*) const {}
-void gsys::CalcCameraFrustumBounds(sead::BoundBox3f*, const LocalShadowCameraRecord&, f32, f32, f32, f32) {}
 void gsys::WritePassSystemTextureTable(RmViewRecord*, u32) {}
-gsys::LocalShadowTargetWords gsys::SetupLocalShadowTargets(LocalShadowTargets*, const LocalShadowEntryInputs&) { return {}; }
-void gsys::SetupLocalShadowFrameBuffer(LocalShadowTargets*, const LocalShadowEntryInputs&, const LocalShadowFrameRect&) {}
-void gsys::PushLocalShadowFrameBuffer(LocalShadowTargets*, agl::JobHolder*) {}
-void gsys::SetLocalShadowRenderTargets(LocalShadowTargets*, agl::JobHolder*) {}
-bool gsys::IsLocalShadowVfxPending() { return false; }
-void gsys::DrawLocalShadowVfx(LocalShadowTargets*, agl::JobHolder*, const LocalShadowEntryInputs&, const LocalShadowFrameRect&) {}
-void gsys::PopLocalShadowFrameBuffer(LocalShadowTargets*, agl::JobHolder*) {}
-void gsys::DrawLocalShadowPostPass(LocalShadowManager&, agl::JobHolder*, LocalShadowTargets*, const LocalShadowEntryInputs&) {}
-void gsys::ReleaseLocalShadowTargets(LocalShadowTargets*) {}
-void gsys::ShadowCommandBufferSetScissor(nn::gfx::CommandBuffer&, s32, s32, u32, u32) {}
-void gsys::ShadowCommandBufferSetViewport(nn::gfx::CommandBuffer&, s32, s32, u32, u32) {}
-void gsys::ShadowCommandBufferSetDepthRange(nn::gfx::CommandBuffer&, f32, f32) {}
-void gsys::BeginLocalShadowMap(LocalShadowLight*, agl::JobHolder*, s32) {}
-void gsys::PopLocalShadowMapTarget(LocalShadowDepthTarget*, agl::JobHolder*) {}
-void gsys::PublishLocalShadowMapHandle(LocalShadowLight*) {}
-gsys::ResolveTargetSize gsys::BeginLocalShadowResolve(LocalShadowTargets*, agl::JobHolder*) { return {}; }
-void gsys::SetLocalShadowBlendState(const agl::DrawState&, agl::JobHolder*, f32) {}
-void gsys::BindLocalShadowResolveProgram(const LocalShadowResolveProgram*, agl::JobHolder*) {}
-void gsys::BindLocalShadowResolveTextures(const LocalShadowResolveProgram*, LocalShadowLight*, agl::JobHolder*) {}
-gsys::LocalShadowBlock* gsys::AllocLocalShadowBlock() { return nullptr; }
-void gsys::DrawLocalShadowResolve(const LocalShadowResolveProgram*, LocalShadowBlock*, agl::JobHolder*) {}
-void gsys::EndLocalShadowResolve(LocalShadowTargets*, agl::JobHolder*) {}
 const u64* gsys::GetCameraViewUserData() { return nullptr; }
 const sead::Camera& gsys::GetDefaultCamera() {
     static const sead::DirectCamera kCamera;

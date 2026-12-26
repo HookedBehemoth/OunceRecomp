@@ -37,7 +37,6 @@ public:
     void Finalize();
     bool IsInitialized() const { return m_IsInitialized != 0; }
 
-    void* Allocate(size_t size);   // 16-byte aligned
     void* Allocate(size_t size, size_t alignment);
     void Free(void* pPtr);
 

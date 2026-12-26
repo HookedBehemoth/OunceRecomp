@@ -92,8 +92,6 @@ s32 DrawMeshSubmeshRangeTris(const LodMesh& mesh,
                              s32 baseInstance,
                              nn::gfx::GpuAddress indexBufferAddress);
 
-void BuildShapeMaterialSlotTable(const ShapeMaterialSlot slots[ShapeSlotCount], u8 outTable[ShapeSlotCount]);
-
 // ---- Submesh world boxes, run building, and visible run drawing -------------
 
 namespace SubmeshPathFlag {

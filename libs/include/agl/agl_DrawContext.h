@@ -140,7 +140,6 @@ struct DrawContext {
 
     static constexpr u32 kNoSlot = 0xff;
 
-    bool SetGeometryMode(const ShapeResource& shape);
     const DrawState& GetDrawState() const { return reinterpret_cast<const DrawState&>(reservedF0); }   // +0xf0
 };
 static_assert(NN_OFFSETOF(DrawContext, pRenderPass) == 0x18);
@@ -162,8 +161,6 @@ static_assert(NN_OFFSETOF(DrawContext, pOccluder) == 0xe8);
 static_assert(NN_OFFSETOF(DrawContext, pScratch) == 0x168);
 static_assert(NN_OFFSETOF(DrawContext, scratchSize) == 0x170);
 static_assert(sizeof(DrawContext) == 0x178);
-
-bool SetGeometryMode(DrawContext& ctx, const ShapeResource& shape);
 
 using ShaderStage = nn::gfx::ProgramStage;
 

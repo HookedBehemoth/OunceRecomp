@@ -96,11 +96,6 @@ void TestArithmetic() {
     NN_TEST_NEAR(nn::util::Log(2.718281828f), 1.0f, 1e-6f);
     NN_TEST_NEAR(nn::util::Log(10.0f), 2.3025851f, 1e-5f);
 
-    NN_TEST_NEAR(nn::util::Exp(0.0f), 1.0f, 1e-6f);
-    NN_TEST_NEAR(nn::util::Exp(1.0f), 2.7182818f, 1e-5f);
-    NN_TEST_NEAR(nn::util::Exp(-2.0f), 0.13533528f, 1e-6f);
-    NN_TEST_NEAR(nn::util::Exp(nn::util::Log(7.5f)), 7.5f, 1e-5f);
-
     NN_TEST_NEAR(nn::util::Pow(2.0f, 3.0f), 8.0f, 1e-5f);
     NN_TEST_NEAR(nn::util::Pow(2.0f, 0.5f), 1.4142135f, 1e-5f);
     NN_TEST_NEAR(nn::util::Pow(2.0f, -1.0f), 0.5f, 1e-6f);

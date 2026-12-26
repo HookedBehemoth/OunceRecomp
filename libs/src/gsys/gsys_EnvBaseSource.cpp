@@ -31,21 +31,6 @@ struct LocalKind : EnvPaletteChannel::Kind {
 
 }  // namespace
 
-EnvBaseRequest::EnvBaseRequest(const EnvPaletteRequest& request)
-    : areaLayer(request.areaLayer),
-      firstLayer(request.firstLayer),
-      eventLayer(request.eventLayer),
-      localLayer(request.localLayer),
-      timeOfDay(request.timeOfDay),
-      frames(request.frames),
-      jumps(request.jumps),
-      jumpsEventLayer(request.jumpsEventLayer),
-      jumpsLocalLayer(request.jumpsLocalLayer),
-      isSkipped(request.isSkipped),
-      holdsLayers(request.holdsLayers),
-      unk4cd(request.unk71e),
-      jumpsLocalLayers(request.jumpsLocalLayers) {}
-
 /// A layer asked for by the frame's overrides counts when it was asked for a while
 bool EnvPaletteChannel::IsHeld(const EnvLayerName& name, bool holds, f32 holdFrames) {
     if (holds && name == lastName) {

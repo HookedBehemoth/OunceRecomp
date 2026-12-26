@@ -151,21 +151,6 @@ void TestMatrices() {
     const MatrixRowMajor4x3f back = col.ToRowMajor();
     NN_TEST_CHECK(std::memcmp(&back, &a, sizeof(a)) == 0);
 
-    const Float3 dir = VectorTransformNormal({1.0f, 0.0f, 0.0f}, a);
-    NN_TEST_CHECK(dir.x == 0.0f && dir.y == 1.0f && dir.z == 0.0f);
-
-    const MatrixRowMajor4x4f m44 = a.ToRowMajor4x4();
-    MatrixRowMajor4x4f prod = MatrixMultiply(m44, MatrixRowMajor4x4f::Identity());
-    NN_TEST_CHECK(std::memcmp(&prod, &m44, sizeof(m44)) == 0);
-    const MatrixRowMajor4x4f t = m44.Transposed();
-    NN_TEST_CHECK(t.m[3][0] == 1.0f && t.m[0][3] == 0.0f);
-    Float3 coord;
-    MatrixRowMajor4x4f persp = {{{1.0f, 0.0f, 0.0f, 0.0f}, {0.0f, 1.0f, 0.0f, 0.0f}, {0.0f, 0.0f, 1.0f, 0.0f},
-                                 {0.0f, 0.0f, 0.5f, 0.0f}}};
-    coord = VectorTransformCoord({2.0f, 4.0f, 4.0f}, persp);
-    NN_TEST_NEAR(coord.x, 1.0f, 1e-6f);
-    NN_TEST_NEAR(coord.y, 2.0f, 1e-6f);
-
     Float3 mn, mx, lerp;
     mn = VectorMinimum({1.0f, 5.0f, -2.0f}, {3.0f, 2.0f, -1.0f});
     mx = VectorMaximum({1.0f, 5.0f, -2.0f}, {3.0f, 2.0f, -1.0f});
@@ -204,23 +189,8 @@ void TestSafeString() {
 void TestCamera() {
     sead::LookAtCamera camera({0.0f, 0.0f, 10.0f}, {0.0f, 0.0f, 0.0f}, {0.0f, 1.0f, 0.0f});
     camera.updateViewMatrix();
-    nn::util::Float3 pos, look, right, up, cam, world;
-    pos = camera.getWorldPosByMatrix();
-    look = camera.getLookVectorByMatrix();
-    right = camera.getRightVectorByMatrix();
-    up = camera.getUpVectorByMatrix();
+    const nn::util::Float3 pos = camera.getWorldPosByMatrix();
     NN_TEST_NEAR(pos.z, 10.0f, 1e-4f);
-    NN_TEST_NEAR(look.z, -1.0f, 1e-5f);
-    NN_TEST_NEAR(right.x, 1.0f, 1e-5f);
-    NN_TEST_NEAR(up.y, 1.0f, 1e-5f);
-    cam = camera.worldPosToCameraPosByMatrix({1.0f, 2.0f, 0.0f});
-    NN_TEST_NEAR(cam.x, 1.0f, 1e-5f);
-    NN_TEST_NEAR(cam.y, 2.0f, 1e-5f);
-    NN_TEST_NEAR(cam.z, -10.0f, 1e-4f);
-    world = camera.cameraPosToWorldPosByMatrix(cam);
-    NN_TEST_NEAR(world.x, 1.0f, 1e-4f);
-    NN_TEST_NEAR(world.y, 2.0f, 1e-4f);
-    NN_TEST_NEAR(world.z, 0.0f, 1e-4f);
 }
 
 // The engine's offsets of the (polymorphic) parameter classes.
@@ -263,16 +233,10 @@ void TestParameters() {
     NN_TEST_CHECK(p.getParameterCount() == 3);
     NN_TEST_CHECK(p.getFirstParameter() == &p.cascadeNum);
     NN_TEST_CHECK(p.cascadeNum.getNext() == &p.depthClamp && p.sameEpsilon.getNext() == nullptr);
-    const ParameterBase* found = p.findParameter(CalcParameterNameHash("same_point_epsilon"));
-    NN_TEST_CHECK(found == &p.sameEpsilon);
-    NN_TEST_CHECK(static_cast<const Parameter<f32>*>(found)->ref() == 0.05f);
-    NN_TEST_CHECK(p.findParameter(CalcParameterNameHash("missing")) == nullptr);
-
     IParameterObj other;
     layer.addObj(&p, "sdw");
     layer.addObj(&other, "general");
     NN_TEST_CHECK(layer.getFirstObj() == &p && p.getNext() == &other);
-    NN_TEST_CHECK(layer.findObj(CalcParameterNameHash("general")) == &other);
     NN_TEST_CHECK(other.getNameHash() == nn::util::CalculateCrc32("general"));
 }
 

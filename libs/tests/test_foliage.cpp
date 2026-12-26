@@ -39,13 +39,10 @@ void TestMurmurAndParamPathStem() {
     // Param ID map insert / set / lookup-by-path
     gsys::FoliageParamIdSlot slots[16] = {};
     gsys::FoliageParamIdMap map{slots, 0u, 16u};
-    map.Clear();
     const u32 kOak = nn::util::CalculateMurmur3Hash32("Tree_Oak", 0u);
     const u32 kBush = nn::util::CalculateMurmur3Hash32("Bush", 0u);
-    map.Insert(kOak);
-    map.Set(kOak, 42u);
-    map.Insert(kBush);
-    map.Set(kBush, 7u);
+    map.Insert(kOak, 42u);
+    map.Insert(kBush, 7u);
 
     NN_TEST_CHECK(map.used == 2u);
     NN_TEST_CHECK(map.LookupByPath("Work/Foliage/Tree_Oak.bgyml.zs") == 42);

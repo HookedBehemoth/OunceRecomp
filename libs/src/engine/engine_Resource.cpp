@@ -102,8 +102,6 @@ bool IsLoaderThread(const ResourceMgr* pMgr, uintptr_t thread) {
            thread <= reinterpret_cast<uintptr_t>(pMgr->pLoaderThreadsEnd);
 }
 
-s32 LoadWord(const s32& value) { return nn::os::AtomicRef<s32>(const_cast<s32&>(value)).load(nn::os::MemoryOrder_Relaxed); }
-
 /// A unit's load state that may still be settling: false while it is busy
 bool IsStateSettled(const engine::Job& job) {
     const engine::JobState value = job.LoadState();

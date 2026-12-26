@@ -18,26 +18,6 @@ void TestFileTypeAndLayout() {
     NN_TEST_CHECK(sizeof(tera::NodeResourceSlots) >= 0x18);
 }
 
-void TestGridMeshAndRenderType() {
-    u32 bit = 0;
-    const tera::RenderType rt = tera::RenderTypeOption("TeraTerrain", "NormalNear", &bit);
-    NN_TEST_CHECK(rt == tera::RenderType::kNormal && bit == 1u);
-    NN_TEST_CHECK(std::strcmp(tera::RenderTypeValue(rt), "tera_render_normal") == 0);
-    NN_TEST_CHECK(tera::RenderTypeOption("OtherModel", "NormalNear", &bit) == tera::RenderType::kNone);
-
-    tera::GridMesh mesh{};
-    u32 vcount = 0;
-    u32 icount = 0;
-    tera::GridMeshInit(&mesh, 0u, nullptr, 9u, &vcount, &icount);  // 17x17 grid
-    NN_TEST_CHECK(vcount == 17u * 17u);
-    NN_TEST_CHECK(icount == tera::GridIndexCount(16u, 16u, mesh.flags));
-    u8 verts[17u * 17u * 8u] = {};
-    u16 inds[2048] = {};
-    NN_TEST_CHECK(icount <= 2048u);
-    tera::GridMeshFill(&mesh, verts, inds);
-    NN_TEST_CHECK((mesh.flags & 0x80000000u) != 0u);
-}
-
 void TestNormalMapBlocks() {
     const tera::NormalMapBlocks b = tera::CalcNormalMapBlocks(8.0f, 256u, 260u);
     NN_TEST_NEAR(b.block[0][0], 1.0f, 1e-6f);
@@ -116,7 +96,7 @@ void TestGroundSelectAndDraw() {
     NN_TEST_CHECK(items[1]->record >= items[2]->record);
 
     // Minimal GroundSelect + BuildGroundDraws on a single resident root node
-    tera::Descriptor desc{};
+    tera::Descriptor& desc = tera::s_TerrainDescriptor;
     desc.texels = 64;
     desc.border = 2;
     tera::Descriptor* descPtr = &desc;
@@ -192,9 +172,7 @@ void TestGroundSelectAndDraw() {
     stage.entries.setBuffer(4, entries);
     stage.pairs.setBuffer(4, pairs);
 
-    tera::Descriptor::SetDefault(&desc);
     const u8 active = tera::GroundSelect(&stage, &scene, &ctx, 0, 0);
-    tera::Descriptor::SetDefault(nullptr);
 
     NN_TEST_CHECK(active == 1u);
     NN_TEST_CHECK(stage.records.size() == 1);
@@ -226,7 +204,6 @@ void TestGroundSelectAndDraw() {
 
 int main() {
     TestFileTypeAndLayout();
-    TestGridMeshAndRenderType();
     TestNormalMapBlocks();
     TestOccluderProjectPointsAndViewMask();
     TestGroundSelectAndDraw();

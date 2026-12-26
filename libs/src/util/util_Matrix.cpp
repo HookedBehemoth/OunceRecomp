@@ -410,15 +410,6 @@ MatrixRowMajor4x3f MatrixRowMajor4x3f::Identity() {
     }};
 }
 
-MatrixRowMajor4x4f MatrixRowMajor4x4f::Identity() {
-    return {{
-        {1.0f, 0.0f, 0.0f, 0.0f},
-        {0.0f, 1.0f, 0.0f, 0.0f},
-        {0.0f, 0.0f, 1.0f, 0.0f},
-        {0.0f, 0.0f, 0.0f, 1.0f},
-    }};
-}
-
 MatrixColumnMajor4x3f MatrixColumnMajor4x3f::Identity() {
     MatrixColumnMajor4x3f out;
     out.c[0] = {1.0f, 0.0f, 0.0f, 0.0f};
@@ -445,31 +436,12 @@ MatrixColumnMajor4x3f MatrixRowMajor4x3f::ToColumnMajor() const {
     return out;
 }
 
-MatrixRowMajor4x4f MatrixRowMajor4x3f::ToRowMajor4x4() const {
-    return {{
-        {m[0][0], m[0][1], m[0][2], m[0][3]},
-        {m[1][0], m[1][1], m[1][2], m[1][3]},
-        {m[2][0], m[2][1], m[2][2], m[2][3]},
-        {0.0f, 0.0f, 0.0f, 1.0f},
-    }};
-}
-
 MatrixColumnMajor4x4f MatrixColumnMajor4x3f::ToColumnMajor4x4() const {
     MatrixColumnMajor4x4f out;
     out.c[0] = {c[0].x, c[0].y, c[0].z, 0.0f};
     out.c[1] = {c[1].x, c[1].y, c[1].z, 0.0f};
     out.c[2] = {c[2].x, c[2].y, c[2].z, 0.0f};
     out.c[3] = {c[3].x, c[3].y, c[3].z, 1.0f};
-    return out;
-}
-
-MatrixRowMajor4x4f MatrixRowMajor4x4f::Transposed() const {
-    MatrixRowMajor4x4f out;
-    for (s32 r = 0; r < 4; ++r) {
-        for (s32 c = 0; c < 4; ++c) {
-            out.m[r][c] = m[c][r];
-        }
-    }
     return out;
 }
 
@@ -486,29 +458,6 @@ Float3 VectorTransform(const Float3& v, const MatrixColumnMajor4x3f& m) {
         m.c[0].x * v.x + m.c[1].x * v.y + m.c[2].x * v.z + m.c[3].x,
         m.c[0].y * v.x + m.c[1].y * v.y + m.c[2].y * v.z + m.c[3].y,
         m.c[0].z * v.x + m.c[1].z * v.y + m.c[2].z * v.z + m.c[3].z,
-    };
-}
-
-Float4 VectorTransform(const Float4& v, const MatrixRowMajor4x4f& m) {
-    return {
-        m.m[0][0] * v.x + m.m[0][1] * v.y + m.m[0][2] * v.z + m.m[0][3] * v.w,
-        m.m[1][0] * v.x + m.m[1][1] * v.y + m.m[1][2] * v.z + m.m[1][3] * v.w,
-        m.m[2][0] * v.x + m.m[2][1] * v.y + m.m[2][2] * v.z + m.m[2][3] * v.w,
-        m.m[3][0] * v.x + m.m[3][1] * v.y + m.m[3][2] * v.z + m.m[3][3] * v.w,
-    };
-}
-
-Float3 VectorTransformCoord(const Float3& v, const MatrixRowMajor4x4f& m) {
-    const Float4 h = VectorTransform({v.x, v.y, v.z, 1.0f}, m);
-    const f32 invW = 1.0f / h.w;
-    return {h.x * invW, h.y * invW, h.z * invW};
-}
-
-Float3 VectorTransformNormal(const Float3& v, const MatrixRowMajor4x3f& m) {
-    return {
-        m.m[0][0] * v.x + m.m[0][1] * v.y + m.m[0][2] * v.z,
-        m.m[1][0] * v.x + m.m[1][1] * v.y + m.m[1][2] * v.z,
-        m.m[2][0] * v.x + m.m[2][1] * v.y + m.m[2][2] * v.z,
     };
 }
 

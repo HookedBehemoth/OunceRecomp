@@ -32,7 +32,6 @@ struct Work {
 struct CurrentJob {
     const gsys::PassKeyRecord* pOwner = nullptr;
     const NvnCommandBufferObject* pCommands = nullptr;
-    bool isDropped = false;
 };
 thread_local CurrentJob t_Job;
 
@@ -44,7 +43,6 @@ template <typename F>
 bool Keep(const NvnCommandBufferObject* pCommands, F&& add) {
     if (t_Job.pOwner == nullptr || t_Job.pCommands != pCommands) return false;
     OUNCE_DEVIATION(job-work-kept);
-    if (t_Job.isDropped) return true;
     const std::lock_guard lock(s_Mutex);
     add(s_Works[t_Job.pOwner]);
     return true;
@@ -61,10 +59,6 @@ Scope::~Scope() {
     t_Job.pOwner = nullptr;
     t_Job.pCommands = nullptr;
 }
-
-DropScope::DropScope() { t_Job.isDropped = true; }
-
-DropScope::~DropScope() { t_Job.isDropped = false; }
 
 bool KeepWait(const NvnCommandBufferObject* pCommands, nn::gfx::Event& event, u32 value) {   // DEVIATION(job-work-kept)
     return Keep(pCommands, [&](Work& work) { work.waits.push_back({&event, value}); });
