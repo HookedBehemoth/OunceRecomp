@@ -293,6 +293,8 @@ pub fn lift(r: &Run, out: &dyn Out) -> Result<Stats, String> {
             .map(|k| crate::summary::entry_read_sites(&prog, k as u32, bits, 4, &mut memo.borrow_mut(), &written, rows).join("; "))
             .unwrap_or_default()
     });
+    let used = crate::summary::result_reads(&prog, &done);
+    errs.extend(crate::session::result_check(&pa.names, &|f| prog.fns.binary_search(&f).map(|k| used[k].as_slice()).unwrap_or_default()));
     // (each exception reached by a check, its registers used or live there)
     for &(pc, regs) in &pa.names.written {
         match written.reached.borrow().get(&pc) {

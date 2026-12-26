@@ -1055,6 +1055,27 @@ PATCH_AT(0x80001004, word(0x8b020020), after, x19, t_x19, x1) { return x1; }
     }
 
     #[test]
+    fn results_that_callers_read() {
+        const A: u64 = 0x8000_1000;
+        const RET: u32 = 0xd65f_03c0;
+        let code = [
+            (A, vec![0x5280_0020 /* mov w0, #1 */, RET]),
+            (A + 0x1000, vec![0x17ff_fc00 /* b A */]),
+            (A + 0x2000, vec![0x97ff_fc00 /* bl A + 0x1000 */, 0x3500_0040 /* cbnz w0 */, RET, RET]),
+            (A + 0x3000, vec![0x97ff_f400 /* bl A */, 0x5280_0040 /* mov w0, #2 */, RET]),
+            (A + 0x4000, vec![0x97ff_f000 /* bl A */, RET]),
+        ];
+        let b = Base::synthetic(&code, &[], &root()).unwrap();
+        let pa = b.patches(&b.ps).unwrap();
+        analysis!(b, pa, prog, sums);
+        let plain = summary::Plain::new(sums.len());
+        // (the jump passes A's result on to the reader; a write and a return that nobody reads read nothing)
+        let read = summary::ResultRead { bit: 1, call: A + 0x2000 };
+        let all = summary::result_reads(&prog, &plain.sums(&prog, &sums));
+        assert_eq!(all, vec![vec![read], vec![read], vec![], vec![], vec![]]);
+    }
+
+    #[test]
     fn live_out() {
         let b = base("");
         let pa = b.patches(&b.ps).unwrap();

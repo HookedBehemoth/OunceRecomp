@@ -2333,9 +2333,34 @@ fn entry_reads_of(prog: &Program, f: FnId, depth: u32, memo: &mut std::collectio
         memo.insert((f, depth), 0);
     }
     let flow = flow_with(prog, f, rows);
+    let (mut use_, mut dfn) = own_uses(prog, &flow, depth, memo, written, true);
+    let pcs = &prog.bodies[f as usize].pcs;
+    // (an exception's registers, without the exceptions, live just before it and at the entry: what it takes out)
+    let unexcepted = (!written.at.is_empty()).then(|| own_live(&flow, &use_, &dfn));
+    let excepted = written.apply(pcs, &mut use_, &mut dfn);
+    let live = own_live(&flow, &use_, &dfn);
+    if let Some(before) = &unexcepted {
+        for &(k, r) in &excepted {
+            written.note(pcs[k], r & !(before[k] & before[flow.at_entry]));
+        }
+    }
+    let mut m = live[flow.at_entry] & !(CALLEE_SAVED | X30);
+    if m & vm(0, 8) == vm(0, 8) {
+        m &= !ARGS;   // (variable arguments: it stores all of them, the given ones and the others)
+    }
+    if rows {
+        memo.insert((f, depth), m);
+    }
+    m
+}
+
+/// per instruction, what the function's code surely uses and what it writes, its direct callees' uses `depth` calls deep
+/// with it (entry_reads); of a replaced callee the declared operands (declared), or what the game's code of it uses
+fn own_uses(prog: &Program, flow: &Flow, depth: u32, memo: &mut std::collections::HashMap<(FnId, u32), u128>, written: &WrittenAt, declared: bool) -> (Vec<u128>, Vec<u128>) {
     let mut of = |t: &Tgt| match t.cls {
         Cls::Fn if depth > 0 => entry_reads(prog, t.id, depth - 1, memo, written),
-        Cls::Patch => prog.patches[t.aux as usize].reads,
+        Cls::Patch if declared => prog.patches[t.aux as usize].reads,
+        Cls::Patch => code_entry_reads(prog, t.id, 0, memo, written),
         _ => 0,
     };
     let mut use_ = flow.use_.clone();
@@ -2353,39 +2378,106 @@ fn entry_reads_of(prog: &Program, f: FnId, depth: u32, memo: &mut std::collectio
             use_[k] |= of(t) & !CALLER_SAVED;
         }
     }
-    let pcs = &prog.bodies[f as usize].pcs;
-    let liveness = |use_: &[u128], dfn: &[u128]| {
-        let mut live = vec![0u128; flow.n];
-        loop {
-            let mut changed = false;
-            for k in (0..flow.n).rev() {
-                let out = flow.succs(k).iter().fold(0, |m, &j| m | live[j as usize]);
-                let v = use_[k] | (out & !dfn[k]);
-                changed |= v != live[k];
-                live[k] = v;
-            }
-            if !changed {
-                break live;
-            }
+    (use_, dfn)
+}
+
+/// the registers live before each instruction, by those uses and writes
+fn own_live(flow: &Flow, use_: &[u128], dfn: &[u128]) -> Vec<u128> {
+    let mut live = vec![0u128; flow.n];
+    loop {
+        let mut changed = false;
+        for k in (0..flow.n).rev() {
+            let out = flow.succs(k).iter().fold(0, |m, &j| m | live[j as usize]);
+            let v = use_[k] | (out & !dfn[k]);
+            changed |= v != live[k];
+            live[k] = v;
         }
-    };
-    // (an exception's registers, without the exceptions, live just before it and at the entry: what it takes out)
-    let unexcepted = (!written.at.is_empty()).then(|| liveness(&use_, &dfn));
-    let excepted = written.apply(pcs, &mut use_, &mut dfn);
-    let live = liveness(&use_, &dfn);
-    if let Some(before) = &unexcepted {
-        for &(k, r) in &excepted {
-            written.note(pcs[k], r & !(before[k] & before[flow.at_entry]));
+        if !changed {
+            break live;
         }
     }
-    let mut m = live[flow.at_entry] & !(CALLEE_SAVED | X30);
-    if m & vm(0, 8) == vm(0, 8) {
-        m &= !ARGS;   // (variable arguments: it stores all of them, the given ones and the others)
+}
+
+/// A result register that the game's code reads after a call: its bit, and the call it is read after (of the function, or of
+/// one that passes the function's result on)
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ResultRead {
+    pub bit: u128,
+    pub call: u64,
+}
+
+/// per function, the result registers (RESULT_REGS) its callers surely read after a call of it. A caller that returns what
+/// the call left, or that jumps to the function, passes on what its own callers read. A call through a pointer or a
+/// virtual table is not seen, and unknown code reads nothing (entry_reads). A function replaced without its own body
+/// calls nothing. A register that the function does not write on every path to a return (result_must) is no result,
+/// and a second register (x1, v1 to v3) is none when no caller reads the one before it: the game passes a register on that
+/// nothing wrote.
+pub fn result_reads(prog: &Program, s: &Sums) -> Vec<Vec<ResultRead>> {
+    struct Edge {
+        from: FnId,
+        to: FnId,
+        call: u64,
+        reads: u128,
+        passes: u128,
     }
-    if rows {
-        memo.insert((f, depth), m);
+    let edges: Vec<Edge> = (0..prog.fns.len() as FnId)
+        .into_par_iter()
+        .map_init(std::collections::HashMap::new, |memo, e| crate::busy(|| {
+            let dead = prog.patch(prog.fns[e as usize]).is_some_and(|p| !prog.patches[p].orig);
+            let mut out = Vec::new();
+            if dead {
+                return out;
+            }
+            let flow = flow_with(prog, e, true);
+            let pcs = &prog.bodies[e as usize].pcs;
+            let (mut use_, dfn) = own_uses(prog, &flow, 1, memo, &WrittenAt::default(), false);
+            let live = own_live(&flow, &use_, &dfn);
+            for k in (0..flow.n).filter(|&k| flow.kind[k] == K::Ret) {
+                use_[k] |= RESULT_REGS;
+            }
+            let kept = own_live(&flow, &use_, &dfn);
+            for k in 0..flow.n {
+                let after = |live: &[u128]| flow.succs(k).iter().fold(0, |m, &j| m | live[j as usize]) & RESULT_REGS;
+                let mut add = |t: &Tgt, reads: u128, passes: u128| {
+                    if let (Some(to), true) = (t.func(), reads | passes != 0) {
+                        out.push(Edge { from: e, to, call: pcs[k], reads, passes });
+                    }
+                };
+                match (flow.kind[k], flow.callee[k]) {
+                    (K::Call, Callee::One(t)) => add(&t, after(&live), after(&kept)),
+                    (K::Tail, Callee::One(t)) => add(&t, 0, RESULT_REGS),
+                    (_, Callee::Tails(a, b)) => flow.tails_of(a, b).iter().for_each(|t| add(t, 0, RESULT_REGS)),
+                    _ => {}
+                }
+            }
+            out
+        }))
+        .flatten()
+        .collect();
+    let mut reads = vec![Vec::<ResultRead>::new(); prog.fns.len()];
+    let mut into = vec![Vec::new(); prog.fns.len()];
+    let mut todo = Vec::new();
+    for (n, e) in edges.iter().enumerate() {
+        into[e.from as usize].push(n);
+        todo.extend(bits(e.reads).map(|bit| (e.to, ResultRead { bit, call: e.call })));
     }
-    m
+    let mut must = std::collections::HashMap::new();
+    while let Some((f, r)) = todo.pop() {
+        if reads[f as usize].iter().any(|o| o.bit == r.bit) || *must.entry(f).or_insert_with(|| result_must(prog, s, f)) & r.bit == 0 {
+            continue;
+        }
+        reads[f as usize].push(r);
+        todo.extend(into[f as usize].iter().map(|&n| &edges[n]).filter(|e| e.passes & r.bit != 0).map(|e| (e.to, r)));
+    }
+    for v in &mut reads {
+        let read = v.iter().fold(0, |m, r| m | r.bit);
+        v.retain(|r| r.bit & (X0 | vm(0, 1)) != 0 || read & r.bit >> 1 != 0);
+    }
+    reads
+}
+
+fn bits(m: u128) -> impl Iterator<Item = u128> {
+    (0..128).map(|n| 1u128 << n).filter(move |b| m & b != 0)
 }
 
 /// The typed declarations' check's exceptions (game.toml boundary_written, docs/boundary.md): at an instruction, registers

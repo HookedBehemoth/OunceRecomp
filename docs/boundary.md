@@ -28,6 +28,8 @@ comment in `libs/include/engine/engine_Boundary.h`; this page has the rules that
   it asks.
 - Libs' function has the game function's shape. Where the game's differs from libs' (it reads the object from a global, it
   has no parameter libs' has), libs gets the game's (a `static` member, an overload), not a wrapper that adapts.
+- The lift refuses a replacement that leaves out a result which the game's callers read (a second register too, and through callers
+  that pass it on). It does not see calls through pointers and virtual tables: read the end of the game's function for its result.
 - Declare a `bool` or a narrow number as what it is: AAPCS64 leaves the register's upper bits undefined, and the entry drops
   them.
 - Where the game returns a small struct through `x8`, its class was not trivially copyable: libs' mirror is not either.

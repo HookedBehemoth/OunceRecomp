@@ -723,6 +723,19 @@ pub fn guest_check(names: &ImageNames, sum: &dyn Fn(u64, bool) -> Option<(u128, 
     errs
 }
 
+/// the replacements that leave a register the game's callers read as a result (used: summary::result_reads by the
+/// function's entry): the declaration returns nothing, or not in that register
+pub fn result_check<'a>(names: &ImageNames, used: &dyn Fn(u64) -> &'a [crate::summary::ResultRead]) -> Vec<String> {
+    let mut errs = Vec::new();
+    for (w, what, f, d) in names.checks.iter().filter(|c| matches!(c.3.kind, "GUEST_REPLACE" | "GUEST_WRAP")) {
+        for r in used(*f).iter().filter(|r| r.bit & d.writes() == 0) {
+            let declared = d.result.as_deref().map_or("no result".to_string(), |r| format!("the result {r}"));
+            errs.push(format!("{}:{}: {what}: declares {declared}, but the game reads {} after the call at {:#x}", w.0, w.1, reg_list(r.bit), r.call));
+        }
+    }
+    errs
+}
+
 /// x0's bit when the declaration's result is x0 and x0 is one of its operands: a path that leaves it returns the operand
 fn passed(d: &GuestFnDecl) -> u128 {
     if d.result.as_deref() == Some("x0") { d.reads() & 1 } else { 0 }
