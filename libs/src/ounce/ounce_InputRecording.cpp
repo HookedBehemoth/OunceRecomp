@@ -16,6 +16,7 @@
 #include "host/os.h"
 #include "ounce/ounce_FrameTime.h"
 #include "ounce/ounce_Picture.h"
+#include "ounce/ounce_MouseCamera.h"
 #include "ounce/ounce_SettingKeys.h"
 #include "ounce_Version.h"
 
@@ -212,7 +213,7 @@ void InputRecording::WritePad(const int64_t (&keys)[4], const PadState& state) {
 void InputRecording::CheckState() {
     if (m_IsLoading || m_Play % kStateEvery != 0) return;
     char text[192];
-    if (game_state_text(text, sizeof(text)) == 0) return;
+    if (!GetMouseCamera().WriteState(text, sizeof(text))) return;
     if (m_pFile) {
         std::fprintf(m_pFile, "p %" PRId64 " %s\n", m_Play, text);
         std::fflush(m_pFile);

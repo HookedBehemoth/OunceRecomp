@@ -12,17 +12,18 @@ set `Master_Field`) and UI (set `UI`). `env_set_apply` 0x80c7b590 is the one pla
 | Caller | When |
 |---|---|
 | `model_scene_create` 0x80c7aa20 | scene creation, the first set |
-| `wm_env_scene_apply` 0x803eda78 | first apply after a WorldParam is selected; by a name whose field is U |
+| `gsys::World::Apply` 0x803eda78 | first apply after a WorldParam is selected; by a name whose field is U |
 | `seq_apply_env_set_exec` 0x832db150, `seq_apply_env_set_ui_exec` | the event command SeqExecuteApplyEnvSet |
 | `env_file_reload_poll` 0x8035cdec | development (I) |
 
 ## Time of day, weather and the palette blend
 
 Once per frame, in `wm_mgr_update_job` 0x803ec2a0 (C): game logic's wishes (HoldWmSet*, ExecuteWmSet*, OneShotWmSet*) are
-read from a double-buffered block; `scene_env_wm_update` 0x803ce120 steps the palettes, the clock, the sun and the wind;
+read from a double-buffered block; `gsys::WorldEnv::UpdateOfGame` 0x803ce120 steps the palettes, the clock, the sun and the wind;
 `scene_env_wm_apply` 0x803da7d0 writes the engine's scene.
 
-- libs has both (`gsys::WorldEnv::Update`, `Apply`), but neither is connected: the game runs them.
+- libs runs the frame around them (`gsys::WorldMgr::Update`, `gsys::World::UpdateEnv`). It has both (`gsys::WorldEnv::Update`,
+  `Apply`) as well, but neither is connected: the game runs them.
 - No palette is stored blended: every reader calls the getters, which blend and take the mutex P+0x28 themselves. The value
   indices are in `gsys_EnvValues.h`.
 - Open: which request field is the weather.

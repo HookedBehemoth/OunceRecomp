@@ -60,4 +60,15 @@ private:
 };
 PlayerInput& GetPlayerInput();
 
+/// The mouse as the camera itself, or as the right stick (setting::MOUSE_CAMERA)
+enum class MouseCameraSetting { Stick, Native };
+
+/// The mouse's motion for the camera since the last call, recorded or replayed as the pad is
+struct CameraMotion {
+    int32_t x = 0, y = 0;   ///< (y down)
+    double sensitivity = 0;
+    bool isCaptured = false;
+};
+CameraMotion TakeCameraMotion();
+
 }  // namespace ounce

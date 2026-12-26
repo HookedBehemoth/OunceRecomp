@@ -10,6 +10,7 @@
 #include <unistd.h>
 
 #include "child_process.h"
+#include "game/game_PlayerCamera.h"
 #include "host/media/host_Gamepads.h"
 #include "host/media/host_Window.h"
 #include "host/os.h"
@@ -17,6 +18,7 @@
 #include "nn/hid/hid_SixAxisSensor.h"
 #include "nn/hid/hid_Vibration.h"
 #include "ounce/ounce_FrameTime.h"
+#include "ounce/ounce_MouseCamera.h"
 #include "settings_table.h"
 #include "src/hid/hid_VibrationMotors.h"
 #include "src/ounce/ounce_Version.h"
@@ -32,7 +34,7 @@ using namespace ounce;
 // ---- the window, the game and the runtime around it ----
 namespace {
 bool g_Held[256];
-bool g_IsInFront = true, g_IsLoading = false;
+bool g_IsInFront = true, g_IsLoading = false, g_IsCaptured = true;
 double g_Clock = 0;
 int g_MouseX = 0, g_MouseY = 0;
 uint64_t g_PadInputs = 0;
@@ -73,18 +75,15 @@ int hos_window_focused(void) { return g_IsInFront; }
 int hos_mouse_take(int32_t* pX, int32_t* pY) {
     *pX = g_MouseX, *pY = g_MouseY;
     g_MouseX = g_MouseY = 0;
-    return 1;
+    return g_IsCaptured;
 }
+void hos_mouse_give_back(int32_t x, int32_t y) { g_MouseX += x, g_MouseY += y; }
 volatile int64_t hos_present_count = 0;
 int hos_fps_max(void) { return 60; }
 int hos_display_refresh_mhz(void) { return 60000; }
 int game_loading(void) { return g_IsLoading; }
-int game_mouse_camera(void) { return -1; }
-int game_state_text(char*, size_t) { return 0; }
 void gpu_shots_anchor(void) {}
 int game_textures_settled(void) { return 1; }
-int hos_input_mouse_camera(int32_t* pX, int32_t* pY);
-extern double hos_mouse_sens;
 }
 
 namespace {
@@ -366,10 +365,69 @@ void TestTaps(guest::ReturnAddress caller) {
     }).HasExited(0));
     ounce_test::g_Values[SET_MOUSE_SENSITIVITY].number = 2.5;
     // The camera's sensitivity is the setting's without any read of the keyboard
-    int32_t x, y;
-    hos_input_mouse_camera(&x, &y);
-    NN_TEST_CHECK(hos_mouse_sens == 2.5);
+    NN_TEST_CHECK(TakeCameraMotion().sensitivity == 2.5);
     ounce_test::g_Values[SET_MOUSE_SENSITIVITY].number = 1;
+}
+
+/// The mouse as the player's camera itself: a tenth of a degree a count, the pitch within its limits, the yaw wrapped
+void TestMouseCamera() {
+    using Owner = MouseCamera::Owner;
+    using game::PlayerCamera;
+    MouseCamera& mouse = GetMouseCamera();
+    PlayerCamera camera;
+    camera.pitchMin = -85, camera.pitchMax = 89, camera.pitch = 10, camera.yaw = 30;
+    camera.state = PlayerCamera::State_TurnedByPlayer;
+    const auto isNear = [](float a, float b) { return std::fabs(a - b) < 1e-3f; };
+    const auto turn = [&](int x, int y) { g_MouseX += x, g_MouseY += y, mouse.Turn(camera); };
+    char text[192];
+    ounce_test::g_Values[SET_MOUSE_CAMERA].number = 1;
+
+    // The stick's until a camera has run, and then the camera's, for which the motion stays
+    NN_TEST_CHECK(mouse.GetOwner() == Owner::Stick && !mouse.WriteState(text, sizeof(text)));
+    turn(10, 4);
+    NN_TEST_CHECK(isNear(camera.yaw, 29) && isNear(camera.pitch, 10.4f));
+    g_MouseX = 3;
+    NN_TEST_CHECK(mouse.GetOwner() == Owner::Camera && g_MouseX == 3);
+    NN_TEST_CHECK(mouse.WriteState(text, sizeof(text)) && std::string(text).starts_with("camera yaw 29.0000 pitch 10.4000 | sum "));
+    turn(-3, 100000);
+    NN_TEST_CHECK(isNear(camera.pitch, 89));
+    turn(0, -100000);
+    NN_TEST_CHECK(isNear(camera.pitch, -85));
+    camera.yaw = -179.5f;
+    turn(10, 0);
+    NN_TEST_CHECK(isNear(camera.yaw, 179.5f));
+    camera.pitch = 0;
+    ounce_test::g_Values[SET_MOUSE_INVERT_Y].number = 1;
+    turn(0, 10);
+    NN_TEST_CHECK(isNear(camera.pitch, -1));
+    ounce_test::g_Values[SET_MOUSE_INVERT_Y].number = 0;
+
+    // An object without a camera's angles, and the setting off: nothing
+    PlayerCamera other;
+    g_MouseX = 50, mouse.Turn(other);
+    NN_TEST_CHECK(g_MouseX == 50 && other.yaw == 0);
+    g_MouseX = 0, camera.yaw = 0;
+    ounce_test::g_Values[SET_MOUSE_CAMERA].number = 0;
+    turn(10, 0);
+    NN_TEST_CHECK(camera.yaw == 0 && g_MouseX == 10);
+    ounce_test::g_Values[SET_MOUSE_CAMERA].number = 1;
+    g_MouseX = 0, turn(0, 0);
+    g_IsCaptured = false;
+    NN_TEST_CHECK(mouse.GetOwner() == Owner::Nobody);
+    g_IsCaptured = true;
+
+    // No update for a while (the pause menu), and first person, where it updates in another state: the stick's, there at once
+    usleep(200000);
+    NN_TEST_CHECK(mouse.GetOwner() == Owner::Stick);
+    turn(0, 0);
+    NN_TEST_CHECK(mouse.GetOwner() == Owner::Camera);
+    camera.state = {};
+    turn(10, 0);
+    NN_TEST_CHECK(camera.yaw == 0 && g_MouseX == 10 && mouse.GetOwner() == Owner::Stick);
+    g_MouseX = 0, camera.state = PlayerCamera::State_Follows;
+    turn(10, 0);
+    NN_TEST_CHECK(isNear(camera.yaw, -1) && mouse.GetOwner() == Owner::Camera);
+    ounce_test::g_Values[SET_MOUSE_CAMERA].number = 0;
 }
 
 void TestNpad() {
@@ -431,6 +489,7 @@ int main() {
     TestScript();
     TestRecording(folder);
     TestMotors();
+    TestMouseCamera();
     TestNpad();
     std::filesystem::remove_all(folder);
     if (nn::test::g_Failures == 0) std::printf("test_hid: all passed\n");

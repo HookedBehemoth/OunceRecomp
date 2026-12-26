@@ -1,8 +1,10 @@
 // The weather and the time's frame.
 #include <algorithm>
 #include <iterator>
+#include <limits>
 
 #include "gsys/gsys_WorldEnv.h"
+#include "gsys/gsys_WorldMgr.h"
 #include "nn/util/util_Math.h"
 #include "nn/util/util_MinMax.h"
 
@@ -38,14 +40,14 @@ void WorldEnv::SetInput(const WorldEnvInput& input) {
     palette.name = input.palette.name;
     weather = input.weather;
     std::copy(std::begin(input.modelPartTransform), std::end(input.modelPartTransform), modelPartTransform);
-    modelPartKey = input.modelPartKey;
+    pModelPartName = input.pModelPartName;
     frameLightning = input.lightning;
 }
 
 void WorldEnv::UpdateExposure(RmScene& scene) {
     exposure = values.Get(Palette::ExposureValue, 0);
     baseExposureScale = CalcExposureScale(exposure);
-    const f32 adjusted = GetAdjusted(Adjusted_Exposure, scene);
+    const f32 adjusted = GetAdjusted(Adjusted_Exposure);
     if (adjusted == appliedExposure) return;
     appliedExposure = nn::util::math::isnan(adjusted) ? 0.0f : adjusted;
     adjustedExposure = adjusted;
@@ -199,6 +201,17 @@ void WorldEnv::UpdateSkyFogLimit(const WorldEnvOverride& override) {
     skyFogLimit = StepTowards(skyFogLimit, isLimited ? 1.0f : 0.0f, state.frame.frames * skyFogLimitSpeed);
 }
 
+void WorldEnv::ForgetApplied() {
+    constexpr f32 kNone = std::numeric_limits<f32>::quiet_NaN();
+    nn::os::LockMutex(&mutex);
+    for (f32* pValue : {&appliedLightDarkness, &appliedDiffuseAmbient, &appliedSpecularAmbient, &appliedReservedCa4, &appliedExposure,
+                        &appliedRainExposure, &appliedRainUnused, &appliedBlendWeight, &appliedCloudRatio, &appliedCloudShadowRate,
+                        &appliedDepthShadowOff, &appliedDepthShadowScale, &appliedSoftShadowRate, &appliedDb4}) {
+        *pValue = kNone;
+    }
+    nn::os::UnlockMutex(&mutex);
+}
+
 void WorldEnv::Update(const WorldEnvInput& input,
                       const WorldEnvOverride& override) {
     nn::os::LockMutex(&mutex);
@@ -218,7 +231,7 @@ void WorldEnv::Update(const WorldEnvInput& input,
         UpdateFades();
         UpdateDayParts();
         UpdateSkyFogLimit(override);
-        dofHeat += 0.001f + 0.004f * s_pWorldManager->random.GetF32();
+        dofHeat += 0.001f + 0.004f * s_pWorldMgr->random.GetF32();
         UpdateDof(override);
     }
     nn::os::UnlockMutex(&mutex);

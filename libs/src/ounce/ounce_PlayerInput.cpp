@@ -10,14 +10,11 @@
 #include "host/host_Settings.h"
 #include "host/media/host_Gamepads.h"
 #include "host/os.h"
+#include "ounce/ounce_MouseCamera.h"
 #include "ounce/ounce_SettingKeys.h"
 #include "ounce_Controls.h"
 #include "ounce_InputRecording.h"
 #include "ounce_Scenario.h"
-
-extern "C" {
-double hos_mouse_sens = 0;   // (the sensitivity of the motion that hos_input_mouse_camera gave last: games/oot/patches/mouse_native.c)
-}
 
 namespace ounce {
 
@@ -125,23 +122,22 @@ void PlayerInput::ReadKeysAndMouse(int64_t nowNs, PadState* pState) {
     }
     m_WasSlower = isSlower, m_WasFaster = isFaster;
 
-    // The mouse's motion turns the game's camera itself (mouse_camera=native: the game's patches), or else is the right stick;
-    // the stick too while there is no such camera (the pause menu)
-    enum class MouseCamera { Stick, Native };
-    int captured = settings.Get(setting::MOUSE_CAMERA) == static_cast<int>(MouseCamera::Native) ? game_mouse_camera() : -1;
-    if (captured < 0) {
+    // The mouse's motion turns the game's camera itself (ounce::MouseCamera), or else is the right stick
+    const bool isNative = settings.Get(setting::MOUSE_CAMERA) == static_cast<int>(MouseCameraSetting::Native);
+    const MouseCamera::Owner owner = isNative ? GetMouseCamera().GetOwner() : MouseCamera::Owner::Stick;
+    bool isCaptured = owner == MouseCamera::Owner::Camera;
+    if (owner == MouseCamera::Owner::Stick) {
         if (m_Stick.IsDue(nowNs)) {
             MouseStick::Motion motion{};
             motion.isCaptured = hos_mouse_take(&motion.x, &motion.y) != 0;
             m_Stick.Move(motion, sensitivity, settings.Get(setting::MOUSE_INVERT_Y), (pState->buttons & ToBit(Button::L)) != 0, nowNs);
         }
         PadState mouse;
-        captured = m_Stick.Read(&mouse) ? 1 : 0;
+        isCaptured = m_Stick.Read(&mouse);
         pState->Merge(mouse);
     }
 
     // The mouse's buttons, once its capture is known, and the sticks' keys
-    const bool isCaptured = captured != 0;
     controls.ArmMouse(isCaptured);
     PadState bound;
     if (isCaptured) {
@@ -209,17 +205,17 @@ int PlayerInput::ReadMotion(std::span<MotionSample> out) {
     return InputRecording::IsWanted() ? GetInputRecording().PassMotion(out, count) : count;
 }
 
+CameraMotion TakeCameraMotion() {
+    const auto take = [](int32_t* pX, int32_t* pY) { return hos_mouse_take(pX, pY) != 0; };
+    CameraMotion motion;
+    motion.sensitivity = host::GetSettings().Get(setting::MOUSE_SENSITIVITY);
+    motion.isCaptured = InputRecording::IsWanted() ? GetInputRecording().PassMouse(&motion.x, &motion.y, &motion.sensitivity, take) : take(&motion.x, &motion.y);
+    return motion;
+}
+
 }  // namespace ounce
 
 extern "C" {
-
-/// (games/oot/patches/mouse_native.c, once a camera update) The mouse's motion for the camera; 1 while the mouse is captured
-int hos_input_mouse_camera(int32_t* pX, int32_t* pY) {
-    const auto take = [](int32_t* pTakenX, int32_t* pTakenY) { return hos_mouse_take(pTakenX, pTakenY) != 0; };
-    hos_mouse_sens = host::GetSettings().Get(ounce::setting::MOUSE_SENSITIVITY);
-    if (!ounce::InputRecording::IsWanted()) return take(pX, pY);
-    return ounce::GetInputRecording().PassMouse(pX, pY, &hos_mouse_sens, take);
-}
 
 /// (ounce_FrameTime.h) The frames a second of game time that a frame takes; 0: the clock's step. input.fixed_step,
 /// or while recording the frame rate cap

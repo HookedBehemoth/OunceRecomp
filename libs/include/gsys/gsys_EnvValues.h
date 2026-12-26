@@ -178,6 +178,8 @@ struct SceneEnvValues {
     void Update(const EnvPaletteRequest& request);
 
     f32 Get(s32 index, u32 kind);
+    /// The game's own, for the sources that the game made (Get calls their virtual functions as libs')
+    GUEST_CALL() f32 GetOfGame(s32 index, u32 kind);
     /// Gray when there are no settings
     nn::util::Float4 GetColor(s32 index, u32 kind);
     /// 0 when there are no settings
@@ -217,6 +219,7 @@ struct EnvOverrideValues {
     bool GetFlag(Index index) const { return next.GetFlag(index) || previous.GetFlag(index); }
     /// 0 when neither has the value's flag
     f32 GetValue(Index index) const;
+    GUEST_CALL() f32 GetValueOfGame(Index index) const;
     /// White when neither has the color's flag
     nn::util::Float4 GetColor(Index index) const;
     /// 0 when neither has the vector's flag
@@ -281,10 +284,10 @@ struct EnvWorldParams {
     f32 exposure = 0.0f;          // +0x6b4: in EV
 
     /// 0 for any other index
-    f32 GetAdjusted(s32 index, RmScene& scene);
+    GUEST_REPLACE() f32 GetAdjusted(s32 index);
 
 private:
-    f32 GetExposure(RmScene& scene);
+    f32 GetExposure();
 };
 static_assert(NN_OFFSETOF(EnvWorldParams, noonBase) == 0x50);
 static_assert(NN_OFFSETOF(EnvWorldParams, values) == 0x60);

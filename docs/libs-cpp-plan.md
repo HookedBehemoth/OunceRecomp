@@ -13,12 +13,12 @@ From the bottom up. **A part calls only parts above it in this table**, and the 
 | Part | Holds | From | Called by |
 |---|---|---|---|
 | `host` | the PC: threads, files, clocks, memory mappings, settings, log, crash output; `host/media`: window, pads, sound (SDL) | `runtime/os`, `runtime/media`, `settings.c`, the log | everyone |
-| `guest` | the translated program: its memory, threads and contexts, calls in and out, setjmp, supervisor calls, relocation, floating-point mode | `runtime/hos_*.c`, `code_ptrs.c`, `cxx_throw.c`, `hrhost/guest_call.h` | `nn`, `engine`, `game`, `ounce` |
+| `guest` | the translated program: its memory, threads and contexts, calls in and out, setjmp, supervisor calls, relocation, floating-point mode | `runtime/hos_*.c`, `code_ptrs.c`, `cxx_throw.c` | `nn`, `engine`, `game`, `ounce` |
 | `vk` | the renderer: the only code that calls Vulkan | `renderer/` | `nn::gfx`; `ounce` for upscaling and captures |
 | `nn::*` | the SDK: `os`, `fs`, `vi`, `hid`, `audio`, `codec`, `oe`, `account`, ... beside `gfx`, `g3d`, `vfx` | `runtime/nn_*.c` | the engine, and the game through `GUEST_REPLACE` |
 | `sead`, `agl`, `gsys`, `tera`, `ui2d`, `engine` | the engine | the engine patches of `games/oot/patches` | `game` |
 | `game` | what is Ocarina of Time's alone | the other patches | `ounce` |
-| `ounce` | what neither console nor game has: boot, scenarios, bench, mods, probes, state snapshots, the twin and the coverage writer | `hos_main.c`, `scenario.c`, `bench.c`, `mods.c`, `statecmp.c` (done), the `diag_*` patches, `hrhost/twin*`, `coverage.cpp` | |
+| `ounce` | what neither console nor game has: boot, scenarios, bench, mods, probes, state snapshots, the twin and the coverage writer | `hos_main.c`, `scenario.c`, `bench.c`, `mods.c`, `statecmp.c` (done), the `diag_*` patches, `coverage.cpp` | |
 
 - **`vk` takes `nn::gfx`'s plain types** (enums, state structs, the list's type) from headers that hold no code. It calls no
   function of `nn::gfx`. It gets its surface, settings, log and files from `host`.

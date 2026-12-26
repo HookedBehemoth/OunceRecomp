@@ -1483,26 +1483,6 @@ static_assert(NN_OFFSETOF(FoliageTurfState, turfShadowAlpha) == 0x2c);
 static_assert(NN_OFFSETOF(FoliageTurfState, unk3c) == 0x3c);
 static_assert(sizeof(FoliageTurfState) == 0x48);
 
-// The wind source (the wind manager's +0x578): its words for the UboCtx
-struct GUEST_CLASS(vt_wind_source) FoliageWindSource {
-    static constexpr u32 WindCount = 6;
-
-    // A wind's words (+0x148; the class's own, wind_entry_get: the words at +0x12bc, the first for an index past them)
-    GUEST_VIRTUAL(0x148) const nn::util::Float4& GetWind(s32 index) const;
-
-    const void* pVtable = nullptr;               // +0x0000
-    u8 reserved0008[0x12bc - 0x8] = {};
-    nn::util::Float4 wind[WindCount]{};          // +0x12bc
-};
-static_assert(NN_OFFSETOF(FoliageWindSource, wind) == 0x12bc);
-
-// The wind manager (the engine's singleton; gsys_Env.h's EnvE898)
-struct FoliageWindManager {
-    u8 reserved000[0x578] = {};
-    const FoliageWindSource* pSource = nullptr;  // +0x578
-};
-static_assert(NN_OFFSETOF(FoliageWindManager, pSource) == 0x578);
-
 // The environment values (the engine's singleton): entries sorted by key; an entry's object holds the value
 struct FoliageEnvValueObject {
     u8 reserved000[0x150] = {};
@@ -1583,7 +1563,6 @@ inline u8* GetMemberData(const agl::UniformBlock& block, FoliageCtxMember member
 struct NamedFlagTable;
 extern const NamedFlagTable* const s_pNamedFlags;
 extern const FoliageLodBands s_FoliageLodBands;
-extern const FoliageWindManager* const s_pFoliageWindManager;
 extern const FoliageEnvValues* const s_pFoliageEnvValues;
 
 enum class FoliageCullFlag : u32 {

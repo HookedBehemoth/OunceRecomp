@@ -53,7 +53,7 @@ vt_ui_font_sheet	8489b000	31	-	-
 vt_ui_pane_content	8489ad88	6	-	-
 vt_ui_picture_content	8489ae08	6	-	-
 vt_ui_text_content	8489aec8	6	-	-
-vt_wind_source	84c12040	76	0x1518	f_80fd73a0,f_80fd73e0
+vt_world	84c12040	76	0x1518	f_80fd73a0,f_80fd73e0
 vt_smaa_output_delegate	84baa360	3	0x20	f_831e5230
 vt_local_shadow_light	84baa4c0	29	-	-
 vt_direct_camera	84c18b30	5	-	-

@@ -1,5 +1,6 @@
 // The palettes of a frame: which the world asks for, and the blend to it.
 #include "gsys/gsys_WorldEnv.h"
+#include "gsys/gsys_WorldMgr.h"
 
 namespace gsys {
 
@@ -75,7 +76,7 @@ void SceneEnvValues::Update(const EnvPaletteRequest& request) {
 void WorldEnv::SelectPalette(EnvPaletteRequest* pRequest, const WorldEnvOverride& override) {
     const WorldEnvOverrideFlag asked = override.flags;
     const EnvPaletteName& ofEvent = state.pEvent->palette;
-    const EnvPaletteName& ofManager = s_pWorldManager->palette;
+    const EnvPaletteName& ofManager = s_pWorldMgr->palette;
     if (ofEvent.IsSet() || ofManager.IsSet()) {
         pRequest->palette = ofEvent.IsSet() ? ofEvent : ofManager;
         pRequest->jumps = 1;
@@ -177,7 +178,7 @@ void WorldEnv::SelectPalettes(const WorldEnvOverride& override) {
     request.frames = state.frame.frames;
     request.palette = palette;
     request.isSkipped = state.isSkipped;
-    request.unk71e = state.unk03;
+    request.unk71e = state.isTimeSet;
     request.jumpsEventLayer = state.isReset;
     request.jumpsLocalLayer = state.isReset;
     request.jumps = (state.isReset & 1) || NN_UTIL_HAS_ANY(override.flags, WorldEnvOverrideFlag::JumpsPalette);
@@ -190,7 +191,7 @@ void WorldEnv::SelectPalettes(const WorldEnvOverride& override) {
     SelectPalette(&request, override);
     SelectAreaLayer(&request, override);
     SelectFirstLayer(&request, override);
-    if (state.unk02 == 1 && (request.areaLayer.hasWeight & 1)) request.jumps = 0;
+    if (state.wasReset == 1 && (request.areaLayer.hasWeight & 1)) request.jumps = 0;
     paletteSpeeds[PaletteSpeedIndex_AreaLayer] = request.areaLayer.speed;
     SelectEventLayer(&request, override);
     SelectLocalLayer(&request, override);

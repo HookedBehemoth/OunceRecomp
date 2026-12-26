@@ -12,6 +12,7 @@
 #include "gsys/gsys_GameState.h"
 #include "gsys/gsys_LocalShadow.h"
 #include "gsys/gsys_ModelViews.h"
+#include "gsys/gsys_WorldMgr.h"
 #include "nn/util/util_Math.h"
 
 #include "nn/gfx/gfx_CommandBuffer.h"
@@ -1045,10 +1046,10 @@ void FoliageCullContext::UpdateCtxBlocks(FoliageCullView& view, FoliageCtxArg& a
         WriteMemberWord(block, FoliageCtxMember::DebugFlag, flags | static_cast<u32>(flags1c) << 18);
 
         // the wind (the last frame's words without a source)
-        const FoliageWindManager* pWind = s_pFoliageWindManager;
-        if (pWind != nullptr && pWind->pSource != nullptr) {
-            wind0 = pWind->pSource->GetWind(0);
-            wind1 = pWind->pSource->GetWind(1);
+        const WorldMgr* pWorldMgr = s_pWorldMgr;
+        if (pWorldMgr != nullptr && pWorldMgr->pWorld != nullptr) {
+            wind0 = pWorldMgr->pWorld->GetWind(0);
+            wind1 = pWorldMgr->pWorld->GetWind(1);
         }
         const nn::util::Float4 wind[2] = {wind0, wind1};
         WriteMemberVectors(block, FoliageCtxMember::WindParam, wind, 2);

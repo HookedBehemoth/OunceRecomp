@@ -55,7 +55,7 @@
 8489ad88 vt_ui_pane_content           # a pane's content (+0x20 f_8154ec00 its constants): ui2d::PaneContent
 8489ae08 vt_ui_picture_content        # a picture's content (+0x20 ui_picture_constants): ui2d::PaneContent
 8489aec8 vt_ui_text_content           # a text box's content (+0x20 ui_text_constants): ui2d::PaneContent
-84c12040 vt_wind_source               # the wind manager's source (+0x148 wind_entry_get): gsys::FoliageWindSource
+84c12040 vt_world                     # the first of the four world types (+0x148 wind_entry_get): gsys::World
 84baa360 vt_smaa_output_delegate      # the anti-aliasing's output (a delegate; +0 f_802abdf0 invoke): gsys::SmaaOutput
 84baa4c0 vt_local_shadow_light  # the local depth shadow light, an env object (+0x98 block data f_8025bcc0): gsys::LocalShadowLight
 84c18b30 vt_direct_camera       # a camera whose matrix is given (+0x20 cascade_camera_update): the sun shadow's cascades, agl::env::CubeFaceCamera

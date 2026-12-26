@@ -21,7 +21,7 @@ spine = true
 # Rows at one instruction run in this order
 patches = [
     "patches/scene_jobs.cpp", "patches/cull_lists.c", "patches/ndsr.c",
-    "patches/mouse_native.c", "patches/world_freeze.cpp", "patches/picture.cpp", "patches/frame_time.cpp",
+    "patches/world_freeze.cpp", "patches/picture.cpp", "patches/frame_time.cpp",
     "patches/hooks.cpp", "patches/player.cpp", "patches/scenario.cpp",
 ]
 # the header of the image's names (IMAGE_DATA, IMAGE_FN: runtime/patch.h), beside this file: the lift

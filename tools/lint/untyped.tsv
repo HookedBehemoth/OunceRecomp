@@ -147,7 +147,7 @@ libs/include/gsys/gsys_VolumeFog.h	0	0	1
 libs/include/gsys/gsys_Water.h	13	1	5
 libs/include/gsys/gsys_WetMask.h	3	0	1
 libs/include/gsys/gsys_WhiteBalance.h	0	0	2
-libs/include/gsys/gsys_WorldEnv.h	9	6	2
+libs/include/gsys/gsys_WorldEnv.h	5	5	2
 libs/include/guest/guest_BoundaryCode.h	0	2	0
 libs/include/guest/guest_Call.h	0	1	0
 libs/include/guest/guest_Exceptions.h	0	2	0
@@ -490,8 +490,8 @@ libs/src/gsys/gsys_WaterVolumeItem.cpp	1	0	0
 libs/src/gsys/gsys_WaterVolumeRegister.cpp	1	0	0
 libs/src/gsys/gsys_WaterVolumeUpdate.cpp	12	1	0
 libs/src/gsys/gsys_WetMask.cpp	25	0	3
-libs/src/gsys/gsys_WorldEnv.cpp	27	0	0
-libs/src/gsys/gsys_WorldEnvPalette.cpp	3	0	0
+libs/src/gsys/gsys_WorldEnv.cpp	17	0	0
+libs/src/gsys/gsys_WorldEnvPalette.cpp	1	0	0
 libs/src/gsys/gsys_WorldEnvUpdate.cpp	4	0	0
 libs/src/gsys/gsys_XluZPrePass.cpp	2	0	1
 libs/src/guest/guest_Api.cpp	0	1	0

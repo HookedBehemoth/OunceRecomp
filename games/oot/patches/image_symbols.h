@@ -58,7 +58,9 @@ IMAGE_FN(0x80eba8e0, f_vfx_nothing_b);
 /* ---- functions of the game's that libs names */
 
 /* ---- engine slots and objects (libs/include/engine/engine_CallList.h) ---- */
-IMAGE_ALIAS(0x84e9eab0, gsys::s_pFoliageWindManager);
+IMAGE_ALIAS(0x84e9eab0, gsys::s_pWorldMgr);
+IMAGE_ALIAS(0x84e40e20, gsys::s_pWorldTimeListeners);
+IMAGE_ALIAS(0x84e42540, gsys::s_pFoliageModule);
 IMAGE_ALIAS(0x84e8c7a8, gsys::s_pFoliageEnvValues);
 IMAGE_ALIAS(0x84eb19e0, gsys::s_pCameraManager);
 IMAGE_ALIAS(0x84e9f778, agl::record::s_pDebugFont);   /* the font set in place of the default (GOT slot 0x84cb4d30) */

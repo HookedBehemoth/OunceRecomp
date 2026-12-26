@@ -1044,14 +1044,6 @@ static_assert(NN_OFFSETOF(EnvPlayer, position) == 0x29c);
 static_assert(NN_OFFSETOF(EnvPlayer, renderingMode) == 0x2e5);
 static_assert(NN_OFFSETOF(EnvPlayer, takesOtherLodOffset) == 0x2e9);
 
-/// *[g_84c9e898] (game logic).
-struct EnvE898 {
-    static constexpr s32 StageMode3Bit = 3;
-
-    u8 reserved00[0x4d2] = {};
-    u8 flags = 0;                    // +0x4d2
-};
-
 /// A name string object: its buffer and the buffer's size (the name is cut at its end).
 struct EnvNameString {
     u8 reserved00[8] = {};
@@ -2379,7 +2371,7 @@ enum class RmSceneFlag1178 : u8 {
 };
 NN_UTIL_ENUM_FLAGS(RmSceneFlag1178)
 
-/// The model scene's environment (the update's a0; game logic: scene_env_wm_apply and wm_mgr_update
+/// The model scene's environment (the update's a0; game logic: scene_env_wm_apply and gsys::World
 /// write most of its words). The camera words at +0xf08.. are copies of the view camera's (ViewCamera +0x8..
 /// +0x26a), made by the update.
 struct RmScene {
@@ -2803,7 +2795,6 @@ u32 LookUpNamedFlag(const NamedFlagTable& table, u32 flagKey);
 
 extern const NamedFlagTable* const s_pNamedFlags;
 extern EnvPlayer* const s_pEnvPlayer;
-extern const EnvE898* const s_pEnvE898;
 extern const EventManager* const s_pEventManager;
 extern VfxGsysState* const s_pVfxGsys;
 extern ResourceReleaseQueue* const s_pReleaseQueue;

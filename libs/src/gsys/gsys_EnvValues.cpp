@@ -3,6 +3,7 @@
 #include "gsys/gsys_Env.h"
 #include "gsys/gsys_SceneShadingAnalyzer.h"
 #include "nn/util/util_Math.h"
+#include "ounce/ounce_WorldFreeze.h"
 
 namespace gsys {
 
@@ -82,43 +83,47 @@ f32 SceneEnvValues::Get(s32 index, u32 kind) {
     return value;
 }
 
-f32 EnvWorldParams::GetExposure(RmScene& scene) {
+f32 EnvWorldParams::GetExposure() {
+    const RmScene& scene = *s_pEnvPlayer->pScene;
     f32 value = exposure;
     if (NN_UTIL_HAS_ANY(scene.renderFlags, EnvRenderFlag::ApplyRenderingMode)) {
         SceneShadingAnalyzer& light = *scene.pShadingAnalyzer;
         light.baseEv = exposure;
-        light.weightA = values.Get(Palette::ExposureShadowCorrect, 0);
-        light.weightB = values.Get(Palette::ExposureBakeLightCorrect, 0);
-        const f32 lowB = values.Get(Palette::ExposureBakeLightMinLuminance, 0);
-        const f32 highB = values.Get(Palette::ExposureBakeLightMaxLuminance, 0);
+        light.weightA = values.GetOfGame(Palette::ExposureShadowCorrect, 0);
+        light.weightB = values.GetOfGame(Palette::ExposureBakeLightCorrect, 0);
+        const f32 lowB = values.GetOfGame(Palette::ExposureBakeLightMinLuminance, 0);
+        const f32 highB = values.GetOfGame(Palette::ExposureBakeLightMaxLuminance, 0);
         light.lowB = lowB;
         light.highB = highB;
         if (NN_UTIL_HAS_ANY(light.fixedFlags, SceneShadingFixedFlag::Ev)) {
             value = light.fixedEv;
         } else if (NN_UTIL_HAS_ANY(light.fixedFlags, SceneShadingFixedFlag::UseAverages)) {
-            value = light.baseEv + light.averageA.mean * light.weightA + light.averageB.mean * light.weightB;
+            // (what the eye has adapted to: held in a run that stands still; DEVIATION(world-freeze))
+            ounce::WorldFreeze& freeze = ounce::GetWorldFreeze();
+            value = nn::util::math::fma(freeze.GetAverage(0, light.averageA.mean), light.weightA, light.baseEv);
+            value = nn::util::math::fma(freeze.GetAverage(1, light.averageB.mean), light.weightB, value);
         } else {
             value = light.baseEv;
         }
         value = ValueOrOne(value);
     }
-    return ValueOrOne(overrideValues.GetValue(DemoPaletteIndex::ExposureCompensation)) + value;
+    return ValueOrOne(overrideValues.GetValueOfGame(DemoPaletteIndex::ExposureCompensation)) + value;
 }
 
-f32 EnvWorldParams::GetAdjusted(s32 index, RmScene& scene) {
+f32 EnvWorldParams::GetAdjusted(s32 index) {
     switch (index) {
     case Adjusted_MaxWindPower:
-        return values.Get(Palette::MaxWindPower, 0);
+        return values.GetOfGame(Palette::MaxWindPower, 0);
     case Adjusted_MinWindPower:
-        return values.Get(Palette::MinWindPower, 0);
+        return values.GetOfGame(Palette::MinWindPower, 0);
     case Adjusted_Exposure:
-        return GetExposure(scene);
+        return GetExposure();
     case Adjusted_RainRatio:
-        return values.Get(Palette::RainRatio, 0);
+        return values.GetOfGame(Palette::RainRatio, 0);
     case Adjusted_SnowRatio:
-        return values.Get(Palette::SnowRatio, 0);
+        return values.GetOfGame(Palette::SnowRatio, 0);
     case Adjusted_CloudyRatio:
-        return values.Get(Palette::CloudyRatio, 0);
+        return values.GetOfGame(Palette::CloudyRatio, 0);
     }
     return 0.0f;
 }

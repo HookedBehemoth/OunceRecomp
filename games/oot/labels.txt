@@ -659,12 +659,12 @@
 803c76b0 agl::record::MakeVectorRotation  # (q out, from, to) unit vectors; false when nearly opposite
 803c8690 depth_shadow_words_set  # (off, scale) stores 1 - each in every view
 803cd750 scene_env_sun_dir_time  # returns whether the time is past a limit
-803ce120 scene_env_wm_update  # exposure values and the main light's vector, among much else
+803ce120 gsys::WorldEnv::UpdateOfGame
 803d2500 env_cloud_scroll_update  # by wind direction and speed; three layers
 803d2930 wm_palette_select_update
-803d94b0 scene_env_value_adjusted  # (, index) 0xd is the exposure with its automatic part
+803d94b0 gsys::EnvWorldParams::GetAdjusted
 803da300 env_volume_fog_set_fill  # from the environment, under its mutex
-803da5b0 scene_env_value_get  # (, index) blended between the active palettes
+803da5b0 gsys::SceneEnvValues::GetOfGame
 803da7d0 scene_env_wm_apply  # per frame: exposure, white balance, main light direction, fog parameters
 803dfa90 env_chara_light_apply  # character light: palette value times the auto exposure curve
 803e16a0 exposure_env_set  # exposure values, constants and the procedural items
@@ -673,15 +673,20 @@
 803e3ca0 env_palette_color_get  # ResEnvPalette by index; virtual
 803e5420 env_chara_light_apply_override  # with an override palette
 803e5770 shading_analyzer_chara_light_curve  # SceneShadingAnalyzerParam's CharaLightAutoExposureCurve
+803e57d0 gsys::EnvOverrideValues::GetValueOfGame
 803e7840 env_palette_flag_get  # ResEnvPalette by index; virtual
+803e9130 gsys::World::UpdateWind
 803e9970 wind_direction_get  # virtual
 803e9ad0 wind_speed_get  # virtual; may blend two gust speeds
 803e9b40 wind_gust_speed  # at a position
-803eb170 scene_env_wm_input_build  # time and fixed main light, then scene_env_wm_update
+803eb170 gsys::World::UpdateEnv
 803ec2a0 wm_mgr_update_job
-803ec480 wm_mgr_update  # selects the parameters, builds the input, applies it to the scene
-803ed930 wm_env_scene_apply  # (env, frame input) the first frame also applies the named env set
-803edb40 wm_world_param_select
+803ec480 gsys::WorldMgr::Update
+803ed670 gsys::WorldTimeEvents::TakeChanges
+803ed930 gsys::World::Apply
+803edb40 gsys::WorldMgr::SelectWorldParam
+803edf70 gsys::WorldClock::Update
+803f2650 gsys::WorldEnv::ForgetApplied
 803f2d60 model_group_walk_list_add  # once per group, when it has units and is visible
 804029e0 game_data_expression_evaluate
 80424760 gamedata_struct_get_enum_b  # (mgr, &out hash, &handle, member hash) refuses member 0
@@ -955,7 +960,7 @@
 80628a10 gamedata_struct_set_bool
 806372e0 gsys::SkipResourceRoot  # the path past a root or device prefix
 80637720 settings_find_by_path  # (settings, path) a nested settings object, itself for an empty path
-80644c80 camera_player_update
+80644c80 game::UpdatePlayerCamera
 80649c10 camera_stick_yaw
 8064b770 camera_stick_pitch
 80652a80 agl::DepthBufferEx::ReadDepthWork
@@ -1897,8 +1902,10 @@
 80ed9bf0 agl::DestroyDisposer
 80eeb4b0 gfx_module_init_register  # pipeline hook listeners and upscaler defaults, which gfx_scene_ext_setup overwrites
 80eed9f0 model_mgr_ctor  # also LOD distance constants
+80efd180 gsys::WorldMgr::ReloadEvent
 80f03d40 sky_param_ground_color_get
 80f04250 sky_param_list_apply  # agl__SkyParam's fields into "sky" by crc32; mode 0 all, 1 compare, 2 one
+80f0e640 gsys::WorldClock::SetTime
 80f26840 occl_query_node_create  # the logic node of occl_query_job
 80f401b0 player_equip_reload  # (status manager, flags) from PlayerStatus; flag bit 0 skips it
 80f404a0 heap_operator_new_array_size  # operator new[]
@@ -1972,6 +1979,7 @@
 80fd6c70 elink_system_ctor  # leaves the offset elink_asset_matrix_update adds unset
 80fd7080 sead::Random::Init
 80fd72f0 gsys::FoliageResBatch::Init
+80fd82f0 gsys::World::Start
 80fffd10 water_sim_param_ctor
 81002bd0 pass_static_shadow_end
 8101cbe0 gsys::CreatePipelineEffects  # (effects, heap, context)
@@ -2494,6 +2502,7 @@
 829e0e10 seq_query_banc_is_stable_name  # "QueryBancLoadMgrIsStable", an AI query
 82a3c260 ui_pouch_count_query  # QueryGetPouchContentNumByActorName
 82a7b050 math_matrix34_nearly_equal
+82bcb9e0 gsys::WorldTimeListeners::OnTimePassed
 82bcf340 actor_after_calcs_job_b
 82bde830 cull_precomputed  # per frame: base positions, their boxes, loads the PreComputedCulling .bcul files
 82be02d0 pcc_base_pos_add  # registers a base position unless one within 0.5 exists
@@ -2727,6 +2736,7 @@
 834243c0 ui_option_screen_keep_rect_in_area  # (screen, rectangle) moves it, never cuts it; virtual
 83424720 ui_option_screen_class_name
 8342a460 map_player_pos
+83440940 gsys::WorldTimeEvent::Pass
 83444850 wind_entry_get  # (wind, i) entries past 5 give the first; vtable +0x148
 834552c0 scene_env_palette_fields_visit  # game::wm::ResEnvPalette: ExposureValue, BgDifIntensity, FogStart, ...
 83463160 volume_fog_param_visit

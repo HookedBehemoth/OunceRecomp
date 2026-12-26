@@ -10,6 +10,7 @@
 #include "gsys/gsys_SunShadow.h"
 #include "gsys/gsys_VfxCallback.h"
 #include "gsys/gsys_View.h"
+#include "gsys/gsys_WorldMgr.h"
 #include "gsys/gsys_Water.h"
 #include "nn/os/os_Atomic.h"
 #include "nn/util/util_Math.h"
@@ -919,7 +920,7 @@ f32 UpdateStage(RmScene* pScene, RmItem* pItem) {
         const auto stageMode = static_cast<StageMode>(pStage->VrsType());
         StageMode mode = pScene->stageMode;
         if (mode == StageMode::FromParam) {
-            const u32 mode3 = tableFlag | static_cast<u8>(s_pEnvE898->flags >> EnvE898::StageMode3Bit);
+            const u32 mode3 = tableFlag | static_cast<u32>(NN_UTIL_HAS_ANY(s_pWorldMgr->flags, WorldMgrFlag::UsesMode3));
             mode = (mode3 & 1) ? StageMode::Mode3 : stageMode;
         }
         EnvC10* pC10 = pScene->pC10;

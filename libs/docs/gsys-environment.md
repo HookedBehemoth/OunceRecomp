@@ -1,8 +1,8 @@
 # gsys: environment
 
 Turns the world's state (time, weather, palette) into the numbers that the shaders read. Game logic picks the state
-([the seam](../../docs/graphics/seam/environment-and-lights.md)): `wm_mgr_update` and `scene_env_wm_apply` are game code
-and write into `RmScene`. "env 0x..." is an offset in the environment block; `RmItem` +X is env +X + 0x1f0.
+([the seam](../../docs/graphics/seam/environment-and-lights.md)): `scene_env_wm_apply` is game code
+and writes into `RmScene`. "env 0x..." is an offset in the environment block; `RmItem` +X is env +X + 0x1f0.
 
 - **Two exposures.** EV comes from the palette. EV' follows what the GPU measured. Env 0x380..0x38c hold 2^−EV, 2^−EV',
   their ratio and EV'. The light is scaled by 2^−EV'. The ratio is fed back into sum B, so the game needs several frames

@@ -1,6 +1,7 @@
 // The depth of field the world gives the scene.
 
 #include "gsys/gsys_WorldEnv.h"
+#include "gsys/gsys_WorldMgr.h"
 #include "nn/util/util_MinMax.h"
 
 namespace gsys {
@@ -63,7 +64,7 @@ void WorldEnv::SetDofFocus(const WorldEnvOverride::Focus& focus) {
     SetDofIndirect(focus.isStill == 1);
 }
 
-bool WorldEnv::UpdateDofFocus(const WorldManager& manager, const WorldEnvOverride& override) {
+bool WorldEnv::UpdateDofFocus(const WorldMgr& manager, const WorldEnvOverride& override) {
     if (NN_UTIL_HAS_ANY(override.flags, WorldEnvOverrideFlag::ActorFocus)) {
         SetDofFocus(override.actorFocus);
         return true;
@@ -128,7 +129,7 @@ void WorldEnv::UpdateDof(const WorldEnvOverride& override) {
     const f32 frames = state.frame.frames;
     dofLensBlend = StepTowards(dofLensBlend, 1.0f, frames * dofLensStep);
     dofVignettingBlend = StepTowards(dofVignettingBlend, 1.0f, frames * dofVignettingStep);
-    if (!UpdateDofFocus(*s_pWorldManager, override)) return;
+    if (!UpdateDofFocus(*s_pWorldMgr, override)) return;
     UpdateDofVignetting(pSettings, override);
     if (NN_UTIL_HAS_ANY(flagsCf8, WorldEnvFlag::OwnFocus)) SetOwnDofFocus();
 }

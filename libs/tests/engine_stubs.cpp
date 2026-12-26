@@ -49,6 +49,7 @@
 #include "nn/gfx/gfx_Texture.h"
 #include "sead/sead_Heap.h"
 #include "sead/sead_Math.h"
+#include "gsys/gsys_WorldMgr.h"
 #include "settings/GameBancParam.h"
 #include "tera/tera_GroundDraw.h"
 #include "tera/tera_Node.h"
@@ -167,7 +168,7 @@ static const StageParamOwner s_StubStageOwner{};
 const StageParamOwner* const s_pStageOwner = &s_StubStageOwner;
 const RmRoot* const s_pRmRoot = nullptr;
 RmGsys* const s_pRmGsys = nullptr;
-const EnvE898* const s_pEnvE898 = nullptr;
+WorldMgr* const s_pWorldMgr = nullptr;
 const EventManager* const s_pEventManager = nullptr;
 VfxGsysState s_StubVfxGsys;
 VfxGsysState* const s_pVfxGsys = &s_StubVfxGsys;
@@ -196,7 +197,6 @@ static const ConsoleMode s_StubConsoleMode{};
 const ConsoleMode* const s_pConsoleMode = &s_StubConsoleMode;
 const GameFlags* const s_pGameFlags = nullptr;
 const FoliageLodBands s_FoliageLodBands{};
-const FoliageWindManager* const s_pFoliageWindManager = nullptr;
 const FoliageEnvValues* const s_pFoliageEnvValues = nullptr;
 const u8 s_OwnerlessDistanceRule = 0;
 QueryPool* s_pQueryPool = nullptr;

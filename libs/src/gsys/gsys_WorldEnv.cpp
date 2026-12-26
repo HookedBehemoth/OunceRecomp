@@ -1,4 +1,5 @@
 #include "gsys/gsys_WorldEnv.h"
+#include "gsys/gsys_WorldMgr.h"
 #include "nn/util/util_MinMax.h"
 
 #include <algorithm>
@@ -67,7 +68,7 @@ void WorldEnv::ApplyExposure() {
     object.flags = !(nn::util::math::fabs(value - 1.0f) <= 1.1920929e-07f);
 }
 
-void WorldEnv::ApplyMainLight(EnvLightState& light, WorldManager& manager) {
+void WorldEnv::ApplyMainLight(EnvLightState& light, WorldMgr& manager) {
     light.direction = mainLight.direction;
 
     const f32 t = nn::util::Clamp(lightning, 0.0f, 1.0f);
@@ -195,7 +196,7 @@ void WorldEnv::ApplyLights() {
     RmScene* pScene = GetActiveScene(player);
     if (pScene == nullptr) return;
 
-    if (auto* pLight = const_cast<EnvLightState*>(pScene->lights.pMain)) ApplyMainLight(*pLight, *s_pWorldManager);
+    if (auto* pLight = const_cast<EnvLightState*>(pScene->lights.pMain)) ApplyMainLight(*pLight, *s_pWorldMgr);
     ApplyCharaLights(player);
     if (RmScene* pActive = GetActiveScene(player)) ApplyCharaLightFlags(*pActive, *s_pRmRoot);
     ApplyLightColor(*pScene);
@@ -771,9 +772,9 @@ void WorldEnv::ApplyViewWords(RmScene& scene, const RmModelScene& mainScene) con
     const s32 viewCount = mainScene.GetViewCount();
     for (s32 i = 0; i < viewCount; i++) {
         RmItem& item = getItem(i);
-        item.unk5a0[0] = {weather.unk00[0], weather.unk00[4], weather.unk00[5], weather.unk00[1]};
-        item.unk5a0[1] = {weather.unk00[2], weather.unk00[6], weather.unk00[7], weather.unk00[3]};
-        std::copy(std::begin(weather.unk28), std::end(weather.unk28), item.unk530);
+        item.unk5a0[0] = {weather.firstColors[0], weather.firstColors[4], weather.firstColors[5], weather.firstColors[1]};
+        item.unk5a0[1] = {weather.firstColors[2], weather.firstColors[6], weather.firstColors[7], weather.firstColors[3]};
+        std::copy(std::begin(weather.colors), std::end(weather.colors), item.unk530);
     }
 }
 
@@ -791,12 +792,12 @@ void WorldEnv::ApplyRain(RmScene& scene) {
     scene.humidityWetRatio = values.Get(Palette::HumidityWetRatio, 0);
 }
 
-void WorldEnv::ApplyModelPart(WorldManager& manager) const {
+void WorldEnv::ApplyModelPart(WorldMgr& manager) const {
     if (weather.movesModelPart != 1) return;
-    WorldActorRef actor = AcquireWorldActor(manager.pActorLink);
+    WorldActorRef actor = AcquireWorldActor(manager.pWorld);
     if (actor.pActor != nullptr) {
         ModelPartHandle parts[2];
-        if (void* pModel = GetActorModel(actor.pActor)) FindModelParts(pModel, &modelPartKey, parts, 2);
+        if (void* pModel = GetActorModel(actor.pActor)) FindModelParts(pModel, &pModelPartName, parts, 2);
         SetModelPartTransform(parts, modelPartTransform);
     }
     ReleaseWorldActor(actor);
@@ -839,7 +840,7 @@ void WorldEnv::ApplyWeather() {
     const f32 value = sum > 1.0f ? 1.0f : sum;
     if (UpdateApplied(appliedLightDarkness, value)) pScene->lightDarkness = value;
     ApplyRain(*pScene);
-    ApplyModelPart(*s_pWorldManager);
+    ApplyModelPart(*s_pWorldMgr);
     ApplyCloudRatio(*pScene);
     if (EnvWhiteBalance* pWhiteBalance = pScene->pWhiteBalance) {
         pWhiteBalance->temperature = values.Get(Palette::WhiteBalanceTemperature, 0);

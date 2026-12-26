@@ -221,6 +221,9 @@ struct ModelPartHandle {
 };
 static_assert(sizeof(ModelPartHandle) == 8);
 
+struct World;      // gsys_World.h
+struct WorldMgr;   // gsys_WorldMgr.h
+
 /// A reference to an actor
 struct WorldActorRef {
     void* pActor = nullptr;
@@ -230,7 +233,7 @@ struct WorldActorRef {
 
 // The engine's (not ported): an actor of a link, its release, its model (null: none), the parts of a model by a key,
 // and putting a transform into a part.
-WorldActorRef AcquireWorldActor(void* pLink);
+WorldActorRef AcquireWorldActor(World* pWorld);
 void ReleaseWorldActor(WorldActorRef& actor);
 void* GetActorModel(void* pActor);
 void FindModelParts(void* pModel, const void* pKey, ModelPartHandle parts[2], s32 kind);
@@ -238,22 +241,6 @@ void SetModelPartTransform(const ModelPartHandle parts[2], const void* pTransfor
 
 using game::wm::PrequelDofMgrParam;
 
-/// The weather manager's part that is used here
-struct WorldManager {
-    u8 reserved000[0x4e8] = {};
-    sead::Random random;                // +0x4e8
-    u8 reserved4f8[0x80] = {};
-    void* pActorLink = nullptr;         // +0x578
-    u8 reserved580[8] = {};
-    const ParamResource<PrequelDofMgrParam>* pLensParam = nullptr;   // +0x588
-    u8 reserved590[0x31e8] = {};
-    EnvPaletteName palette;             // +0x3778: in place of the weather's
-};
-static_assert(NN_OFFSETOF(WorldManager, pLensParam) == 0x588);
-static_assert(NN_OFFSETOF(WorldManager, palette) == 0x3778);
-static_assert(NN_OFFSETOF(WorldManager, random) == 0x4e8);
-
-extern WorldManager* const s_pWorldManager;
 extern f32* const s_pRainRate;
 extern WorldGsys* const s_pWorldGsys;
 extern const s16 s_SkyObjectId;
@@ -283,6 +270,8 @@ enum class WorldEnvOverrideFlag : u64 {
     None = 0,
     RestartsClouds = 1ull << 0,
     CloudTranslation = 1ull << 1,
+    // (what is asked for one frame: the others stay asked)
+    ForOneFrame = 0x1f812027fffb,
     FullDepthShadow = 1ull << 2,                 // nothing is taken off the depth shadow words
     Focus = 1ull << 4,
     Vignetting = 1ull << 5,
@@ -297,7 +286,9 @@ enum class WorldEnvOverrideFlag : u64 {
     SkyFogLimit = 1ull << 17,
     KeepsCloudFlags = 1ull << 18 | 1ull << 27,   // each of the two
     JumpsPalette = 1ull << 21 | 1ull << 25,   // each of the two
+    HasPosition = 1ull << 20,                    // the position given is the environment's
     NoCloudShadow = 1ull << 22,
+    TimeStands = 1ull << 23,
     ActorLayer = 1ull << 28,
     NoLocalLayer = 1ull << 29,
     HidesSkyObject = 1ull << 36,
@@ -388,7 +379,11 @@ static_assert(sizeof(WorldEnvOverride) == 0x11a0);
 
 /// The running event's part that sets the environment
 struct WorldEnvEvent {
-    u8 reserved000[0x70] = {};
+    u8 reserved000[0x10] = {};
+    s32 paletteSet = 0;                 // +0x010: -1: none
+    u8 reserved014[0x2c] = {};
+    s32 startHour = 0;                  // +0x040: the time stands at it; below 0: none
+    u8 reserved044[0x2c] = {};
     EnvSettingsRequest settings;        // +0x070
     u8 reserved2a0[0xc8] = {};
     EnvPaletteName palette;             // +0x368
@@ -396,6 +391,7 @@ struct WorldEnvEvent {
     EnvLayerName localLayer;            // +0x5a8
     EnvLayerName eventLayer;            // +0x6c8
 };
+static_assert(NN_OFFSETOF(WorldEnvEvent, startHour) == 0x40);
 static_assert(NN_OFFSETOF(WorldEnvEvent, palette) == 0x368);
 static_assert(NN_OFFSETOF(WorldEnvEvent, eventLayer) == 0x6c8);
 
@@ -418,7 +414,7 @@ struct WorldEnvFrame {
     f32 frames = 0.0f;                  // +0x04: of 1 / 30 s
     f32 lightningStep = 0.0f;           // +0x08
     f32 directLightStep = 0.0f;         // +0x0c: frames for a light that has turned far
-    u8 reserved10[0xc] = {};
+    nn::util::Float3 position{};        // +0x10: World::position
     nn::util::Float3 skyObjectOrigin{}; // +0x1c: x NaN: the sky object is hidden
     WorldSunMotion sunMotion;           // +0x28
     u8 hasDirection = 0;                // +0x44
@@ -432,8 +428,8 @@ static_assert(sizeof(WorldEnvFrame) == 0x54);
 struct WorldEnvState {
     u8 isReset = 0;                     // +0x00: everything is at its target at once
     u8 isSkipped = 0;                   // +0x01: the time goes fast
-    u8 unk02 = 0;
-    u8 unk03 = 0;
+    u8 wasReset = 0;                    // +0x02: WorldFlag::ResetsAfterFrames
+    u8 isTimeSet = 0;                   // +0x03
     u8 isShaded = 0;                    // +0x04
     u8 hidesSunAndMoon = 0;             // +0x05
     u8 pad06[2] = {};
@@ -457,12 +453,12 @@ static_assert(sizeof(WorldEnvLightning) == 0x24);
 
 /// The weather's words
 struct WorldEnvWeather {
-    f32 unk00[8] = {};                  // +0x00
-    u8 reserved20[8] = {};
-    f32 unk28[20] = {};                 // +0x28
+    f32 firstColors[8] = {};            // +0x00: World::GetWeatherColor(4) and (5)
+    u32 pair[2] = {};                   // +0x20: World::GetWeatherPair(3)
+    f32 colors[20] = {};                // +0x28: World::GetWeatherColor(6) to (9)
     nn::util::Float2 windDirection{};   // +0x78
     f32 windSpeed = 0.0f;               // +0x80
-    u8 reserved84[4] = {};
+    f32 windScale = 1.0f;               // +0x84: (inferred)
     u8 movesModelPart = 0;              // +0x88
     u8 pad89[3] = {};
 };
@@ -481,7 +477,7 @@ struct WorldEnvInput {
     WorldEnvWeather weather;            // +0x190
     u8 modelPartTransform[0x30] = {};   // +0x21c
     u8 pad24c[4] = {};
-    u64 modelPartKey = 0;               // +0x250
+    const char* pModelPartName = nullptr;   // +0x250
     WorldEnvLightning lightning;        // +0x258
 };
 static_assert(NN_OFFSETOF(WorldEnvInput, palette) == 0x70);
@@ -574,7 +570,7 @@ struct WorldEnv : EnvWorldParams {
     WorldEnvWeather weather;                   // +0x9e0
     u8 modelPartTransform[0x30] = {};
     u8 padA9c[4] = {};          // +0xa6c
-    u64 modelPartKey = 0;                      // +0xaa0
+    const char* pModelPartName = nullptr;      // +0xaa0
     WorldEnvLightning frameLightning;          // +0xaa8
     u8 padAcc[4] = {};
     nn::util::Float4 lightningColor{};         // +0xad0: the last one's
@@ -624,7 +620,7 @@ struct WorldEnv : EnvWorldParams {
     f32 appliedLightDarkness = 0.0f;           // +0xc98
     f32 appliedDiffuseAmbient = 0.0f;          // +0xc9c: NaN: none yet
     f32 appliedSpecularAmbient = 0.0f;         // +0xca0
-    u8 reservedCa4[4] = {};
+    f32 appliedReservedCa4 = 0.0f;             // +0xca4: only forgotten, never set
     f32 appliedExposure = 0.0f;                // +0xca8: 0 for NaN
     f32 appliedRainExposure = 0.0f;            // +0xcac
     f32 appliedRainUnused = 0.0f;              // +0xcb0: always 0
@@ -654,10 +650,14 @@ struct WorldEnv : EnvWorldParams {
     agl::utl::Degree ownLightTurn{};           // +0xd30
     f32 ownDiffuseAmbient = 0.0f;              // +0xd34
 
-    /// A frame of the weather and the time, under the mutex (scene_env_wm_update)
+    GUEST_CALL() void UpdateOfGame(const WorldEnvInput& input, const WorldEnvOverride& override);
+    /// The same (not connected). A frame of the weather and the time, under the mutex (gsys::WorldEnv::UpdateOfGame)
     void Update(const WorldEnvInput& input, const WorldEnvOverride& override);
     /// Everything below, under the mutex, when the world is active (scene_env_wm_apply)
     void Apply(const WorldEnvOverride& override);
+
+    /// The values that were applied are not in the scene any more: each is applied again 
+    GUEST_REPLACE() void ForgetApplied();
 
     void ApplyExposure();
     void ApplyLights();
@@ -710,14 +710,14 @@ private:
     void UpdateSkyFogLimit(const WorldEnvOverride& override);
     void UpdateDof(const WorldEnvOverride& override);
     void KeepDof(const DofSettings& settings, const WorldEnvOverride& override);
-    bool UpdateDofFocus(const WorldManager& manager, const WorldEnvOverride& override);
+    bool UpdateDofFocus(const WorldMgr& manager, const WorldEnvOverride& override);
     void UpdateDofVignetting(const DofSettings* pSettings, const WorldEnvOverride& override);
     void SetDofFocus(const WorldEnvOverride::Focus& focus);
     void SetDofIndirect(bool isStill);
     void SetOwnDofFocus();
 
     bool HasOverrides() const;
-    void ApplyMainLight(EnvLightState& light, WorldManager& manager);
+    void ApplyMainLight(EnvLightState& light, WorldMgr& manager);
     void ApplyCharaLights(const EnvPlayer& player);
     void ApplyCharaLightFlags(RmScene& scene, const RmRoot& root);
     void ApplyLightColor(RmScene& scene);
@@ -736,7 +736,7 @@ private:
     void SetDofOverrides(DofSettings& dof) const;
     void ApplyViewWords(RmScene& scene, const RmModelScene& mainScene) const;
     void ApplyRain(RmScene& scene);
-    void ApplyModelPart(WorldManager& manager) const;
+    void ApplyModelPart(WorldMgr& manager) const;
     void ApplyCloudRatio(RmScene& scene);
     void ApplyOverrideWords(RmScene& scene) const;
     void SetVolumeFogNoise(VolumeFogRecord& record) const;

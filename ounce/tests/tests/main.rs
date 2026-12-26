@@ -2,7 +2,6 @@
 
 mod frame;
 mod host_reads;
-mod input;
 mod nvn;
 mod patch_kinds;
 mod python;
