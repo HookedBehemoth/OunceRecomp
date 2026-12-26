@@ -13,7 +13,9 @@
 
 #include <chrono>
 #include <mutex>
+#include <shared_mutex>
 #include <thread>
+#include <unordered_map>
 
 #include <algorithm>
 #include <cstdio>
@@ -93,39 +95,17 @@ void jcount(int k) {
     if (strict_on() && (k == J_NO_FORMATS || k == J_INLINE_NO_PASS)) strict_job(k);
 }
 
-constexpr uint32_t kKeys = 1024, kSets = 256;
-struct KeySlot {
-    std::atomic<uint64_t> key{0};
-    std::atomic<uint32_t> set{0};   // (1 + its formats' index in sets; 0: not known)
-    std::atomic<int64_t> inl{0}, inl_all{0}, executed{0}, drawn{0};
-    std::atomic<uint64_t> target{0};   // (the pass's first colour target, or its depth: the dump's name for it)
-};
-KeySlot keys[kKeys];
-PassFormats sets[kSets];
-uint32_t nsets = 0;
-std::mutex sets_mu;   // (the formats seen: a few, written when a key's targets change, never per draw)
+// Each pass's formats and size as it last had them, by its key: written when they change, read twice a job
+std::shared_mutex formats_mu;
+std::unordered_map<uint64_t, PassFormats> formats_by_key;
 
-KeySlot* key_slot(uint64_t key, bool make) {
-    if (!key) return nullptr;
-    for (uint32_t k = (uint32_t)((key * 0x9E3779B97F4A7C15ull) >> 54) & (kKeys - 1), tries = 0; tries < kKeys; k = (k + 1) & (kKeys - 1), tries++) {
-        KeySlot& s = keys[k];
-        uint64_t have = s.key.load(std::memory_order_acquire);
-        if (have == key) return &s;
-        if (!have) {
-            if (!make) return nullptr;
-            if (s.key.compare_exchange_strong(have, key, std::memory_order_acq_rel) || have == key) return &s;
-        }
-    }
-    return nullptr;
-}
 bool exact(const PassFormats& a, const PassFormats& b) { return a.same(b) && a.w == b.w && a.h == b.h; }
-uint32_t intern(const PassFormats& f) {
-    std::lock_guard lk(sets_mu);
-    for (uint32_t i = 0; i < nsets; i++)
-        if (exact(sets[i], f)) return i + 1;
-    if (nsets == kSets) return 0;
-    sets[nsets] = f;
-    return ++nsets;
+bool find_formats(uint64_t key, PassFormats* out) {
+    std::shared_lock lk(formats_mu);
+    const auto it = formats_by_key.find(key);
+    if (it == formats_by_key.end()) return false;
+    if (out) *out = it->second;
+    return true;
 }
 PassFormats formats_of(const PassRec& p) {
     PassFormats f;
@@ -139,11 +119,9 @@ PassFormats formats_of(const PassRec& p) {
 }
 /// The pass key's formats now: those of the targets the caller set
 void key_put(uint64_t key, const PassFormats& f) {
-    KeySlot* s = key_slot(key, true);
-    if (!s) return;
-    const uint32_t have = s->set.load(std::memory_order_acquire);
-    if (have && exact(sets[have - 1], f)) return;
-    if (const uint32_t i = intern(f)) s->set.store(i, std::memory_order_release);
+    if (PassFormats have; find_formats(key, &have) && exact(have, f)) return;
+    std::lock_guard lk(formats_mu);
+    formats_by_key[key] = f;
 }
 void jobs_draw_timed(bool first, uint64_t ticks) {
     st_job_ticks.add(first ? JT_FIRST_TICKS : JT_OTHER_TICKS, (int64_t)ticks);
@@ -796,7 +774,6 @@ void pass_call(List* l, const List* callee) {
             host::Fatal("a job (pass key %#llx) is called in a list of kind %u with no render targets set", (unsigned long long)callee->pass_key(), l->kind());
         if (!callee->ended) host::Fatal("a job (pass key %#llx) is called before its list is ended", (unsigned long long)callee->pass_key());
         if (!vk::FitsPass(l, callee)) host::Fatal("a job (pass key %#llx) is called in a pass with other targets than it was recorded for", (unsigned long long)callee->pass_key());
-        KeySlot* ks = key_slot(callee->pass_key(), true);
         if (!l->pass.begun) begin(l);
         query_execute(l, cmd(l), callee);   // (no condition across it; the caller's query inherited, or ended)
         vkCmdExecuteCommands(cmd(l), 1, &callee->sec);
@@ -811,12 +788,6 @@ void pass_call(List* l, const List* callee) {
         if (draw_log_frame())   // (the verify capture: a job's draws (drawlog ls) belong to this pass of the caller)
             logf("direct: verify exec ls %u rt %llu job ls %u key %#llx", l->serial, (unsigned long long)l->pass.set_rt_at, callee->serial,
                  (unsigned long long)callee->pass_key());
-        if (ks) {
-            ks->executed.fetch_add(1, std::memory_order_relaxed);
-            ks->drawn.fetch_add(callee->n_drawn, std::memory_order_relaxed);
-            const Target& t = l->pass.n && l->pass.color[0].im ? l->pass.color[0] : l->pass.depth;
-            if (t.im) ks->target.store(t.im->gpu, std::memory_order_relaxed);
-        }
         return;
     }
     if (!callee->has_cmds) return;
@@ -872,11 +843,8 @@ bool PassFormats::same(const PassFormats& o) const {
 
 void pass_job_begin(List* l) {
     const Handling handling(l);   // (a job begun)
-    const KeySlot* ks = key_slot(l->pass_key(), false);
-    const uint32_t set = ks ? ks->set.load(std::memory_order_acquire) : 0;
-    if (!set) return jcount(J_NO_FORMATS);
-    const PassFormats& f = sets[set - 1];
-    l->fmt = f;
+    if (!find_formats(l->pass_key(), &l->fmt)) return jcount(J_NO_FORMATS);
+    const PassFormats& f = l->fmt;
     l->secondary = l->rec = true;
     l->slot = cmd_slot_take(), l->thread = thread_id();
     l->cur = cmd_secondary(l->slot, f, 0);
@@ -894,8 +862,7 @@ void pass_job_begin(List* l) {
 using namespace vk;
 
 bool vk::KnowsPassFormats(u64 key) {
-    const KeySlot* ks = key_slot(key, false);
-    const bool known = ks && ks->set.load(std::memory_order_acquire);
+    const bool known = find_formats(key, nullptr);
     jcount(known ? J_KNOWN : J_MISSED);
     return known;
 }
@@ -903,7 +870,6 @@ bool vk::FitsPass(const NativeCommandList* l, const NativeCommandList* job) { re
 void vk::NoteInlinePass(NativeCommandList* l, u64 key, bool hasJobs) {
     jcount(J_INLINE);
     if (hasJobs) jcount(J_OTHER_TARGETS);
-    if (KeySlot* ks = key_slot(key, true)) ks->inl.fetch_add(1, std::memory_order_relaxed), ks->inl_all.fetch_add(1, std::memory_order_relaxed);
     if (!l || !l->rec || !l->pass.noted || l->secondary) return jcount(J_INLINE_NO_PASS);
     key_put(key, formats_of(l->pass));
 }

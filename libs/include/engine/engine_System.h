@@ -9,6 +9,9 @@ namespace vk {
 class Texture;
 }  // namespace vk
 
+namespace agl {
+struct DrawHolder;
+}
 namespace gsys {
 struct RenderPassKey;
 }
@@ -44,7 +47,7 @@ enum class VfxCount : s32 { EmitterSetCreated, EmitterSetDrawn, RendererDrawn, P
 void CountVfx(VfxCount count, s64 amount = 1, const char* pEffect = nullptr);   // pEffect: the emitter set's name
 void DeviationRan(const char* pId);   // the first time a path tagged OUNCE_DEVIATION runs (engine_Deviation.h)
 bool KnowsPass(const gsys::RenderPassKey& key);   // the renderer knows the targets' formats of the pass of the key (docs/direct/jobs.md)
-void InlinePassNote(const void* pKey, void* pHolder, bool isViewPass, bool hasJobs);   // (hasJobs: they do not fit the pass)
+void InlinePassNote(const gsys::RenderPassKey& key, const agl::DrawHolder& holder, bool isViewPass, bool hasJobs);   // (ounce_Passes.h)
 void Fatal(const char* pMessage);
 
 }  // namespace engine

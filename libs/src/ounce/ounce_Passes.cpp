@@ -1,112 +1,71 @@
+// The renderer knows a pass by the address of its key. A layer list may draw a pass by a copy of its key: the copies are told by
+// their bytes
 #include "ounce/ounce_Passes.h"
 
-#include "hos.h"
+#include <mutex>
+#include <shared_mutex>
+#include <unordered_map>
+#include <vector>
+
+#include "agl/agl_DrawHolder.h"
+#include "gsys/gsys_RenderPassKey.h"
 #include "nn/gfx/gfx_CommandBuffer.h"
-#include "nn/os/os_ReaderWriterLock.h"
 #include "vk_CommandList.h"
+
+namespace ounce {
 
 namespace {
 
-constexpr int kMaxKeys = 256;
-struct KeyEntry {
-    uint64_t key = 0;
-    uint64_t hash = 0;
-};
-KeyEntry g_keys[kMaxKeys];
-int g_nkeys = 0;
+std::shared_mutex s_Mutex;
+/// The keys that jobs were asked for, each with the hash of its bytes then
+std::unordered_map<const gsys::RenderPassKey*, u64> s_Hashes;
 
-nn::os::ReaderWriterLockType& KeysLock() {
-    static nn::os::ReaderWriterLockType s_lock{};
-    return s_lock;
+/// Of what tells the passes apart: up to the name
+u64 HashOf(const gsys::RenderPassKey& key) {
+    const auto* pBytes = reinterpret_cast<const u8*>(&key);
+    u64 hash = 0xcbf29ce484222325ull;
+    for (usize i = 0; i < NN_OFFSETOF(gsys::RenderPassKey, pName); ++i) hash = (hash ^ pBytes[i]) * 0x100000001b3ull;
+    return hash;
 }
 
-uint64_t KeyHash(uint64_t a) {
-    if (!hos_guest_range(a, 0x70)) return 0;
-    const auto* p = reinterpret_cast<const uint8_t*>(static_cast<uintptr_t>(a));
-    uint64_t h = 0xcbf29ce484222325ull;
-    for (int i = 0; i < 0x70; ++i) h = (h ^ p[i]) * 0x100000001b3ull;
-    return h | 1;
+void Remember(const gsys::RenderPassKey& key) {
+    const u64 hash = HashOf(key);
+    {
+        const std::shared_lock lock(s_Mutex);
+        const auto it = s_Hashes.find(&key);
+        if (it != s_Hashes.end() && it->second == hash) return;
+    }
+    const std::lock_guard lock(s_Mutex);
+    s_Hashes[&key] = hash;
 }
 
-void KeyNote(uint64_t key) {
-    const uint64_t h = KeyHash(key);
-    if (!h) return;
-    auto& lock = KeysLock();
-    nn::os::AcquireReadLock(&lock);
-    int found = 0;
-    for (int i = 0; i < g_nkeys; ++i) {
-        if (g_keys[i].key == key) {
-            found = g_keys[i].hash == h ? 1 : 2;
-            break;
-        }
+/// The passes the key stands for: itself, or those it is a copy of
+std::vector<u64> FindPasses(const gsys::RenderPassKey& key, bool isViewPass) {
+    std::vector<u64> passes;
+    const std::shared_lock lock(s_Mutex);
+    if (isViewPass) {
+        if (s_Hashes.contains(&key)) passes.push_back(reinterpret_cast<u64>(&key));
+        return passes;
     }
-    nn::os::ReleaseReadLock(&lock);
-    if (found == 1) return;
-
-    nn::os::AcquireWriteLock(&lock);
-    int i = 0;
-    for (; i < g_nkeys; ++i) {
-        if (g_keys[i].key == key) break;
+    const u64 hash = HashOf(key);
+    for (const auto& [pKey, known] : s_Hashes) {
+        if (known == hash) passes.push_back(reinterpret_cast<u64>(pKey));
     }
-    if (i == g_nkeys && g_nkeys < kMaxKeys) ++g_nkeys;
-    if (i < kMaxKeys) {
-        g_keys[i].key = key;
-        g_keys[i].hash = h;
-    }
-    nn::os::ReleaseWriteLock(&lock);
-}
-
-int KeysByBytes(uint64_t a, uint64_t* out, int cap) {
-    const uint64_t h = KeyHash(a);
-    int k = 0;
-    auto& lock = KeysLock();
-    nn::os::AcquireReadLock(&lock);
-    for (int i = 0; i < g_nkeys && k < cap; ++i) {
-        if (g_keys[i].hash == h) out[k++] = g_keys[i].key;
-    }
-    nn::os::ReleaseReadLock(&lock);
-    return k;
-}
-
-int KeyKnown(uint64_t key) {
-    int k = 0;
-    auto& lock = KeysLock();
-    nn::os::AcquireReadLock(&lock);
-    for (int i = 0; i < g_nkeys; ++i) {
-        if (g_keys[i].key == key) {
-            k = 1;
-            break;
-        }
-    }
-    nn::os::ReleaseReadLock(&lock);
-    return k;
-}
-
-void InlinePass(int nk, const uint64_t* ks, uint64_t drawctx, bool hasJobs) {
-    const uint64_t cmd = hos_guest_range(drawctx + 216, 8)
-                             ? *reinterpret_cast<const uint64_t*>(static_cast<uintptr_t>(drawctx + 216))
-                             : 0;
-    if (!nk) return;
-    nn::gfx::NativeCommandList* const pList = nn::gfx::CommandBuffer(reinterpret_cast<NvnCommandBufferObject*>(cmd)).GetOpenList();
-    for (int i = 0; i < nk; ++i) vk::NoteInlinePass(pList, ks[i], hasJobs);
+    return passes;
 }
 
 }  // namespace
 
-namespace ounce {
-
-bool KnowsPass(const gsys::RenderPassKey& passKey) {
-    const uint64_t key = reinterpret_cast<uint64_t>(&passKey);
-    KeyNote(key);
-    return vk::KnowsPassFormats(key);
+bool KnowsPass(const gsys::RenderPassKey& key) {
+    Remember(key);
+    return vk::KnowsPassFormats(reinterpret_cast<u64>(&key));
 }
 
-void InlinePassNote(const void* pKey, void* pHolder, bool isViewPass, bool hasJobs) {
-    const uint64_t key = reinterpret_cast<uint64_t>(pKey);
-    const uint64_t drawctx = reinterpret_cast<uint64_t>(pHolder);
-    uint64_t ks[8];
-    if (isViewPass) InlinePass(KeyKnown(key), &key, drawctx, hasJobs);
-    else InlinePass(KeysByBytes(key, ks, 8), ks, drawctx, hasJobs);
+void InlinePassNote(const gsys::RenderPassKey& key, const agl::DrawHolder& holder, bool isViewPass, bool hasJobs) {
+    const std::vector<u64> passes = FindPasses(key, isViewPass);
+    if (passes.empty()) return;
+    nn::gfx::NativeCommandList* pList = nn::gfx::CommandBuffer(holder.pCommands).GetOpenList();
+    for (const u64 pass : passes) vk::NoteInlinePass(pList, pass, hasJobs);
 }
 
 }  // namespace ounce

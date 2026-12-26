@@ -74,7 +74,7 @@ void DrawPass(RmViewRecord& view, agl::DrawHolder& holder, const RenderPassKey& 
     }
 
     NotifyObserver(view, holder, key.passKind, PassDrawEventKind::Begin);
-    engine::InlinePassNote(&key, &holder, isViewPass, pRecord != nullptr);
+    engine::InlinePassNote(key, holder, isViewPass, pRecord != nullptr);
     RecordPassInline(queue, holder, key, reinterpret_cast<JobPass&>(view), {.start = 0, .count = RenderJobRange::ToEnd}, 0, pOut,
                      view.pInlineArg);
     NotifyObserver(view, holder, key.passKind, PassDrawEventKind::End);
