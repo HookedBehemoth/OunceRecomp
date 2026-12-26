@@ -10,9 +10,11 @@ extern "C" {
 #endif
 
 /* ---- the frame and the window ---- */
-void game_frame(void);                                        /* each present (ounce_Presents.cpp) */
 int game_textures_settled(void);                              /* 1: the game streams no textures now (a benchmark's ready test) */
-void game_streams_from_here(void);                            /* in the game's update that reaches the anchor of a run's shots: its random streams count from it */
+/* debug.rand=actor (libs/src/game/game_ActorRandom.cpp): the actors' random streams count from the frame after the next,
+   in the game's update that reaches the anchor of a run's shots; or from the next, in the first one counted for an early freeze */
+void game_streams_from_here(void);
+void game_streams_from_next_frame(void);
 
 /* ---- input ---- */
 /* the mouse turning the game's camera itself: 1 captured, 0 not; -1: no such camera now (the mouse is the right stick) */

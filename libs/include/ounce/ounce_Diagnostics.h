@@ -24,6 +24,9 @@ std::optional<u32> GetDebugSeed();
 /// What the fluid draws from: the game's, or in a deterministic run one of its own, whose draws no other user shifts
 sead::Random& GetFluidRandom(sead::Random& game);
 
+/// Test-only (debug.rand=actor, game::ActorRandomScope): debug.seed or 0; none with the setting off
+std::optional<u32> GetActorRandomSeed();
+
 // Test-only (debug.rand=actor, DEVIATION(rand-vfx-seeds)): an emitter set's seed and its emitters' system seeds from
 // the set's name, its rank among the sets of that name made so far and the count of the set's emitters seeded so far,
 // in place of the draws from the system's one generator (*pSeed, left as it is with the setting off), whose order

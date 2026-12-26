@@ -3,7 +3,11 @@
 #include "image_symbols.h"
 #include "patches.h"
 
-void game_frame(void) { rand_present(hos_vi_present_number()); }
+// The game has one xorshift128 generator for whatever has none of its own, and its code has the draws inlined: 322 sites load the
+// variable's address from the GOT slot, 104 reach it by adrp + add. Each looks for the sead::Random* in this cell first: the address of
+// one, or 0: the variable (always, with debug.rand off). libs' actor steps fill it (game::ActorRandomScope,
+// DEVIATION(rand-actor-streams))
+PATCH_REDIRECT(0x84e9f788, 8, rand_stream_cell, slots(0x84c9df08), "the global sead::Random*: an actor's own generator with debug.rand=actor");
 
 int game_textures_settled(void) {
     constexpr uint64_t kReplacePending = 0x338;   // (of agl::TextureDataMgr: its Replace thread has work)

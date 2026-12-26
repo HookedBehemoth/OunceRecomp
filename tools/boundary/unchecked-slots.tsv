@@ -5,6 +5,10 @@ agl::FrameRateCallback::Invoke	0x0	agl::FrameRateController::UpdateVariable+0x2f
 agl::record::DebugFontBase::Begin	0x38	agl::record::BeginDraw+0x24
 agl::record::DebugFontBase::End	0x40	agl::record::DebugTextDrawer::DrawStep+0x98
 agl::utl::ParamValues::GetOwnElement	0x78	gsys::VegetationManager::UpdateShootBranchParams+0x1a84,gsys::VegetationManager::UpdateFlowerParams+0xe70
+engine::SharedTask::Run	0x10	engine::TaskGraph::Run+0x898
+engine::Task::Run	0x10	engine::TaskGraph::Run+0x9d0
+engine::TaskGate::GetRunCount	0x0	engine::TaskGraph::MakeReady+0xd0
+engine::TaskObserver::OnTask	0x0	engine::TaskGraph::Run+0x828
 game::ActorBehaviorValues::GetEnum	0x1d0	actor_part_list_step_d+0x168
 game::ActorBehaviorValues::GetFloat	0x1e0	actor_part_list_step_d+0x12c
 game::ActorBodyGroupSource::GetGroup	0xd0	game::UpdateActorModelUnits+0x47cc
@@ -12,17 +16,25 @@ game::ActorBodyGroupSource::GetGroupCount	0x80	game::UpdateActorModelUnits+0x47b
 game::ActorBodyShape::GetCenter	0x28	game::UpdateActorModelUnits+0x1394	# the body's +0x78
 game::ActorCalcComponent::Calc	0x108	game::CalcActorModel+0x2560	# the holder's +0x1f8, devirtualized against two of the game's
 game::ActorCollisionShape::GetBounds	0x78	actor_bodies_bounds+0x110
+game::ActorFadeOwner::Calc	0x1a0	game::RunActorCalc+0x6d0
+game::ActorFadeOwner::CalcBetween	0x1c0	game::RunActorLateCalc+0x3a0,game::RunActorLateCalc+0x51c
 game::ActorFadeOwner::GetRequestA	0x118	game::CalcActorPost+0x278	# compared with the default, then game::RequestActorA
 game::ActorFadeOwner::GetRequestB	0x120	game::CalcActorPost+0x2a4	# compared with the default
 game::ActorFadeOwner::GetRequestD	0x128	game::CalcActorPost+0x2d8	# compared with the default
 game::ActorFadeOwner::GetTimeGroup	0x1c8	game::UpdateActorModelUnits+0x28d8,game::UpdateActorModelUnits+0x2ad4	# compared with the default
 game::ActorFadeOwner::IsAwake	0x110	game::CalcActorModel+0x514,game::UpdateActorModelUnits+0x1f2c
 game::ActorFadeOwner::IsStampMarked	0x2e0	game::CalcActorPost+0xb0	# compared with the default
+game::ActorFadeOwner::LateCalc	0x1b0	game::RunActorLateCalc+0x410
+game::ActorFadeOwner::OnCalcSkipped	0x2e8	game::RunActorCalc+0x164
 game::ActorFadeOwner::OnCalcUnflagged	0x210	game::CalcActorModel+0x7e8
 game::ActorFadeOwner::OnDeleteRefused	0xe8	game::RequestActorA+0x1e0
 game::ActorFadeOwner::OnDeleteRequested	0xe0	game::RequestActorA+0x158
 game::ActorFadeOwner::OnSleepRequested	0xf0	game::RequestActorB+0x160
 game::ActorFadeOwner::OnStopRequested	0x100	game::RequestActorC+0x164
+game::ActorFadeOwner::PostCalc	0x1a8	game::RunActorPostCalc+0x324
+game::ActorFadeOwner::PreCalc	0x198	game::RunActorPreCalc+0x3f4
+game::ActorFadeOwner::PrepareCalc	0x190	game::RunActorPreCalc+0xe8
+game::ActorJob::Run	0x10	game::RunActorJobs+0xf4
 game::ActorModelLink::Cast	0x0	game::UpdateActorModelUnits+0x24c4	# compared with two of the game's first
 game::ActorModelSource::GetGroup	0x100	actor_model_show+0x38	# compared with the class's own first
 game::ActorModelSwitchTarget::IsSwitchedOff	0x160	game::UpdateActorModelUnits+0x8a0,game::UpdateActorModelUnits+0x92c	# compared with the default
@@ -33,7 +45,16 @@ game::ActorUnitFilter::IsLookedAt	0x30	game::UpdateActorModelUnits+0xb18	# the j
 game::GameDataArray::GetCount	0x20	tera::TerrainComponent::UpdateColourWeight+0x2f4
 game::PreActorListCallback::Invoke	0x0	game::PreActorRenderer::Update+0x15a8
 game::PreActorListCallback::IsSet	0x8	game::PreActorRenderer::Update+0x1570	# the callback in the renderer at +0x6a8
+game::Proc::AfterMadeA	0x18	game::MakeProc+0x1e8
+game::Proc::AfterMadeB	0x20	game::MakeProc+0x1f8
+game::Proc::AfterMadeC	0x28	game::MakeProc+0x208
+game::Proc::AfterMadeD	0x30	game::MakeProc+0x21c
 game::Proc::Cast	0x0	proc_link_acquire_handle+0x134,proc_link_handle_take+0x134	# compared with an actor's own first
+game::Proc::GetHeapSize	0x68	game::MakeProc+0x68
+game::Proc::Initialize	0x50	game::MakeProc+0x168
+game::Proc::MakeParts	0x60	game::MakeProc+0x150
+game::Proc::OnMade	0x58	game::MakeProc+0x1d0
+game::Proc::Prepare	0x48	game::MakeProc+0x44
 gsys::AnimItem::Apply	0x38	gsys::ModelUnit::StepAnimOwn+0xd0
 gsys::AnimItem::StepOwner	0x18	gsys::ModelUnit::StepAnimOwn+0xbc
 gsys::DecalAoItem::BeginDraw	0x18	pass_decal_ao+0x1b8

@@ -53,8 +53,9 @@
 #include "tera/tera_GroundDraw.h"
 #include "tera/tera_Node.h"
 
-/// (the game's patches': the tests have none)
-extern "C" void game_streams_from_here(void) {}
+/// (the patches' redirect of the game's random draws: the tests have none)
+extern "C" __thread uint64_t rand_stream_cell;
+__thread uint64_t rand_stream_cell = 0;
 
 namespace engine {
 
@@ -207,6 +208,9 @@ ArenaSlot* s_pArenaSlots = nullptr;
 
 namespace game {
 struct GameData;
+struct GameFrame;
+extern const GameFrame* const s_pGameFrame;
+const GameFrame* const s_pGameFrame = nullptr;
 extern const GameData* const s_pGameData;
 const GameData* const s_pGameData = nullptr;
 }  // namespace game

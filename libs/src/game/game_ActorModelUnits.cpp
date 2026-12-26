@@ -47,7 +47,7 @@ constexpr u64 LodOneB = static_cast<u64>(ActorUnitFlag::LodOneB);
 constexpr u64 NoCullDistance = static_cast<u64>(ActorUnitFlag::NoCullDistance);
 constexpr u64 LodZero = static_cast<u64>(ActorUnitFlag::LodZero);
 constexpr u64 ShownByLink = static_cast<u64>(ActorUnitFlag::ShownByLink);
-constexpr u64 AllAttachments = static_cast<u64>(ActorUnitFlag::AllAttachments);
+constexpr u64 AllJobs = static_cast<u64>(ActorUnitFlag::AllJobs);
 constexpr u64 LodHeld = static_cast<u64>(ActorUnitFlag::LodHeld);
 constexpr u64 TimeReset = static_cast<u64>(ActorUnitFlag::TimeReset);
 constexpr u64 TimeFrozen = static_cast<u64>(ActorUnitFlag::TimeFrozen);
@@ -984,17 +984,17 @@ ViewScan ScanViews(ActorModelUnitJob& job, const ActorModelUnitA& unit, const Un
 
 // ---- the LOD -----------------------------------------------------------------------------------------------------
 
-ActorAttachmentState* GetAttachmentState(const ActorFadeOwner& actor, s32 index) {
-    const ActorAttachment* pAttachment = actor.pAttachments[index];
-    return pAttachment != nullptr ? pAttachment->pState : nullptr;
+ActorJob* GetJob(const ActorFadeOwner& actor, s32 index) {
+    const ActorJobNode* pNode = actor.pJobs[index];
+    return pNode != nullptr ? pNode->pJob : nullptr;
 }
 
-/// The extra attachments (+0xc9) unless they are not set apart
+/// The extra jobs (+0xc9) unless they are not set apart
 u8 GetExtraMask(const ActorModelUnitA& unit) {
-    return (static_cast<u64>(unit.flags) & UnitFlag::LodSameAsExtra) != 0 ? 0 : unit.extraAttachmentMask;
+    return (static_cast<u64>(unit.flags) & UnitFlag::LodSameAsExtra) != 0 ? 0 : unit.extraJobMask;
 }
 
-/// The unit's LOD and its attachments' LOD periods (those of the mask; the others 1 when it asks; the extra ones the
+/// The unit's LOD and its jobs' LOD periods (those of the mask; the others 1 when it asks; the extra ones the
 /// extra LOD when it is coarser), when something changed
 void SetLod(ActorModelUnitA& unit, u8 lod, bool isForced) {
     ActorFadeOwner& actor = GetActor(unit);
@@ -1005,16 +1005,16 @@ void SetLod(ActorModelUnitA& unit, u8 lod, bool isForced) {
     const bool isNeeded = (flags & UnitFlag::LodDirty) != 0 || (isForced ? !isSet : isSet != isSame) || unit.lod != lod;
     if (isNeeded) {
         unit.lod = lod;
-        const u8 mask = unit.attachmentMask;
+        const u8 mask = unit.jobMask;
         for (s32 i = 0; i < 4; ++i) {
             if (((mask >> i) & 1) != 0) {
-                if (ActorAttachmentState* pState = GetAttachmentState(actor, i)) pState->lodPeriod = lod;
+                if (ActorJob* pJob = GetJob(actor, i)) pJob->period = lod;
             }
         }
-        if ((flags & UnitFlag::AllAttachments) != 0) {
+        if ((flags & UnitFlag::AllJobs) != 0) {
             for (s32 i = 0; i < 4; ++i) {
                 if (((mask >> i) & 1) == 0) {
-                    if (ActorAttachmentState* pState = GetAttachmentState(actor, i)) pState->lodPeriod = 1;
+                    if (ActorJob* pJob = GetJob(actor, i)) pJob->period = 1;
                 }
             }
         }
@@ -1022,7 +1022,7 @@ void SetLod(ActorModelUnitA& unit, u8 lod, bool isForced) {
         if (!isForced && lod != 0 && extra != 0 && lod <= static_cast<u8>(extraLod - 1)) {
             for (s32 i = 0; i < 4; ++i) {
                 if (((extra >> i) & 1) != 0) {
-                    if (ActorAttachmentState* pState = GetAttachmentState(actor, i)) pState->lodPeriod = extraLod;
+                    if (ActorJob* pJob = GetJob(actor, i)) pJob->period = extraLod;
                 }
             }
         }
@@ -1030,33 +1030,27 @@ void SetLod(ActorModelUnitA& unit, u8 lod, bool isForced) {
     unit.flags = static_cast<ActorUnitFlag>((static_cast<u64>(unit.flags) & ~UnitFlag::LodBits) | (isForced ? UnitFlag::LodSet : (isSame ? UnitFlag::LodSet : 0)));
 }
 
-/// Whether the attachments of the mask are due this frame (their period's step: a period of 0 never is)
-struct AttachmentsDue {
-    bool areOthersDue;   // attachments 1..3
-    bool isFirstLate;    // attachment 0 of the mask is there and not due
+/// Whether the jobs of the mask are due this frame (their period's step: a period of 0 never is)
+struct JobsDue {
+    bool areOthersDue;   // jobs 1..3
+    bool isFirstLate;    // job 0 of the mask is there and not due
 };
-AttachmentsDue CheckDue(const ActorFadeOwner& actor, u8 mask) {
+JobsDue CheckDue(const ActorFadeOwner& actor, u8 mask) {
     const u32 frame = gsys::s_pThreadSystem->frame + 1;
-    const auto isDue = [frame](const ActorAttachmentState& state) {
-        const u8 period = state.lodPeriod;
-        if (period == 0) return false;
-        if (period == 1) return true;
-        return (frame - state.lodPhase) % period == 0;
-    };
-    AttachmentsDue due{true, false};
+    JobsDue due{true, false};
     for (s32 i = 1; i < 4; ++i) {
         if (((mask >> i) & 1) == 0) continue;
-        const ActorAttachmentState* pState = GetAttachmentState(actor, i);
-        if (pState != nullptr && !isDue(*pState)) due.areOthersDue = false;
+        const ActorJob* pJob = GetJob(actor, i);
+        if (pJob != nullptr && !pJob->IsDue(frame)) due.areOthersDue = false;
     }
     if ((mask & 1) != 0) {
-        const ActorAttachmentState* pState = GetAttachmentState(actor, 0);
-        due.isFirstLate = pState != nullptr && !isDue(*pState);
+        const ActorJob* pJob = GetJob(actor, 0);
+        due.isFirstLate = pJob != nullptr && !pJob->IsDue(frame);
     }
     return due;
 }
 
-/// The LOD request is out (once) until the attachments are due; held: the first attachment steps each frame meanwhile
+/// The LOD request is out (once) until the jobs are due; held: the first job steps each frame meanwhile
 void WaitLod(ActorModelUnitA& unit, bool isHeld) {
     ActorFadeOwner& actor = GetActor(unit);
     if ((static_cast<u16>(unit.wants2) & Wants_LodWait) == 0) {
@@ -1068,7 +1062,7 @@ void WaitLod(ActorModelUnitA& unit, bool isHeld) {
         nn::os::AtomicRef<u32>(actor.flags4a8).fetch_or(ActorFlag_LodWait, nn::os::MemoryOrder_Relaxed);
     }
     if (isHeld && (actor.flags4a8 & ActorFlag_LodHold) != 0) {
-        if (ActorAttachmentState* pState = GetAttachmentState(actor, 0)) pState->lodPeriod = 1;
+        if (ActorJob* pJob = GetJob(actor, 0)) pJob->period = 1;
         unit.flags = static_cast<ActorUnitFlag>(static_cast<ActorUnitFlag>(static_cast<u64>(static_cast<u64>(unit.flags)) | (UnitFlag::LodHeld)));
     }
 }
@@ -1076,7 +1070,7 @@ void WaitLod(ActorModelUnitA& unit, bool isHeld) {
 void FinishLod(ActorModelUnitA& unit) {
     const u8 extra = GetExtraMask(unit);
     if (unit.lod == 0) {
-        WaitLod(unit, (unit.attachmentMask & 1) != 0);
+        WaitLod(unit, (unit.jobMask & 1) != 0);
         return;
     }
     if (extra != 0 && unit.extraLod == 0) {
@@ -1087,7 +1081,7 @@ void FinishLod(ActorModelUnitA& unit) {
         unit.wants2 = static_cast<ActorUnitWant>(static_cast<u16>(unit.wants2) & ~Wants_LodWait);
         return;
     }
-    const AttachmentsDue due = CheckDue(GetActor(unit), unit.attachmentMask | extra);
+    const JobsDue due = CheckDue(GetActor(unit), unit.jobMask | extra);
     if (due.areOthersDue && !due.isFirstLate) {
         unit.wants2 = static_cast<ActorUnitWant>(static_cast<u16>(unit.wants2) & ~Wants_LodWait);
         return;
@@ -1157,7 +1151,7 @@ void UpdateTime(ActorModelUnitA& unit) {
     if ((static_cast<u64>(unit.flags) & UnitFlag::TimeFrozen) == 0) {
         const gsys::FrameTimer& timer = *gsys::s_pFrameTimer;
         const u8 group = actor.GetTimeGroup();
-        const f32 rate = timer.groupRates[group < gsys::FrameTimer::GroupCount ? group : 0].rate;
+        const f32 rate = timer.GetGroupRate(group);
         const f32 base = (static_cast<u64>(unit.flags) & UnitFlag::TimeReset) != 0 ? 0.0f : unit.time;
         unit.time = base + rate * timer.stepRatio * timer.groupScale;
         unit.flags = static_cast<ActorUnitFlag>(static_cast<ActorUnitFlag>(static_cast<u64>(static_cast<u64>(unit.flags)) & (~UnitFlag::TimeReset)));

@@ -27,7 +27,7 @@ Point 0 is the player's position, written by `f_832c4c40`. In the Hyrule Field r
 - **The create pass** (`actor_slot_create_update` 0x800b6c20, on 'trav', for each gathered slot): slot+0x98 bit 6 set (all but
   types with NoUseIActorPresenceJudgeIfBanc) needs `JudgePresence`. Then `actor_slot_state` 0x800b72a0 says whether the actor
   is made; a slot with a simultaneous group (slot+0xe0) makes all members.
-- **The deletion** (`actor_calc_one` 0x800b3ce0, at 0x800b46f8): an actor asks for its own end when `JudgePresence`'s distance
+- **The deletion** (`game::RunActorCalc` 0x800b3ce0, at 0x800b46f8): an actor asks for its own end when `JudgePresence`'s distance
   test fails, with the radius that created it: no hysteresis. Only pre-actor types, and only one that still is where it was
   placed (within 0.1 units and 10 degrees), without a group. Every other type stays until game logic removes it.
 - Slot+0x9c bit 6 is live state: while set, the deletion is skipped and the display judge says no.

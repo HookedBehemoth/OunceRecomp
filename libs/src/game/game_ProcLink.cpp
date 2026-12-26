@@ -47,17 +47,25 @@ void CountProcUses(u64& counts, u16 uses, bool isMore) {
     } while (!ref.compare_exchange_weak(old, next));
 }
 
-/// The proc whose job the calling thread runs, or null
-Proc* GetJobProc(const gsys::ThreadSystem& system) {
-    const gsys::JobThreadIds* pJobs = system.pJobThreads;
+/// Where the proc is kept whose job the calling thread runs; null: no job thread
+Proc** GetJobProcSlot(const gsys::ThreadSystem& system) {
+    gsys::JobThreadIds* pJobs = system.pJobThreads;
     if (pJobs == nullptr) return nullptr;
     const auto* pThread =
         reinterpret_cast<const gsys::ThreadObject*>(nn::os::GetTlsValue(gsys::s_pThreadRegistry->threadSlot));
     if (pThread == nullptr) return nullptr;
     for (s32 core = 0; core < 6; ++core) {
-        if (pJobs->coreThreadIds[core] == pThread->id) return pJobs->pCoreProcs[core];
+        if (pJobs->coreThreadIds[core] == pThread->id) return &pJobs->pCoreProcs[core];
     }
-    return pJobs->extraThreadId == pThread->id ? pJobs->pExtraProc : nullptr;
+    return pJobs->extraThreadId == pThread->id ? &pJobs->pExtraProc : nullptr;
+}
+void SetJobProc(Proc* pProc) {
+    if (Proc** ppProc = GetJobProcSlot(*gsys::s_pThreadSystem)) *ppProc = pProc;
+}
+/// The proc whose job the calling thread runs, or null
+Proc* GetJobProc(const gsys::ThreadSystem& system) {
+    Proc** ppProc = GetJobProcSlot(system);
+    return ppProc != nullptr ? *ppProc : nullptr;
 }
 
 /// Whether the target comes before the proc in the procs' orders (isBefore), or after it, at any distance
@@ -119,6 +127,20 @@ bool IsProcOpen(const Proc& proc) {
 Proc* GetOrderedAfter(const Proc& proc, u32 i) {
     const gsys::ProcOrder& order = gsys::s_pThreadSystem->procOrders.get(proc.orders.Get(i));
     return order.pFirst == &proc ? order.pSecond : nullptr;
+}
+
+ProcJobScope::ProcJobScope(Proc& proc) { SetJobProc(&proc); }
+ProcJobScope::~ProcJobScope() { SetJobProc(nullptr); }
+
+bool ProcLinkHolder::EndUse(s32 use) {
+    const u64 mask = u64{0x1ff} << (use * 9);
+    nn::os::AtomicRef<u64> counts(useCounts);
+    u64 old = counts.load(nn::os::MemoryOrder_Relaxed);
+    do {
+        if ((old & mask) == mask) return true;
+        if ((old & mask) != 0) return false;
+    } while (!counts.compare_exchange_weak(old, old | mask));
+    return true;
 }
 
 ProcStateLock::ProcStateLock() : m_IsTaken(!IsProcThread()) {

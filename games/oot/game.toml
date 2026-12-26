@@ -22,7 +22,7 @@ spine = true
 patches = [
     "patches/scene_jobs.cpp", "patches/cull_lists.c", "patches/ndsr.c",
     "patches/mouse_native.c", "patches/world_freeze.cpp", "patches/picture.cpp", "patches/frame_time.cpp",
-    "patches/hooks.cpp", "patches/rand_streams.c", "patches/player.cpp", "patches/scenario.cpp",
+    "patches/hooks.cpp", "patches/player.cpp", "patches/scenario.cpp",
 ]
 # the header of the image's names (IMAGE_DATA, IMAGE_FN: runtime/patch.h), beside this file: the lift
 # defines each at its address

@@ -4,7 +4,6 @@
 #include <atomic>
 
 #include "agl/agl_DynamicTexturePlaces.h"
-#include "game_hooks.h"
 #include "guest/guest_CallCounts.h"
 #include "hos.h"
 #include "hos_window.h"
@@ -126,7 +125,6 @@ void hos_window_acquire(int active) {
 void hos_window_interval(int requested) { ounce::s_Interval.store(ounce::Bench::IsOn() ? std::clamp(requested, 1, 4) : 1, std::memory_order_relaxed); }
 
 void hos_window_presented(void) {
-    game_frame();
     guest::CountCallsAtPresent(hos_present_count);
     agl::GetDynamicTexturePlaces().BeginPresent();
     ounce::UpdateWriteWatch();

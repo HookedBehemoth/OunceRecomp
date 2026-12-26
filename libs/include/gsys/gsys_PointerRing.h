@@ -24,8 +24,8 @@ struct PointerRing {
     u64 writePosition = 0;    // +0x18
     u8 reserved20[0x8] = {};
 
-    /// The oldest item; null when there is none, or waits for one
-    T* TakeOldest(bool waitsForItem = false) {
+    /// The oldest item; null when there is none, or waits for one. *pPosition: where it was
+    T* TakeOldest(bool waitsForItem = false, u64* pPosition = nullptr) {
         nn::os::AtomicRef<u64> read(readPosition);
         u64 position = read.load();
         for (;;) {
@@ -41,7 +41,10 @@ struct PointerRing {
                 T* pItem = nn::os::AtomicRef<T*>(slot.pItem).exchange(nullptr);
                 sequence.store(position + static_cast<u64>(static_cast<s64>(capacity)), nn::os::MemoryOrder_Release);
                 engine::WakeWaiters(sequence, slot.sequence);
-                if (pItem != nullptr) return pItem;
+                if (pItem != nullptr) {
+                    if (pPosition != nullptr) *pPosition = position;
+                    return pItem;
+                }
                 continue;
             }
             if (seen < position + 1) {
@@ -80,6 +83,8 @@ struct PointerRing {
             position = write.load();
         }
     }
+
+    s32 GetCount() const { return static_cast<s32>(writePosition) - static_cast<s32>(readPosition); }
 
     Slot& GetSlot(u64 position) {
         return pSlots[capacity != 0 ? static_cast<u32>(capacity - 1) & static_cast<u32>(position) : 0u];

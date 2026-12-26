@@ -44,11 +44,12 @@ struct ActorCalcFlags {
 };
 static_assert(NN_OFFSETOF(ActorCalcFlags, pTable) == 0x10);
 
-/// game::CalcActorModel's argument (its callers': actor_calc_main, actor_baseproc_post_phys_job)
+/// What an actor's steps take
 struct ActorCalcArgs {
     f32 altStep;                    // +0x0: passed on after the rate (the frame timer's frameTime in its place)
     f32 rate;                       // +0x4: the components' step (the frame timer's stepRatio in its place)
     const ActorCalcFlags* pFlags;   // +0x8
+    engine::TaskContext* pContext;  // +0x10: the task it runs in (not there in what a job's pArgs points to)
 };
 static_assert(NN_OFFSETOF(ActorCalcArgs, rate) == 0x4);
 static_assert(NN_OFFSETOF(ActorCalcArgs, pFlags) == 0x8);
@@ -70,6 +71,9 @@ GUEST_CALL() void CalcActorPost(ActorFadeOwner& actor, const ActorCalcArgs& args
 GUEST_REPLACE() bool RequestActorA(ActorFadeOwner& actor, s32 kind);
 GUEST_REPLACE() bool RequestActorB(ActorFadeOwner& actor, s32 kind);
 GUEST_REPLACE() bool RequestActorC(ActorFadeOwner& actor, s32 kind);
+/// A, unless the actor has uses of the kind's sort, which are not counted any more from now on: left in the request word of
+/// an active actor whose body defers requests, and its placement told
+void RequestActorAUnused(ActorFadeOwner& actor, s32 kind);
 /// B, left in the request word of an active actor whose body defers requests
 GUEST_REPLACE() bool RequestActorD(ActorFadeOwner& actor, s32 kind);
 
@@ -106,6 +110,22 @@ struct ActorCalcBody {
     ActorCalcRequestFlag requestFlags;                  // +0xb0
 };
 static_assert(NN_OFFSETOF(ActorCalcBody, requestFlags) == 0xb0);
+
+/// The bodies the actor is moved by (its components' +0x50): where they start
+struct ActorBodyOwner {
+    struct Start {
+        u8 reserved00[0x10];
+        nn::util::Float3 position;                      // +0x10
+    };
+    struct Bodies {
+        u8 reserved000[0x180];
+        const Start* pStart;                            // +0x180
+    };
+
+    u8 reserved00[0x20];
+    const Bodies* pBodies;                              // +0x20
+};
+static_assert(NN_OFFSETOF(ActorBodyOwner::Bodies, pStart) == 0x180);
 
 /// What a model switch's actor sets on or off (its components' +0x70)
 struct GUEST_CLASS() ActorModelSwitchTarget {
@@ -198,11 +218,11 @@ enum class ActorUnitFlag : u64 {
     NoCullDistance = 1ull << 46,
     LodZero = 1ull << 47,
     ShownByLink = 1ull << 48,
-    AllAttachments = 1ull << 49,      // attachments out of the mask follow at period 1
+    AllJobs = 1ull << 49,             // jobs out of the mask follow at period 1
     LodHeld = 1ull << 50,
     TimeReset = 1ull << 51,
     TimeFrozen = 1ull << 52,
-    LodSameAsExtra = 1ull << 53,       // the extra attachments are not set apart
+    LodSameAsExtra = 1ull << 53,       // the extra jobs are not set apart
     LodDirty = (1ull << 49) | (1ull << 50) | (1ull << 54),
     LodSet = 1ull << 55,
     LodBits = LodDirty | LodSet,
@@ -256,15 +276,15 @@ struct ActorModelUnitA {
     u8 lodClass;                                        // +0xb4: by distance, 1 (far) .. 5
     u8 hiddenKind;                                      // +0xb5: 1: hidden by its owner (or out of the views)
     u8 lod;                                             // +0xb6
-    u8 extraLod;                                        // +0xb7: the extra attachments' (0: none)
+    u8 extraLod;                                        // +0xb7: the extra jobs' (0: none)
     ActorUnitFlag flags;                                // +0xb8
     u16 wants;                                          // +0xc0
     u8 reserved0c2[2];
     ActorUnitWant wants2;                               // +0xc4
     ActorUnitHiddenFlag hiddenFlags;                    // +0xc6
     u8 reserved0c7;
-    u8 attachmentMask;                                  // +0xc8: the actor's attachments its LOD steps
-    u8 extraAttachmentMask;                             // +0xc9
+    u8 jobMask;                                         // +0xc8: the actor's jobs its LOD steps
+    u8 extraJobMask;                                    // +0xc9
 
     ActorFadeOwner* GetActor() const { return reinterpret_cast<ActorFadeOwner*>(pUnit); }
     static ActorModelUnitA* FromStackNode(ActorUnitStackNode* pNode) {
@@ -277,7 +297,7 @@ static_assert(NN_OFFSETOF(ActorModelUnitA, pRoot) == 0x88);
 static_assert(NN_OFFSETOF(ActorModelUnitA, distance2) == 0x94);
 static_assert(NN_OFFSETOF(ActorModelUnitA, pQuery) == 0xa0);
 static_assert(NN_OFFSETOF(ActorModelUnitA, lodClass) == 0xb4);
-static_assert(NN_OFFSETOF(ActorModelUnitA, attachmentMask) == 0xc8);
+static_assert(NN_OFFSETOF(ActorModelUnitA, jobMask) == 0xc8);
 static_assert(NN_OFFSETOF(ActorModelUnitA, updateFlags) == 0x9c);
 static_assert(NN_OFFSETOF(ActorModelUnitA, hiddenKind) == 0xb5);
 static_assert(NN_OFFSETOF(ActorModelUnitA, flags) == 0xb8);
@@ -287,6 +307,7 @@ static_assert(NN_OFFSETOF(ActorModelUnitA, hiddenFlags) == 0xc6);
 /// The other model unit's flags (+0xd8) and wants (+0xe2)
 enum class ActorUnitBFlag : u64 {
     Linked = 1ull << 20,
+    NoPreCalc = 1ull << 29,
 };
 NN_UTIL_ENUM_FLAGS(ActorUnitBFlag)
 enum class ActorUnitBWant : u16 {
@@ -689,6 +710,9 @@ struct GameFrame {
 };
 static_assert(NN_OFFSETOF(GameFrame, frame) == 0x1c4);
 extern const GameFrame* const s_pGameFrame;
+/// What looks at the actors' marks (null: nothing, and none is made)
+struct ActorWatchers;
+extern const ActorWatchers* const s_pActorWatchers;
 
 // ---- game_ActorRequests.cpp ----
 

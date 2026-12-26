@@ -56,8 +56,8 @@
 8003d240 vfx_emitter_rotation  # as vfx_emitter_translation, for the angles
 80041530 vfx_eset_shown_bit_set  # (set, bit, on) drawn only while every bit is set
 8004aae0 thread_baseproc_executor_calc
-8004ab40 actor_baseproc_executor  # actors, physics, animation
-8004fa40 actor_baseproc_job_ready  # queues a node whose predecessors are done
+8004ab40 engine::TaskGraph::Run  # (graph, worker) actors, physics, animation
+8004fa40 engine::TaskGraph::MakeReady  # (graph, node)
 80056b30 agl::detail::MemoryPoolHeapMgr::LockGroup
 80057580 texdata_init_from_desc
 80057c40 agl::MeasureTexture
@@ -175,12 +175,13 @@
 800ad910 model_group_frame_update  # returns the group's cull test; starts group_calc_job on a pass
 800ae110 sead::ThreadCall::InvokeMember
 800ae150 agl::DisplayFrame::RunPresentThread
-800aff80 actor_calc_one_b  # as actor_calc_one, with the per-core ring pushed around it
-800b3ce0 actor_calc_one  # calls actor_player_calc for every actor, not only the player
+800aff80 game::RunActorJobs  # (list, context) one phase of many actors
+800b3ce0 game::RunActorCalc  # (job, context) phase 1
 800b6c20 actor_slot_create_update  # judge, slot state, create
 800b72a0 actor_slot_state
-800b73d0 actor_calc_one_c  # as actor_calc_one, with the per-core ring pushed around it
+800b73d0 game::RunActorPreCalc  # (job, context) phase 0
 800b9230 game::RequestActorB  # (actor, kind) states 1..6; true when none was pending
+800b9420 actor_state_job  # (job) the fifth, outside the phases
 800bca80 actor_presence_judge  # gates, then actor_presence_distance
 800bcd80 actor_presence_distance  # against the create radius, with per-actor offsets
 800bf550 game::RequestActorD  # (actor, kind) from a vfunc 0x128 request
@@ -1229,9 +1230,11 @@
 80809cb0 gsys::OnGroupSceneSet  # (group) tells its models of the scene set or removed
 80809f50 model_group_scene_set
 8080b4c0 engine::res::Handle::Finalize
+8080bb00 game::MakeProc  # (proc, parent heap, arg)
 8080bdf0 engine::res::ThreadPackScope::Leave
 8080bec0 engine::res::ThreadPackScope::Enter
 8080c610 engine::res::Handle::WaitLoad
+8080cf10 game::MakePagedProcHeap
 80822260 cull_grid_occluder  # one view's grid from the GPU depth grid
 808226e0 cull_cpu_objects  # the grid occluder's math, ~0.5 ms a frame
 80823e00 cull_occluder_proj_setup  # size, near, far and pixel scale from its projection
@@ -1420,6 +1423,7 @@
 809df570 agl::detail::ConstructPoolRangeHeap  # (name, place, bytes, start, range size, lock, parent)
 809df700 sead::CreateExpHeap  # (size, name, parent, align, direction, lock)
 809df710 engine::res::MakeExpHeap  # for the module heaps
+809dfb20 game::MakeProcHeap
 809e00a0 sead_frame_heap_create
 809e00b0 engine::res::MakeFrameHeap  # (size, name, parent, alignment, direction, lock)
 809e12d0 sead::CreateStandardAllocatorHeap  # (size, &name, parent, thread cache) over nn::mem::StandardAllocator
@@ -1984,6 +1988,7 @@
 810aaab0 gsys::FoliageLeafSlots::Create  # (slots, count, heap)
 810bff70 ui_arc_resource_open  # eui::ArcResourceMgr: UI/Layout2Archive/<category>...blarc and its bntx
 810c7530 dta_resize_b
+810cc640 task_graph_hand_to  # (graph, core, node) inlined in engine::TaskGraph::Run
 810cc770 gsys::SetJobListCapacity  # 6 + 402 * n
 81127000 actor_info_find  # (table, name) or null
 81136430 gsys_pipeline_manager_init  # (manager, allocation context)
@@ -2554,7 +2559,7 @@
 82c24db0 gsys::VegetationManager::LoadResLists
 82c3fab0 actor_calc_main  # every actor's virtual: components, movement, animation
 82c415e0 actor_movement  # also writes the pose
-82c43780 actor_baseproc_post_phys_job  # per actor, after the second step's physics
+82c43780 actor_late_calc  # (actor, args) ActorFadeOwner::LateCalc's
 82c43f40 actor_calc_sync_flag
 82c4ea10 game::ActorJudge::CalcSlotOpacity
 82c4ee80 actor_display_judge_any  # vtable +0x90
@@ -3332,8 +3337,10 @@
 83ad8450 gsys::BakeFile::TakeTextures
 83ae19b0 controller_params_default
 83af0640 gsys::GetActorModels
-83af59c0 actor_calc_late_one_b  # same shape as actor_calc_late_one
-83af6150 actor_calc_late_one  # one actor after the physics; the player's ends the step
+83af2000 actor_initialize  # Proc::Initialize
+83af21f0 actor_make_parts  # Proc::MakeParts: its jobs, then its models
+83af59c0 game::RunActorPostCalc  # (job, context) phase 2
+83af6150 game::RunActorLateCalc  # (job, context) phase 3, after the physics
 83afa980 actor_info_fill_from_param
 83aff1f0 actor_baseproc_stage_node  # two actor_baseproc_stage_logic steps, then its own tail
 83b036a0 actor_preactor_display_update  # per frame: actor_display_judge for every slot

@@ -282,6 +282,7 @@ IMAGE_ALIAS(0x84eb7dd8, gsys::s_pConsoleMode);
 IMAGE_ALIAS(0x84eb7e38, gsys::s_pGameFlags);
 IMAGE_ALIAS(0x84eb4840, gsys::s_pEventManager);
 IMAGE_ALIAS(0x84ea2a68, gsys::s_pPictureSettings);
+IMAGE_ALIAS(0x84eb1930, game::s_pActorWatchers);   /* GOT slot 0x84c9f3e8 */
 IMAGE_ALIAS(0x84eb1920, game::s_pGameFrame);   /* the game's frame counter's object (GOT slot 0x84ca40d0) */
 IMAGE_ALIAS(0x84e40c08, game::s_pActorFadeGameState);
 IMAGE_ALIAS(0x84e3f7a8, game::pActorModelLinkType);   /* the model units' step: the cast of the unit's model link */

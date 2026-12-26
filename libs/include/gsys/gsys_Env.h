@@ -2747,10 +2747,31 @@ static_assert(NN_OFFSETOF(GameBancParamResource, refCount) == 0x164);
 
 // The stage parameter owner: +0x38 the resource it hands out.
 struct StageParamOwner {
+    /// A part of the map that is loaded and taken away as a whole
+    struct Unit {
+        static constexpr u32 StateMask = 7;
+        static constexpr u32 State_Leaving = 5;
+
+        u8 reserved000[0x278];
+        u32 id;                                  // +0x278
+        u8 reserved27c[0x2e8 - 0x27c];
+        u32 flags;                               // +0x2e8: StateMask: its state
+        u8 reserved2ec[4];
+    };
+
+    /// By its id; null: not there
+    const Unit* FindUnit(u32 id) const;
+
     u8 reserved00[0x38] = {};
-    GameBancParamResource* pResource = nullptr;  // +0x38
+    GameBancParamResource* pResource = nullptr;  // +0x038
+    u8 reserved40[0x150 - 0x40] = {};
+    sead::Buffer<Unit> units{};                  // +0x150
+    sead::Buffer<s32> unitIndices{};             // +0x160: by the id, below 0: none (no table: the units are gone through)
 };
 static_assert(NN_OFFSETOF(StageParamOwner, pResource) == 0x38);
+static_assert(NN_OFFSETOF(StageParamOwner, units) == 0x150);
+static_assert(NN_OFFSETOF(StageParamOwner::Unit, id) == 0x278);
+static_assert(sizeof(StageParamOwner::Unit) == 0x2f0);
 
 /// Takes the stage's parameter resource when it exists and its object is a GameBancParam (its reference count goes up)
 GameBancParamResource* AcquireStageResource(const StageParamOwner& owner);

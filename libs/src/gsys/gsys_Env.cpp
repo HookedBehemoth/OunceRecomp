@@ -651,6 +651,17 @@ f32 Lerp(f32 from, f32 to, f32 weight) {
 
 }  // namespace
 
+const StageParamOwner::Unit* StageParamOwner::FindUnit(u32 id) const {
+    if (unitIndices.data() != nullptr) {
+        const s32 index = unitIndices.get(static_cast<s32>(id));
+        if (index >= 0) return &units.get(index);
+    }
+    for (const Unit& unit : units) {
+        if (unit.id == id) return &unit;
+    }
+    return nullptr;
+}
+
 /// Takes the stage parameter resource when it exists and its object is a GameBancParam: its reference count goes up.
 GameBancParamResource* AcquireStageResource(const StageParamOwner& owner) {
     GameBancParamResource* pResource = owner.pResource;

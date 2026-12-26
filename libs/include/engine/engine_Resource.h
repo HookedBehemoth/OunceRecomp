@@ -35,6 +35,7 @@ enum class HeapFlag : u32 {
     None = 0,
     Locked = 1u << 0,      // its mutex is taken
     Disposing = 1u << 1,   // set before what was made in it is destroyed or finalized
+    Unk2 = 1u << 2,        // not in a proc's heap whose blocks cannot be freed alone
 };
 NN_UTIL_ENUM_FLAGS(HeapFlag)
 

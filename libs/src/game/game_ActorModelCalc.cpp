@@ -321,20 +321,10 @@ void UpdateModelSwitch(ActorFadeOwner& actor, ActorModelSwitch& modelSwitch) {
     actor.flags519 = (actor.flags519 & ~SwitchOn) | (isOn ? SwitchOn : 0);
 }
 
-bool IsAnyAttachmentBusy(const ActorFadeOwner& actor) {
-    for (const ActorAttachment* pAttachment : actor.pAttachments) {
-        if (pAttachment != nullptr && pAttachment->pState != nullptr &&
-            !nn::util::HasAny(pAttachment->pState->flags, ActorAttachmentFlag::Idle)) {
-            return true;
-        }
-    }
-    return false;
-}
-
 }  // namespace
 
 bool ActorCalcFlags::Test(u32 hash) const {
-    if (words[0] == 0 && words[1] == 0 && words[2] == 0 && words[3] == 0) return false;
+    if (hash == 0 || (words[0] == 0 && words[1] == 0 && words[2] == 0 && words[3] == 0)) return false;
     const ActorCalcFlagTable* pFlagTable = pTable;
     if (pFlagTable == nullptr || pFlagTable->capacity == 0) return false;
     const u32 capacity = pFlagTable->capacity;
@@ -417,7 +407,7 @@ void CalcActorModel(ActorFadeOwner& actor, const ActorCalcArgs& args) {
         ActorCalcFlag::PostCalc) {
         return;
     }
-    if (nn::util::HasAny(actor.calcFlags, ActorCalcFlag::PostCalcAlways) || !IsAnyAttachmentBusy(actor)) {
+    if (nn::util::HasAny(actor.calcFlags, ActorCalcFlag::PostCalcAlways) || !actor.IsAnyJobSkipped()) {
         CalcActorPost(actor, args);
     }
     actor.calcFlags &= ~ActorCalcFlag::PostCalc;

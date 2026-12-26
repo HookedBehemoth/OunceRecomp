@@ -167,7 +167,7 @@ extern "C" {
     B(DBG_TEXWATCH, "debug.texwatch", DEV, 0, "CPU writes into texture storage")                                              \
     S(DBG_WATCH, "debug.watch", DEV, "", "<expr>[:<bytes>],...: guest writes that change those bytes, with the writer (guestlog's expressions)") \
     S(DBG_RESIZE, "debug.resize", DEV, "", "<w>x<h>@<present>[+...]: the window resized then")                                \
-    E(DBG_RAND, "debug.rand", DEV, 0, "game|actor", "OoT, test-only: the global sead::Random: the game's; actor: each actor's update draws from its own (games/oot/patches/rand_streams.c), and nn::vfx's set seeds come from the sets' names (ounce::StableVfxSetSeed)") \
+    E(DBG_RAND, "debug.rand", DEV, 0, "game|actor", "OoT, test-only: the global sead::Random: the game's; actor: each actor's update draws from its own (game::ActorRandomScope), and nn::vfx's set seeds come from the sets' names (ounce::StableVfxSetSeed)") \
     S(DBG_FREEZE_EXPOSURE, "debug.freeze_exposure", DEV, "", "OoT, test-only: <A>,<B>: the eye adaptation's two averages while the scenario's freeze holds them (1,1)") \
     B(DBG_HOLD_LOADS, "debug.hold_loads", DEV, 1, "test runs (stop_at, input.fixed_step): the next frame's game logic waits until the loader threads are idle, so a load takes the same presents on a busy PC") \
     S(DBG_SEED, "debug.seed", DEV, "", "OoT: <u32>: a deterministic run for captures (the boot tick and the fluid's seed; the effects' with debug.rand=actor)") \

@@ -2,6 +2,7 @@
 
 #include "agl/agl_Parameter.h"
 #include "engine/engine_Boundary.h"
+#include "game/game_ActorFrameStamp.h"
 #include "game/game_ProcLink.h"
 #include "nn/os/os_Mutex.h"
 #include "nn/types.h"
@@ -14,6 +15,10 @@
 
 namespace tera {
 struct TerrainComponent;   // tera_SceneSetup.h
+}
+
+namespace engine {
+struct TaskContext;   // engine_TaskGraph.h
 }
 
 namespace game {
@@ -207,6 +212,8 @@ struct ActorWalkList;
 struct ActorCalcComponent;
 struct ActorLocalShadow;
 struct ActorBrain;
+struct ActorBodyOwner;
+struct ActorCalcArgs;
 struct ActorRide;
 struct ActorRidable;
 struct ActorSlot;   // game_ActorJudge.h
@@ -235,7 +242,9 @@ struct ActorFadeModelHolder {
     ActorCalcBody* pBody;                    // +0x010
     u8 reserved018[0x40 - 0x18];
     const ActorBrain* pBrain;                // +0x040
-    u8 reserved048[0x68 - 0x48];
+    u8 reserved048[8];
+    const ActorBodyOwner* pBodyOwner;        // +0x050
+    u8 reserved058[0x68 - 0x58];
     ActorModelSwitch* pSwitch;               // +0x068
     ActorModelSwitchTarget* pSwitchTarget;   // +0x070: what a switch's actor sets
     u8 reserved078[0x90 - 0x78];
@@ -297,23 +306,38 @@ static_assert(NN_OFFSETOF(ActorFadeModelHolder, pPhysicsBodies) == 0x198);
 static_assert(NN_OFFSETOF(ActorFadeModelHolder, pReplacedTexture) == 0x398);
 static_assert(NN_OFFSETOF(ActorFadeModelHolder, pWetness) == 0x460);
 
-/// An attachment of the actor (actor +0x2c0..+0x2d8) and its state (+0x28)
-/// The attachment state's flags (+0x17)
-enum class ActorAttachmentFlag : u8 {
-    Idle = 1u << 1,
+/// A job's flags (+0x17)
+enum class ActorJobFlag : u8 {
+    Due = 1u << 1,                           // it runs this frame
 };
-NN_UTIL_ENUM_FLAGS(ActorAttachmentFlag)
-struct ActorAttachmentState {
-    u8 reserved00[0x14];
-    u8 lodPeriod;                            // +0x14: the frames between its steps (0: none; the unit's LOD)
-    u8 lodPhase;                             // +0x15: the frame its steps count from
+NN_UTIL_ENUM_FLAGS(ActorJobFlag)
+
+/// One step of an actor's frame, run on a job thread (game_ActorJobs.h)
+struct GUEST_CLASS() ActorJob {
+    GUEST_VIRTUAL(0x10) void Run(engine::TaskContext* pContext);
+
+    u8 reserved00[0x10];
+    s32 unk10;                               // +0x10: -1 in a frame in which it is not due
+    u8 period;                               // +0x14: the frames between its runs (0: none; the model unit's LOD)
+    u8 phase;                                // +0x15: the frame they count from
     u8 reserved16;
-    ActorAttachmentFlag flags;               // +0x17
+    ActorJobFlag flags;                      // +0x17
+    const ActorCalcArgs* pArgs;              // +0x18: the frame's
+    u8 reserved20[8];
+    ActorFadeOwner* pActor;                  // +0x28
+
+    bool IsDue(u32 frame) const { return period == 1 || (period != 0 && (frame - phase) % period == 0); }
 };
-static_assert(NN_OFFSETOF(ActorAttachmentState, lodPeriod) == 0x14);
-struct ActorAttachment {
-    u8 reserved00[0x28];
-    ActorAttachmentState* pState;            // +0x28
+static_assert(NN_OFFSETOF(ActorJob, period) == 0x14);
+static_assert(NN_OFFSETOF(ActorJob, pArgs) == 0x18);
+static_assert(sizeof(ActorJob) == 0x30);
+
+/// A job in its phase's list
+struct ActorJobNode {
+    ActorJobNode* pPrevious;                 // +0x00
+    ActorJobNode* pNext;                     // +0x08: the list's own end after the last
+    u8 reserved10[0x18];
+    ActorJob* pJob;                          // +0x28
 };
 
 /// The actor's state (+0x2c): the ones libs looks at
@@ -342,7 +366,7 @@ enum class ActorCalcFlag : u32 {
     ModelOnly = 1u << 6,       // the model's own steps alone this frame
     Skip = 1u << 7,            // nothing this frame
     PostCalc = 1u << 13,       // the post-calc runs
-    PostCalcAlways = 0xc000,   // ... whatever the attachments
+    PostCalcAlways = 0xc000,   // ... whatever jobs were not due
     ModelBusy = 1u << 29,
 };
 NN_UTIL_ENUM_FLAGS(ActorCalcFlag)
@@ -376,6 +400,17 @@ struct GUEST_CLASS() ActorFadeOwner {
     GUEST_VIRTUAL(0x120) bool GetRequestB(s32* pKind);
     /// the same for game::RequestActorD (game::RequestActorB while it sleeps)
     GUEST_VIRTUAL(0x128) bool GetRequestD(s32* pKind);
+    /// The steps of its frame, each with the frame's steps times its time group's rate: the first (with the frame's own
+    /// steps), then those of its jobs
+    GUEST_VIRTUAL(0x190) void PrepareCalc(ActorCalcArgs& args);
+    GUEST_VIRTUAL(0x198) void PreCalc(const ActorCalcArgs& args);
+    GUEST_VIRTUAL(0x1a0) void Calc(const ActorCalcArgs& args);
+    GUEST_VIRTUAL(0x1a8) void PostCalc(const ActorCalcArgs& args);
+    GUEST_VIRTUAL(0x1b0) void LateCalc(const ActorCalcArgs& args);
+    /// ... and what is left to do in a frame in which one of them was not due
+    GUEST_VIRTUAL(0x1c0) void CalcBetween(const ActorCalcArgs& args);
+    /// in place of the calc while flags464 bit 3 is set
+    GUEST_VIRTUAL(0x2e8) void OnCalcSkipped();
     /// told when the frame's flag 0xfd709f05 is not set, while awake
     GUEST_VIRTUAL(0x210) void OnCalcUnflagged();
     /// the actor's stamp of the frame: whether it is marked
@@ -391,8 +426,11 @@ struct GUEST_CLASS() ActorFadeOwner {
     u8 reserved268[8];
     ActorFadeModelHolder* pModelHolder;       // +0x270
     u8 reserved278[0x2c0 - 0x278];
-    ActorAttachment* pAttachments[4];         // +0x2c0
-    u8 reserved2e0[0x31c - 0x2e0];
+    ActorJobNode* pJobs[4];                   // +0x2c0: of the pre-calc, the calc, the post-calc, the late calc
+    u8 reserved2e0[8];
+    f32 timeRate;                             // +0x2e8: its time group's rate
+    nn::util::Float3 startPosition;           // +0x2ec: where it was placed
+    nn::util::Float3 startRotation[3];        // +0x2f8: the rows
     nn::util::Float3 position;                // +0x31c
     nn::util::Float3 rotation[3];             // +0x328: the rows
     nn::util::Float3 scale;                   // +0x34c
@@ -401,34 +439,48 @@ struct GUEST_CLASS() ActorFadeOwner {
     nn::util::Float3 boundsMax;               // +0x3c4
     u8 reserved3d0[8];
     ActorSlot* pSlot;                         // +0x3d8: its placement
-    u8 reserved3e0[0x464 - 0x3e0];
+    u8 reserved3e0[0x45c - 0x3e0];
+    u32 stopFlag;                             // +0x45c: the frame's flag (by hash) that stops all its steps
+    u32 pauseFlag;                            // +0x460: ... that stops all but the calc's look at its presence
     u32 flags464;                             // +0x464: bits 0..1: the model's own steps; bit 5: the model switch off
     sead::TreeMap<ActorEventKey, s32> events;   // +0x468
     nn::os::MutexType eventMutex;             // +0x488
     u32 flags4a8;                             // +0x4a8: bit 0: the record's link to update; 12: an event was sent or taken
     u32 request;                              // +0x4ac: bits 0..1 the request function (game::RequestActorA..c), 2..5 its kind;
                                               // 12..15 how many model units are linked
-    u8 reserved4b0[0x518 - 0x4b0];
-    u8 flags518;                              // +0x518: bits 0..3: a model-only frame still checks ActorCalcFlag::Skip
-    u8 flags519;                              // +0x519: bit 2: the model switch is on
+    ActorFrameStamp stamp;                    // +0x4b0
+    u8 reserved4b8[0x518 - 0x4b8];
+    u8 flags518;                              // +0x518: bits 0..3: the job of each number ran; a model-only frame still checks ActorCalcFlag::Skip
+    u8 flags519;                              // +0x519: bit 0: it asked to sleep for kind 3; 1: its body has the start's place; 2: the model switch is on
     u8 reserved51a[0x6a4 - 0x51a];
     ActorCalcFlag calcFlags;                  // +0x6a4
     u8 reserved6a8[4];
     u32 calcFrame;                            // +0x6ac: the frame calcFlags were made in
     u8 reserved6b0[0x760 - 0x6b0];
     ActorFlag760 flags760;                    // +0x760
+
+    /// Whether one of its jobs is not due this frame
+    bool IsAnyJobSkipped() const {
+        for (const ActorJobNode* pNode : pJobs) {
+            if (pNode != nullptr && pNode->pJob != nullptr && !nn::util::HasAny(pNode->pJob->flags, ActorJobFlag::Due)) return true;
+        }
+        return false;
+    }
 };
 static_assert(NN_OFFSETOF(ActorFadeOwner, state) == 0x2c);
 static_assert(NN_OFFSETOF(ActorFadeOwner, stateFlags) == 0x30);
 static_assert(NN_OFFSETOF(ActorFadeOwner, pModelHolder) == 0x270);
-static_assert(NN_OFFSETOF(ActorFadeOwner, pAttachments) == 0x2c0);
+static_assert(NN_OFFSETOF(ActorFadeOwner, pJobs) == 0x2c0);
+static_assert(NN_OFFSETOF(ActorFadeOwner, startPosition) == 0x2ec);
 static_assert(NN_OFFSETOF(ActorFadeOwner, position) == 0x31c);
 static_assert(NN_OFFSETOF(ActorFadeOwner, rotation) == 0x328);
 static_assert(NN_OFFSETOF(ActorFadeOwner, scale) == 0x34c);
 static_assert(NN_OFFSETOF(ActorFadeOwner, boundsMin) == 0x3b8);
 static_assert(NN_OFFSETOF(ActorFadeOwner, pSlot) == 0x3d8);
 static_assert(NN_OFFSETOF(ActorFadeOwner, flags464) == 0x464);
+static_assert(NN_OFFSETOF(ActorFadeOwner, stopFlag) == 0x45c);
 static_assert(NN_OFFSETOF(ActorFadeOwner, events) == 0x468);
+static_assert(NN_OFFSETOF(ActorFadeOwner, stamp) == 0x4b0);
 static_assert(NN_OFFSETOF(ActorFadeOwner, eventMutex) == 0x488);
 static_assert(NN_OFFSETOF(ActorFadeOwner, request) == 0x4ac);
 static_assert(NN_OFFSETOF(ActorFadeOwner, flags519) == 0x519);

@@ -98,6 +98,11 @@ std::optional<u32> GetDebugSeed() {
     return s_Seed;
 }
 
+std::optional<u32> GetActorRandomSeed() {
+    if (!StableSeeds()) return std::nullopt;
+    return GetDebugSeed().value_or(0);
+}
+
 sead::Random& GetFluidRandom(sead::Random& game) {
     if (!GetDebugSeed()) return game;
     static sead::Random s_Random(*GetDebugSeed());

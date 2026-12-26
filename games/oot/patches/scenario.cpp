@@ -42,6 +42,7 @@
 #include "hos.h"
 #include "image_symbols.h"
 #include "nn/os/os_SyncApi.h"
+#include "nn/util/util_Hash.h"
 #include "nn/vfx/vfx_System.h"
 #include "ounce/ounce_Settings.h"
 #include "ounce/ounce_WorldFreeze.h"
@@ -150,10 +151,10 @@ static int equip(const char *args) {
         hos_scenario_answer(0, "equip: no player status yet");
         return 1;
     }
-    const int n = snprintf(member, sizeof member, "Equip%s", slot);
+    snprintf(member, sizeof member, "Equip%s", slot);
     const uint64_t cell = guest_text(0, ""), name = guest_text(1, item);
     G64(cell) = name;
-    gamedata_struct_set_string(data, cell, mgr + 0x3bc0, murmur3_32(member, (size_t)n, 0));
+    gamedata_struct_set_string(data, cell, mgr + 0x3bc0, nn::util::CalculateMurmur3Hash32(member, 0));
     player_equip_reload(mgr, 0);
     hos_scenario_answer(1, "equip: PlayerStatus.%s = %s", member, item);
     return 1;
@@ -248,7 +249,7 @@ static int freeze(int on, const char *args, int first_in_play) {
     int after = Freeze::kUsualUpdates, n = 0;
     if (on && (sscanf(args, "early %d %n", &after, &n) == 1 ? !args[n] && after >= Freeze::kClockFrames : !strcmp(args, "early"))) {
         ounce::GetWorldFreeze().AskEarly(after, first_in_play);
-        if (first_in_play) rand_anchor_next_frame();   /* (the actor streams count from Link's first update in play) */
+        if (first_in_play) game_streams_from_next_frame();   /* (the actor streams count from Link's first update in play) */
         hos_scenario_answer(1, "freeze early: after %d updates in play in a row after the %s load", after, first_in_play ? "last" : "next");
         return 1;
     }
@@ -263,7 +264,7 @@ void RunScenarioCommands(uint64_t actor, uint64_t sp, bool in_play) {
     const bool first_in_play = in_play && !was_in_play;
     was_in_play = in_play;
     if (in_play) start_hour();
-    if (ounce::GetWorldFreeze().OnPlayerUpdate(in_play)) rand_anchor_next_frame();
+    if (ounce::GetWorldFreeze().OnPlayerUpdate(in_play)) game_streams_from_next_frame();
     char text[256];
     if (!hos_scenario_take(text, sizeof text)) return;
     char word[32] = "";

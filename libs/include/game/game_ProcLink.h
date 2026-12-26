@@ -7,9 +7,14 @@
 #include "nn/types.h"
 #include "nn/util/util_EnumFlags.h"
 
+namespace sead {
+class Heap;
+}
+
 namespace game {
 
 struct Proc;
+struct ProcMakeArg;   // game_ProcMake.h
 
 /// An entry of the game's table of procs
 struct ProcLinkHolder {
@@ -26,6 +31,9 @@ struct ProcLinkHolder {
         const u64 count = useCounts >> (use * 9) & NotCounted;
         return count != 0 && count != NotCounted;
     }
+
+    /// The use's links are not counted from now on, unless there are any: whether there are none
+    bool EndUse(s32 use);
 
     u8 unk58;                     // +0x58: 1: unk4c is zeroed also for a proc that is gone
 };
@@ -64,21 +72,39 @@ struct GUEST_CLASS() Proc {
     /// Its job in a group of a phase, or null
     const void* GetJob(u32 phase, u32 group) const { return pJobs[phase < 4 ? phase : 0][group < 8 ? group : 0]; }
 
-    u8 reserved000[0x18];
+    /// Its making's steps in turn (game::MakeProc): whether it can be made; the heap its class wants; its parts, on its heap;
+    /// its first values, giving the result (ProcMakeResult); told of the result; four steps when it is there
+    GUEST_VIRTUAL(0x48) bool Prepare(const ProcMakeArg* pArg);
+    GUEST_VIRTUAL(0x68) s64 GetHeapSize(const ProcMakeArg* pArg);
+    GUEST_VIRTUAL(0x60) bool MakeParts(sead::Heap* pHeap);
+    GUEST_VIRTUAL(0x50) s32 Initialize(const ProcMakeArg* pArg);
+    GUEST_VIRTUAL(0x58) void OnMade(s32 result, const ProcMakeArg* pArg);
+    GUEST_VIRTUAL(0x18) void AfterMadeA();
+    GUEST_VIRTUAL(0x20) void AfterMadeB();
+    GUEST_VIRTUAL(0x28) void AfterMadeC();
+    GUEST_VIRTUAL(0x30) void AfterMadeD();
+
+    u8 reserved000[8];
+    sead::Heap* pHeap;            // +0x008: its own
+    u8 reserved010[8];
     u32 id;                       // +0x018
     u8 reserved01c[0x2c - 0x1c];
     s32 state;                    // +0x02c
     u32 stateFlags;               // +0x030
     ProcQueueFlag queueFlags;     // +0x034
     const void* pJobs[4][8];      // +0x038
-    u8 reserved138[0x1b0 - 0x138];
+    u8 reserved138[0x160 - 0x138];
+    u32 nameHash;                 // +0x160: murmur3 of its name
+    u8 reserved164[0x1b0 - 0x164];
     ProcLinkHolder* pHolder;      // +0x1b0
     s32 handleCount;              // +0x1b8: the handles that keep it, or NoHandles
     u8 reserved1bc[0x1c8 - 0x1bc];
     Orders orders;                // +0x1c8
 };
+static_assert(NN_OFFSETOF(Proc, pHeap) == 0x8);
 static_assert(NN_OFFSETOF(Proc, state) == 0x2c);
 static_assert(NN_OFFSETOF(Proc, pJobs) == 0x38);
+static_assert(NN_OFFSETOF(Proc, nameHash) == 0x160);
 static_assert(NN_OFFSETOF(Proc, pHolder) == 0x1b0);
 static_assert(NN_OFFSETOF(Proc, handleCount) == 0x1b8);
 static_assert(NN_OFFSETOF(Proc, orders) == 0x1c8);
@@ -88,6 +114,14 @@ static_assert(NN_OFFSETOF(Proc, orders) == 0x1c8);
 bool IsProcOpen(const Proc& proc);
 /// The proc that comes after another in its order i, or null (without the orders' lock)
 Proc* GetOrderedAfter(const Proc& proc, u32 i);
+/// The calling job thread runs a job of the proc for as long as this is there (any other thread: nothing)
+class ProcJobScope {
+public:
+    explicit ProcJobScope(Proc& proc);
+    ~ProcJobScope();
+    ProcJobScope(const ProcJobScope&) = delete;
+    ProcJobScope& operator=(const ProcJobScope&) = delete;
+};
 /// The lock of the procs' requests, which the proc threads do not take
 class ProcStateLock {
 public:

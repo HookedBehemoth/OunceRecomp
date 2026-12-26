@@ -1,7 +1,7 @@
 #pragma once
 // The actor model units' step of the frame (game::UpdateActorModelUnits): a job's threads take the units from its
 // stack, each unit's root (the units its link leads up to), its shown state from its bodies' motion, its bounds against
-// the views (the LOD class and the visibility class), its LOD and its attachments' LOD periods, its occlusion query,
+// the views (the LOD class and the visibility class), its LOD and its jobs' LOD periods, its occlusion query,
 // and the nearest units of each rank category; then the job's lists and ranks take the units
 
 #include "engine/engine_Boundary.h"

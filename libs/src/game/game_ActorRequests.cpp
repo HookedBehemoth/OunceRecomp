@@ -2,6 +2,7 @@
 #include <cstring>
 
 #include "engine/engine_Calls.h"
+#include "game/game_ActorJudge.h"
 #include "game/game_ActorModelCalc.h"
 #include "game/game_ActorModelUnits.h"
 #include "gsys/gsys_Env.h"
@@ -109,6 +110,34 @@ bool RequestActorA(ActorFadeOwner& actor, s32 kind) {
     constexpr u32 DeletingKind2 = nn::util::ToUnderlying(ActorStateFlag::DeletingKind2);
     if (kind == KindOwner && (flags.fetch_or(DeletingKind2) & DeletingKind2) == 0) QueueProcState(AsProc(actor));
     return true;
+}
+
+void RequestActorAUnused(ActorFadeOwner& actor, s32 kind) {
+    constexpr u32 FunctionMask = 3;
+    constexpr u32 FunctionA = 1;
+    constexpr u32 KindShift = 2;
+    constexpr u32 RequestMask = 0x3f;
+    constexpr u64 ActorLinkGone = 1u << 1;   // ActorSlot::actor
+    ProcLinkHolder* const pHolder = AsProc(actor).pHolder;
+    if (pHolder != nullptr && static_cast<u32>(kind) < KindCount && RefusingUses[kind] != NoUse && !pHolder->EndUse(RefusingUses[kind])) return;
+    ActorCalcBody* pBody = actor.pModelHolder != nullptr ? actor.pModelHolder->pBody : nullptr;
+    if (actor.state != ActorState::Active || pBody == nullptr || !nn::util::HasAny(pBody->requestFlags, ActorCalcRequestFlag::Defers)) {
+        RequestActorA(actor, kind);
+        return;
+    }
+    nn::os::AtomicRef<u32> request(actor.request);
+    u32 old = request.load(nn::os::MemoryOrder_Relaxed);
+    do {
+        if ((old & RequestMask) == 0) continue;
+        if ((old & FunctionMask) != FunctionA) RequestActorA(actor, kind);
+        return;
+    } while (!request.compare_exchange_weak(old, old | static_cast<u32>(kind) << KindShift | FunctionA));
+    if (nn::util::HasAny(pBody->requestFlags, ActorCalcRequestFlag::Defers)) pBody->requestFlags |= ActorCalcRequestFlag::Deferred;
+    nn::os::AtomicRef<u64> link(actor.pSlot->actor);
+    u64 oldLink = link.load(nn::os::MemoryOrder_Relaxed);
+    do {
+        if (oldLink == 0 || (oldLink & ActorLinkGone) != 0) return;
+    } while (!link.compare_exchange_weak(oldLink, oldLink | ActorLinkGone));
 }
 
 bool RequestActorB(ActorFadeOwner& actor, s32 kind) {

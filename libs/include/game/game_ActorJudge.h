@@ -1,6 +1,7 @@
 #pragma once
 
 #include "engine/engine_Boundary.h"
+#include "game/game_ActorFrameStamp.h"
 #include "game/game_GameData.h"
 #include "game/game_PrecomputedCulling.h"
 #include "nn/os/os_Mutex.h"
@@ -156,6 +157,7 @@ public:
 };
 
 struct PreActorRecord;   // game_PreActorBakes.h
+
 struct ActorLinkUnits;
 
 /// ActorSlot::stateFlags: what hides the placement, how it is drawn (set atomically)
@@ -200,6 +202,12 @@ enum class ActorSlotFlag : u32 {
 };
 NN_UTIL_ENUM_FLAGS(ActorSlotFlag)
 
+/// What is kept of a placement while it has no actor
+struct ActorSlotStamp {
+    u8 reserved00[0x28];
+    ActorFrameStamp stamp;                         // +0x28
+};
+
 /// A placement
 struct ActorSlot {
     /// How its radii are measured
@@ -210,6 +218,8 @@ struct ActorSlot {
         Radius_NearOffset = 1u << 12,
     };
     static constexpr u16 ScaleTypeShift = 1;   // the radius flags' bits 1-3: an ActorScaleType
+    static constexpr u32 NoUnit = 0xffffffff;
+    static constexpr u32 NoUnit2 = 0x80000000;
     static constexpr u16 NoMapRange = 0xffff;
     static constexpr u16 NoBakeIndex = 0xffff;
 
@@ -233,11 +243,14 @@ struct ActorSlot {
     ActorSlotState stateFlags{};                   // +0x98
     u16 radiusFlags = 0;                           // +0x9c: RadiusFlag
     u8 fade = 0;                                   // +0x9e: the frames the pre-actor has faded in for (255: not fading)
-    u8 reserved9f[0xa8 - 0x9f] = {};
+    u8 reserved9f = 0;
+    u32 stageUnitId = 0;                           // +0xa0: the part of the map it belongs to; NoUnit, NoUnit2: none
+    u8 reserveda4[4] = {};
     u32 mapId = 0;                                 // +0xa8
     s16 parentIndex = -1;                          // +0xac: -1: none
     u16 mapRangeIndex = NoMapRange;                // +0xae
-    u8 reservedb0[0xf0 - 0xb0] = {};
+    u8 reservedb0[0xe8 - 0xb0] = {};
+    ActorSlotStamp* pStamp = nullptr;              // +0xe8
     u32 firstLink = 0;                             // +0xf0: the links from this slot
     u32 firstLinkTo = 0;                           // +0xf4: the links to this slot
 };
@@ -246,7 +259,9 @@ static_assert(NN_OFFSETOF(ActorSlot, scale) == 0x48);
 static_assert(NN_OFFSETOF(ActorSlot, pInfo) == 0x58);
 static_assert(NN_OFFSETOF(ActorSlot, hash) == 0x88);
 static_assert(NN_OFFSETOF(ActorSlot, stateFlags) == 0x98);
+static_assert(NN_OFFSETOF(ActorSlot, stageUnitId) == 0xa0);
 static_assert(NN_OFFSETOF(ActorSlot, parentIndex) == 0xac);
+static_assert(NN_OFFSETOF(ActorSlot, pStamp) == 0xe8);
 static_assert(NN_OFFSETOF(ActorSlot, firstLink) == 0xf0);
 
 /// A link between two placements
