@@ -10,7 +10,7 @@
 
 #include "nn/gfx/gfx_Enum.h"
 #include "vk_Queue.h"
-#include "vk_PoolClass.h"
+#include "vk_MemoryPool.h"
 #include "vk_Texture.h"
 #include "vk_TextureView.h"
 #include "vk_device.h"
@@ -52,11 +52,12 @@ enum MemUse : uint8_t {
 };
 using List = nn::gfx::NativeCommandList;
 bool memory_init();
-bool memory_in_region(uint64_t gpu);   // (diagnosis: a region holds gpu now)
+/// The pool the GPU can use that holds an address (null: none): the game binds addresses, and keeps them in memory
+const MemoryPool* memory_pool_at(uint64_t gpu);
 /// [gpu, gpu + size) is in one pool the GPU can use: for candidates a program picks among at
 /// run time (descriptor tables, report addresses), which may name memory no GPU work uses. No error when not
 bool memory_holds(uint64_t gpu, uint64_t size);
-/// [gpu, gpu + size) as its region's buffer and offset (or device address). Fatal when no pool the GPU can use
+/// [gpu, gpu + size) as its pool's buffer and offset (or device address). Fatal when no pool the GPU can use
 /// holds it, or for a write use of an uploaded pool
 void memory_span(MemUse use, uint64_t gpu, uint64_t size, VkBuffer& buffer, VkDeviceSize& offset);
 // (vk_pass.cpp's call still names its list)
@@ -65,10 +66,6 @@ VkDeviceAddress memory_address(MemUse use, uint64_t gpu, uint64_t size);
 /// The same for a storage buffer, which its program reaches by its address: checked only. One in the transient pool's range
 /// is reached through the pool's own buffer
 void memory_storage(bool written, uint64_t gpu, uint64_t size);
-/// The pool that holds an address, and its class (false: none)
-bool memory_pool_class(uint64_t addr, uint64_t& base, uint64_t& size, uint32_t& flags, vk::PoolClass& cls);
-/// [gpu, gpu + size) is in one pool the CPU and the GPU share one copy of (host-cached, mapped): the CPU may write it
-bool memory_one_copy(uint64_t gpu, uint64_t size);
 /// The uploaded pools' first copies and the ranges named by memory_upload since the last one, recorded just before a vkQueueSubmit2
 /// (sender thread): VK_NULL_HANDLE when nothing is due; its staging is released once timeline_value completes
 VkCommandBuffer memory_prepare_submit(uint64_t timeline_value);

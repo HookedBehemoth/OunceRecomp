@@ -196,13 +196,13 @@ Each goes when its object has it. Sizes and offsets stay: the data goes into byt
 | 2 | (done) `by_key` for a storage address (`vk_image.cpp`) | the image over a storage in a shape | the texture; who makes a second texture over a storage names the first (`agl::TextureData::PlaceOver`). A tile's are found in the tile |
 | 3 | (done) `tile_places` (`vk_image.cpp`), `s_WrittenTiles` (`ounce_NvnTexels.cpp`) | a terrain tile by address; the tiles written | `tera::ResourceData::tile_image`; a bit of its `load_flags` |
 | 4 | (done) `Pool::caps` (`vk_image.cpp`) | the bytes of a render target's slot | nothing: `agl_DynamicTexturePlaces` measures the image before it makes the slot |
-| 5 | `pools` (`vk_memory.cpp`) | a pool by address | `vk::MemoryPool` (212 bytes of it are free) |
-| 6 | `List::mem_refs`, `retired` (`vk_memory.cpp`) | the pools a list uses, and those waiting for the GPU | nothing: the game ends a pool when the GPU is done with it. First a run with the validation layer |
+| 5 | (done) the pools' records (`vk_memory.cpp`) | what is behind a pool | `vk::MemoryPool` (`vk::PoolMemory`). A map of the pools by address stays for the addresses that commands and tables carry |
+| 6 | (done) `List::mem_refs`, `retired` (`vk_memory.cpp`) | the pools a list uses, and those waiting for the GPU | nothing: the game ends a pool when the GPU is done with it. An uploaded pool's end waits for our own copy into it |
 | 7 | `formats_by_key` (`vk_pass.cpp`), `s_Hashes` (`ounce_Passes.cpp`) | a pass's formats | (stays) the keys are built again each frame, so the pass has no object that could keep them |
 | 8 | `s_Works` (`agl_JobWork.cpp`) | the waits and dispatches of a pass's jobs | (stays) neither the pass record nor the command list has room for it; an entry lives for one frame |
 | 9 | (done) `s_States` (`ounce_TextureEvents.cpp`) | whether a texture is live, cached or an alias; how many are cached, for the eviction | `agl::TextureDataUnit::hostState` |
 
-`regions` stays while the game binds buffers by address; where it has a `Buffer`, that names the pool. What stays: what is shared
+`pools` stays as a map from an address to the game's object while commands bind buffers by address. What stays: what is shared
 by content (prepared images, shader code, objects and constants), the caches' indices, the descriptor table, whose numbers are the game's.
 
 ### 8. Performance

@@ -34,9 +34,6 @@ struct Range {
 };
 std::vector<Range> s_Uploads;
 s32 s_Live = 0;
-u8* s_pMapping = nullptr;   // the one mapped pool's
-u8* s_pMappedStorage = nullptr;
-u64 s_MappedAddress = 0, s_MappedSize = 0;
 void (*s_pWhileMade)() = nullptr;   // called as the storage's bytes go to a new pool
 u64 s_WhileMadeAddress = 0;
 
@@ -50,32 +47,27 @@ u8* AllocatePages(u64 size) {
 
 namespace vk {
 
-PoolMemory memory_pool_create(uint8_t* storage, uint64_t size, NvnMemoryPoolFlags flags, const nn::gfx::PoolMaker& maker) {
+void memory_pool_create(MemoryPool& pool, const nn::gfx::PoolMaker& maker) {
     static uint64_t s_Next = 0x800000000000;
     ++s_Live;
-    PoolMemory memory{s_Next, vk::ClassifyPool(flags, maker.role).poolClass, storage};
-    s_Next += (size + 0xffff) / 0x10000 * 0x10000;
-    if (memory.cls == PoolClass::Vram) memory.cpu = nullptr;
-    if (!vk::IsOneCopy(memory.cls)) return memory;
-    s_pMapping = AllocatePages(size);
-    s_pMappedStorage = storage;
-    s_MappedAddress = memory.address;
-    s_MappedSize = size;
-    memory.cpu = s_pMapping;
-    return memory;
+    PoolMemory& memory = pool.GetMemory();
+    memory.address = s_Next;
+    memory.poolClass = ClassifyPool(pool.GetFlags(), maker.role).poolClass;
+    s_Next += (pool.GetSize() + 0xffff) / 0x10000 * 0x10000;
+    if (memory.poolClass != PoolClass::Vram) memory.pCpu = pool.GetStorage();
+    if (IsOneCopy(memory.poolClass)) memory.pCpu = AllocatePages(pool.GetSize());
 }
-void memory_pool_fill(uint64_t gpu) {
+void memory_pool_fill(MemoryPool& pool) {
     if (s_pWhileMade != nullptr) s_pWhileMade();
-    if (s_pMapping != nullptr && gpu == s_MappedAddress) std::memcpy(s_pMapping, s_pMappedStorage, s_MappedSize);
+    if (IsOneCopy(pool.GetClass())) std::memcpy(pool.GetCpuAddress(), pool.GetStorage(), pool.GetSize());
 }
-void memory_pool_destroy(uint64_t, uint64_t size) {
+void memory_pool_destroy(MemoryPool& pool) {
     --s_Live;
-    if (s_pMapping == nullptr) return;
-    std::memcpy(s_pMappedStorage, s_pMapping, size);
-    munmap(s_pMapping, size);
-    s_pMapping = nullptr;
+    if (!IsOneCopy(pool.GetClass())) return;
+    std::memcpy(pool.GetStorage(), pool.GetCpuAddress(), pool.GetSize());
+    munmap(pool.GetCpuAddress(), pool.GetSize());
 }
-void memory_upload(uint64_t gpu, uint64_t size) { s_Uploads.push_back({gpu, size}); }
+void memory_upload(MemoryPool& pool, u64 offset, u64 size) { s_Uploads.push_back({pool.GetGpuAddress() + offset, size}); }
 
 }  // namespace vk
 

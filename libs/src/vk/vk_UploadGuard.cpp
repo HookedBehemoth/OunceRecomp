@@ -142,7 +142,7 @@ host::FaultAnswer OnFault(const host::Fault& fault, uintptr_t) {
         host::Fatal("a CPU write to %#llx in uploaded pool %#llx+%#llx (flags %#x, role %s by %s), storage %p, at host pc exe+%#llx: the "
                     "GPU's copy would not see it. Upload the range at that site, or give the pool's maker another role "
                     "(nn::gfx::PoolMaker)",
-                    static_cast<unsigned long long>(fault.address), static_cast<unsigned long long>(s.gpuAddress),
+                    static_cast<unsigned long long>(fault.address), static_cast<unsigned long long>(s.pPool->GetGpuAddress()),
                     static_cast<unsigned long long>(s.size), s.flags, s.pRole, s.pMaker, static_cast<void*>(s.pStorage),
                     static_cast<unsigned long long>(fault.pc - host::GetExecutableBase()));
     }
@@ -156,7 +156,7 @@ bool Overlaps(const PoolStorage& storage, u64 address, u64 size) {
 
 [[noreturn]] void FailSealedRead(const PoolStorage& storage, u64 address, u64 size) {
     host::Fatal("a file is read into %#llx+%#llx, storage of pool %#llx+%#llx (flags %#x, role %s by %s): the bytes would miss the pool's memory",
-                static_cast<unsigned long long>(address), static_cast<unsigned long long>(size), static_cast<unsigned long long>(storage.gpuAddress),
+                static_cast<unsigned long long>(address), static_cast<unsigned long long>(size), static_cast<unsigned long long>(storage.pPool->GetGpuAddress()),
                 static_cast<unsigned long long>(storage.size), storage.flags, storage.pRole, storage.pMaker);
 }
 
@@ -180,7 +180,7 @@ void Upload(u64 address, u64 size) {
         const u64 poolBegin = reinterpret_cast<u64>(storage.pStorage);
         const u64 begin = std::max(address, poolBegin);
         const u64 end = std::min(address + size, poolBegin + storage.size);
-        if (storage.size != 0 && begin < end) vk::memory_upload(storage.gpuAddress + (begin - poolBegin), end - begin);
+        if (storage.size != 0 && begin < end) memory_upload(*storage.pPool, begin - poolBegin, end - begin);
     }
 }
 
@@ -195,12 +195,12 @@ void GuardStorage(const PoolStorage& storage) {
     UpdateProtection(PagesOf(storage));
 }
 
-void ReleaseStorage(u64 gpuAddress) {
+void ReleaseStorage(const MemoryPool& pool) {
     const std::lock_guard lock(s_Mutex);
     const u32 count = s_Count.load(std::memory_order_relaxed);
     for (u32 i = 0; i < count; ++i) {
         const PoolStorage storage = GetEntry(i).Get();
-        if (storage.size == 0 || storage.gpuAddress != gpuAddress) continue;
+        if (storage.size == 0 || storage.pPool != &pool) continue;
         // (writable while the entry still names the pool, then read-only again where another pool lies)
         Protect(PagesOf(storage), host::Protection::ReadWrite);
         GetEntry(i).Set({});
@@ -219,9 +219,9 @@ void SealStorage(const PoolStorage& storage) {
     s_Sealed.push_back(storage);
 }
 
-void UnsealStorage(u64 gpuAddress) {
+void UnsealStorage(const MemoryPool& pool) {
     const std::lock_guard lock(s_Mutex);
-    std::erase_if(s_Sealed, [&](const PoolStorage& storage) { return storage.gpuAddress == gpuAddress; });
+    std::erase_if(s_Sealed, [&](const PoolStorage& storage) { return storage.pPool == &pool; });
 }
 
 void EndStorageWrite(const u8* pMemory, u64 size) {

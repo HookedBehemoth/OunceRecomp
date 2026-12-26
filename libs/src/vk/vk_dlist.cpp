@@ -684,12 +684,11 @@ struct MemoryReads {
         }
         return it->second;
     }
-    static bool readable(uint64_t addr) {
-        uint64_t base, size;
-        uint32_t flags;
-        vk::PoolClass cls;
-        return memory_pool_class(addr, base, size, flags, cls) && cls != vk::PoolClass::Vram;
+    static bool is_gpu_only(uint64_t addr) {
+        const MemoryPool* pool = memory_pool_at(addr);
+        return pool && pool->GetClass() == PoolClass::Vram;
     }
+    static bool readable(uint64_t addr) { return GetContiguousSize(addr, 1) != 0 && !is_gpu_only(addr); }
     void add(uint64_t addr, uint64_t size, uint64_t most = kRangeMax) {
         if (addr && size) ranges.push_back({addr, addr + std::min(size, most)});
     }
@@ -828,14 +827,12 @@ struct MemoryReads {
             Range r = ranges[i++];
             while (i < ranges.size() && ranges[i].addr <= r.end) r.end = std::max(r.end, ranges[i++].end);
             DlMemory m{r.addr, r.end - r.addr};
-            uint64_t base, size;
-            uint32_t flags;
-            vk::PoolClass cls;
-            if (!memory_pool_class(r.addr, base, size, flags, cls)) m.missing = DlMemory::Missing::Unreadable;
-            else if (cls == vk::PoolClass::Vram) m.missing = DlMemory::Missing::GpuOnly;
+            const uint64_t there = GetContiguousSize(m.addr, m.size);
+            if (!there) m.missing = DlMemory::Missing::Unreadable;
+            else if (is_gpu_only(m.addr)) m.missing = DlMemory::Missing::GpuOnly;
             else if (kept + m.size > kFrameMax) m.missing = DlMemory::Missing::FrameLimit;
             else {
-                m.size = std::min(m.size, base + size - r.addr);
+                m.size = there;
                 scratch.resize(m.size);
                 if (vk::ReadMemory(m.addr, scratch.data(), m.size)) m.blob = blob_of(f, scratch), kept += m.size;
                 else m.missing = DlMemory::Missing::Unreadable;

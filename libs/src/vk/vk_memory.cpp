@@ -12,13 +12,12 @@
 //     (vk::MemoryPool seals the storage in between).
 //   - MAPPED: the same, in DEVICE_LOCAL | HOST_VISIBLE | HOST_COHERENT memory (resizable BAR: required, memory_init).
 // Nothing is watched: no submission scans or copies what the CPU may have written.
-// A region is the Vulkan buffer of a pool, and its device address the pool's GPU address: what the game keeps in memory is what
-// the shaders use. It ends with its pool: the game ends one when the GPU has done with it. Only the copies from an uploaded
-// pool's storage are ours, and its end waits for them.
+// A pool's Vulkan buffer and its place in our memory are in the pool (PoolMemory), and the buffer's device address is the pool's
+// GPU address: what the game keeps in memory is what the shaders use. The buffer ends with its pool: the game ends one when the
+// GPU has done with it. Only the copies from an uploaded pool's storage are ours, and its end waits for them.
 
 #include <algorithm>
 #include <atomic>
-#include <chrono>
 #include <condition_variable>
 #include <cstdarg>
 #include <cstdio>
@@ -51,18 +50,11 @@ namespace {
 
 using nn::gfx::NvnMemoryPoolFlags;
 using nn::gfx::PoolRole;
-using vk::IsOneCopy;
-using vk::kPoolClassCount;
-using vk::PoolClass;
-
-constexpr uint32_t index_of(PoolClass cls) { return static_cast<uint32_t>(cls); }
-
-using clk = std::chrono::steady_clock;
 
 constexpr uint64_t kPage = 4096;
 constexpr uint64_t kStagingChunk = 16ull << 20;   // (the most bytes of one copy)
 
-constexpr VkBufferUsageFlags kRegionUsage =
+constexpr VkBufferUsageFlags kPoolUsage =
     VK_BUFFER_USAGE_TRANSFER_SRC_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT | VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT |
     VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_INDEX_BUFFER_BIT | VK_BUFFER_USAGE_VERTEX_BUFFER_BIT |
     VK_BUFFER_USAGE_INDIRECT_BUFFER_BIT | VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT |
@@ -167,52 +159,21 @@ struct Arena {
     }
 };
 
-// ---- Pools and regions ----
-struct Region {
-    uint64_t gpu = 0, end = 0;    // its device addresses [gpu, end), whole pages
-    uint8_t* storage = nullptr;   // the game's storage (an uploaded pool's CPU copy)
-    uint64_t size = 0;
-    uint32_t flags = 0;
-    PoolClass cls = PoolClass::Invalid;
-    PoolRole role = PoolRole::None;
-    const char* by = nullptr;
-    VkBuffer buffer = VK_NULL_HANDLE;
-    uint8_t* map = nullptr;    // a host-cached pool's mapping: its CPU address for the game
-    uint32_t block = 0;
-    uint64_t block_off = 0, block_size = 0;
-    bool pending = false;      // (mu) its first copy is due at the next submission
-    // (mu) copies into it that a memory_prepare_submit is recording, and the timeline value of the latest recorded: its pool's
-    // end waits for both
-    uint32_t uploading = 0;
-    uint64_t last_copy = 0;
-};
-
-struct PoolRec {
-    uint64_t gpu = 0;
-    uint8_t* storage = nullptr;
-    uint64_t size = 0;
-    uint32_t flags = 0;
-    PoolClass cls = PoolClass::Invalid;
-    PoolRole role = PoolRole::None;
-    const char* by = nullptr;
-    Region* region = nullptr;
-};
-
+// ---- Pools ----
 std::atomic<int> state{-1};
-std::mutex mu;   // guards arenas, pools, pending and uploads
-std::condition_variable upload_cv;   // (with mu) a prepare's copies finished reading their regions
+std::mutex mu;   // guards arenas, pending, uploads, and the pools' lastCopy, copying and isFirstCopyDue
+std::condition_variable upload_cv;   // (with mu) a prepare's copies finished reading their pools
 
 Arena arena_vram, arena_host_cached, arena_bar;
-std::shared_mutex regions_mu;            // (taken with or without mu, never mu within it)
-std::map<uint64_t, Region*> regions;     // (regions_mu) by address: those of living pools
-std::map<uint64_t, PoolRec> pools;                   // by gpu base
+std::shared_mutex pools_mu;              // (taken with or without mu, never mu within it)
+std::map<uint64_t, MemoryPool*> pools;   // (pools_mu) those the GPU can use, by address: the game binds and stores addresses
 
-std::vector<Region*> pending;            // (mu) uploaded regions whose first copy is due
-struct Upload {
-    Region* r;
+std::vector<MemoryPool*> pending;        // (mu) uploaded pools whose first copy is due
+struct CopySpan {
+    MemoryPool* pool;
     uint64_t off, len;
 };
-std::vector<Upload> uploads;             // (mu) ranges of uploaded regions due (memory_upload)
+std::vector<CopySpan> uploads;           // (mu) ranges of uploaded pools due (memory_upload)
 std::atomic<bool> copies_due{false};     // (set with mu held) pending or uploads not empty
 
 // the sender thread's copies: their command buffers (stage_mu)
@@ -222,105 +183,68 @@ PFN_vkCmdFillBuffer pFillBuffer = nullptr;
 VkCommandPool upload_pool = VK_NULL_HANDLE;
 std::vector<VkCommandBuffer> upload_cbs_free;
 
-std::atomic<int64_t> st_pools_created{0}, st_pools_destroyed{0}, st_class_made[kPoolClassCount]{}, st_class_bytes[kPoolClassCount]{};
-std::atomic<int64_t> st_submits_synced{0}, st_submits_copied{0}, st_uploads{0};
-std::atomic<int64_t> st_upload_bytes{0}, st_initial_bytes{0}, st_zero_pages{0};
-std::atomic<int64_t> st_sync_ns{0}, st_lock_ns{0};
-std::atomic<uint64_t> assign_gen{1};
+std::atomic<uint64_t> assign_gen{1};   // another number after each change of pools: the threads' caches are of one
 
 Arena& arena_of(PoolClass cls) {
     return cls == PoolClass::HostCached ? arena_host_cached : cls == PoolClass::Mapped ? arena_bar : arena_vram;
 }
 
-const char* role_name(PoolRole role) { return vk::GetPoolRoleName(role); }
-const char* class_name(PoolClass cls) { return vk::GetPoolClassName(cls); }
+uint64_t end_of(const MemoryPool& pool) { return pool.GetGpuAddress() + ((pool.GetSize() + kPage - 1) & ~(kPage - 1)); }
 
-/// The region of a living pool that holds an address (null: none)
-Region* region_at(uint64_t g) {
-    std::shared_lock lk(regions_mu);
-    auto it = regions.upper_bound(g);
-    if (it == regions.begin()) return nullptr;
-    --it;
-    return g < it->second->end ? it->second : nullptr;
-}
-
-PoolRec* pool_holding(uint64_t g) {   // (mu held)
-    auto it = pools.upper_bound(g);
-    if (it == pools.begin()) return nullptr;
-    --it;
-    return g >= it->first && g - it->first < it->second.size ? &it->second : nullptr;
-}
-
-VkBuffer make_region_buffer(uint64_t size) {
+VkBuffer make_pool_buffer(uint64_t size) {
     VkBufferCreateInfo bi{VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO};
     bi.size = size;
-    bi.usage = kRegionUsage;
+    bi.usage = kPoolUsage;
     uint32_t fam[2];
     share_concurrent(bi, fam);
     VkBuffer b = VK_NULL_HANDLE;
     return vkCreateBuffer(dev.device, &bi, nullptr, &b) == VK_SUCCESS ? b : VK_NULL_HANDLE;
 }
 
-Region* alloc_region(const PoolRec& p) {   // (mu held)
-    const uint64_t span = (p.size + kPage - 1) & ~(kPage - 1);
-    const VkBuffer buf = make_region_buffer(span);
-    if (!buf) return nullptr;
+bool alloc_memory(MemoryPool& pool) {   // (mu held)
+    PoolMemory& m = pool.GetMemory();
+    const VkBuffer buf = make_pool_buffer((pool.GetSize() + kPage - 1) & ~(kPage - 1));
+    if (!buf) return false;
     VkMemoryRequirements req{};
     vkGetBufferMemoryRequirements(dev.device, buf, &req);
-    Arena& ar = arena_of(p.cls);
-    uint32_t bi = UINT32_MAX;
-    uint64_t off = 0;
+    Arena& ar = arena_of(m.poolClass);
     uint8_t* map = nullptr;
-    if (!ar.take(req.size, std::max<uint64_t>(req.alignment, kPage), req.memoryTypeBits, bi, off, map)) {
+    if (!ar.take(req.size, std::max<uint64_t>(req.alignment, kPage), req.memoryTypeBits, m.block, m.blockOffset, map)) {
         vkDestroyBuffer(dev.device, buf, nullptr);
-        return nullptr;
-    }
-    if (vkBindBufferMemory(dev.device, buf, ar.blocks[bi].mem, off) != VK_SUCCESS) {
-        ar.give(bi, off, req.size);
-        vkDestroyBuffer(dev.device, buf, nullptr);
-        return nullptr;
+        return false;
     }
     VkBufferDeviceAddressInfo da{VK_STRUCTURE_TYPE_BUFFER_DEVICE_ADDRESS_INFO};
     da.buffer = buf;
-    const VkDeviceAddress addr = vkGetBufferDeviceAddress(dev.device, &da);
-    if (!addr) {
-        ar.give(bi, off, req.size);
+    if (vkBindBufferMemory(dev.device, buf, ar.blocks[m.block].mem, m.blockOffset) == VK_SUCCESS) m.address = vkGetBufferDeviceAddress(dev.device, &da);
+    if (!m.address) {
+        ar.give(m.block, m.blockOffset, req.size);
         vkDestroyBuffer(dev.device, buf, nullptr);
-        return nullptr;
+        return false;
     }
-    Region* r = new Region;
-    r->gpu = addr, r->end = addr + span, r->storage = p.storage, r->size = p.size, r->flags = p.flags, r->cls = p.cls;
-    r->role = p.role, r->by = p.by;
-    r->buffer = buf, r->map = map;
-    r->block = bi, r->block_off = off, r->block_size = req.size;
+    m.pBuffer = buf, m.blockSize = req.size;
+    if (IsOneCopy(m.poolClass)) m.pCpu = map;
     {
-        std::lock_guard rlk(regions_mu);
-        regions.emplace(addr, r);
+        std::lock_guard plk(pools_mu);
+        pools.emplace(m.address, &pool);
     }
     assign_gen.fetch_add(1, std::memory_order_acq_rel);
-    st_class_made[index_of(p.cls)].fetch_add(1, std::memory_order_relaxed);
-    return r;
+    return true;
 }
 
-void pending_remove(Region* r) {   // (mu held) a region whose pool is gone: no copy into it any more
-    if (r->pending) pending.erase(std::find(pending.begin(), pending.end(), r)), r->pending = false;
-    uploads.erase(std::remove_if(uploads.begin(), uploads.end(), [r](const Upload& u) { return u.r == r; }), uploads.end());
-}
-
-[[noreturn]] void fatal_use(const char* what, const PoolRec* p, MemUse use, uint64_t gpu, uint64_t size) {
+[[noreturn]] void fatal_use(const char* what, const MemoryPool* p, MemUse use, uint64_t gpu, uint64_t size) {
     if (!p)
-        fatal_mem("%s: %s use of %#llx+%#llx outside every memory pool", what, kUseNames[use],
-                  (unsigned long long)gpu, (unsigned long long)size);
+        fatal_mem("%s: %s use of %#llx+%#llx", what, kUseNames[use], (unsigned long long)gpu, (unsigned long long)size);
+    const PoolMemory& m = p->GetMemory();
     fatal_mem("%s: %s use of %#llx+%#llx in pool %#llx+%#llx (flags %#x, role %s by %s, class %s)", what,
-              kUseNames[use], (unsigned long long)gpu, (unsigned long long)size, (unsigned long long)p->gpu,
-              (unsigned long long)p->size, p->flags, role_name(p->role), p->by ? p->by : "?", class_name(p->cls));
+              kUseNames[use], (unsigned long long)gpu, (unsigned long long)size, (unsigned long long)m.address,
+              (unsigned long long)p->GetSize(), nn::util::ToUnderlying(p->GetFlags()), GetPoolRoleName(m.role), m.pMaker ? m.pMaker : "?", GetPoolClassName(m.poolClass));
 }
 
-/// The regions a thread used last, until a pool begins or ends
+/// The pools a thread used last, until one begins or ends
 struct SpanCache {
     struct Span {
         uint64_t lo = 0, hi = 0;
-        Region* r = nullptr;
+        const MemoryPool* pool = nullptr;
     };
     uint64_t gen = 0;
     uint32_t next = 0;
@@ -328,33 +252,31 @@ struct SpanCache {
 };
 thread_local SpanCache span_cache;
 
-Region* region_over(uint64_t gpu, uint64_t hi) {
+/// The pool that holds all of [gpu, hi) (null: none that the GPU can use)
+const MemoryPool* pool_over(uint64_t gpu, uint64_t hi) {
     SpanCache& c = span_cache;
     const uint64_t gen = assign_gen.load(std::memory_order_acquire);
     if (c.gen != gen) c = SpanCache{gen};
     for (const SpanCache::Span& s : c.spans)
-        if (gpu >= s.lo && hi <= s.hi) return s.r;
-    Region* r = region_at(gpu);
-    if (!r || hi > r->end) return nullptr;
-    c.spans[c.next++ % std::size(c.spans)] = {r->gpu, r->end, r};
-    return r;
+        if (gpu >= s.lo && hi <= s.hi) return s.pool;
+    const MemoryPool* pool = memory_pool_at(gpu);
+    if (!pool || hi > end_of(*pool)) return nullptr;
+    c.spans[c.next++ % std::size(c.spans)] = {pool->GetGpuAddress(), end_of(*pool), pool};
+    return pool;
 }
 
-/// The region of a use
-Region* resolve_use(MemUse use, uint64_t gpu, uint64_t size) {
+/// The pool of a use
+const MemoryPool& resolve_use(MemUse use, uint64_t gpu, uint64_t size) {
     if (!size) fatal_use("an empty GPU use", nullptr, use, gpu, size);
-    Region* const r = region_over(gpu, gpu + size);
-    if (!r) {
-        std::lock_guard lk(mu);
-        const PoolRec* p = pool_holding(gpu);
-        if (!p) fatal_use(gpu >= kStorageNumbers ? "a buffer use of render-target storage" : "a GPU use of memory no pool holds", nullptr, use, gpu, size);
-        fatal_use(p->cls == PoolClass::HostOnly ? "a GPU use of a host-only pool" : "a GPU use past its pool's end", p, use, gpu, size);
+    const MemoryPool* const pool = pool_over(gpu, gpu + size);
+    if (!pool) {
+        if (const MemoryPool* p = memory_pool_at(gpu)) fatal_use("a GPU use past its pool's end", p, use, gpu, size);
+        fatal_use(gpu >= kStorageNumbers ? "a buffer use of storage with no GPU memory (a texture's, or a host-only pool's)" : "a GPU use of memory no pool holds",
+                  nullptr, use, gpu, size);
     }
-    if (r->cls == PoolClass::Uploaded && ((1u << use) & kGpuWriteUses)) {
-        PoolRec p{r->gpu, r->storage, r->size, r->flags, r->cls, r->role, r->by, r};
-        fatal_use("a GPU write of an uploaded pool (CPU-written memory the GPU only reads: its role is wrong)", &p, use, gpu, size);
-    }
-    return r;
+    if (pool->GetClass() == PoolClass::Uploaded && ((1u << use) & kGpuWriteUses))
+        fatal_use("a GPU write of an uploaded pool (CPU-written memory the GPU only reads: its role is wrong)", pool, use, gpu, size);
+    return *pool;
 }
 
 // ---- the sender's copies ----
@@ -381,21 +303,15 @@ VkCommandBuffer take_upload_cb() {   // (stage_mu held)
     return cb;
 }
 
-/// One copy: len bytes at pool offset off, from the pool's storage into its buffer
-struct CopySpan {
-    Region* r;
-    uint64_t off, len;
-};
-
 /// Each byte once: files may be read into a range again before the submission, and copies with no barrier between them must not write the same bytes twice. Every copy reads the
 /// storage as it is now, so the ranges' union holds the last write's bytes.
 void merge_copies(std::vector<CopySpan>& copies) {
     std::sort(copies.begin(), copies.end(), [](const CopySpan& a, const CopySpan& b) {
-        return a.r != b.r ? std::less<Region*>{}(a.r, b.r) : a.off < b.off;
+        return a.pool != b.pool ? std::less<MemoryPool*>{}(a.pool, b.pool) : a.off < b.off;
     });
     size_t n = 0;
     for (const CopySpan& c : copies) {
-        if (n && copies[n - 1].r == c.r && c.off <= copies[n - 1].off + copies[n - 1].len)
+        if (n && copies[n - 1].pool == c.pool && c.off <= copies[n - 1].off + copies[n - 1].len)
             copies[n - 1].len = std::max(copies[n - 1].len, c.off + c.len - copies[n - 1].off);
         else copies[n++] = c;
     }
@@ -421,7 +337,7 @@ bool memory_init() {
     std::lock_guard lk(once);
     if (state.load(std::memory_order_relaxed) >= 0) return state.load(std::memory_order_relaxed) != 0;
     VkMemoryRequirements req{};
-    if (const VkBuffer b = make_region_buffer(64 << 10)) {
+    if (const VkBuffer b = make_pool_buffer(64 << 10)) {
         vkGetBufferMemoryRequirements(dev.device, b, &req);
         vkDestroyBuffer(dev.device, b, nullptr);
     }
@@ -470,87 +386,80 @@ bool memory_init() {
     return true;
 }
 
-PoolMemory memory_pool_create(uint8_t* storage, uint64_t size, NvnMemoryPoolFlags pool_flags, const nn::gfx::PoolMaker& maker) {
-    const uint32_t flags = nn::util::ToUnderlying(pool_flags);
-    const PoolRole role = maker.role;
-    const char* const by = maker.pName;
+void memory_pool_create(MemoryPool& pool, const nn::gfx::PoolMaker& maker) {
+    const uint32_t flags = nn::util::ToUnderlying(pool.GetFlags());
+    const uint64_t size = pool.GetSize();
+    uint8_t* const storage = pool.GetStorage();
+    const char* const role = GetPoolRoleName(maker.role);
+    const char* const by = maker.pName ? maker.pName : "?";
     if (!memory_init()) fatal_mem("a memory pool made before the device (%#llx bytes, flags %#x)", (unsigned long long)size, flags);
-    const auto [cls, why] = vk::ClassifyPool(pool_flags, role);
+    const auto [cls, why] = ClassifyPool(pool.GetFlags(), maker.role);
     if (cls == PoolClass::Invalid)
         fatal_mem("no class for a pool of %#llx bytes (storage %p, flags %#x, role %s by %s): %s", (unsigned long long)size, (void*)storage,
-                  flags, role_name(role), by ? by : "?", why);
-    if (!size) fatal_mem("a pool of no bytes (flags %#x, role %s by %s)", flags, role_name(role), by ? by : "?");
+                  flags, role, by, why);
+    if (!size) fatal_mem("a pool of no bytes (flags %#x, role %s by %s)", flags, role, by);
     if ((cls == PoolClass::Uploaded || IsOneCopy(cls)) && (!storage || ((uintptr_t)storage | size) & (kPage - 1)))
         fatal_mem("a pool (storage %p, %#llx bytes, flags %#x, role %s by %s): a %s pool needs page-aligned storage", (void*)storage,
-                  (unsigned long long)size, flags, role_name(role), by ? by : "?", class_name(cls));
-    std::lock_guard lk(mu);
-    PoolRec p{0, storage, size, flags, cls, role, by, nullptr};
+                  (unsigned long long)size, flags, role, by, GetPoolClassName(cls));
+    PoolMemory& m = pool.GetMemory();
+    m.poolClass = cls, m.role = maker.role, m.pMaker = maker.pName;
+    if (cls != PoolClass::Vram) m.pCpu = storage;
     if (cls == PoolClass::HostOnly) {
-        p.gpu = TakeStorageNumbers(size);
-    } else {
-        p.region = alloc_region(p);
-        if (!p.region)
-            fatal_mem("out of %s memory for a pool of %#llx bytes (flags %#x, role %s by %s)", class_name(cls), (unsigned long long)size,
-                      flags, role_name(role), by ? by : "?");
-        p.gpu = p.region->gpu;
-    }
-    pools.emplace(p.gpu, p);
-    st_pools_created.fetch_add(1, std::memory_order_relaxed);
-    st_class_bytes[index_of(cls)].fetch_add((int64_t)size, std::memory_order_relaxed);
-    return {p.gpu, cls, IsOneCopy(cls) ? p.region->map : cls == PoolClass::Vram ? nullptr : storage};
-}
-
-void memory_pool_fill(uint64_t gpu) {
-    std::lock_guard lk(mu);
-    Region* const r = pools.at(gpu).region;
-    if (!r || r->cls == PoolClass::Vram) return;
-    if (IsOneCopy(r->cls)) {
-        std::memcpy(r->map, r->storage, (size_t)r->size);
+        m.address = TakeStorageNumbers(size);
         return;
     }
-    r->pending = true;   // (its storage is read-only: vk_UploadGuard.cpp)
-    pending.push_back(r);
+    std::lock_guard lk(mu);
+    if (!alloc_memory(pool))
+        fatal_mem("out of %s memory for a pool of %#llx bytes (flags %#x, role %s by %s)", GetPoolClassName(cls), (unsigned long long)size, flags, role, by);
+}
+
+void memory_pool_fill(MemoryPool& pool) {
+    PoolMemory& m = pool.GetMemory();
+    if (IsOneCopy(m.poolClass)) std::memcpy(m.pCpu, pool.GetStorage(), (size_t)pool.GetSize());
+    if (m.poolClass != PoolClass::Uploaded) return;
+    std::lock_guard lk(mu);
+    m.isFirstCopyDue = true;   // (its storage is read-only: vk_UploadGuard.cpp)
+    pending.push_back(&pool);
     copies_due.store(true, std::memory_order_release);
 }
 
-void memory_pool_destroy(uint64_t gpu, uint64_t size) {
-    if (state.load(std::memory_order_acquire) != 1) return;
-    std::unique_lock lk(mu);
-    auto it = pools.find(gpu);
-    if (it == pools.end()) fatal_mem("finalize of pool %#llx+%#llx, which is not registered", (unsigned long long)gpu, (unsigned long long)size);
-    Region* const r = it->second.region;
-    st_class_bytes[index_of(it->second.cls)].fetch_sub((int64_t)it->second.size, std::memory_order_relaxed);
-    pools.erase(it);
-    st_pools_destroyed.fetch_add(1, std::memory_order_relaxed);
-    if (!r) return;
-    if (IsOneCopy(r->cls)) std::memcpy(r->storage, r->map, (size_t)r->size);
-    pending_remove(r);
-    // (an in-flight prepare may still be copying from the storage, which the game frees once this returns. The GPU's part of it
-    // is unknown to the game)
-    upload_cv.wait(lk, [r] { return r->uploading == 0; });
+void memory_pool_destroy(MemoryPool& pool) {
+    PoolMemory& m = pool.GetMemory();
+    if (!m.pBuffer) return;
+    if (IsOneCopy(m.poolClass)) std::memcpy(pool.GetStorage(), m.pCpu, (size_t)pool.GetSize());
     {
-        std::lock_guard rlk(regions_mu);
-        regions.erase(r->gpu);
+        std::lock_guard plk(pools_mu);
+        pools.erase(m.address);
     }
     assign_gen.fetch_add(1, std::memory_order_acq_rel);
-    lk.unlock();
-    sync_wait_value(r->last_copy, UINT64_MAX);
-    vkDestroyBuffer(dev.device, r->buffer, nullptr);
-    lk.lock();
-    arena_of(r->cls).give(r->block, r->block_off, r->block_size);
-    delete r;
+    if (m.poolClass == PoolClass::Uploaded) {
+        std::unique_lock lk(mu);
+        if (m.isFirstCopyDue) std::erase(pending, &pool);
+        std::erase_if(uploads, [&](const CopySpan& u) { return u.pool == &pool; });
+        // (a prepare may still be copying from the storage, which the game frees once this returns. The GPU's part of it is
+        // unknown to the game)
+        upload_cv.wait(lk, [&] { return m.copying == 0; });
+        lk.unlock();
+        sync_wait_value(m.lastCopy, UINT64_MAX);
+    }
+    vkDestroyBuffer(dev.device, m.pBuffer, nullptr);
+    std::lock_guard lk(mu);
+    arena_of(m.poolClass).give(m.block, m.blockOffset, m.blockSize);
 }
 
-bool memory_in_region(uint64_t gpu) { return state.load(std::memory_order_acquire) == 1 && region_at(gpu) != nullptr; }
-
-bool memory_holds(uint64_t gpu, uint64_t size) {
-    if (!size || state.load(std::memory_order_acquire) != 1) return false;
-    return region_over(gpu, gpu + size) != nullptr;
+const MemoryPool* memory_pool_at(uint64_t gpu) {
+    std::shared_lock lk(pools_mu);
+    auto it = pools.upper_bound(gpu);
+    if (it == pools.begin()) return nullptr;
+    --it;
+    return gpu < end_of(*it->second) ? it->second : nullptr;
 }
+
+bool memory_holds(uint64_t gpu, uint64_t size) { return size && pool_over(gpu, gpu + size) != nullptr; }
 
 void memory_span(MemUse use, uint64_t gpu, uint64_t size, VkBuffer& buffer, VkDeviceSize& offset) {
-    const Region* r = resolve_use(use, gpu, size);
-    buffer = r->buffer, offset = gpu - r->gpu;
+    const MemoryPool& pool = resolve_use(use, gpu, size);
+    buffer = pool.GetMemory().pBuffer, offset = gpu - pool.GetGpuAddress();
 }
 
 VkDeviceAddress memory_address(MemUse use, uint64_t gpu, uint64_t size) {
@@ -559,20 +468,6 @@ VkDeviceAddress memory_address(MemUse use, uint64_t gpu, uint64_t size) {
 }
 
 void memory_storage(bool written, uint64_t gpu, uint64_t size) { resolve_use(written ? MU_STORAGE_WRITTEN : MU_STORAGE, gpu, size); }
-
-bool memory_pool_class(uint64_t addr, uint64_t& base, uint64_t& size, uint32_t& flags, vk::PoolClass& cls) {
-    std::lock_guard lk(mu);
-    const PoolRec* p = pool_holding(addr);
-    if (!p) return false;
-    base = p->gpu, size = p->size, flags = p->flags, cls = p->cls;
-    return true;
-}
-
-bool memory_one_copy(uint64_t gpu, uint64_t size) {
-    std::lock_guard lk(mu);
-    const PoolRec* p = pool_holding(gpu);
-    return p && IsOneCopy(p->cls) && gpu - p->gpu + size <= p->size;
-}
 
 BlockUse memory_block_use() {
     std::lock_guard lk(mu);
@@ -593,58 +488,43 @@ bool memory_uploads_due() {
 
 VkCommandBuffer memory_prepare_submit(uint64_t timeline_value) {
     if (state.load(std::memory_order_acquire) != 1) return VK_NULL_HANDLE;
-    st_submits_synced.fetch_add(1, std::memory_order_relaxed);
     if (!copies_due.load(std::memory_order_acquire)) return VK_NULL_HANDLE;   // (no lock: a copy named before the submit set it)
-    const auto t0 = clk::now();
 
     std::vector<CopySpan> copies;
-    std::vector<Region*> fills;          // (first copies: the whole buffer zeroed, then the pages that are not zero)
-    std::vector<Region*> held;
-    bool has_uploads = false;            // (overwrites of existing UPLOADED regions that prior GPU work may still read)
+    std::vector<MemoryPool*> fills;      // (first copies: the whole buffer zeroed, then the pages that are not zero)
+    std::vector<MemoryPool*> held;
+    bool has_uploads = false;            // (overwrites of UPLOADED pools that prior GPU work may still read)
     {
         std::lock_guard lk(mu);
-        st_lock_ns.fetch_add(std::chrono::duration_cast<std::chrono::nanoseconds>(clk::now() - t0).count(), std::memory_order_relaxed);
         copies_due.store(false, std::memory_order_relaxed);
         // 1. The ranges named since the last prepare
         has_uploads = !uploads.empty();
-        for (const Upload& u : uploads) copies.push_back({u.r, u.off, u.len});
-        st_uploads.fetch_add((int64_t)uploads.size(), std::memory_order_relaxed);
-        uploads.clear();
+        copies.swap(uploads);
         // 2. First copies of the pools made since the last prepare (their storage read-only since)
-        for (Region* r : pending) {
-            r->pending = false;
-            fills.push_back(r);
-        }
-        pending.clear();
-        for (Region* r : fills) {
-            const uint8_t* src = r->storage;
-            for (uint64_t off = 0; off < r->size; off += kPage) {
-                const uint64_t n = std::min(kPage, r->size - off);
-                if (page_is_zero(src + off, n)) {
-                    st_zero_pages.fetch_add(1, std::memory_order_relaxed);
-                    continue;
-                }
-                if (!copies.empty() && copies.back().r == r && copies.back().off + copies.back().len == off) copies.back().len += n;
-                else copies.push_back({r, off, n});
+        fills.swap(pending);
+        for (MemoryPool* p : fills) {
+            p->GetMemory().isFirstCopyDue = false;
+            const uint8_t* src = p->GetStorage();
+            for (uint64_t off = 0; off < p->GetSize(); off += kPage) {
+                const uint64_t n = std::min(kPage, p->GetSize() - off);
+                if (page_is_zero(src + off, n)) continue;
+                if (!copies.empty() && copies.back().pool == p && copies.back().off + copies.back().len == off) copies.back().len += n;
+                else copies.push_back({p, off, n});
             }
-            st_initial_bytes.fetch_add((int64_t)r->size, std::memory_order_relaxed);
         }
         merge_copies(copies);
         for (const CopySpan& c : copies)
-            if (std::find(held.begin(), held.end(), c.r) == held.end()) held.push_back(c.r);
-        for (Region* r : fills)
-            if (std::find(held.begin(), held.end(), r) == held.end()) held.push_back(r);
-        for (Region* r : held) r->uploading++;
+            if (std::find(held.begin(), held.end(), c.pool) == held.end()) held.push_back(c.pool);
+        for (MemoryPool* p : fills)
+            if (std::find(held.begin(), held.end(), p) == held.end()) held.push_back(p);
+        for (MemoryPool* p : held) p->GetMemory().copying++;
     }
-    if (copies.empty() && fills.empty()) {
-        st_sync_ns.fetch_add(std::chrono::duration_cast<std::chrono::nanoseconds>(clk::now() - t0).count(), std::memory_order_relaxed);
-        return VK_NULL_HANDLE;
-    }
+    if (copies.empty() && fills.empty()) return VK_NULL_HANDLE;
     // (a copy larger than a staging chunk is cut)
     std::vector<CopySpan> cut;
     cut.reserve(copies.size());
     for (const CopySpan& c : copies)
-        for (uint64_t o = 0; o < c.len; o += kStagingChunk) cut.push_back({c.r, c.off + o, std::min(kStagingChunk, c.len - o)});
+        for (uint64_t o = 0; o < c.len; o += kStagingChunk) cut.push_back({c.pool, c.off + o, std::min(kStagingChunk, c.len - o)});
     copies.swap(cut);
 
     std::vector<Staging> pieces;
@@ -656,9 +536,9 @@ VkCommandBuffer memory_prepare_submit(uint64_t timeline_value) {
     VkCommandBufferBeginInfo bi{VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};
     bi.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
     vkBeginCommandBuffer(cb, &bi);
-    // Brand-new regions (fills) have never been read by the GPU; only existing-region overwrites (has_uploads) need a
+    // New pools (fills) have never been read by the GPU; only overwrites of others (has_uploads) need a
     // pre-copy WAR execution dependency (UPLOADED pools are never GPU-written, so no cache flush is needed).
-    for (Region* r : fills) pFillBuffer(cb, r->buffer, 0, VK_WHOLE_SIZE, 0);
+    for (MemoryPool* p : fills) pFillBuffer(cb, p->GetMemory().pBuffer, 0, VK_WHOLE_SIZE, 0);
     if (has_uploads || !fills.empty()) {
         Dep pre{};
         if (has_uploads) {
@@ -672,23 +552,21 @@ VkCommandBuffer memory_prepare_submit(uint64_t timeline_value) {
         record_dep(cb, pre);
     }
 
-    uint64_t total = 0;
     std::vector<VkBufferCopy> batch;
-    Region* batch_r = nullptr;
+    MemoryPool* batch_pool = nullptr;
     VkBuffer batch_from = VK_NULL_HANDLE;
     auto flush_batch = [&] {
-        if (!batch.empty()) pCopyBuffer(cb, batch_from, batch_r->buffer, (uint32_t)batch.size(), batch.data());
+        if (!batch.empty()) pCopyBuffer(cb, batch_from, batch_pool->GetMemory().pBuffer, (uint32_t)batch.size(), batch.data());
         batch.clear();
     };
     for (const CopySpan& c : copies) {
         const Staging s = staging_take(c.len);
         pieces.push_back(s);
-        if (batch_r != c.r || batch_from != s.buffer) flush_batch();
-        batch_r = c.r, batch_from = s.buffer;
-        std::memcpy(s.map, c.r->storage + c.off, (size_t)c.len);
+        if (batch_pool != c.pool || batch_from != s.buffer) flush_batch();
+        batch_pool = c.pool, batch_from = s.buffer;
+        std::memcpy(s.map, c.pool->GetStorage() + c.off, (size_t)c.len);
         staging_written(s);
         batch.push_back({s.offset, c.off, c.len});
-        total += c.len;
     }
     flush_batch();
     record_dep(cb, Dep{VK_PIPELINE_STAGE_2_COPY_BIT | VK_PIPELINE_STAGE_2_CLEAR_BIT,
@@ -700,12 +578,9 @@ VkCommandBuffer memory_prepare_submit(uint64_t timeline_value) {
                        0});
     vkEndCommandBuffer(cb);
 
-    st_submits_copied.fetch_add(1, std::memory_order_relaxed);
-    st_upload_bytes.fetch_add((int64_t)total, std::memory_order_relaxed);
-    st_sync_ns.fetch_add(std::chrono::duration_cast<std::chrono::nanoseconds>(clk::now() - t0).count(), std::memory_order_relaxed);
     {   // (recorded: a pool may end once the batch carrying the copies completes)
         std::lock_guard lk(mu);
-        for (Region* r : held) r->uploading--, r->last_copy = timeline_value;
+        for (MemoryPool* p : held) p->GetMemory().copying--, p->GetMemory().lastCopy = timeline_value;
     }
     upload_cv.notify_all();
     for (const Staging& s : pieces) staging_sent(s, timeline_value);
@@ -716,14 +591,10 @@ VkCommandBuffer memory_prepare_submit(uint64_t timeline_value) {
     return cb;
 }
 
-void memory_upload(uint64_t gpu, uint64_t size) {
-    if (!size || state.load(std::memory_order_acquire) != 1) return;
+void memory_upload(MemoryPool& pool, u64 offset, u64 size) {
     std::lock_guard lk(mu);
-    PoolRec* p = pool_holding(gpu);
-    if (!p || p->cls != PoolClass::Uploaded || !p->region) return;   // (the other classes: one copy, or no GPU copy)
-    const uint64_t off = gpu - p->gpu, len = std::min(size, p->size - off);
-    if (p->region->pending) return;   // (a first copy due reads it all anyway)
-    uploads.push_back({p->region, off, len});
+    if (pool.GetMemory().isFirstCopyDue) return;   // (it reads it all anyway)
+    uploads.push_back({&pool, offset, size});
     copies_due.store(true, std::memory_order_release);
 }
 

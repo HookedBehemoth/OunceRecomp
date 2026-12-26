@@ -9,48 +9,47 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::OnceLock;
 
-// ---- the memory pools' regions (libs/src/vk/vk_memory.cpp)
+// ---- the memory pools (libs/src/vk/vk_memory.cpp)
 
-/// vk_memory.cpp reads no environment; sub-allocates regions from its arenas (one device allocation per
+/// vk_memory.cpp reads no environment; sub-allocates the pools' memory from its arenas (one device allocation per
 /// pool would pass the allocation limit and lengthen every submission) and gives a wholly free block back; watches
 /// nothing (a submission copies only an uploaded pool's first copy and the ranges named to memory_upload, and takes no
 /// lock when none is due); needs resizable BAR (fatal without, with a message); stops the game on a GPU write of an
 /// uploaded pool and on a GPU use no pool holds or of a host-only pool;
-/// returns a Vulkan mapping for the mapped classes and copies it back at the finalize; releases a region only once its pool is gone and no list holds it, at the timeline
-/// value sent by then.
+/// returns a Vulkan mapping for the mapped classes and copies it back at the finalize; ends a pool's memory with
+/// the pool, after our own copies into it.
 #[test]
-fn memory_regions() {
+fn memory_pools() {
     let c = read("libs/src/vk/vk_memory.cpp");
     assert!(!c.contains("getenv"), "vk_memory.cpp reads the environment (settings come from the host: libs/include/ounce/ounce_Settings.h)");
     for gone in ["shadow", "diff_and_enqueue", "kDirectMapMaxBytes", "DirectBar", "seconds(1)"] {
         assert!(!c.contains(gone), "vk_memory.cpp still has {gone}");
     }
-    let alloc = block(&c, "Region* alloc_region(");
-    assert!(alloc.contains("ar.take(") && !alloc.contains("vkAllocateMemory"), "a region is a piece of an arena");
+    let alloc = block(&c, "bool alloc_memory(");
+    assert!(alloc.contains("ar.take(") && !alloc.contains("vkAllocateMemory"), "a pool's memory is a piece of an arena");
     assert!(block(&c, "void give(").contains("vkFreeMemory"), "a wholly free arena block goes back to Vulkan");
     let prep = block(&c, "VkCommandBuffer memory_prepare_submit(");
     assert!(find(prep, "if (!copies_due.load(") < find(prep, "std::lock_guard lk(mu)"), "a submission with no copy due takes no lock");
-    assert!(prep.contains("uploads.clear()") && prep.contains("page_is_zero("), "explicit uploads and first copies only");
+    assert!(prep.contains("copies.swap(uploads)") && prep.contains("page_is_zero("), "explicit uploads and first copies only");
     for gone in ["mem_written", "mem_watch", "clusters", "dirty"] {
         assert!(!c.contains(gone), "vk_memory.cpp still has {gone}: nothing is watched");
     }
-    assert!(block(&c, "void memory_upload(").contains("PoolClass::Uploaded"));
+    let pool = read("libs/src/vk/vk_MemoryPool.cpp");
+    assert!(pool.contains("if (GetClass() == PoolClass::Uploaded) GuardStorage(storage)"), "only an uploaded pool's storage is uploaded again");
     let init = block(&c, "bool memory_init(");
     assert!(init.contains("VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT | VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT") && init.contains("Resizable BAR"),
             "no resizable BAR is fatal, with a message");
-    let resolve = block(&c, "Region* resolve_use(");
-    for why in ["a GPU write of an uploaded pool", "a GPU use of memory no pool holds", "a GPU use of a host-only pool"] {
+    let resolve = block(&c, "const MemoryPool& resolve_use(");
+    for why in ["a GPU write of an uploaded pool", "a GPU use of memory no pool holds", "a buffer use of storage with no GPU memory"] {
         assert!(resolve.contains(why), "resolve_use: {why}");
     }
-    let create = block(&c, "PoolMemory memory_pool_create(");
+    let create = block(&c, "void memory_pool_create(");
     assert!(create.contains("ClassifyPool(") && create.contains("PoolClass::Invalid"));
-    assert!(create.contains("IsOneCopy(cls) ? p.region->map"), "a host-cached pool's mapping is what the game gets");
+    assert!(alloc.contains("if (IsOneCopy(m.poolClass)) m.pCpu = map"), "a host-cached pool's mapping is what the game gets");
     assert!(find(create, "if (!memory_init())") < find(create, "ClassifyPool("), "a pool made before the device is fatal, not dropped");
-    assert!(block(&c, "void memory_pool_destroy(").contains("std::memcpy(r->storage, r->map"));
-    let retire = block(&c, "void retire_if_unused(");
-    assert!(retire.contains("r->has_pool") && retire.contains("r->refs") && retire.contains("sync_pushed()"));
-    assert!(block(&c, "void memory_list_free(").contains("retire_if_unused("));
-    assert!(block(&read("libs/src/vk/vk_lists.cpp"), "void list_unref(").contains("memory_list_free(x)"));
+    let destroy = block(&c, "void memory_pool_destroy(");
+    assert!(destroy.contains("std::memcpy(pool.GetStorage(), m.pCpu"));
+    assert!(find(destroy, "sync_wait_value(m.lastCopy") < find(destroy, "vkDestroyBuffer("), "our own copy into it is done first");
 }
 
 // ---- strict mode (libs/src/vk/vk_check.{h,cpp}), read from the source

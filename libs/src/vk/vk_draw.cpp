@@ -928,7 +928,7 @@ void drawlog(List* l, const char* what, const DrawProg* p, const Dyn* d, uint32_
                 for (int j = 0; j < 8 && k < 7000; j++)
                     if (w[j] >> 32 >= 0x10 && w[j] >> 32 < 0x200)
                         k += std::snprintf(b + k, sizeof b - k, " [+%d %#llx%s]", 8 * j, (unsigned long long)w[j],
-                                           memory_in_region(w[j]) ? "" : " not in a region");
+                                           memory_pool_at(w[j]) ? "" : " not in a pool");
             }
         k += std::snprintf(b + std::min<int>(k, (int)sizeof b - 1), k < (int)sizeof b - 1 ? sizeof b - 1 - k : 1, " discard %d poly %u front %u", (int)s.raster_discard, (unsigned)s.poly.mode, (unsigned)s.poly.frontFace);
         // (every texture descriptor: a driver bank's word, a game buffer's word (read now: a diagnosis), a second word and its

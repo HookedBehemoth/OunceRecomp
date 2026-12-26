@@ -137,9 +137,9 @@ void MemoryPool::Initialize(u8* pStorage, u64 size, nn::gfx::NvnMemoryPoolFlags 
     *this = {};
     m_Magic = kMagic;
     m_Flags = nn::util::ToUnderlying(flags);
-    m_pStorage = m_pCpuAddress = pStorage;
+    m_pStorage = m_Memory.pCpu = pStorage;
     m_Size = size;
-    m_GpuAddress = reinterpret_cast<u64>(pStorage);
+    m_Memory.address = reinterpret_cast<u64>(pStorage);
 }
 void MemoryPool::InitializeVirtual(u64 size, nn::gfx::NvnMemoryPoolFlags flags, const nn::gfx::PoolMaker& maker) {
     Initialize(nullptr, size, flags | nn::gfx::NvnMemoryPoolFlags::Virtual, maker);

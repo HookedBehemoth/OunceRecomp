@@ -241,7 +241,7 @@ void keep_writes(const DlFrame& f) {
     }
     uint64_t other = 0;   // (in memory the CPU cannot write: only the GPU's copy, or the CPU's the GPU only reads)
     r.erase(std::remove_if(r.begin(), r.end(), [&](const auto& x) {
-                const bool drop = !memory_one_copy(x.first, x.second - x.first);
+                const bool drop = !IsMapped(x.first) || GetContiguousSize(x.first, x.second - x.first) != x.second - x.first;
                 if (drop) other += x.second - x.first;
                 return drop;
             }), r.end());

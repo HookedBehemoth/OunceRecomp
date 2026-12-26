@@ -856,7 +856,7 @@ void trace_dispatch(const Variant& v, const List* l, const uint8_t* bank, uint32
                 for (int j = 0; j < 8 && k < 4000; j++) {
                     if (!w[j]) continue;
                     k += std::snprintf(b + k, sizeof b - k, " [+%d %#llx%s]", 8 * j, (unsigned long long)w[j],
-                                       memory_in_region(w[j]) ? "" : " not in a region");
+                                       memory_pool_at(w[j]) ? "" : " not in a pool");
                 }
             }
         }
