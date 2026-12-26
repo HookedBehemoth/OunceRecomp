@@ -257,6 +257,8 @@ names it (`load hold: still at work after a minute: ...`): most often one that w
 something, which then needs a `WaitForRound` (`games/oot/patches/frame_sleep.c`). A loader that sleeps between two looks
 for its work looks again when the other loaders have come to rest, not by the clock. Sound, movies and the network keep
 the PC's time.
+Open: in `hyrule_field_return` the second load takes two presents more in some runs, and Navi's path differs, so it can
+fail (one run had 17 cells off). `hyrule_field_tiles_moved` shows the same change of Navi's path. The cause is unknown.
 
 A test with `anchor = "in_play"` counts its presents from the load's end instead: the run takes its shots from the
 first present after the game's patches report Link in play (`shots_from=in_play`, [Switches](switches.md)), each named
