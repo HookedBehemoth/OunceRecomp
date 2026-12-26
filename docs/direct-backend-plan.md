@@ -46,9 +46,8 @@ Each item is open at the time of writing. Remove an item when you close it.
 
 - **Pictures.** Some scenes' passes still differ from the reference pictures. Work through them, earliest pass
   first.
-- **Eviction destroys textures still drawn.** The VRAM eviction (`agl::GetTextureEvictionThreshold`, a 1.5 GB margin) can
-  destroy a texture that the game released in the same present while recorded draws still sample it ("texture with no
-  image sampled"). Fix the patch so it does not, or lower the margin.
+- **Eviction destroys textures still drawn** ("texture with no image sampled"): how, and the rule that ends it, are in
+  [stage 7 of the plan](libs-vulkan-plan.md#eviction-can-destroy-what-is-still-drawn).
 
 ### Stability
 

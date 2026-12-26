@@ -106,10 +106,84 @@ alone (`libs/src/ounce/ounce_NvnProcs.cpp`), and `nvn_api.h` is data of `tools/r
 
 ### 7. GPU memory is libs'
 
-First a table for `hyrule_field`: every byte of video memory by owner and purpose, what is there twice, what nothing ever
-wrote, and what is free room in our blocks. Then libs decides it as a whole: who allocates, for how long, from which kind of
-memory, and what leaves when it gets tight. The game's budgets and pool sizes are a console's and stay only where its own
-code reads them.
+libs decides it as a whole: who allocates, for how long, from which kind of memory, and what leaves when it gets tight. The
+game's budgets and pool sizes are a console's and stay only where its own code reads them.
+
+#### What hyrule_field holds
+
+One run of the scene, at present 1800 (standing still for 900): the driver reports 8,242 MB, 7,586 of them our allocations.
+
+| Owner | MB | What it is |
+|---|---|---|
+| The store's textures | 4,393 | 6,720 images. 743 are only in agl's cache. 679 are the driver's padding (sizes that are no power of two, 64 KB tiles). The terrain's two material arrays take 574 |
+| The models' vertex and index data | 1,165 | 1,498 uploaded pools. 843 were never bound as a buffer in the run: 450 came with the warp and nothing on the way or in view uses them |
+| **Pools under textures** | **547** | 70 pools of the flags 0xa1 that the game makes for a texture's texels. No GPU use ever named one. The images over them have memory of their own, so 501 are there twice; one of 46 (`f_80dd9c40`, 1800 x 1600 x 8) has no image over it either |
+| Other lasting images | 696 | the local lights' shadow atlas 297 + 33, two sun maps of 64 each, a caustics volume 64, the terrain's tiles 57, the rest fog, fluids and window images |
+| Transient targets | 256 | two blocks of 128 |
+| Constants, task pools, arenas | 148, 32, 12 | constants: 1 MB of it free |
+| Pools the CPU writes, others | 94, 5 | |
+| Free room in our blocks | 224 | 197 between images, 27 between pools |
+| Screenshots | 15 | only where a run takes them |
+| The driver's own | 656 | shader code is about 85 of it, the rest is not known: the driver does not report it to `VK_EXT_device_memory_report`. 135 before the first draw, about 600 once a scene is drawn, 800 after a tour |
+
+- **Nothing ever wrote** the 4096 x 4096 R32F map of `gsys::InitSunShadowModule` by drawing, copy or clear (64 MB). A compute
+  shader's writes are not counted, so this needs a look at who uses it.
+- **After a tour of all areas** (9.8 GB) the textures are about the same, and the free room is 1,113 MB: 767 between images, 346
+  between pools.
+- **In system memory,** not in the table: 522 MB of pools that the CPU reads back, of which 392 are zero pages (the light probes'
+  block: 178 of 214).
+- "Never bound" cannot see an address that a shader reads out of a buffer.
+
+#### Eviction can destroy what is still drawn
+
+- A texture without references goes to the end of agl's cache in the same moment, while lists recorded before still name its id.
+- `TextureDataMgr::Update` evicts until the heap has the free bytes asked for. The host asks for bytes of video memory, but the
+  loop counts the console's texel bytes, which are fewer. Free video memory is read once a present, and an image that leaves a
+  block with others in it frees none. So the next frame asks again, and the loop reaches the entries released just now.
+- `Evict` finalizes the texture, and `give_back` (`vk_image.cpp`) destroys its image and empties its descriptors at once. A list goes
+  to the queue up to 2 presents after it was begun, and the GPU runs it later still.
+- An allocation over the heap's 2,432 MB (`Create`, `AllocateData`) and `EvictAll` evict in the same way, with no shortage of
+  video memory at all. A lap of the areas destroyed 22,000 textures; the
+  host's threshold was raised in 0 to 91 frames of such laps.
+
+**The rule:** agl may end the texture at once, but its image and descriptors go only when every list begun before then is
+sent (3 presents, as `kReuseAfter`) and the GPU has finished what was sent by that time. Until then a new texture of the same
+content takes the image back. A larger margin does not help: the age of the release decides, not the bytes.
+
+#### Which budgets the game reads
+
+| Budget | Who reads it |
+|---|---|
+| `TextureHeap` + `TextureCompactionWorkHeap` (2,432 MB), `TextureCacheRejectionThreshold` (120 MB) | the game hands them to `TextureDataMgr`: libs' alone. One reader is left in the game: `gfx_system_update` sets a flag (a compaction asked for, it seems) when `CompactibleHeap::m_FreeSize` is under 2 % of the range, which 16 GB of addresses do not reach |
+| `DynamicTextureAllocatorMem` (305 MB), `AglWork`, `AglFrame`, the heap pools' least size, the uniform ring | libs' alone. The render-target pool is only a range of numbers |
+| `ModelResourceMgrGpuHeap` (16 MB) | the game: `f_80f5b720` makes 16 pools of 1 MB at the start |
+| The modules' heaps (`HeapDef`) | the game: it subtracts what a heap took and ends below zero (`heap_module_heaps_create`). A GPU pool's storage lies in these heaps, so its size stays there whatever video memory backs it |
+| 2,802 MB for the address heap | the game: a constant in `nninitStartup`. The heap's free size is total less used |
+
+#### Proposal
+
+| What | Who allocates | How long | Memory |
+|---|---|---|---|
+| Texels | the texture's maker, an image. A pool under textures gets numbers, no memory | the texture, then the rule above | device |
+| Transient targets | the slots, as now | the block, until it was empty for a while | device |
+| Models | the file's pool, as now | the file | device |
+| What the CPU writes each frame | its pool or arena | its owner | device, mapped |
+| What the CPU reads back | its pool | its owner | system, cached |
+| Uploads | the staging ring | the submission | system |
+
+When memory gets tight, in this order: empty blocks and idle staging; the textures of agl's cache, oldest first, counted by their
+images' bytes, with those already leaving and the free room in our blocks counted as free; empty transient blocks. What has a
+reference never leaves. Our budget replaces the 2,432 MB, so nothing is evicted while there is room.
+
+| # | Step | Saves |
+|---|---|---|
+| 1 | The images' delayed end (the rule above) | a correctness fault |
+| 2 | Pools for compressible memory (0x80) are `HostOnly` in `ClassifyPool`. A buffer use of one then ends the program. First read who uses the block of `f_80dd9c40` | 501 MB measured, 547 with that block |
+| 3 | Image blocks of 4 MB, an image from 2 MB in memory of its own | about 500 MB at the tour's worst, 320 at its end: a replay of its 55,000 allocations. The same replay gives today's blocks within 2 %. About 1,100 allocations in place of 310: loading times are not measured |
+| 4 | Eviction by our budget and the images' bytes, once 1 holds | up to the cache's 743 MB, only when tight |
+| 5 | The driver's 570 MB: hook `amdgpu_bo_alloc` in a run and see which are command buffers, scratch or descriptors | not known |
+| 6 | The sun module's 64 MB map, the shadow atlas' size | up to 64; the atlas not known |
+| 7 | A model's upload at its first use. Its address has to exist before, so it needs sparse buffers, and a hitch is likely | at most 843 MB, an estimate |
 
 #### Resources stay with the game's objects
 
