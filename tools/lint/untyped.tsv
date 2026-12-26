@@ -99,13 +99,13 @@ libs/include/gsys/gsys_LightProbePoints.h	1	0	1
 libs/include/gsys/gsys_LightProbeStorage.h	14	0	0
 libs/include/gsys/gsys_LocalShadow.h	6	2	0
 libs/include/gsys/gsys_LocalShadowComponent.h	5	0	0
-libs/include/gsys/gsys_MaterialBind.h	0	1	2
+libs/include/gsys/gsys_MaterialBind.h	0	1	0
 libs/include/gsys/gsys_ModelActorInfo.h	3	0	0
 libs/include/gsys/gsys_ModelGroup.h	6	0	0
 libs/include/gsys/gsys_ModelItems.h	3	1	0
 libs/include/gsys/gsys_ModelResource.h	10	0	0
 libs/include/gsys/gsys_ModelShaderSet.h	6	1	0
-libs/include/gsys/gsys_ModelUnit.h	23	3	4
+libs/include/gsys/gsys_ModelUnit.h	22	3	4
 libs/include/gsys/gsys_NoiseTexture.h	3	0	1
 libs/include/gsys/gsys_PipelineListener.h	0	1	1
 libs/include/gsys/gsys_PointerRing.h	0	0	1
@@ -392,7 +392,7 @@ libs/src/gsys/gsys_LocalShadowLightCreate.cpp	0	2	0
 libs/src/gsys/gsys_LocalShadowMap.cpp	6	1	0
 libs/src/gsys/gsys_LocalShadowResolve.cpp	6	3	13
 libs/src/gsys/gsys_MapFrame.cpp	0	1	6
-libs/src/gsys/gsys_MaterialBind.cpp	1	2	0
+libs/src/gsys/gsys_MaterialBind.cpp	0	2	0
 libs/src/gsys/gsys_ModelGroup.cpp	2	0	0
 libs/src/gsys/gsys_ModelGroupMaterials.cpp	4	0	0
 libs/src/gsys/gsys_ModelGroupNodes.cpp	4	0	0

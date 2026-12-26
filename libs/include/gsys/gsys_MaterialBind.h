@@ -1,6 +1,7 @@
 #pragma once
 
 #include "engine/engine_Boundary.h"
+#include "engine/engine_Calls.h"
 #include "gsys/gsys_JobRecord.h"
 #include "gsys/gsys_ModelUnit.h"
 
@@ -29,14 +30,20 @@ struct UniformLocations {
     u32 shape = 0;           // +0x20
     u32 shapeBefore = 0;     // +0x24
     u32 set[4] = {};         // +0x28: DrawBlockSet::pUniforms
+
+    bool operator==(const UniformLocations&) const = default;
 };
+static_assert(sizeof(UniformLocations) == 0x38);
 struct StorageLocations {
     u32 table = 0;           // +0x00
-    u32 reserved04 = 0;
+    u32 debugLog = 0;        // +0x04
     u32 set[8] = {};         // +0x08: DrawBlockSet::pStorages
     u32 pass[2] = {};        // +0x28
     u32 meshIndices = 0;     // +0x30
+
+    bool operator==(const StorageLocations&) const = default;
 };
+static_assert(sizeof(StorageLocations) == 0x34);
 struct TextureLocations {
     static constexpr s32 Count = 30;   // a pass's textures
 
@@ -45,43 +52,85 @@ struct TextureLocations {
     u32 locations[Count] = {};            // +0x08
     u32 materialA = 0;                    // +0x80
     u32 materialB = 0;                    // +0x84
+
+    bool operator==(const TextureLocations&) const = default;
 };
 static_assert(NN_OFFSETOF(TextureLocations, materialA) == 0x80);
+static_assert(sizeof(TextureLocations) == 0x88);
+
+/// The engine's own limits (gsys::s_VfxManagerConfig), copied to each program: the same in all
+struct ProgramLimits {
+    u32 table = 0;           // +0x00
+    s32 values[18] = {};     // +0x04
+
+    bool operator==(const ProgramLimits&) const = default;
+};
+static_assert(sizeof(ProgramLimits) == 0x4c);
+
+/// DrawProgram::flags
+enum class DrawProgramFlag : u16 {
+    None = 0,
+    OwnsUniforms = 1u << 0,      // the table was made for this program; else it is another's
+    OwnsStorages = 1u << 1,
+    OwnsTextures = 1u << 2,
+    OwnsLimits = 1u << 3,
+    VertexCode = 1u << 4,        // the stages it has binary code of
+    PixelCode = 1u << 5,
+    GeometryCode = 1u << 6,
+    SharedUniforms = 1u << 7,    // its blocks are at the locations most programs have them at
+    SharedStorages = 1u << 8,
+};
+NN_UTIL_ENUM_FLAGS(DrawProgramFlag)
 
 struct DrawProgram {
-    static constexpr u16 Flag_SharedUniforms = 1u << 7;
-    static constexpr u16 Flag_SharedStorages = 1u << 8;
-
     const UniformLocations* pUniforms = nullptr;   // +0x00
     const StorageLocations* pStorages = nullptr;   // +0x08
     const TextureLocations* pTextures = nullptr;   // +0x10
-    u64 reserved18 = 0;
+    const ProgramLimits* pLimits = nullptr;        // +0x18
     const nn::gfx::Program* pProgram = nullptr;    // +0x20
     nn::gfx::ProgramStageBit stages{};             // +0x28
     u32 reserved2c = 0;
-    u16 flags = 0;                                 // +0x30
+    DrawProgramFlag flags = DrawProgramFlag::None;   // +0x30
+
+    /// The tables of where the program binds what gsys names, each taken from the first of the others with the same
+    /// one, else made on the context's heap
+    GUEST_REPLACE() void SetupLocations(const nn::g3d::ResShaderProgram& program, const DrawProgram* const* ppOthers, s32 otherCount,
+                                        const SetupAllocContext& context);
+    /// What the program is made of: none while it is not made, and kept once it is set (f_8359f4a0)
+    void SetProgram(const nn::g3d::ResShaderProgram& program);
 };
 static_assert(NN_OFFSETOF(DrawProgram, flags) == 0x30);
+static_assert(sizeof(DrawProgram) == 0x38);
+
+/// A shading model's programs as they are drawn (nn::g3d::ResShadingModelData::pUserPtr; f_8017dd60 makes it)
+struct DrawProgramTable {
+    nn::os::MutexType mutex;     // +0x00: held while a program is chosen and set
+    DrawProgram** ppPrograms;    // +0x20: by the program's index
+};
+static_assert(NN_OFFSETOF(DrawProgramTable, ppPrograms) == 0x20);
 
 /// The textures of the material that a program reads
 struct ProgramTextures {
     struct Entry {
-        u32 location = 0;   // +0x00
-        u8 reserved04[0x0c] = {};
+        u32 location = agl::LocationWord::kNone;   // +0x00
+        u8 reserved04[4] = {};
+        const char* pName = engine::pUndefinedName;          // +0x08: the shading model's sampler
         u8 index = 0;       // +0x10: the material's sampler
         u8 reserved11[7] = {};
     };
-    struct Samplers {
-        u8 reserved00[0x90] = {};
-        const u64* pIds = nullptr;   // +0x90: the low half a sampler's id
-    };
+
+    /// The samplers of the shading model that the material names and the program reads
+    GUEST_REPLACE() void Setup(const MaterialRenderInfos* pMaterial, const nn::g3d::ResShadingModelData* pModel,
+                               const nn::g3d::ResShaderProgram* pProgram);
+    /// The same samplers at the same locations
+    bool IsSame(const ProgramTextures& other) const;
 
     /// An entry's texture of the material at its location: nothing when the material has no texture or view there,
     /// or the view's id or the sampler's is none
     GUEST_REPLACE() void BindMaterialTexture(agl::DrawHolder& holder, const Material& material,
                                                                      s32 entry) const;
 
-    const Samplers* pSamplers = nullptr;   // +0x000
+    const MaterialRenderInfos* pMaterial = nullptr;   // +0x000
     Entry entries[32];                     // +0x008
     u8 count = 0;                          // +0x308
 };
@@ -89,6 +138,7 @@ static_assert(sizeof(ProgramTextures::Entry) == 0x18);
 static_assert(NN_OFFSETOF(ProgramTextures::Entry, index) == 0x10);
 static_assert(NN_OFFSETOF(ProgramTextures, entries) == 0x008);
 static_assert(NN_OFFSETOF(ProgramTextures, count) == 0x308);
+static_assert(sizeof(ProgramTextures) == 0x310);
 
 /// The shape's program slot in the context's pass
 s32 GetProgramSlot(const JobContext& ctx, const SetupShapeItem& item);

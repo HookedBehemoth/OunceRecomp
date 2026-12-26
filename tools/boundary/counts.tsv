@@ -31,7 +31,7 @@ engine_p_use	engine	23
 engine_p_use	g3d	3
 engine_p_use	game	12
 engine_p_use	gfx	8
-engine_p_use	gsys	199
+engine_p_use	gsys	202
 engine_p_use	ounce	1
 engine_p_use	sead	3
 engine_p_use	tera	5
@@ -55,7 +55,7 @@ has_virtuals	engine	1
 has_virtuals	gsys	9
 hook	game	1
 hook	tera	1
-image_alias	image_symbols	613
+image_alias	image_symbols	615
 image_data	image_symbols	38
 image_fn	image_symbols	48
 is_engine_object	agl	2
@@ -69,7 +69,7 @@ replace	font	2
 replace	g3d	14
 replace	game	44
 replace	gfx	45
-replace	gsys	335
+replace	gsys	338
 replace	mem	5
 replace	sead	28
 replace	tera	33
@@ -107,7 +107,7 @@ virtual_is	sead	3
 virtual_unchecked	agl	5
 virtual_unchecked	engine	4
 virtual_unchecked	game	55
-virtual_unchecked	gsys	26
+virtual_unchecked	gsys	27
 virtual_unchecked	sead	2
 virtual_unchecked	tera	22
 wrap	game	5

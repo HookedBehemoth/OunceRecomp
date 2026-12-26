@@ -108,9 +108,40 @@ struct ModelResourceEndArg {
 
 // (the three classes' vtables are not labelled: their slots as gsys::ModelResource::Destruct calls them)
 
-/// An observer of a resource's end (the game's object; its second virtual is called)
+/// An option's name or choice
+struct ShapeOptionText {
+    const char* pText = nullptr;   // +0x00
+    u64 length = 0;                // +0x08
+};
+static_assert(sizeof(ShapeOptionText) == 0x10);
+
+/// Choices of a shading model's dynamic options, by name
+struct ShapeOptionList {
+    static constexpr s32 Max = 32;
+    const void* pVirtuals = nullptr;          // +0x000: engine::pShapeOptionListVirtuals
+    s32 count = 0;                            // +0x008
+    ShapeOptionText names[Max] = {};          // +0x010
+    ShapeOptionText choices[Max] = {};        // +0x210
+};
+static_assert(sizeof(ShapeOptionList) == 0x410);
+static_assert(NN_OFFSETOF(ShapeOptionList, choices) == 0x210);
+
+/// What the observer is told of a shape's pass slot before its program is chosen
+struct ShapeOptionArg {
+    ShapeOptionList* pOptions;                // +0x00: the choices it adds
+    ModelResourceModel* pModel;               // +0x08
+    const MaterialResource* pMaterial;        // +0x10
+    ShapeResource* pShape;                    // +0x18
+    s32 slot;                                 // +0x20
+    u32 reserved24;                           // +0x24: 1
+};
+static_assert(sizeof(ShapeOptionArg) == 0x28);
+
+/// An observer of a resource (the game's object)
 struct GUEST_CLASS() ModelResourceObserver {
     GUEST_VIRTUAL(0x8) void OnResourceEnd(const ModelResourceEndArg& arg);
+    /// (the classes seen leave it empty)
+    GUEST_VIRTUAL(0x10) void OnSlotOptions(ShapeOptionArg& arg);
 
     const void* pVtable;
 };
@@ -127,7 +158,9 @@ struct ModelUnit;
 /// One of the resource's model objects (0x430 bytes, one for each model of the file; its model's pUserPtr)
 struct ModelResourceModel : ModelResourceObject {
     ModelResource* pResource;              // +0x008: the resource it is of
-    u8 reserved010[0x38 - 0x10];
+    u8 reserved010[8];
+    MaterialResource* pMaterials;          // +0x018: by the material's index in the file
+    u8 reserved020[0x38 - 0x20];
     ModelAutoAnims autoAnims;              // +0x038: the animations its units play by themselves
     u8 reserved3d0[0x3f0 - 0x3d0];             // +0x3d0: its file's name first
     u32 blockPoolExtra;                    // +0x3f0: added to a unit's blocks' least pool size (meaning unknown)
@@ -135,6 +168,7 @@ struct ModelResourceModel : ModelResourceObject {
     nn::os::MutexType mutex;               // +0x3f8: its units' list's
     sead::OffsetList<ModelUnit> units;     // +0x418: the units made of it
 };
+static_assert(NN_OFFSETOF(ModelResourceModel, pMaterials) == 0x18);
 static_assert(NN_OFFSETOF(ModelResourceModel, autoAnims) == 0x38);
 static_assert(NN_OFFSETOF(ModelResourceModel, blockPoolExtra) == 0x3f0);
 static_assert(NN_OFFSETOF(ModelResourceModel, mutex) == 0x3f8);
@@ -179,7 +213,9 @@ struct ModelResource {
     u8 flags2ac;                           // +0x2ac: Flag_*
     u8 reserved2ad[0x2b8 - 0x2ad];
     nn::os::MutexType mutex;               // +0x2b8
-    u8 reserved2d8[0x2e0 - 0x2d8];
+    u8 reserved2d8[4];
+    u8 cacheCount;                         // +0x2dc: an entry's binding caches, one for each copy (ShapeResource::cacheCount)
+    u8 reserved2dd[3];
 
     /// The resource's end: taken out of the list, its textures given back to the texture
     /// manager, the listener told, its objects and memory ended
@@ -192,6 +228,7 @@ static_assert(NN_OFFSETOF(ModelResource, secondMemory) == 0x120);
 static_assert(NN_OFFSETOF(ModelResource, pUnk280Virtuals) == 0x280);
 static_assert(NN_OFFSETOF(ModelResource, flags2ac) == 0x2ac);
 static_assert(NN_OFFSETOF(ModelResource, mutex) == 0x2b8);
+static_assert(NN_OFFSETOF(ModelResource, cacheCount) == 0x2dc);
 static_assert(sizeof(ModelResource) == 0x2e0);
 
 // ---- the file's own (nn::g3d's ResFile, not ported) ----

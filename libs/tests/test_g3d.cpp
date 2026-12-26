@@ -1,4 +1,8 @@
 #include "gsys/gsys_MaterialBind.h"
+#include "gsys/gsys_ModelResource.h"
+#include "gsys/gsys_ModelShaderSet.h"
+#include "gsys/gsys_VfxDraw.h"
+#include "agl/agl_TextureTexels.h"
 #include "nn/g3d/g3d_MaterialObj.h"
 #include "nn/g3d/g3d_ResShaderProgram.h"
 #include "nn/g3d/g3d_ResShaderParam.h"
@@ -10,12 +14,24 @@
 #include "gpu_recorder.h"
 #include "test_harness.h"
 
+#include <cstdlib>
 #include <cstring>
 
 namespace nn::g3d {
 void ReleaseShapeHandle(s32*) {}
 }  // namespace nn::g3d
 
+// (what gsys::ShapeResource::SetupPrograms reads of the engine's)
+namespace gsys {
+const VfxManagerConfig s_VfxManagerConfig = {{8, 1, 8, 8}};
+}
+namespace agl {
+ScratchHeap* s_pScratchHeap = nullptr;
+}
+unsigned char engine::pSetupAllocContextVtable[1] = {};
+namespace sead {
+void* AlignedAlloc(s64 alignment, usize size) { return std::aligned_alloc(static_cast<usize>(alignment), (size + 15) / 16 * 16); }
+}
 
 namespace {
 
@@ -375,7 +391,7 @@ void TestShapeBlock() {
 template <s32 Count>
 struct TestDic {
     alignas(8) u8 storage[sizeof(nn::util::ResDic) + sizeof(nn::util::ResDic::Entry) * Count] = {};
-    alignas(8) u8 keys[Count][16] = {};
+    alignas(8) u8 keys[Count][32] = {};
 
     explicit TestDic(const char* const (&names)[Count]) {
         nn::util::ResDic& dic = Get();
@@ -506,6 +522,113 @@ void TestShapeVertexInput() {
     program.Destroy();
 }
 
+/// The options choose each pass slot's program; the slots of one program share its entry, equal tables and textures are one
+void TestShapePrograms() {
+    using nn::g3d::ResShadingModelData;
+    TestDic<2> optionNames({"gsys_assign_type", "gsys_weight"});
+    TestDic<2> assignChoices({"gsys_assign_material", "gsys_assign_zonly"});
+    TestDic<3> weightChoices({"0", "1", "2"});
+    nn::g3d::ResShaderOption options[2] = {};
+    options[0].pChoices = &assignChoices.Get(), options[0].mask = 0x3;
+    options[1].pChoices = &weightChoices.Get(), options[1].mask = 0xf0, options[1].shift = 4;
+    TestDic<2> samplerNames({"_a0", "gsys_depth_buffer"});
+    TestDic<2> uniformNames({"gsys_context", "gsys_material"});
+    const u8 stageColumns[3] = {0, ResShadingModelData::NoColumn, 1};   // vertex, geometry, pixel
+    const u32 keys[] = {0x10, 0x11};
+    const u32 samplerSlots[] = {~0u, 3, ~0u, 5};
+    const u32 uniformSlots[] = {1, 1, ~0u, 8};
+    const u32 otherUniformSlots[] = {1, 1, ~0u, 7};
+
+    nn::gfx::Program native[2];
+    nn::gfx::Shader shaders[2];
+    nn::gfx::ResShaderProgram codes[2] = {};
+    nn::gfx::ResShaderVariation variations[2] = {};
+    nn::g3d::ResShaderProgram programs[2] = {};
+    ResShadingModelData model = {};
+    model.pDynamicOptions = options, model.pDynamicOptionDic = &optionNames.Get(), model.dynamicOptionCount = 2;
+    model.pSamplerDic = &samplerNames.Get(), model.samplerCount = 2, model.pUniformBlockDic = &uniformNames.Get();
+    model.pPrograms = programs, model.programCount = 2, model.pKeyTable = keys, model.dynamicKeyLength = 1;
+    model.pStageColumns = stageColumns, model.stageCount = 3, model.rowSize = 2;
+    for (s32 i = 0; i < 2; ++i) {
+        shaders[i].SetProgram(&native[i], nn::gfx::ShaderStageBit_Vertex | nn::gfx::ShaderStageBit_Pixel);
+        codes[i].pShader = &shaders[i], variations[i].pPrograms[2] = &codes[i];
+        programs[i].pVariation = &variations[i], programs[i].pModel = &model;
+        programs[i].flags = nn::g3d::ResShaderProgramFlag::Made | nn::g3d::ResShaderProgramFlag::Binary;
+        programs[i].pSamplerSlots = samplerSlots, programs[i].pUniformBlockSlots = i == 0 ? uniformSlots : otherUniformSlots;
+    }
+
+    gsys::DrawProgram draws[3];
+    const gsys::DrawProgram* others[] = {&draws[0], &draws[1]};
+    using enum gsys::DrawProgramFlag;
+    draws[0].SetupLocations(programs[0], nullptr, 0, {});
+    NN_TEST_CHECK(draws[0].pUniforms->view == 0xff01ff01u && draws[0].pUniforms->material == 0xff08ffffu && draws[0].pUniforms->env == ~0u);
+    NN_TEST_CHECK(draws[0].pTextures->mask == 1u << 19 && draws[0].pTextures->locations[19] == 0xff05ffffu);
+    NN_TEST_CHECK(draws[0].flags == (OwnsUniforms | OwnsStorages | OwnsTextures | OwnsLimits | SharedUniforms));   // (no storage block: not shared)
+    draws[1].SetupLocations(programs[1], others, 1, {});
+    NN_TEST_CHECK(draws[1].flags == OwnsUniforms && draws[1].pTextures == draws[0].pTextures && draws[1].pStorages == draws[0].pStorages);
+    NN_TEST_CHECK(draws[1].pUniforms->table != draws[0].pUniforms->table && draws[1].pUniforms->material == 0xff07ffffu);
+    draws[2].SetupLocations(programs[1], others, 2, {});
+    NN_TEST_CHECK(draws[2].flags == None && draws[2].pUniforms == draws[1].pUniforms);
+
+    gsys::DrawProgram* drawPointers[] = {&draws[0], &draws[1]};
+    gsys::DrawProgramTable table = {};
+    nn::os::InitializeMutex(&table.mutex, false, 0);
+    table.ppPrograms = drawPointers;
+    model.pUserPtr = &table;
+
+    nn::g3d::ShadingModelObj object = {.pModel = &model, .range = {keys, keys + 2}};
+    u32 dynamicKey[1] = {}, uniformKey[1] = {}, programKey[1] = {~0u};
+    static gsys::ModelShaderSet s_Set{};
+    s_Set.buffers.pShadingModel = &model;
+    s_Set.selector = {&object, dynamicKey, uniformKey, programKey, nullptr};
+    gsys::ModelShaderSet* sets[] = {&s_Set};
+
+    TestDic<1> namedSamplers({"_a0"});
+    TestDic<2> materialSamplers({"normal", "albedo"});
+    const nn::util::ResString* samplerTexts[] = {materialSamplers.GetKey(1)};
+    const gsys::ShadingInfo info = {.pSamplerDic = &namedSamplers.Get()};
+    const gsys::MaterialShadingData shading = {.pInfo = &info, .ppSamplerNames = samplerTexts};
+    gsys::MaterialRenderInfos file = {};
+    file.pShadingData = &shading, file.pSamplerDic = &materialSamplers.Get();
+    gsys::MaterialResource material{};
+    material.pRenderInfos = &file, material.ppShadingModels = sets, material.shadingModelCount = 1;
+    material.passes[0] = {.assignType = 0, .firstSet = 0};
+    material.passes[1] = {.assignType = 1, .firstSet = 0};
+    material.passes[2] = {.assignType = 0, .firstSet = 0};
+    material.passes[3] = {.assignType = 2, .firstSet = 0};   // (a choice the model has not: the default's program)
+
+    alignas(8) static u8 s_Resource[sizeof(gsys::ModelResource)] = {};
+    alignas(8) static u8 s_Model[sizeof(gsys::ModelResourceModel)] = {};
+    auto* pResource = reinterpret_cast<gsys::ModelResource*>(s_Resource);
+    auto* pModel = reinterpret_cast<gsys::ModelResourceModel*>(s_Model);
+    pResource->cacheCount = 2, pModel->pResource = pResource, pModel->pMaterials = &material;
+
+    const gsys::LodMesh mesh = {};
+    const nn::g3d::ResVertex vertex = {};
+    nn::g3d::ResShape shapeFile = {};
+    shapeFile.pMeshArray = &mesh, shapeFile.pVertex = &vertex, shapeFile.vertexSkinCount = 1;
+    static gsys::ShapeResource s_Shape{};
+    gsys::ShapeVertexInput* inputs[4] = {};
+    s_Shape.pFile = &shapeFile, s_Shape.ppVertexInputs = inputs, s_Shape.vertexInputLimit = 4;
+    s_Shape.SetupPrograms(pModel, gsys::ShapeListFlag::None, {});
+
+    const auto& slots = s_Shape.slots;
+    NN_TEST_CHECK(slots[0].pProgram == &programs[0] && slots[0].pProgramObject == &draws[0] && slots[0].shaderSet == 0);
+    NN_TEST_CHECK(slots[1].pProgram == &programs[1] && slots[1].owner == 1 && slots[1].cacheListOffset == 2);
+    NN_TEST_CHECK(slots[2].pProgram == &programs[0] && slots[2].owner == 0 && slots[3].owner == 0 && slots[4].pProgram == nullptr);
+    NN_TEST_CHECK(draws[0].pProgram == &native[0] && draws[0].stages != nn::gfx::ProgramStageBit{});
+    NN_TEST_CHECK(s_Shape.slotEntries[1] == 1 && s_Shape.slotEntries[2] == 0 && s_Shape.slotEntries[4] == -1);
+    NN_TEST_CHECK(s_Shape.entryCount == 2 && s_Shape.cacheCount == 2 && s_Shape.cacheCommandSize == 4 && s_Shape.passTextures == 1u << 19);
+    const auto& textures = *static_cast<const gsys::ProgramTextures*>(slots[0].pTextures);
+    NN_TEST_CHECK(textures.count == 1 && textures.entries[0].index == 1 && textures.entries[0].location == 0xff03ffffu);
+    NN_TEST_CHECK(slots[1].pTextures == &textures && slots[1].flags == gsys::ShapeSlotFlag::None && slots[0].flags == gsys::ShapeSlotFlag::OwnsTextures);
+    NN_TEST_CHECK(s_Shape.vertexInputCount == 1 && inputs[0] == s_Shape.pVertexInputMemory && inputs[0]->attributeLimit == 0);
+
+    s_Shape.SetupPrograms(pModel, gsys::ShapeListFlag::NoLodLists, {});   // (every slot its own entry)
+    NN_TEST_CHECK(slots[2].owner == 2 && s_Shape.entryCount == 4 && s_Shape.cacheCommandSize == 0 && slots[2].pTextures == &textures);
+    NN_TEST_CHECK(inputs[0] == s_Shape.pVertexInputMemory && s_Shape.listFlags == gsys::ShapeListFlag::None);
+}
+
 }  // namespace
 
 int main() {
@@ -517,5 +640,6 @@ int main() {
     TestShapeBlock();
     TestShaderSelector();
     TestShapeVertexInput();
+    TestShapePrograms();
     return nn::test::g_Failures == 0 ? 0 : 1;
 }

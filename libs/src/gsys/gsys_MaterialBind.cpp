@@ -137,7 +137,7 @@ void BindMaterialBlock(NvnCommandBufferObject* pCmd, const ModelUnit& unit, u16 
 
 /// Returns whether the program's table of uniform locations is another one than the last program's
 bool BindPassUniforms(JobContext& ctx, const DrawProgram& program) {
-    const bool shared = (program.flags & DrawProgram::Flag_SharedUniforms) != 0;
+    const bool shared = NN_UTIL_HAS_ANY(program.flags, DrawProgramFlag::SharedUniforms);
     if (shared && NN_UTIL_HAS_ANY(ctx.flags, JobContextFlag::SharedUniforms)) return false;
 
     const bool changed = Change(ctx.uniformTable, program.pUniforms->table);
@@ -171,7 +171,7 @@ bool BindPassUniforms(JobContext& ctx, const DrawProgram& program) {
 }
 
 void BindPassStorages(JobContext& ctx, const DrawProgram& program, bool uniformsChanged) {
-    const bool shared = (program.flags & DrawProgram::Flag_SharedStorages) != 0;
+    const bool shared = NN_UTIL_HAS_ANY(program.flags, DrawProgramFlag::SharedStorages);
     bool tableChanged = false;
     if (!shared || !NN_UTIL_HAS_ANY(ctx.flags, JobContextFlag::SharedStorages)) {
         const auto& sharedLocations = s_SharedLocations;
@@ -340,7 +340,7 @@ void BindShapeInputs(const ShapeResource& shape, NvnCommandBufferObject* pCmd, s
 
     const u32 object = program.pUniforms->object;
     if (object != agl::LocationWord::kNone) {
-        const auto* pObject = reinterpret_cast<const SlotObject*>(programSlot.unk00);
+        const auto* pObject = reinterpret_cast<const SlotObject*>(programSlot.pShaderBuffers);
         if (pObject != nullptr && pObject->hasBlock == 1) {
             agl::BindUniformRange(pCmd, object, GetBufferAddress(*pObject->pBuffer), pObject->GetBlockSize());
         } else {
@@ -362,7 +362,7 @@ void BindMaterialTextures(const SetupShapeItem& item, agl::DrawHolder& holder, c
     for (s32 i = 0; i < textures.count; ++i) {
         if (overridden) {
             const ProgramTextures::Entry& entry = textures.entries[i];
-            const u16 samplerId = static_cast<u16>(textures.pSamplers->pIds[entry.index]);
+            const u16 samplerId = static_cast<u16>(textures.pMaterial->pSamplerIds[entry.index]);
             agl::BindTextureIds(holder.pCommands, entry.location, agl::s_pPrimitiveTextures->pMaterialTextures[kSystemTexture]->viewId, samplerId);
             continue;
         }
@@ -435,7 +435,7 @@ void ProgramTextures::BindMaterialTexture(agl::DrawHolder& holder, const Materia
     const MaterialTextureEntry* pTexture = material.ppTextures[texture.index];
     if (pTexture == nullptr || pTexture->pView == nullptr) return;
     agl::BindTextureIds(holder.pCommands, texture.location, pTexture->pView->id,
-                        static_cast<u16>(pSamplers->pIds[texture.index]));
+                        static_cast<u16>(pMaterial->pSamplerIds[texture.index]));
 }
 
 void BindItemBlocks(const SetupShapeItem& item, agl::DrawHolder& holder, const void* pProgramObject, u32 view) {

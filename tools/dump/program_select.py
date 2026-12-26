@@ -4,7 +4,7 @@
     work/venv/bin/python -I tools/dump/program_select.py check [--romfs DIR] [--jobs 8]
 
 The rules are docs/graphics/program-selection.md (gsys model_material_static_key_build 0x80451460,
-shape_material_list_driver 0x80443000, g3d's key search):
+gsys::ShapeResource::SetupPrograms 0x80443000, g3d's key search):
 - static key: every static option's default, then the material's options by name (unknown names / values ignored), then
   five gsys options from the render infos (RULES);
 - dynamic key: gsys_weight = the shape's skin weight count, gsys_assign_type = the pass slot's type after the fallback

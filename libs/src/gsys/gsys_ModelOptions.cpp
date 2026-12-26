@@ -5,6 +5,7 @@
 #include <string>
 
 #include "gsys/gsys_ModelItems.h"
+#include "gsys/gsys_ModelShaderSet.h"
 #include "sead/sead_StringUtil.h"
 
 namespace gsys {
@@ -351,11 +352,11 @@ const char* FindMaterialChoice(const MaterialShadingData& data, const MaterialOp
 /// The default of the first shading model with the option
 const char* FindDefaultChoice(const MaterialResource& material, const MaterialOptionName& name) {
     for (u32 i = 0; i < material.shadingModelCount; ++i) {
-        const ShadingModelFile& file = *material.ppShadingModels[i]->pFile;
-        if (file.pOptionDic == nullptr) continue;
-        const s32 index = file.pOptionDic->FindIndex(name.pText, name.length);
+        const nn::g3d::ResShadingModelData& file = *material.ppShadingModels[i]->buffers.pShadingModel;
+        if (file.pStaticOptionDic == nullptr) continue;
+        const s32 index = file.pStaticOptionDic->FindIndex(name.pText, name.length);
         if (index == nn::util::ResDic::Npos) continue;
-        const ShadingOption& option = file.pOptions[index];
+        const ShadingOption& option = file.pStaticOptions[index];
         // (the dictionary's first entry is its root)
         return option.pChoices ? option.pChoices->entries[option.defaultChoice + 1].pKey->text : nullptr;
     }

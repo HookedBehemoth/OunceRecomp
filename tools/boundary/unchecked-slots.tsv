@@ -86,6 +86,7 @@ gsys::ModelInstanceListener::OnUnitMade	0x90	gsys::InitModelUnit+0x9e4
 gsys::ModelMaterialListener::OnMaterialChanged	0x18	gsys::ModelUnit::SetupMaterialOwn+0x170
 gsys::ModelResourceObject::Destruct	0x0	gsys::ModelResource::Destruct+0x120
 gsys::ModelResourceObserver::OnResourceEnd	0x8	gsys::ModelResource::Destruct+0x1b0
+gsys::ModelResourceObserver::OnSlotOptions	0x10	gsys::ShapeResource::SetupPrograms+0x4c8
 gsys::NamedFlagObject::GetReadyCount	0x20	gsys::VfxGsysState::UpdateViewBlock+0xb8c
 gsys::ResourceReleaseFilter::Accepts	0x20	game::InitActorModelGroup+0xc2c
 gsys::ViewBlockOwnerBase::Cast	0x58	gsys::ViewBlockShapeItem::WriteViewBlocks+0x80	# compared with the default first

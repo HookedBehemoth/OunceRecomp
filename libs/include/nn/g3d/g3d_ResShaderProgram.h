@@ -64,12 +64,18 @@ struct ResShadingModelData {
     static constexpr u8 NoColumn = 0xff;
     static constexpr s32 NoProgram = -1;
 
-    u8 reserved00[0x18] = {};                              // +0x00
+    u8 reserved00[8] = {};                                 // +0x00
+    const ResShaderOption* pStaticOptions = nullptr;       // +0x08
+    const nn::util::ResDic* pStaticOptionDic = nullptr;    // +0x10
     const ResShaderOption* pDynamicOptions = nullptr;      // +0x18
-    u8 reserved20[8] = {};                                 // +0x20
+    const nn::util::ResDic* pDynamicOptionDic = nullptr;   // +0x20: null without dynamic options
     const ResShaderAttribute* pAttributes = nullptr;       // +0x28
     const nn::util::ResDic* pAttributeDic = nullptr;       // +0x30
-    u8 reserved38[0x40] = {};                              // +0x38
+    u8 reserved38[8] = {};                                 // +0x38
+    const nn::util::ResDic* pSamplerDic = nullptr;         // +0x40
+    u8 reserved48[0x18] = {};                              // +0x48
+    const nn::util::ResDic* pUniformBlockDic = nullptr;    // +0x60
+    u8 reserved68[0x10] = {};                              // +0x68
     const nn::util::ResDic* pStorageBlockDic = nullptr;    // +0x78
     u8 reserved80[8] = {};                                 // +0x80
     ResShaderProgram* pPrograms = nullptr;                 // +0x88
@@ -80,13 +86,16 @@ struct ResShadingModelData {
     nn::os::MutexType* pMutex = nullptr;                   // +0xb0: held while a program is made; null: none
     const u8* pStageColumns = nullptr;                     // +0xb8: a stage's column in a block's row, or NoColumn
     u8 stageCount = 0;                                     // +0xc0
-    u8 reservedc1[0x25] = {};                              // +0xc1
+    u8 reservedc1[7] = {};                                 // +0xc1
+    void* pUserPtr = nullptr;                              // +0xc8: gsys's: the programs as they are drawn (DrawProgramTable), or null
+    u8 reservedd0[0x16] = {};                              // +0xd0
     u16 dynamicOptionCount = 0;                            // +0xe6
     u16 programCount = 0;                                  // +0xe8
     u8 staticKeyLength = 0;                                // +0xea: in words
     u8 dynamicKeyLength = 0;                               // +0xeb
     u8 attributeCount = 0;                                 // +0xec
-    u8 reserveded[0x0c] = {};                              // +0xed
+    u8 samplerCount = 0;                                   // +0xed
+    u8 reservedee[0x0b] = {};                              // +0xee
     u8 ownStageColumns[6] = {};                            // +0xf9: for pStageColumns, in a file that has none
     u8 rowSize = 0;                                        // +0xff: the slots of a block
 
@@ -103,7 +112,10 @@ struct ResShadingModelData {
 static_assert(sizeof(ResShadingModelData) == 0x100);
 static_assert(NN_OFFSETOF(ResShadingModelData, pDynamicOptions) == 0x18);
 static_assert(NN_OFFSETOF(ResShadingModelData, pAttributes) == 0x28);
+static_assert(NN_OFFSETOF(ResShadingModelData, pSamplerDic) == 0x40);
+static_assert(NN_OFFSETOF(ResShadingModelData, pUniformBlockDic) == 0x60);
 static_assert(NN_OFFSETOF(ResShadingModelData, pStorageBlockDic) == 0x78);
+static_assert(NN_OFFSETOF(ResShadingModelData, pUserPtr) == 0xc8);
 static_assert(NN_OFFSETOF(ResShadingModelData, pPrograms) == 0x88);
 static_assert(NN_OFFSETOF(ResShadingModelData, pShaderFile) == 0xa8);
 static_assert(NN_OFFSETOF(ResShadingModelData, pStageColumns) == 0xb8);
@@ -125,16 +137,22 @@ NN_UTIL_ENUM_FLAGS(ResShaderProgramFlag)
 
 /// A program of a shader file
 struct ResShaderProgram {
-    u8 reserved00[0x18] = {};                      // +0x00
-    const u32* pStorageBlockSlots = nullptr;       // +0x18: a row of slots per block, -1 for none
+    const u32* pSamplerSlots = nullptr;            // +0x00: a row of slots per sampler, -1 for none
+    u8 reserved08[8] = {};                         // +0x08
+    const u32* pUniformBlockSlots = nullptr;       // +0x10: ... per block
+    const u32* pStorageBlockSlots = nullptr;       // +0x18
     const nn::gfx::ResShaderVariation* pVariation = nullptr;   // +0x20: its code
     ResShadingModelData* pModel = nullptr;         // +0x28
     u32 attributeBits = 0;                         // +0x30: the shading model's attributes that it reads
     ResShaderProgramFlag flags = ResShaderProgramFlag::None;   // +0x34
     u8 reserved36[0x40 - 0x36] = {};               // +0x36
 
-    /// The storage block's location (agl::LocationWord): the mesh stages' slots in a mesh program (f_801805a0)
+    /// A location (agl::LocationWord): the mesh stages' slots in a mesh program (f_801803a0, f_801805a0)
+    u32 FindSamplerLocation(const char* pName, u32 length) const;
+    u32 FindUniformBlockLocation(const char* pName, u32 length) const;
     u32 FindStorageBlockLocation(const char* pName, u32 length) const;
+    /// What it was made of its code; null: it is not made (f_80444a90)
+    const nn::gfx::Shader* GetShader() const;
     /// Makes it unless it is made (f_814f1f50)
     void Update(const nn::gfx::Device* pDevice);
     /// Whether its code can be made a program here: made and ended again (f_814f14c0)

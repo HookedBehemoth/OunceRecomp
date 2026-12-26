@@ -24,24 +24,22 @@ bool MakeShader(const nn::gfx::Device* pDevice, const nn::gfx::ResShaderProgram*
     return pProgram != nullptr && nn::gfx::InitializeShader(pProgram->pShader, pDevice, pProgram) == 0;
 }
 
-}  // namespace
-
-u32 ResShaderProgram::FindStorageBlockLocation(const char* pName, u32 length) const {
+u32 FindLocation(const ResShadingModelData& model, const nn::util::ResDic* pDic, const u32* pSlots, const char* pName, u32 length) {
     namespace LocationWord = agl::LocationWord;
-    if (pModel->pStorageBlockDic == nullptr) return LocationWord::kNone;
-    const s32 block = pModel->pStorageBlockDic->FindIndex(pName, length);
-    if (block == nn::util::ResDic::Npos) return LocationWord::kNone;
+    if (pDic == nullptr) return LocationWord::kNone;
+    const s32 index = pDic->FindIndex(pName, length);
+    if (index == nn::util::ResDic::Npos) return LocationWord::kNone;
 
-    const u32* pRow = pStorageBlockSlots + block * pModel->rowSize;
+    const u32* pRow = pSlots + index * model.rowSize;
     const auto getSlot = [&](s32 stage) {
-        const u8 column = pModel->pStageColumns[stage];
+        const u8 column = model.pStageColumns[stage];
         return column == ResShadingModelData::NoColumn ? NoSlot : pRow[column];
     };
     u32 slot0 = getSlot(0);
     u32 slot1 = getSlot(1);
     const u32 slot2 = getSlot(2);
     agl::LocationMode mode = agl::LocationMode::kGraphics;
-    if (pModel->stageCount > MeshStage) {
+    if (model.stageCount > MeshStage) {
         const u32 task = getSlot(TaskStage);
         const u32 mesh = getSlot(MeshStage);
         if (task != NoSlot || mesh != NoSlot) {
@@ -52,6 +50,28 @@ u32 ResShaderProgram::FindStorageBlockLocation(const char* pName, u32 length) co
     }
     return (slot0 & SlotMask) | (slot1 & SlotMask) << LocationWord::kSlot1Shift |
            (slot2 & SlotMask) << LocationWord::kSlot2Shift | static_cast<u32>(mode) << LocationWord::kModeShift;
+}
+
+}  // namespace
+
+u32 ResShaderProgram::FindSamplerLocation(const char* pName, u32 length) const {
+    return FindLocation(*pModel, pModel->pSamplerDic, pSamplerSlots, pName, length);
+}
+
+u32 ResShaderProgram::FindUniformBlockLocation(const char* pName, u32 length) const {
+    return FindLocation(*pModel, pModel->pUniformBlockDic, pUniformBlockSlots, pName, length);
+}
+
+u32 ResShaderProgram::FindStorageBlockLocation(const char* pName, u32 length) const {
+    return FindLocation(*pModel, pModel->pStorageBlockDic, pStorageBlockSlots, pName, length);
+}
+
+const nn::gfx::Shader* ResShaderProgram::GetShader() const {
+    using enum ResShaderProgramFlag;
+    if (NN_UTIL_HAS_ANY(flags, Binary)) return pVariation->pPrograms[BinaryProgram]->pShader;
+    if (NN_UTIL_HAS_ANY(flags, Intermediate)) return pVariation->pPrograms[IntermediateProgram]->pShader;
+    if (NN_UTIL_HAS_ANY(flags, Source)) return pVariation->pPrograms[SourceProgram]->pShader;
+    return nullptr;
 }
 
 void ResShaderOption::WriteDynamicKey(u32* pKey, s32 choice) const {

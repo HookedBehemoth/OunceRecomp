@@ -18,8 +18,6 @@ namespace gsys {
 
 namespace {
 
-constexpr u64 kProgramTexturesSize = 0x310;   // (a slot's textures, as the game deletes them)
-
 /// The program's object block and mesh indices are bound at the same locations as the other's
 bool BindsLike(const DrawProgram& program, const DrawProgram& other) {
     return program.pUniforms->object == other.pUniforms->object &&
@@ -61,7 +59,7 @@ void ShapeResource::Destruct() {
     for (s32 slot = 0; slot < ShapeProgramSlots; ++slot) {
         const ShapeProgramSlot& programSlot = slots[slot];
         if (NN_UTIL_HAS_ANY(programSlot.flags, ShapeSlotFlag::OwnsTextures) && programSlot.pTextures != nullptr) {
-            engine::heap_delete(const_cast<void*>(programSlot.pTextures), kProgramTexturesSize);
+            engine::heap_delete(const_cast<void*>(programSlot.pTextures), sizeof(ProgramTextures));
         }
         if (programSlot.vertexListOwner == slot && programSlot.pVertexList != nullptr) {
             programSlot.pVertexList->recorded.Reset();
@@ -119,7 +117,6 @@ void ShapeResource::PreparePrograms() const {
 }
 
 void ShapeResource::SetupVertexLists(const ShapeSetupArg& arg) {
-    PreparePrograms();   // (wherever the game chooses a shape's programs it calls this next)
     u32 recordedCount = 0;
     u32 ownerCount = 0;
     for (s32 slot = 0; slot < ShapeProgramSlots; ++slot) {
@@ -147,13 +144,7 @@ void ShapeResource::SetupVertexLists(const ShapeSetupArg& arg) {
         if (slot != NoVertexListSlot) {
             ++ownerCount;
             if (programSlot.pVertexList == nullptr) {
-                constexpr usize kSize = sizeof(agl::lyr::OwnControlList);
-                constexpr s32 kAlignment = 8;
-                // (the heap manager's heap unchecked: the game calls its tryAlloc and uses what it gives)
-                void* pMemory = sead::s_pHeapMgr == nullptr
-                                    ? sead::AlignedAlloc(kAlignment, kSize)
-                                    : (arg.pHeap != nullptr ? arg.pHeap : sead::GetCurrentHeap())->TryAlloc(kSize, kAlignment);
-                auto* pList = new (pMemory) agl::lyr::OwnControlList;
+                auto* pList = new (agl::detail::AllocHeapMemory(arg.pHeap, sizeof(agl::lyr::OwnControlList), 8)) agl::lyr::OwnControlList;
                 programSlot.pVertexList = pList;
                 // (the shape's name: past the length of the file's string)
                 pList->pName = static_cast<const char*>(pFile->pName) + 2;

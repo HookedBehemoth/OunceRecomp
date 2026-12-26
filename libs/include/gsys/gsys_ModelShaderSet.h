@@ -16,9 +16,17 @@ enum class ModelShaderBuffersFlag : u8 {
 };
 NN_UTIL_ENUM_FLAGS(ModelShaderBuffersFlag)
 
+/// How the set's shape is drawn as meshlets (ModelShaderSet::meshletProcess)
+enum class MeshletProcess : u32 {
+    None = 0,
+    Passthrough = 1,
+    NoOption = 2,   // meshlets, but the option gsys_meshlet_process_type is left at its default
+    UsePrepass = 3,
+};
+
 /// The set's buffers (at +0x08 of the set; f_81545ae0 and f_8155f4d0 end such buffers too)
 struct ModelShaderBuffers {
-    void* pShadingModel = nullptr;         // +0x00: the shading-model object
+    const nn::g3d::ResShadingModelData* pShadingModel = nullptr;   // +0x00
     ModelShaderBuffersFlag flags = ModelShaderBuffersFlag::None;  // +0x08
     u8 reserved09[0x30 - 0x09] = {};
     void* pUnk30 = nullptr;                // +0x30
@@ -48,8 +56,8 @@ struct ModelShaderSet {
     u8 reserved228 = 0;
     u8 reserved229 = 0;
     u16 reserved22a = 0;
-    u8 reserved22c[4] = {};
-    u8 index = 0;                          // +0x230: its place in the material's list
+    MeshletProcess meshletProcess = MeshletProcess::None;   // +0x22c
+    u8 index = 0;                          // +0x230: the vertex input it takes, among the shape's
     u8 reserved231[7] = {};
 
     /// The set's end: its buffers finalized when made and +0x88 is there, the memory of +0x88 and +0xb8 deleted, the
@@ -59,6 +67,7 @@ struct ModelShaderSet {
 static_assert(NN_OFFSETOF(ModelShaderSet, pUnk088) == 0x88);
 static_assert(NN_OFFSETOF(ModelShaderSet, selector) == 0x90);
 static_assert(NN_OFFSETOF(ModelShaderSet, memory) == 0xc8);
+static_assert(NN_OFFSETOF(ModelShaderSet, meshletProcess) == 0x22c);
 static_assert(NN_OFFSETOF(ModelShaderSet, index) == 0x230);
 static_assert(sizeof(ModelShaderSet) == 0x238);
 

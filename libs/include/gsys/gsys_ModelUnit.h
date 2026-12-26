@@ -16,6 +16,7 @@
 #include "sead/sead_BoundBox.h"
 #include "sead/sead_Buffer.h"
 #include "sead/sead_Heap.h"
+#include "sead/sead_SafeString.h"
 #include "nn/util/util_EnumFlags.h"
 
 namespace game::gfx {
@@ -120,7 +121,7 @@ struct ShadingInfo {
     u8 reserved20[8] = {};                             // +0x20
     const nn::util::ResDic* pParamDic = nullptr;       // +0x28: the parameters, in the order of MaterialParamTable
     const nn::util::ResDic* pAttributeDic = nullptr;   // +0x30: the vertex attributes the shape gives the shading model
-    u8 reserved38[8] = {};                             // +0x38
+    const nn::util::ResDic* pSamplerDic = nullptr;     // +0x38: the samplers the material gives it
     const nn::util::ResDic* pOptionDic = nullptr;      // +0x40
 };
 static_assert(NN_OFFSETOF(ShadingInfo, pParamDic) == 0x28);
@@ -131,16 +132,18 @@ static_assert(NN_OFFSETOF(ShadingInfo, pOptionDic) == 0x40);
 struct MaterialShadingData {
     static constexpr u16 NoChoice = 0xffff;
     static constexpr u8 NoAttribute = 0xff;
+    static constexpr u8 NoSampler = 0xff;
     const ShadingInfo* pInfo = nullptr;                // +0x00
     const nn::util::ResString* const* ppAttributeNames = nullptr;   // +0x08: the shape's names of pAttributeDic's
     const u8* pAttributeIndices = nullptr;             // +0x10: an attribute's name, or NoAttribute; null: in order
-    u8 reserved18[0x10] = {};                          // +0x18
+    const nn::util::ResString* const* ppSamplerNames = nullptr;   // +0x18: the material's names of pSamplerDic's
+    const u8* pSamplerIndices = nullptr;               // +0x20: a sampler's name, or NoSampler; null: in order
     const u32* pSwitches = nullptr;                    // +0x28: a bit per switch
     const nn::util::ResString* const* ppTexts = nullptr;   // +0x30
     const u16* pIndices = nullptr;                     // +0x38: an option's choice, or NoChoice; null: in order
     u8 reserved40[4] = {};                             // +0x40
     u8 firstAttribute = 0;                             // +0x44: of the attributes in pAttributeIndices
-    u8 reserved45 = 0;                                 // +0x45
+    u8 firstSampler = 0;                               // +0x45: of the samplers in pSamplerIndices
     u16 switchCount = 0;                               // +0x46
     u16 firstIndex = 0;                                // +0x48: of the options in pIndices
 };
@@ -149,32 +152,50 @@ static_assert(NN_OFFSETOF(MaterialShadingData, firstAttribute) == 0x44);
 static_assert(NN_OFFSETOF(MaterialShadingData, switchCount) == 0x46);
 static_assert(NN_OFFSETOF(MaterialShadingData, firstIndex) == 0x48);
 
-/// The render infos of a material's file: named strings
+/// A sampler of a material's file
+struct MaterialSamplerInfo {
+    u8 reserved00[0x78] = {};
+};
+
+/// A material's file: its render infos (named strings) and samplers
 struct MaterialRenderInfos {
     u8 reserved00[0x10] = {};                          // +0x00
     const MaterialShadingData* pShadingData = nullptr; // +0x10
-    u8 reserved18[0x28] = {};                          // +0x18
+    u8 reserved18[0x10] = {};                          // +0x18
+    const MaterialSamplerInfo* pSamplerInfos = nullptr;   // +0x28
+    u8 reserved30[8] = {};                             // +0x30
+    const nn::util::ResDic* pSamplerDic = nullptr;     // +0x38: null without samplers
     const u8* pValues = nullptr;                       // +0x40: the values' string pointers
     const u16* pValueCounts = nullptr;                 // +0x48: by the dictionary's index
     const u16* pValueOffsets = nullptr;                // +0x50: each info's first value, in bytes
+    u8 reserved58[0x38] = {};                          // +0x58
+    const u64* pSamplerIds = nullptr;                  // +0x90: the low half a sampler's id
+    u8 reserved98[0x18] = {};                          // +0x98
 
     /// The info's first value; null without one
     const nn::util::ResString* Find(const char* pName) const;
 };
 static_assert(NN_OFFSETOF(MaterialRenderInfos, pShadingData) == 0x10);
+static_assert(NN_OFFSETOF(MaterialRenderInfos, pSamplerDic) == 0x38);
 static_assert(NN_OFFSETOF(MaterialRenderInfos, pValues) == 0x40);
+static_assert(NN_OFFSETOF(MaterialRenderInfos, pSamplerIds) == 0x90);
+static_assert(sizeof(MaterialRenderInfos) == 0xb0);
 
 using ShadingOption = nn::g3d::ResShaderOption;
 
-struct ShadingModelFile {
-    u8 reserved00[8] = {};                             // +0x00
-    const ShadingOption* pOptions = nullptr;           // +0x08
-    const nn::util::ResDic* pOptionDic = nullptr;      // +0x10
+struct ModelShaderSet;
+struct ModelShaderBuffers;
+struct ModelResourceModel;
+
+/// What a material gives a pass slot
+struct MaterialPassShading {
+    static constexpr s8 NoSet = -1;
+    s8 assignType = 0;                                 // +0x00: the option gsys_assign_type's choice (ShapeAssignTypes)
+    s8 firstSet = NoSet;                               // +0x01: the first of the material's sets that is tried
+    s8 reserved02 = 0;                                 // +0x02
 };
-struct MaterialShadingModel {
-    u8 reserved00[8] = {};                             // +0x00
-    const ShadingModelFile* pFile = nullptr;           // +0x08
-};
+static_assert(sizeof(MaterialPassShading) == 3);
+constexpr s32 ShapeProgramSlots = 23;
 
 /// A material's shading: its options' cached answers and the indices of its parameters
 struct MaterialResource {
@@ -190,7 +211,7 @@ struct MaterialResource {
     const MaterialRenderInfos* pRenderInfos = nullptr; // +0x018
     u32 shadingModelCount = 0;                         // +0x020
     u8 reserved24[4] = {};                             // +0x024
-    const MaterialShadingModel* const* ppShadingModels = nullptr;   // +0x028
+    ModelShaderSet* const* ppShadingModels = nullptr;  // +0x028
     u8 reserved30[0x90] = {};                          // +0x030
     const char* pShadingName = nullptr;                // +0x0c0: "Model", "TerrainGround", ...
     u32 shadingNameLength = 0;                         // +0x0c8
@@ -223,6 +244,11 @@ struct MaterialResource {
     u8 flags209 = 0;                                   // +0x209
     u8 reserved20a[0x0a] = {};                         // +0x20a
     s8 textureMember = -1;                             // +0x214: of the named texture's set, or -1
+    u8 reserved215 = 0;                                // +0x215
+    u8 vertexInputCount = 0;                           // +0x216: the vertex inputs its sets take (ModelShaderSet::index)
+    u8 reserved217 = 0;                                // +0x217
+    MaterialPassShading passes[ShapeProgramSlots] = {};   // +0x218
+    u8 reserved25d[0x268 - 0x25d] = {};                // +0x25d
     static constexpr u8 kFar = 3;
 };
 static_assert(NN_OFFSETOF(MaterialResource, sceneParam) == 0x08);
@@ -237,6 +263,9 @@ static_assert(NN_OFFSETOF(MaterialResource, orderKind) == 0x15b);
 static_assert(NN_OFFSETOF(MaterialResource, flags15d) == 0x15d);
 static_assert(NN_OFFSETOF(MaterialResource, flags160) == 0x160);
 static_assert(NN_OFFSETOF(MaterialResource, flags208) == 0x208);
+static_assert(NN_OFFSETOF(MaterialResource, vertexInputCount) == 0x216);
+static_assert(NN_OFFSETOF(MaterialResource, passes) == 0x218);
+static_assert(sizeof(MaterialResource) == 0x268);
 
 struct MaterialShading {
     u8 reserved00[0x10] = {};                          // +0x00
@@ -1192,7 +1221,8 @@ enum class ShapeSlotFlag : u8 {
 NN_UTIL_ENUM_FLAGS(ShapeSlotFlag)
 
 struct ShapeProgramSlot {
-    u64 unk00 = 0;                            // +0x00
+    static constexpr s8 NoShaderSet = -1;
+    const ModelShaderBuffers* pShaderBuffers = nullptr;   // +0x00: its set's
     const nn::g3d::ResShaderProgram* pProgram = nullptr;   // +0x08
     const void* pProgramObject = nullptr;     // +0x10
     agl::lyr::OwnControlList* pVertexList = nullptr;   // +0x18: the vertex input recorded ahead (ShapeResource::BuildVertexLists)
@@ -1201,10 +1231,10 @@ struct ShapeProgramSlot {
     ShapeSlotFlag flags = ShapeSlotFlag::None;   // +0x2c
     u8 owner = 0;                             // +0x2d: the slot whose entry this one shares (its own index: none)
     u8 vertexListOwner = 0;                   // +0x2e: the slot whose vertex list this one calls (its own index: it records one)
-    u8 reserved2f = 0;                        // +0x2f
+    s8 shaderSet = NoShaderSet;               // +0x2f: its set, of the material's
     u16 cacheListSize = 0;                    // +0x30: not 0: its binds are recorded ahead (SetupShapeItem::RecordBindingCaches)
-    u8 reserved32[2] = {};                    // +0x32
-    u32 reserved34 = 0;                       // +0x34: (the game writes here what the slots before took)
+    s16 reserved32 = -1;                      // +0x32: (an id given back to a registry that does nothing: never anything but -1)
+    u32 cacheListOffset = 0;                  // +0x34: what the slots before took of an entry's caches
     u8 vertexInput = 0;                       // +0x38: among ShapeResource::ppVertexInputs
     u8 reserved39[7] = {};                    // +0x39
 };
@@ -1214,8 +1244,6 @@ static_assert(NN_OFFSETOF(ShapeProgramSlot, flags) == 0x2c);
 static_assert(NN_OFFSETOF(ShapeProgramSlot, owner) == 0x2d);
 static_assert(NN_OFFSETOF(ShapeProgramSlot, vertexListOwner) == 0x2e);
 static_assert(NN_OFFSETOF(ShapeProgramSlot, cacheListSize) == 0x30);
-
-constexpr s32 ShapeProgramSlots = 23;
 
 /// A whole LOD's draw of a shape, recorded ahead (ShapeResource::BuildDrawLists; 0x270 bytes): a command list with its
 /// own control memory, the LOD's triangles behind it
@@ -1253,8 +1281,8 @@ struct ShapeVertexInput {
         u8 reserved01[3] = {};
         s32 streamCount = 0;                        // +0x04
         s32 attributeCount = 0;                     // +0x08
-        u32 reserved0c = 0;
-        const nn::gfx::VertexStreamState* pStreams = nullptr;      // +0x10
+        u32 memorySize = 0;                         // +0x0c: of pStreams, the memory it was given
+        const nn::gfx::VertexStreamState* pStreams = nullptr;      // +0x10: its memory
         const nn::gfx::VertexAttribState* pAttributes = nullptr;   // +0x18
     };
 
@@ -1271,11 +1299,14 @@ struct ShapeVertexInput {
     static constexpr s32 AttributeMax = 16;
     Attribute attributes[AttributeMax];             // +0x1a0
     u8 bufferCount = 0;          // +0x220
-    u8 reserved221[3] = {};
+    u8 attributeLimit = 0;       // +0x221: the attributes that it was made for
+    u16 stateSizeLimit = 0;      // +0x222: the bytes that it was given for its state
     u8 programAttributeCount = 0;   // +0x224: the attributes that its program names
     u8 attributeCount = 0;       // +0x225: those of them that the shape has; 0: nothing is bound
     u16 stateSize = 0;           // +0x226: the bytes behind state
 
+    /// Empty, for a number of attributes; stateSize: what its state takes at most (f_80020220)
+    void Construct(s32 attributeCountLimit);
     /// The attributes that the material names for the shading model's, of the shape's vertex data: their buffers, formats and
     /// locations, and the vertex state of them. pProgram: only what it reads. Nothing for a material without a shader
     GUEST_REPLACE() void Setup(const MaterialRenderInfos* pMaterial, const nn::g3d::ResShape* pShape,
@@ -1291,6 +1322,7 @@ static_assert(NN_OFFSETOF(ShapeVertexInput, attributeCount) == 0x225);
 enum class ShapeListFlag : u8 {
     None = 0,
     NoLodLists = 1u << 0,   // no LOD draw is recorded ahead
+    VertexInputsMoved = 1u << 2,   // pVertexInputMemory was made again for more
 };
 NN_UTIL_ENUM_FLAGS(ShapeListFlag)
 
@@ -1301,8 +1333,8 @@ struct ShapeResource {
     s8 slotEntries[ShapeProgramSlots] = {};   // +0x5d0: each slot's binding entry, or SetupShapeItem::NoEntry
     u8 reserved5e7 = 0;                       // +0x5e7
     s32 vertexInputCount = 0;                 // +0x5e8
-    u8 reserved5ec[4] = {};                   // +0x5ec
-    ShapeVertexInput* const* ppVertexInputs = nullptr;   // +0x5f0
+    s32 vertexInputLimit = 0;                 // +0x5ec: of ppVertexInputs
+    ShapeVertexInput** ppVertexInputs = nullptr;   // +0x5f0
     u8 reserved5f8[0x638 - 0x5f8] = {};       // +0x5f8
     ShapeLodCommands* pLodDrawLists = nullptr;   // +0x638: one for each LOD (lodLimit)
     const ShapeLink* pLinks = nullptr;        // +0x640: the shapes its world sphere takes in as well
@@ -1310,8 +1342,8 @@ struct ShapeResource {
     u32 recordedVertexLists = 0;              // +0x668: the slots' vertex lists that are recorded (the engine's: their bytes)
     u32 passTextures = 0;                     // +0x66c: the pass's textures that its programs read (TextureLocations::mask),
                                               // but NoVertexListSlot's
-    u32 reserved670 = 0;                      // +0x670
-    u16 reserved674 = 0;                      // +0x674
+    u32 cacheCommandSize = 0;                 // +0x670: an entry's caches' commands (its slots' cacheListSize, for each copy)
+    u16 cacheControlSize = 0;                 // +0x674: ... the most control memory of one
     u8 entryCount = 0;                        // +0x676
     u8 cacheCount = 0;                        // +0x677: the caches of an entry
     u8 vertexListCount = 0;                   // +0x678: the slots that own a vertex list (SetupVertexLists)
@@ -1320,16 +1352,23 @@ struct ShapeResource {
     u8 reserved688[8] = {};                   // +0x688
     void* pVertexInputMemory = nullptr;       // +0x690: ppVertexInputs' objects and behind them their states' data, one
                                               // allocation of bytes
-    u8 reserved698[4] = {};                   // +0x698
+    u16 vertexInputMemorySize = 0;            // +0x698
+    u8 reserved69a[2] = {};                   // +0x69a
     u8 lodLimit = 0;                          // +0x69c: into the item's LOD limit bits
     ShapeListFlag listFlags = ShapeListFlag::None;   // +0x69d
     u8 geometryMode = 0;                      // +0x69e
     u8 meshKind = 0;                          // +0x69f
-    u32 reserved6a0 = 0;                      // +0x6a0
+    u8 meshletAttributeBits[4] = {};          // +0x6a0: the options gsys_meshlet_vertex_attribute_bitmask_0..2
     u32 meshTaskCount = 0;                    // +0x6a4
     u32 unk6a8 = 0;                           // +0x6a8: an id given back to a registry whose function does nothing; the game
                                               // only ever writes -1 (meaning unknown)
+    u8 reserved6ac[0xc] = {};                 // +0x6ac
+    sead::FixedSafeString<0x80> debugName;    // +0x6b8: "<model>/<material>/<shape>", for a log that is not there
 
+    /// Its vertex inputs, one for each that the material's sets take, and each pass slot's program: the first of the
+    /// material's sets with a program for the options the shape gives, the locations it binds and the material's textures it
+    /// reads. A slot with an earlier one's program takes its entry
+    GUEST_REPLACE() void SetupPrograms(ModelResourceModel* pModel, ShapeListFlag flags, const ShapeSetupArg& arg);
     /// Its destructor (its table's slot 0): the LODs' lists emptied, its vertex inputs' states cleared and their memory
     /// given back, each slot's textures and the vertex lists of the slots that own one deleted, the file's pointer to it
     /// cleared
@@ -1377,6 +1416,9 @@ static_assert(NN_OFFSETOF(ShapeResource, geometryMode) == 0x69e);
 static_assert(NN_OFFSETOF(ShapeResource, meshKind) == 0x69f);
 static_assert(NN_OFFSETOF(ShapeResource, meshTaskCount) == 0x6a4);
 static_assert(NN_OFFSETOF(ShapeResource, unk6a8) == 0x6a8);
+static_assert(NN_OFFSETOF(ShapeResource, vertexInputMemorySize) == 0x698);
+static_assert(NN_OFFSETOF(ShapeResource, debugName) == 0x6b8);
+static_assert(sizeof(ShapeResource) == 0x748);
 
 /// A user data of the model file
 struct ModelUserData {

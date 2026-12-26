@@ -91,6 +91,8 @@ extern unsigned char pRayQueryVtable[];          // the physics world's ray quer
 extern unsigned char pCollisionFilterVtable[];   // its filter info
 extern void* const pPhysicsSystem;               // +0xc0 the world (its +0x108: the body pool)
 extern unsigned char pSetupAllocContextVtable[];  // gsys::SetupAllocContext's
+extern const unsigned char pShapeOptionListVirtuals[];   // gsys::ShapeOptionList's
+extern const char pUndefinedName[];               // "Undefined"
 extern unsigned char pUpRayQueryBaseVtable[];    // DisableIndoors' up-ray query (EmissionSettings)
 extern unsigned char pUpRayQueryVtable[];
 extern unsigned char pUpRayQueryPartVtable[];

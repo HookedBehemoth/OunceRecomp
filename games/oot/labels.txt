@@ -268,7 +268,7 @@
 80168320 actor_update_b
 8016b320 phys_cloth_step_job
 8016b620 phys_cloth_step  # Havok's hclWorld::stepSingleThreaded
-8017ed80 res_program_block_locations_setup  # 13 uniform and 12 storage blocks; 0.6 s of boot
+8017ed80 gsys::DrawProgram::SetupLocations  # 13 uniform and 12 storage blocks; 0.6 s of boot
 801805a0 res_program_storage_location
 80186a00 actor_update_a
 801939e0 murmur3_32  # seed 0
@@ -717,9 +717,10 @@
 80442080 gsys::ShapeVertexInput::Setup
 80442be0 nn::gfx::InitializeState(nn::gfx::VertexState *, const nn::gfx::Device *, const nn::gfx::VertexStateInfo &, const nn::gfx::Shader *)
 80442f00 nn::g3d::ShaderSelector::UpdateProgram
-80443000 shape_material_list_driver  # per shape and pass slot: builds the dynamic key, selects the program
+80443000 gsys::ShapeResource::SetupPrograms  # per shape and pass slot: builds the dynamic key, selects the program
 80444a50 nn::g3d::ShaderSelector::WriteDynamicKey
 80444ae0 nn::g3d::ShaderSelector::ResetDynamicKey
+80444b80 gsys::ProgramTextures::Setup
 80445020 gsys::ShapeResource::CalcBindingCacheSize
 8044cb30 shape_list_scratch_driver
 8044d320 shape_resource_ctor  # by shape_list_scratch_driver, in an array
