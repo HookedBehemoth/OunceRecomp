@@ -22,6 +22,5 @@ GUEST_CALL() void FilterCubeMap(void* pEntry, agl::DrawHolder& holder);
 GUEST_CALL() void ReleaseEnvCubeEntry(void* pEntry, u32 keeps);
 GUEST_CALL() void ReportVfxLightPools(void* pManager);
 GUEST_CALL() void UnregisterFluidArea(void* pRenderer);   // and given back   // f_831e9600: when an effect's light could not be made: counts the pools'
-GUEST_CALL() void RemakeLocalShadowMemory(void* pManager, void* pMap, void* pMemory, u32 size);
 
 }  // namespace gsys

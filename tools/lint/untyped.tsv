@@ -91,7 +91,7 @@ libs/include/gsys/gsys_FoliageRes.h	1	0	1
 libs/include/gsys/gsys_FrameRecording.h	0	0	1
 libs/include/gsys/gsys_FrameTimer.h	1	0	1
 libs/include/gsys/gsys_GameLayer3D.h	1	35	0
-libs/include/gsys/gsys_GameScene.h	0	16	0
+libs/include/gsys/gsys_GameScene.h	0	13	0
 libs/include/gsys/gsys_HeightMap.h	1	0	1
 libs/include/gsys/gsys_JobRecord.h	8	0	0
 libs/include/gsys/gsys_LensFlare.h	26	0	5

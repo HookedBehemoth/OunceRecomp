@@ -43,7 +43,7 @@ guest_call	agl	32
 guest_call	engine	27
 guest_call	game	35
 guest_call	gfx	3
-guest_call	gsys	126
+guest_call	gsys	125
 guest_call	image	7
 guest_call	mem	1
 guest_call	nv	3
@@ -69,7 +69,7 @@ replace	font	2
 replace	g3d	8
 replace	game	42
 replace	gfx	45
-replace	gsys	317
+replace	gsys	319
 replace	mem	5
 replace	sead	26
 replace	tera	31

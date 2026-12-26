@@ -11,6 +11,7 @@
 #include "nn/gfx/gfx_Texture.h"
 #include "nn/gfx/gfx_Device.h"
 #include "engine/engine_Calls.h"
+#include "engine/engine_Deviation.h"
 #include "engine/engine_System.h"
 #include "gsys/gsys_LocalShadow.h"
 #include "gsys/gsys_ModelUnit.h"
@@ -167,6 +168,20 @@ void LocalShadowMap::WriteTextureHandle() {
     if (pTextureHandle == nullptr) return;
     sampler.Refresh();
     *pTextureHandle = nn::gfx::GetTextureHandle(sampler.textureId, sampler.samplerId);
+}
+
+void LocalShadowMap::SetMemory(const agl::GPUMemAddress& memory) {
+    auto& texture = *reinterpret_cast<agl::TextureData*>(ownTexture);
+    texture.format = static_cast<agl::TextureFormat>(format);
+    const u16 textureSize = static_cast<u16>(size);
+    texture.SetUpShape(agl::DynamicTextureShape::Type_2d, textureSize, textureSize, 1, 1, agl::DynamicTextureShapeFlag::None, 0);
+    texture.Place(memory, 0);
+    sampler.Show(texture);
+    // DEVIATION(local-shadow-target-let-go): the game's target names the map drawn last until the next draw, which costs it nothing
+    OUNCE_DEVIATION(local-shadow-target-let-go);
+    auto& target = *reinterpret_cast<agl::RenderTargetDepth*>(targetData);
+    if (target.texture.textureId != agl::TextureData::NoTexture) target.texture.Unregister();
+    state = (state & ~(LocalShadowMapState::Dynamic | LocalShadowMapState::Pending)) | LocalShadowMapState::Pending;
 }
 
 void LocalShadowMap::Begin(agl::DrawHolder& holder, bool isCleared) {

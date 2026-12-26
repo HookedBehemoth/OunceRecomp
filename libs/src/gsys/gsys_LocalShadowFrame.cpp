@@ -1,6 +1,7 @@
 // The local depth shadows' steps at the start of a frame
 
 #include "agl/agl_Parameter.h"
+#include "agl/agl_TextureRegistry.h"
 #include "engine/engine_Calls.h"
 #include "gsys/gsys_GameScene.h"
 #include "gsys/gsys_LocalShadow.h"
@@ -13,6 +14,7 @@ namespace gsys {
 
 namespace {
 
+/// The memory is that of a depth texture so wide and high
 constexpr u32 kDepthMemorySize = 0x3000;
 constexpr u32 kSmallDepthMemorySize = 0x1000;
 constexpr f32 kMinSunIntensity = 0.1f;
@@ -41,8 +43,17 @@ void LocalShadowTree::Clear() {
     pRoot = nullptr;
 }
 
-void LocalShadowManager::RemakeMemory(LocalShadowMap& map, LocalShadowMemory& memory, u32 size) {
-    RemakeLocalShadowMemory(this, &map, &memory, size);
+void LocalShadowManager::RemakeMemory(LocalShadowMap& map, LocalShadowMemory& memory, u32 textureSize) {
+    if (memory.place.pPool == nullptr) return;
+    if (memory.place.pBlock != nullptr) {
+        static_cast<agl::GameGPUMemBlock*>(const_cast<agl::GPUMemBlockBase*>(memory.place.pBlock))->Delete();
+    }
+    agl::TextureData texture;   // (its size is asked for, it is never registered)
+    texture.format = agl::TextureFormat::D16_Unorm;
+    texture.SetUpShape(agl::DynamicTextureShape::Type_2d, textureSize, textureSize, 1, 1, agl::DynamicTextureShapeFlag::None, 0);
+    memory.place = agl::NewGPUMemBlock(agl::MakeBlockDesc(texture.shape, agl::detail::MemoryAttribute::Compressible, pHeap));
+    memory.used = 0;
+    map.SetMemory(memory.place);
 }
 
 void LocalShadowManager::ChooseBias() {

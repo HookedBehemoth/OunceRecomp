@@ -1,5 +1,6 @@
 #pragma once
 
+#include "agl/agl_GPUMemBlock.h"
 #include "engine/engine_Boundary.h"
 #include "gsys/gsys_EnvObject.h"
 #include "gsys/gsys_DrawList.h"
@@ -433,10 +434,11 @@ static_assert(NN_OFFSETOF(LocalShadowTree, count) == 0x18);
 
 /// GPU memory the textures of one kind lie in
 struct LocalShadowMemory {
-    u8 reserved00[0x20] = {};
+    agl::GPUMemAddress place;                // +0x00
     u32 used = 0;                            // +0x20
     u8 reserved24[4] = {};
 };
+static_assert(NN_OFFSETOF(LocalShadowMemory, used) == 0x20);
 static_assert(sizeof(LocalShadowMemory) == 0x28);
 
 /// A depth map's state (LocalShadowMap::state)
@@ -467,6 +469,8 @@ struct LocalShadowMap {
     LocalShadowMapState state = LocalShadowMapState::None;   // +0x4f0
     u8 reserved4f1[7] = {};
 
+    /// The map's own texture, of its size and format, over the memory; the one it had is let go. The next draw clears it
+    GUEST_REPLACE() void SetMemory(const agl::GPUMemAddress& memory);
     /// The map is drawn to, and no longer (f_802b7db0)
     GUEST_REPLACE() void Begin(agl::DrawHolder& holder, bool isCleared);
     void End(agl::DrawHolder& holder);
@@ -598,7 +602,7 @@ struct LocalShadowManager {
     s32 casterLightCapacity = 0;                      // +0xc44
     LocalShadowLightSlot** ppCasterLights = nullptr;  // +0xc48
     const EnvLightState* pSunState = nullptr;   // +0xc50
-    u8 reserved0c58[8] = {};
+    sead::Heap* pHeap = nullptr;                      // +0xc58: the maps' memory is from it
     s32 lightsPerListIndex = 0;                       // +0xc60: index into the lights-per-list table
     u8 reserved0c64[4] = {};
     LocalShadowTree tree;                             // +0xc68
@@ -666,12 +670,12 @@ struct LocalShadowManager {
     /// AddCasterShapes when modeC is 1 and modeD's bit 0 is clear, else 0
     GUEST_REPLACE() u32 AddCastersByModeC(ModelUnit& model, s32 passFlagBit);
 
+    /// The map's memory given back and made anew, when it was made before
+    GUEST_REPLACE() void RemakeMemory(LocalShadowMap& map, LocalShadowMemory& memory, u32 textureSize);
     /// A light of the type from a free slot, its environment object enabled: its index, NoLight when there is none
     s32 CreateLight(const void* arg, u32 arg2, s32 type, const void* arg4);
 
 private:
-    /// Makes the memory again when it was made before (the engine's f_80c4f3f0)
-    void RemakeMemory(LocalShadowMap& map, LocalShadowMemory& memory, u32 size);
     /// The boxes of the casters together (engine function, not ported: f_81215b00)
     void CollectCasterBox(RmViewRecord& mainView);
     void ChooseBias();
@@ -1043,6 +1047,7 @@ struct LocalShadowLayoutAssert {
     static_assert(NN_OFFSETOF(LocalShadowManager, casterLightCapacity) == 0xc44);
     static_assert(NN_OFFSETOF(LocalShadowManager, ppCasterLights) == 0xc48);
     static_assert(NN_OFFSETOF(LocalShadowManager, pSunState) == 0xc50);
+    static_assert(NN_OFFSETOF(LocalShadowManager, pHeap) == 0xc58);
     static_assert(NN_OFFSETOF(LocalShadowManager, lightsPerListIndex) == 0xc60);
     static_assert(NN_OFFSETOF(LocalShadowLight, visibilityBlock) == 0x720);
     static_assert(NN_OFFSETOF(LocalShadowLight, visibility) == 0x7ec);
