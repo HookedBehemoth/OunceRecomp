@@ -172,8 +172,6 @@ void WorldMgr::SelectStageWorld(const GameBancParamResource* const& stage) {
         SetStageWorldName(pName);
         SelectWorldParam(pName);
     } else {
-        ResourceNameBuffer resourceName;   // (read and not used)
-        GetResourceName(*stage, resourceName);
         nn::os::LockMutex(&mutex);
         event.paletteSet = -1;
         ReloadEvent(event);

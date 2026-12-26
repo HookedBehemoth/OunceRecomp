@@ -119,10 +119,28 @@ struct TaggedFiles {
     const u8* pBits = nullptr;                    // +0x70: a bit per tag, for each file
 
     bool HasTag(s32 fileIndex, const char* pTag) const;
+    /// By the tag's number; negative: not there
+    bool HasTag(s32 fileIndex, s32 tag) const;
 };
 static_assert(NN_OFFSETOF(TaggedFiles, files) == 0x20);
 static_assert(NN_OFFSETOF(TaggedFiles, tags) == 0x50);
 static_assert(NN_OFFSETOF(TaggedFiles, pBits) == 0x70);
+
+/// The module of the parameter files
+struct ParamFileModule {
+    u8 reserved00[0x40] = {};
+    const TaggedFiles* pTaggedFiles = nullptr;    // +0x40
+};
+static_assert(NN_OFFSETOF(ParamFileModule, pTaggedFiles) == 0x40);
+extern const ParamFileModule* const s_pParamFileModule;
+inline const TaggedFiles& GetTaggedFiles() { return *s_pParamFileModule->pTaggedFiles; }
+
+/// The tags the game asks for by number, and their numbers in the files' table
+enum KnownTag : u32 {
+    Tag_RoomCullingIgnore = 50,
+    Tag_Count = 62,
+};
+extern const s32 s_TagIndices[Tag_Count];
 
 /// The ActorInfo rows, sorted by name
 struct ActorInfoRows {
@@ -155,7 +173,6 @@ protected:
 // ---- engine calls (not ported) ----
 
 ParamPathResolver& GetParamPathResolver();
-const TaggedFiles& GetTaggedFiles();
 const ActorInfoRows& GetActorInfoRows();
 /// A parameter file, with a reference; null without one
 ActorParamResource* AcquireActorParam(const char* pActorPath);

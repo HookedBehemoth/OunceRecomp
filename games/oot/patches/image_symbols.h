@@ -287,6 +287,16 @@ IMAGE_ALIAS(0x84eb7e38, gsys::s_pGameFlags);
 IMAGE_ALIAS(0x84eb4840, gsys::s_pEventManager);
 IMAGE_ALIAS(0x84ea2a68, gsys::s_pPictureSettings);
 IMAGE_ALIAS(0x84eb1930, game::s_pActorWatchers);   /* GOT slot 0x84c9f3e8 */
+IMAGE_ALIAS(0x84eb7648, game::s_pSceneComponents);   /* GOT slot 0x84c9e178 */
+IMAGE_ALIAS(0x8499a1f0, game::pSceneComponentTypeVtable);
+IMAGE_ALIAS(0x84e0bb20, game::pRoomMapType);
+IMAGE_ALIAS(0x84df3728, game::pPlayerComponent1fType);
+IMAGE_ALIAS(0x84e41108, game::s_pPrecomputedCulling);   /* GOT slot 0x84ca0980 */
+IMAGE_ALIAS(0x84e571e8, game::s_pActorActionsState);   /* GOT slot 0x84c9dda0 */
+IMAGE_ALIAS(0x84ea40e0, game::s_pEffectUserQueue);   /* GOT slot 0x84ca2bd0 */
+IMAGE_ALIAS(0x84ea4118, game::s_pSoundUserQueue);   /* GOT slot 0x84ca0c38 */
+IMAGE_ALIAS(0x84eb6888, gsys::s_pParamFileModule);   /* GOT slot 0x84ca0d18 */
+IMAGE_ALIAS(0x84e8c088, gsys::s_TagIndices);   /* GOT slot 0x84c9f6c0 */
 IMAGE_ALIAS(0x84eb1920, game::s_pGameFrame);   /* the game's frame counter's object (GOT slot 0x84ca40d0) */
 IMAGE_ALIAS(0x84e40c08, game::s_pActorFadeGameState);
 IMAGE_ALIAS(0x84e3f7a8, game::pActorModelLinkType);   /* the model units' step: the cast of the unit's model link */

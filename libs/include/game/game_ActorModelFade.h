@@ -234,6 +234,16 @@ struct ActorLinkedLight;
 struct ActorPhysicsBodies;
 struct ActorReplacedTexture;
 struct ActorWetness;
+struct ActorActions;
+struct ActorComponent170;
+struct ActorComponent1c0;
+struct ActorContacts;
+struct ActorFrameHistory;
+struct ActorIdleListener;
+struct ActorImpact;
+struct ActorLinkedContacts;
+struct ActorRoomQuery;
+struct ActorTouches;
 
 /// The actor's components (actor +0x270); each null when the actor has none
 struct ActorFadeModelHolder {
@@ -254,23 +264,36 @@ struct ActorFadeModelHolder {
     ActorModelUnitB* pUnitB;                 // +0x0b8
     u8 reserved0c0[0x108 - 0xc0];
     ActorModelFade* pFade;                   // +0x108
-    u8 reserved110[0x198 - 0x110];
+    u8 reserved110[0x170 - 0x110];
+    const ActorComponent170* pComponent170;  // +0x170
+    u8 reserved178[0x188 - 0x178];
+    const ActorActions* pActions;            // +0x188
+    u8 reserved190[8];
     const ActorPhysicsBodies* pPhysicsBodies;   // +0x198
-    u8 reserved1a0[0x1d0 - 0x1a0];
+    u8 reserved1a0[0x1c0 - 0x1a0];
+    const ActorComponent1c0* pComponent1c0;  // +0x1c0
+    const void* pComponent1c8;               // +0x1c8: with it the body counts as moving
     ActorWalkList* pWalkList;                // +0x1d0
     const ActorComponent1d8* pComponent1d8;  // +0x1d8
     u8 reserved1e0[0x1f8 - 0x1e0];
     ActorCalcComponent* pCalcComponent;      // +0x1f8
     ActorComponent200* pComponent200;        // +0x200
-    u8 reserved208[0x220 - 0x208];
+    u8 reserved208[8];
+    const ActorIdleListener* pIdleListener;  // +0x210
+    u8 reserved218[8];
     ActorComponent220* pComponent220;        // +0x220
     u8 reserved228[0x260 - 0x228];
     ActorFadeModel* pModel;                  // +0x260
-    u8 reserved268[0x2d0 - 0x268];
+    ActorImpact* pImpact;                    // +0x268
+    u8 reserved270[0x2b8 - 0x270];
+    ActorTouches* pTouches;                  // +0x2b8
+    u8 reserved2c0[0x2d0 - 0x2c0];
     ActorLocalShadow* pLocalShadow;          // +0x2d0
     u8 reserved2d8[0x2f0 - 0x2d8];
     const ActorComponent2f0* pComponent2f0;  // +0x2f0
-    u8 reserved2f8[0x358 - 0x2f8];
+    u8 reserved2f8[0x328 - 0x2f8];
+    const ActorFrameHistory* pHistory;       // +0x328
+    u8 reserved330[0x358 - 0x330];
     ActorPartList* pParts;                   // +0x358
     ActorLinkedPartB* pLinkedPartB;          // +0x360
     ActorLinkedPartA* pLinkedPartA;          // +0x368
@@ -279,11 +302,13 @@ struct ActorFadeModelHolder {
     const ActorRidable* pRidable;            // +0x3a0
     ActorRide* pRide;                        // +0x3a8
     ActorOpaqueComponent* pComponent3b0;     // +0x3b0: the models take their light at the models' middle
-    u8 reserved3b8[0x3d0 - 0x3b8];
+    ActorContacts* pContacts;                // +0x3b8
+    u8 reserved3c0[0x3d0 - 0x3c0];
     ActorProcWatch* pProcWatch;              // +0x3d0
     u8 reserved3d8[0x420 - 0x3d8];
     tera::TerrainComponent* pTerrain;        // +0x420: the terrain it places
-    u8 reserved428[0x458 - 0x428];
+    u8 reserved428[0x450 - 0x428];
+    ActorLinkedContacts* pLinkedContacts;    // +0x450
     ActorPartFlags* pPartFlags;              // +0x458
     const ActorWetness* pWetness;            // +0x460
 };
@@ -305,6 +330,10 @@ static_assert(NN_OFFSETOF(ActorFadeModelHolder, pLinkedLight) == 0x90);
 static_assert(NN_OFFSETOF(ActorFadeModelHolder, pPhysicsBodies) == 0x198);
 static_assert(NN_OFFSETOF(ActorFadeModelHolder, pReplacedTexture) == 0x398);
 static_assert(NN_OFFSETOF(ActorFadeModelHolder, pWetness) == 0x460);
+static_assert(NN_OFFSETOF(ActorFadeModelHolder, pActions) == 0x188);
+static_assert(NN_OFFSETOF(ActorFadeModelHolder, pIdleListener) == 0x210);
+static_assert(NN_OFFSETOF(ActorFadeModelHolder, pTouches) == 0x2b8);
+static_assert(NN_OFFSETOF(ActorFadeModelHolder, pContacts) == 0x3b8);
 
 /// A job's flags (+0x17)
 enum class ActorJobFlag : u8 {
@@ -365,13 +394,17 @@ enum class ActorCalcFlag : u32 {
     NoHashC = 1u << 3,         // the frame's third flag is not looked at
     ModelOnly = 1u << 6,       // the model's own steps alone this frame
     Skip = 1u << 7,            // nothing this frame
+    IsDone = 1u << 9,          // it asks to be deleted after its post-calc
     PostCalc = 1u << 13,       // the post-calc runs
     PostCalcAlways = 0xc000,   // ... whatever jobs were not due
+    Unk22 = 1u << 22,          // its bodies touch water, and no event of its own but a quiet one is left
+    NoRoomCulling = 1u << 26,  // it stays whatever its room
     ModelBusy = 1u << 29,
 };
 NN_UTIL_ENUM_FLAGS(ActorCalcFlag)
 /// The actor's flags at +0x760
 enum class ActorFlag760 : u32 {
+    FullUpdateOnImpact = 1u << 20,
     EventSent = 1u << 21,
     KeepShown = 1u << 26,
 };
@@ -418,7 +451,9 @@ struct GUEST_CLASS() ActorFadeOwner {
     /// the frame timer's group whose rate steps its model units' time (the class's own: the byte at +0xbf)
     GUEST_VIRTUAL(0x1c8) u8 GetTimeGroup();
 
-    u8 reserved000[0x2c];
+    u8 reserved000[0x18];
+    u32 id;                                   // +0x18
+    u8 reserved01c[0x2c - 0x1c];
     ActorState state;                         // +0x2c
     ActorStateFlag stateFlags;                // +0x30
     u8 reserved034[0x260 - 0x34];
@@ -454,9 +489,17 @@ struct GUEST_CLASS() ActorFadeOwner {
     u8 flags519;                              // +0x519: bit 0: it asked to sleep for kind 3; 1: its body has the start's place; 2: the model switch is on
     u8 reserved51a[0x6a4 - 0x51a];
     ActorCalcFlag calcFlags;                  // +0x6a4
-    u8 reserved6a8[4];
+    f32 nearFrames;                           // +0x6a8: the frames for which it does not go for being far
     u32 calcFrame;                            // +0x6ac: the frame calcFlags were made in
-    u8 reserved6b0[0x760 - 0x6b0];
+    u8 reserved6b0[8];
+    ActorRoomQuery* pRoomQuery;               // +0x6b8
+    u64 roomId;                               // +0x6c0: the room it is in (0: none), found at roomPosition
+    nn::util::Float3 roomPosition;            // +0x6c8
+    u32 roomRevision;                         // +0x6d4: of the scene's rooms
+    u8 reserved6d8[0x6e4 - 0x6d8];
+    u32 roomIndex;                            // +0x6e4: the room's number (200 and more: none)
+    u8 roomFlags;                             // +0x6e8
+    u8 reserved6e9[0x760 - 0x6e9];
     ActorFlag760 flags760;                    // +0x760
 
     /// Whether one of its jobs is not due this frame
@@ -487,6 +530,10 @@ static_assert(NN_OFFSETOF(ActorFadeOwner, flags519) == 0x519);
 static_assert(NN_OFFSETOF(ActorFadeOwner, calcFlags) == 0x6a4);
 static_assert(NN_OFFSETOF(ActorFadeOwner, calcFrame) == 0x6ac);
 static_assert(NN_OFFSETOF(ActorFadeOwner, flags760) == 0x760);
+static_assert(NN_OFFSETOF(ActorFadeOwner, nearFrames) == 0x6a8);
+static_assert(NN_OFFSETOF(ActorFadeOwner, roomId) == 0x6c0);
+static_assert(NN_OFFSETOF(ActorFadeOwner, roomRevision) == 0x6d4);
+static_assert(NN_OFFSETOF(ActorFadeOwner, roomFlags) == 0x6e8);
 
 /// The fade's flags (+0x48)
 enum class ActorModelFadeFlag : u8 {

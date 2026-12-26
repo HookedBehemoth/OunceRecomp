@@ -26,8 +26,8 @@ constexpr u32 MossCount = 0x40;
 constexpr s32 MossTextureMax = 4;
 constexpr u32 TurfCount = 0x40;
 
-// The handle is the engine's referenced parameter resource, as the stage's is (its name at +0x38, the resource at
-// +0x150, the count at +0x164): released the same way, its name read the same way
+// The handle is the engine's referenced parameter resource, as the stage's is (the resource at +0x150, the count at
+// +0x164): released the same way
 template <typename T>
 GameBancParamResource* AsParamResource(FoliageResHandle<T>* pHandle) {
     static_assert(NN_OFFSETOF(FoliageResHandle<T>, pResource) == NN_OFFSETOF(GameBancParamResource, pParam));
@@ -55,24 +55,6 @@ public:
 private:
     FoliageResHandle<T>* m_pHandle;
 };
-
-// The resource's name read into a local string (the game reads it for a parameter that misses a part, and drops it)
-template <typename T>
-void ReadResourceName(FoliageResHandle<T>* pHandle) {
-    ResourceNameBuffer name;
-    GetResourceName(*AsParamResource(pHandle), name);
-}
-
-// The id of the texture a parameter names, 0 for none: the parameter's handle referenced around the lookup, its name
-// read for a texture not found when names are read (the game also formats a message naming the texture into a local
-// string, which it drops)
-template <typename T>
-u32 FindTextureId(const FoliageTexTable& table, FoliageResHandle<T>* pHandle, const char* pName, bool readsNames) {
-    const ResourceRef<T> ref(pHandle);
-    const FoliageParamIdSlot* pSlot = table.Find(pName);
-    if (pSlot == nullptr && readsNames) ReadResourceName(pHandle);
-    return pSlot != nullptr ? pSlot->value : 0u;
-}
 
 template <typename T>
 FoliageResHandle<T>* GetHandle(const FoliageParamList<T>& list, s32 index) {
@@ -141,9 +123,8 @@ u32 PackWeight(f32 weight) {
 
 // A texture set of at least one texture: its first four textures' ids, weights (the largest 255) and colours (a
 // turf's textures are of a class of their own)
-template <typename T, typename Texture>
-void PackTexSet(const FoliageTexTable& table, FoliageResHandle<T>* pHandle, const agl::utl::ParamObjGroup<Texture>& list, bool readsNames,
-                FoliageTexSetRecord* pOut) {
+template <typename Texture>
+void PackTexSet(const FoliageTexTable& table, const agl::utl::ParamObjGroup<Texture>& list, FoliageTexSetRecord* pOut) {
     const u32 total = static_cast<u32>(list.GetCount());
     const u32 count = total > static_cast<u32>(TexSetTextureMax) ? static_cast<u32>(TexSetTextureMax) : total;
     pOut->count = count;
@@ -151,7 +132,7 @@ void PackTexSet(const FoliageTexTable& table, FoliageResHandle<T>* pHandle, cons
     u32 textures = 0;
     for (u32 i = 0; i < count; i++) {
         const char* pName = list.At(static_cast<s32>(i)).Tex();
-        const s32 id = static_cast<s32>(FindTextureId(table, pHandle, pName, readsNames));
+        const s32 id = table.FindId(pName);
         textures |= static_cast<u32>(nn::util::Clamp(id, 0, 0xff)) << ((i & 3) * 8);
     }
     pOut->textures = textures;
@@ -296,8 +277,6 @@ s32 FoliageTexTable::FindId(const char* pName) const {
 void VegetationManager::UpdateShootBranchParams(u32 flags) {
     using Branch = ResShootBranch;
     using Leaf = ResShootLeaf;
-    // Flag 0: the name of a branch that misses its node tree, leaf or texture is read (and not used)
-    const bool readsNames = (flags & 1) != 0;
     for (u32 i = 0; i < nn::util::Min(shootBranches.ids.used, ParamCountMax); i++) {
         FoliageResHandle<Branch>* const pHandle = GetHandle(shootBranches, static_cast<s32>(i));
         const ResourceRef<Branch> ref(pHandle);
@@ -306,10 +285,8 @@ void VegetationManager::UpdateShootBranchParams(u32 flags) {
         const ResourceRef<ResShapeParamExtra> shape(FindShapeParam(branchShapeParams, shootBranches, i));
 
         const char* pNodeTree = branch.ResNodeTree();
-        if (pNodeTree[0] == '\0' && readsNames) ReadResourceName(pHandle);
         const s32 nodeTree = branchNodeTrees.ids.LookupByPath(pNodeTree);
         const FoliageNames& leafNames = branch.ShootLeafList();
-        if (leafNames.GetCount() < 1 && readsNames) ReadResourceName(pHandle);
         const s32 leafId =
             leafNames.GetCount() >= 1 ? nn::util::Max(shootLeaves.ids.LookupByPath(leafNames.At(0)), 0) : 0;
         const ResourceRef<Leaf> leaf(GetHandle(shootLeaves, leafId));
@@ -317,8 +294,7 @@ void VegetationManager::UpdateShootBranchParams(u32 flags) {
         FoliageShootBranchRecord& record = GetMemberArray<FoliageShootBranchRecord>(shootBranchParam, 0)[i];
         record.nodeTree = static_cast<u16>(nn::util::Max(nodeTree, 0));
         record.shootLeaf = static_cast<u16>(leafId);
-        record.boneTexture = static_cast<u8>(FindTextureId(
-            shootTextures, pHandle, branch.BoneTexName(), readsNames));
+        record.boneTexture = static_cast<u8>(shootTextures.FindId(branch.BoneTexName()));
 
         const auto flag = [](u8 value, u32 bit) { return static_cast<u8>(value << bit); };
         u8 flags = flag(branch.ShootLeaf_CorrectOrient(), 0);
@@ -359,7 +335,6 @@ void VegetationManager::RegisterShootLeaf(u32 flags, FoliageShootLeafRecord* pRe
     using Leaf = ResShootLeaf;
     FoliageResHandle<Leaf>* const pHandle = *ppLeaf;
     if (pHandle == nullptr || pHandle->pResource == nullptr) {
-        if (pHandle != nullptr) ReadResourceName(pHandle);
         pRecord->nodeTree = 0;
         pDraw->boneTexture = 0;
         pDraw->leafTexture = 0;
@@ -368,14 +343,10 @@ void VegetationManager::RegisterShootLeaf(u32 flags, FoliageShootLeafRecord* pRe
         return;
     }
     const Leaf& leaf = *pHandle->pResource;
-    // Flag 0: the name of a leaf that misses its node tree or a texture is read (and not used)
-    const bool readsNames = (flags & 1) != 0;
 
     u16 nodeTree = 0;
     const char* pNodeTree = leaf.ResNodeTree();
-    if (pNodeTree[0] == '\0') {
-        if (readsNames) ReadResourceName(pHandle);
-    } else {
+    if (pNodeTree[0] != '\0') {
         nodeTree = static_cast<u16>(nn::util::Max(leafNodeTrees.ids.LookupByPath(pNodeTree), 0));
     }
     u8 flower = 0xff;
@@ -385,9 +356,9 @@ void VegetationManager::RegisterShootLeaf(u32 flags, FoliageShootLeafRecord* pRe
         flower = id < 0 ? 0xff : static_cast<u8>(id);
     }
     const u8 leafTexture =
-        static_cast<u8>(FindTextureId(shootTextures, pHandle, leaf.LeafTexName(), readsNames));
+        static_cast<u8>(shootTextures.FindId(leaf.LeafTexName()));
     const u8 boneTexture =
-        static_cast<u8>(FindTextureId(shootTextures, pHandle, leaf.BoneTexName(), readsNames));
+        static_cast<u8>(shootTextures.FindId(leaf.BoneTexName()));
     pRecord->nodeTree = nodeTree;
     pDraw->boneTexture = boneTexture;
     pDraw->leafTexture = leafTexture;
@@ -513,14 +484,12 @@ void VegetationManager::UpdateDefault8LeafParams(u32 flags) {
 void VegetationManager::UpdateFlowerParams(u32 flags) {
     using Flower = ResFlower;
     using Tex = ResTexName;
-    const bool readsNames = (flags & 1) != 0;
     for (u32 i = 0; i < nn::util::Min(flowers.ids.used, ParamCountMax); i++) {
         FoliageResHandle<Flower>* const pHandle = GetHandle(flowers, static_cast<s32>(i));
         const ResourceRef<Flower> ref(pHandle);
         if (ref.Get() == nullptr) continue;
         const Flower& flower = *ref.Get();
-        const u32 texture = FindTextureId(flowerTextures, pHandle,
-                                          flower.FlowerTexName(), readsNames);
+        const u32 texture = static_cast<u32>(flowerTextures.FindId(flower.FlowerTexName()));
         const f32 width = flower.FlowerWidth();
         const f32 height = flower.FlowerHeight();
         const s32 shapeType = flower.ShapeType();
@@ -552,7 +521,6 @@ void VegetationManager::UpdateFlowerParams(u32 flags) {
 
 void VegetationManager::UpdateTexSetParams(u32 flags) {
     using TexSet = ResForest;
-    const bool readsNames = (flags & 1) != 0;
     // (the game's local, not set up: what a set does not write stays the set before's; zero before the first, as
     // the other packers' locals)
     FoliageTexSetRecord record{};
@@ -562,7 +530,7 @@ void VegetationManager::UpdateTexSetParams(u32 flags) {
         const auto* pList =
             ref.Get() != nullptr ? &ref.Get()->TexList() : nullptr;
         if (pList != nullptr && pList->GetCount() != 0) {
-            PackTexSet(setTextures, pHandle, *pList, readsNames, &record);
+            PackTexSet(setTextures, *pList, &record);
         } else {
             record.count = 1;
             record.textures = 0;
@@ -576,7 +544,6 @@ void VegetationManager::UpdateTexSetParams(u32 flags) {
 
 void VegetationManager::UpdateStoneParams(u32 flags) {
     using Stone = ResStone;
-    const bool readsNames = (flags & 1) != 0;
     // (the game's register for the metalness, not set up: a stone without its parameters keeps the stone before's; zero
     // before the first)
     f32 metalness = 0.0f;
@@ -587,7 +554,7 @@ void VegetationManager::UpdateStoneParams(u32 flags) {
         FoliageStoneRecord& record = GetMemberArray<FoliageStoneRecord>(stoneParam, 0)[i];
         if (ref.Get() != nullptr) {
             const Stone& stone = *ref.Get();
-            record.texture = FindTextureId(stoneTextures, pHandle, stone.StoneTexName(), readsNames);
+            record.texture = static_cast<u32>(stoneTextures.FindId(stone.StoneTexName()));
             record.vtxTransRange = stone.VtxTransRange();
             record.heightRate = stone.HeightRate();
             record.heightRateRange = stone.HeightRateRange();
@@ -619,7 +586,6 @@ void VegetationManager::UpdateStoneParams(u32 flags) {
 
 void VegetationManager::UpdateMossParams(u32 flags) {
     using Moss = ResMoss;
-    const bool readsNames = (flags & 1) != 0;
     for (u32 i = 0; i < MossCount; i++) {
         FoliageResHandle<Moss>* const pHandle = i < static_cast<u32>(mosses.itemCount) ? mosses.ppItems[i] : nullptr;
         const ResourceRef<Moss> ref(pHandle);
@@ -636,7 +602,7 @@ void VegetationManager::UpdateMossParams(u32 flags) {
             const u32 total = static_cast<u32>(names.GetCount());
             count = nn::util::Min(total, static_cast<u32>(MossTextureMax));
             for (u32 k = 0; k < count; k++) {
-                textures |= FindTextureId(mossTextures, pHandle, names.At(static_cast<s32>(k)), readsNames) << ((k & 3) * 8);
+                textures |= static_cast<u32>(mossTextures.FindId(names.At(static_cast<s32>(k)))) << ((k & 3) * 8);
             }
         }
         FoliageMossRecord& record = GetMemberArray<FoliageMossRecord>(mossParam, 0)[i];
@@ -649,7 +615,6 @@ void VegetationManager::UpdateMossParams(u32 flags) {
 
 void VegetationManager::UpdateTurfParams(u32 flags) {
     using Turf = ResTurf;
-    const bool readsNames = (flags & 1) != 0;
     // (the game's local, not set up, as the texture sets' packer's)
     FoliageTexSetRecord record{};
     for (u32 i = 0; i < TurfCount; i++) {
@@ -657,7 +622,7 @@ void VegetationManager::UpdateTurfParams(u32 flags) {
         const ResourceRef<Turf> ref(pHandle);
         const auto* pList = ref.Get() != nullptr ? &ref.Get()->TexList() : nullptr;
         if (pList != nullptr && pList->GetCount() != 0) {
-            PackTexSet(turfTextures, pHandle, *pList, readsNames, &record);
+            PackTexSet(turfTextures, *pList, &record);
         } else {
             record.count = 1;
             record.textures = 0;
@@ -726,8 +691,7 @@ void VegetationManager::PackShootParams(u32 flags) {
     UpdateTurfParams(flags);
     UpdateTexSetParams(flags);
 
-    // The cut plants' kinds: a shoot leaf's and a flower's textures and values (the names of those whose texture is
-    // missing read whatever the flags)
+    // The cut plants' kinds: a shoot leaf's and a flower's textures and values
     if (static_cast<s32>(unitKindCount) > 0) {
         for (u32 i = 0; i < unitKindCount; i++) {
             FoliageResHandle<Leaf>* const pHandle = GetHandle(shootLeaves, static_cast<s32>(i));
@@ -740,7 +704,7 @@ void VegetationManager::PackShootParams(u32 flags) {
             }
             const Leaf& leaf = *ref.Get();
             kind.leafTexture =
-                FindTextureId(shootTextures, pHandle, leaf.LeafTexName(), true);
+                static_cast<u32>(shootTextures.FindId(leaf.LeafTexName()));
             kind.grassCutEffectEmitRate = leaf.GrassCutEffectEmitRate();
         }
     }
@@ -757,8 +721,7 @@ void VegetationManager::PackShootParams(u32 flags) {
                 continue;
             }
             const Flower& flower = *ref.Get();
-            kind.texture = FindTextureId(flowerTextures, pHandle,
-                                         flower.FlowerTexName(), true);
+            kind.texture = static_cast<u32>(flowerTextures.FindId(flower.FlowerTexName()));
             kind.shapeType = flower.ShapeType();
             kind.width = flower.FlowerWidth();
             kind.height = flower.FlowerHeight();

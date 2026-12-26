@@ -175,6 +175,18 @@ bool BymlDict::TryGetBool(const BymlIter& iter, bool* pOutValue, const char* pKe
     return true;
 }
 
+bool BymlDict::TryGetIter(const BymlIter& iter, BymlIter* pOut, const char* pKey) {
+    u32 entry = 0;
+    u32 value = 0;
+    const bool isThere = Find(iter, pKey, entry, value);
+    *pOut = {};
+    if (!isThere) return false;
+    pOut->pFile = iter.pFile;
+    pOut->nodeOffset = value;
+    pOut->type = static_cast<u8>(entry >> 24);
+    return true;
+}
+
 u32 BymlArray::GetCount(const BymlIter& iter) {
     if (iter.type != BymlType::kArray && iter.type != BymlType::kArrayAlt) return 0;
     const u32 word = ReadU32(iter.pFile + iter.nodeOffset);
@@ -187,13 +199,13 @@ u32 BymlArray::GetElementCount(const BymlIter& iter) {
     return GetCount(iter);
 }
 
-const char* BymlArray::GetString(const BymlIter& iter, u32 index) {
+bool BymlArray::TryGetValue(const BymlIter& iter, u8* pType, u32* pOut, u32 index) {
     const bool isArray = iter.type == BymlType::kArray || iter.type == BymlType::kArrayAlt;
-    if (!isArray && iter.type != BymlType::kDict && iter.type != BymlType::kDictAlt && !IsHash(iter.type)) return "";
+    if (!isArray && iter.type != BymlType::kDict && iter.type != BymlType::kDictAlt && !IsHash(iter.type)) return false;
     const BymlReader reader(iter.pFile);
     const u8* pNode = iter.pFile + iter.nodeOffset;
     const u32 count = reader.Count(pNode);
-    if (index >= count) return "";
+    if (index >= count) return false;
 
     u8 type = 0;
     const u8* pValue = nullptr;
@@ -214,7 +226,30 @@ const char* BymlArray::GetString(const BymlIter& iter, u32 index) {
         type = pNode[4 + index];
         pValue = pNode + 4 + nn::util::AlignUp<u64>(count, 4) + 4ull * index;
     }
-    return type == BymlType::kString ? reader.Text(reader.Word(pValue)) : "";
+    *pType = type;
+    *pOut = reader.Word(pValue);
+    return true;
+}
+
+const char* BymlArray::GetString(const BymlIter& iter, u32 index) {
+    u8 type = 0;
+    u32 value = 0;
+    return TryGetValue(iter, &type, &value, index) && type == BymlType::kString ? BymlReader(iter.pFile).Text(value) : "";
+}
+
+bool BymlArray::TryGetIter(const BymlIter& iter, BymlIter* pOut, u32 index) {
+    *pOut = {};
+    if (!TryGetValue(iter, &pOut->type, &pOut->nodeOffset, index)) return false;
+    pOut->pFile = iter.pFile;
+    return true;
+}
+
+bool BymlArray::TryGetFloat(const BymlIter& iter, f32* pOut, u32 index) {
+    u8 type = 0;
+    u32 value = 0;
+    if (!TryGetValue(iter, &type, &value, index) || type != BymlType::kFloat) return false;
+    std::memcpy(pOut, &value, sizeof(value));
+    return true;
 }
 
 u32 BymlDict::GetFloatBitsOrOne(const BymlIter& iter, const char* pKey) {

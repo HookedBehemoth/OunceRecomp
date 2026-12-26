@@ -275,6 +275,8 @@ public:
     static bool TryGetInt(const BymlIter& iter, s32* pOutValue, const char* pKey);
     static bool TryGetFloat(const BymlIter& iter, f32* pOutValue, const char* pKey);
     static bool TryGetBool(const BymlIter& iter, bool* pOutValue, const char* pKey);
+    /// The value as a container (another value's: no container's iterator); without the key an empty iterator and false
+    static bool TryGetIter(const BymlIter& iter, BymlIter* pOut, const char* pKey);
     static u32 GetFloatBitsOrOne(const BymlIter& iter, const char* pKey);
     static f32 GetFloatOrOne(const BymlIter& iter, const char* pKey);
 };
@@ -287,6 +289,13 @@ public:
     static u32 GetElementCount(const BymlIter& iter);
     /// An element's text; "" for what is none. Of arrays, dictionaries and hash arrays (in their order).
     static const char* GetString(const BymlIter& iter, u32 index);
+    /// An element as a container, likewise; without the element an empty iterator and false
+    static bool TryGetIter(const BymlIter& iter, BymlIter* pOut, u32 index);
+    static bool TryGetFloat(const BymlIter& iter, f32* pOut, u32 index);
+
+private:
+    /// An element's type and its word
+    static bool TryGetValue(const BymlIter& iter, u8* pType, u32* pValue, u32 index);
 };
 
 }  // namespace agl::utl

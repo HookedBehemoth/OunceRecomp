@@ -164,24 +164,6 @@ static_assert(NN_OFFSETOF(WorldMgr, isDefaultWorld) == 0x408c);
 
 extern WorldMgr* const s_pWorldMgr;
 
-/// The text buffer a resource's name is written into
-struct ResourceNameBuffer {
-    static constexpr s32 Size = 0x100;
-
-    char* pText = text;
-    s32 size = Size;
-    char text[Size];
-
-    ResourceNameBuffer() {
-        text[0] = '\0';
-        text[Size - 1] = '\0';
-    }
-};
-static_assert(NN_OFFSETOF(ResourceNameBuffer, text) == 0xc);
-
-/// Writes the resource's name
-GUEST_CALL() void GetResourceName(const GameBancParamResource& resource, ResourceNameBuffer& name);
-
 /// The default world's name ([g_84c9e618])
 extern const char* const DefaultWorldName;
 

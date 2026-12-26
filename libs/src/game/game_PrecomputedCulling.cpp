@@ -1,5 +1,7 @@
 // The precomputed culling: the lists of hidden placements of the boxes the camera and the player are in
 #include "game/game_PrecomputedCulling.h"
+#include "engine/engine_Calls.h"
+#include "game/game_SceneComponents.h"
 #include "nn/os/os_Atomic.h"
 #include "nn/util/util_Math.h"
 #include "nn/util/util_MinMax.h"
@@ -125,6 +127,22 @@ bool PrecomputedCulling::IsHidden(u64 hash) {
     }
     nn::os::UnlockMutex(&mutex);
     return isHidden;
+}
+
+bool PrecomputedCulling::IsIndexHidden(u32 index) const {
+    constexpr u32 IndexCount = 0x40;
+    if ((flags & (PrecomputedCullingFlag::On | PrecomputedCullingFlag::Paused)) != PrecomputedCullingFlag::On) return false;
+    const u32 lists = listFlags;
+    if ((lists & ListFlag_On) == 0 || state != PrecomputedCullingState::Loaded || activeBoxes.count == 0 ||
+        (lists & (ListFlag_Off | ListFlag_Pending)) != 0) {
+        return false;
+    }
+    return index < IndexCount && (activeLowHashes >> index & 1) == 0;
+}
+
+const PlayerComponent1f* GetPlayerComponent1f() {
+    return static_cast<const PlayerComponent1f*>(s_pSceneComponents->Get(
+        SceneComponents::Index_Unk31, engine::MakeTypeObject(pPlayerComponent1fType, pSceneComponentTypeVtable)));
 }
 
 bool PrecomputedCullingSet::Parse(const u8* pData, u32 dataSize, sead::Heap* pHeap) {

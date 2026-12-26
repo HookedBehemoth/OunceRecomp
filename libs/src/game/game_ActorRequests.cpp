@@ -90,6 +90,24 @@ void ShowActorModel(ActorFadeModel& model) {
     }
 }
 
+enum class DeferredRequest { NotDeferred, Refused, Left };
+/// The request left in the request word of an active actor whose body defers requests; refused while one is there
+DeferredRequest DeferRequest(ActorFadeOwner& actor, s32 kind, u32 function) {
+    constexpr u32 KindShift = 2;
+    constexpr u32 RequestMask = 0x3f;
+    ActorCalcBody* pBody = actor.pModelHolder != nullptr ? actor.pModelHolder->pBody : nullptr;
+    if (actor.state != ActorState::Active || pBody == nullptr || !nn::util::HasAny(pBody->requestFlags, ActorCalcRequestFlag::Defers)) {
+        return DeferredRequest::NotDeferred;
+    }
+    nn::os::AtomicRef<u32> request(actor.request);
+    u32 old = request.load(nn::os::MemoryOrder_Relaxed);
+    do {
+        if ((old & RequestMask) != 0) return DeferredRequest::Refused;
+    } while (!request.compare_exchange_weak(old, old | static_cast<u32>(kind) << KindShift | function));
+    if (nn::util::HasAny(pBody->requestFlags, ActorCalcRequestFlag::Defers)) pBody->requestFlags |= ActorCalcRequestFlag::Deferred;
+    return DeferredRequest::Left;
+}
+
 }  // namespace
 
 bool RequestActorA(ActorFadeOwner& actor, s32 kind) {
@@ -112,32 +130,31 @@ bool RequestActorA(ActorFadeOwner& actor, s32 kind) {
     return true;
 }
 
-void RequestActorAUnused(ActorFadeOwner& actor, s32 kind) {
+bool RequestActorAUnused(ActorFadeOwner& actor, s32 kind) {
     constexpr u32 FunctionMask = 3;
     constexpr u32 FunctionA = 1;
     constexpr u32 KindShift = 2;
     constexpr u32 RequestMask = 0x3f;
     constexpr u64 ActorLinkGone = 1u << 1;   // ActorSlot::actor
     ProcLinkHolder* const pHolder = AsProc(actor).pHolder;
-    if (pHolder != nullptr && static_cast<u32>(kind) < KindCount && RefusingUses[kind] != NoUse && !pHolder->EndUse(RefusingUses[kind])) return;
+    if (pHolder != nullptr && static_cast<u32>(kind) < KindCount && RefusingUses[kind] != NoUse && !pHolder->EndUse(RefusingUses[kind])) return false;
     ActorCalcBody* pBody = actor.pModelHolder != nullptr ? actor.pModelHolder->pBody : nullptr;
     if (actor.state != ActorState::Active || pBody == nullptr || !nn::util::HasAny(pBody->requestFlags, ActorCalcRequestFlag::Defers)) {
-        RequestActorA(actor, kind);
-        return;
+        return RequestActorA(actor, kind);
     }
     nn::os::AtomicRef<u32> request(actor.request);
     u32 old = request.load(nn::os::MemoryOrder_Relaxed);
     do {
         if ((old & RequestMask) == 0) continue;
-        if ((old & FunctionMask) != FunctionA) RequestActorA(actor, kind);
-        return;
+        return (old & FunctionMask) != FunctionA && RequestActorA(actor, kind);
     } while (!request.compare_exchange_weak(old, old | static_cast<u32>(kind) << KindShift | FunctionA));
     if (nn::util::HasAny(pBody->requestFlags, ActorCalcRequestFlag::Defers)) pBody->requestFlags |= ActorCalcRequestFlag::Deferred;
     nn::os::AtomicRef<u64> link(actor.pSlot->actor);
     u64 oldLink = link.load(nn::os::MemoryOrder_Relaxed);
     do {
-        if (oldLink == 0 || (oldLink & ActorLinkGone) != 0) return;
+        if (oldLink == 0 || (oldLink & ActorLinkGone) != 0) break;
     } while (!link.compare_exchange_weak(oldLink, oldLink | ActorLinkGone));
+    return true;
 }
 
 bool RequestActorB(ActorFadeOwner& actor, s32 kind) {
@@ -158,21 +175,18 @@ bool RequestActorC(ActorFadeOwner& actor, s32 kind) {
 }
 
 bool RequestActorD(ActorFadeOwner& actor, s32 kind) {
-    constexpr u32 FunctionB = 2;
-    constexpr u32 KindShift = 2;
-    constexpr u32 RequestMask = 0x3f;
     if ((1u << (kind & 31) & nn::util::ToUnderlying(actor.stateFlags & ActorStateFlag::SleepKinds)) != 0) return false;
-    ActorCalcBody* pBody = actor.pModelHolder != nullptr ? actor.pModelHolder->pBody : nullptr;
-    if (actor.state != ActorState::Active || pBody == nullptr || !nn::util::HasAny(pBody->requestFlags, ActorCalcRequestFlag::Defers)) {
-        return RequestActorB(actor, kind);
-    }
-    nn::os::AtomicRef<u32> request(actor.request);
-    u32 old = request.load(nn::os::MemoryOrder_Relaxed);
-    do {
-        if ((old & RequestMask) != 0) return false;
-    } while (!request.compare_exchange_weak(old, old | static_cast<u32>(kind) << KindShift | FunctionB));
-    if (nn::util::HasAny(pBody->requestFlags, ActorCalcRequestFlag::Defers)) pBody->requestFlags |= ActorCalcRequestFlag::Deferred;
-    return true;
+    constexpr u32 FunctionB = 2;
+    const DeferredRequest result = DeferRequest(actor, kind, FunctionB);
+    return result == DeferredRequest::NotDeferred ? RequestActorB(actor, kind) : result == DeferredRequest::Left;
+}
+
+bool RequestActorE(ActorFadeOwner& actor, s32 kind) {
+    constexpr u32 FunctionC = 3;
+    constexpr u32 StopKindShift = 10;
+    if ((1u << (kind & 31) & (nn::util::ToUnderlying(actor.stateFlags & ActorStateFlag::StopKinds) >> StopKindShift)) != 0) return false;
+    const DeferredRequest result = DeferRequest(actor, kind, FunctionC);
+    return result == DeferredRequest::NotDeferred ? RequestActorC(actor, kind) : result == DeferredRequest::Left;
 }
 
 bool SendActorEvent(ActorFadeOwner& actor, u32 hash, s32 value) {

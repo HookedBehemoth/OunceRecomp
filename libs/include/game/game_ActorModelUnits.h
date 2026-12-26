@@ -45,6 +45,7 @@ struct GUEST_CLASS() ActorCollisionShape {
     /// Its box where the transform places it
     GUEST_VIRTUAL(0x78) void GetBounds(sead::BoundBox3f* pBox, const nn::util::MatrixRowMajor4x3f& transform) const;
 };
+struct ActorBodyContacts;
 struct ActorBody {
     u8 reserved000[0x28];
     const ActorCollisionShape* pCollisionShape;         // +0x28
@@ -55,7 +56,9 @@ struct ActorBody {
     ActorBodyShape* pShape;                             // +0x78
     nn::util::MatrixRowMajor4x3f transform;            // +0x80
     nn::util::MatrixRowMajor4x3f previous;             // +0xb0
-    u8 reserved0e0[0x258 - 0xe0];
+    u8 reserved0e0[0x158 - 0xe0];
+    const ActorBodyContacts* pContacts;                // +0x158
+    u8 reserved160[0x258 - 0x160];
     u32 motionKind;                                     // +0x258: 0: kinematic (its rigid object's steps tell)
 };
 static_assert(NN_OFFSETOF(ActorBody, mutex) == 0x38);
@@ -80,11 +83,23 @@ struct ActorBodySet {
         u8 reservedb8[0xf8 - 0xb8];
     };
 
-    u8 reserved000[0x35];
+    struct GUEST_CLASS() State {
+        GUEST_VIRTUAL(0xb0) bool IsActive() const;
+    };
+    struct Material {
+        u8 reserved00[9];
+        u8 flags;                                       // +0x09
+    };
+
+    u8 reserved000[0x18];
+    const State* pState;                                // +0x018
+    u8 reserved020[0x35 - 0x20];
     s8 unk35;                                           // +0x035
     u8 reserved036[0x44 - 0x36];
     u16 flags44;                                        // +0x044
-    u8 reserved046[0x70 - 0x46];
+    u8 reserved046[0x50 - 0x46];
+    const Material* pMaterial;                          // +0x050
+    u8 reserved058[0x70 - 0x58];
     Wetness wetness[2];                                 // +0x070
     u8 reserved260;
     u8 wetnessIndex;                                    // +0x261: the one of this frame
@@ -251,6 +266,9 @@ struct ActorLodRequests {
 };
 static_assert(NN_OFFSETOF(ActorLodRequests, flags) == 0x48);
 GUEST_CALL() void AddLodRequest(ActorLodRequests* pRequests, const ActorLodRequest* pHash);
+
+/// The link that a unit follows up: its own while alive, else its parent unit's; null: none, or the unit linked to takes none
+const ProcLink* GetFollowedLink(ActorModelUnitA& unit);
 
 /// The unit's occlusion query (+0xa0): its report block and the stages of the block's three rows
 enum class ActorQueryFlag : u8 {

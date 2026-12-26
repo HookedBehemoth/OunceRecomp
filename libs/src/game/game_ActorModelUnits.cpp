@@ -209,6 +209,12 @@ LinkStep FollowLink(ActorModelUnitA& unit) {
     return {pLink, pNext, (nn::util::ToUnderlying(pProc->state) & ~1) == nn::util::ToUnderlying(ActorState::Active)};
 }
 
+}  // namespace
+
+const ProcLink* GetFollowedLink(ActorModelUnitA& unit) { return FollowLink(unit).pLink; }
+
+namespace {
+
 /// The units a link has led to (a ring of 32, the game's)
 struct VisitedUnits {
     static constexpr s32 Capacity = 32;

@@ -104,7 +104,8 @@ struct ActorInfo {
     u16 hasLoadRadius = 0;                    // +0xc0: 0 when the row's loadRadius is 0
     u8 reservedC2[6] = {};
     const ActorInfoRow* pRow = nullptr;       // +0xc8
-    u8 reservedd0[8] = {};
+    s32 tagIndex = 0;                         // +0xd0: its parameter file's place among the tagged ones (negative: none)
+    u8 reservedd4[4] = {};
 };
 static_assert(sizeof(ActorInfo) == 0xd8);
 static_assert(NN_OFFSETOF(ActorInfo, pModelProjectName) == 0xa0);

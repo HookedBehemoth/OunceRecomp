@@ -188,6 +188,8 @@ struct PrecomputedCullingCandidate {
 };
 static_assert(sizeof(PrecomputedCullingCandidate) == 0x10);
 
+struct PrecomputedCulling;
+
 /// The placements' grid, its word the culling writes
 struct PlacementGrid {
     /// What is asked of the grid (set atomically)
@@ -266,6 +268,8 @@ struct PlayerComponent1f {
 };
 static_assert(NN_OFFSETOF(PlayerComponent1f, unk9bd) == 0x9bd);
 
+extern const void* pPlayerComponent1fType;
+extern PrecomputedCulling* const s_pPrecomputedCulling;
 extern PlacementGrid* const s_pPlacementGrid;
 extern const PrecomputedCullingEvents* const s_pPrecomputedCullingEvents;
 extern const sead::Camera* const s_pCullingCamera;
@@ -298,6 +302,7 @@ enum class PrecomputedCullingFlag : u32 {
     On = 0x1003,                // all of them (with bit 0)
     WasEnabled = 1u << 14,      // the previous update's Enabled
     WasEvent = 1u << 15,        // an event ran at the previous update
+    Paused = 1u << 16,          // the rooms' numbers do not count
     WritesNames = 1u << 17,     // the boxes' names are written (the engine shows them nowhere)
 };
 NN_UTIL_ENUM_FLAGS(PrecomputedCullingFlag)
@@ -351,6 +356,8 @@ struct PrecomputedCulling {
 
     /// True when every active box's list holds the hash
     bool IsHidden(u64 hash);
+    /// While the lists are on: whether none of them names the room of this number (below 0x40)
+    bool IsIndexHidden(u32 index) const;
 
     /// Adds a base position unless one is nearer than 0.5.
     /// (the game passes the judge's number too, which nothing reads)

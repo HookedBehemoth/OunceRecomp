@@ -1,5 +1,6 @@
 #include "game/game_ActorModelCalc.h"
 #include "game/game_ActorModelState.h"
+#include "game/game_ActorPost.h"
 
 #include "agl/agl_Parameter.h"
 #include "engine/engine_Calls.h"

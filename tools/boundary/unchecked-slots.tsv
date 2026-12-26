@@ -13,6 +13,7 @@ game::ActorBehaviorValues::GetEnum	0x1d0	actor_part_list_step_d+0x168
 game::ActorBehaviorValues::GetFloat	0x1e0	actor_part_list_step_d+0x12c
 game::ActorBodyGroupSource::GetGroup	0xd0	game::UpdateActorModelUnits+0x47cc
 game::ActorBodyGroupSource::GetGroupCount	0x80	game::UpdateActorModelUnits+0x47b8
+game::ActorBodySet::State::IsActive	0xb0	game::CalcActorPost+0xfb4
 game::ActorBodyShape::GetCenter	0x28	game::UpdateActorModelUnits+0x1394	# the body's +0x78
 game::ActorCalcComponent::Calc	0x108	game::CalcActorModel+0x2560	# the holder's +0x1f8, devirtualized against two of the game's
 game::ActorCollisionShape::GetBounds	0x78	actor_bodies_bounds+0x110
@@ -34,6 +35,7 @@ game::ActorFadeOwner::OnStopRequested	0x100	game::RequestActorC+0x164
 game::ActorFadeOwner::PostCalc	0x1a8	game::RunActorPostCalc+0x324
 game::ActorFadeOwner::PreCalc	0x198	game::RunActorPreCalc+0x3f4
 game::ActorFadeOwner::PrepareCalc	0x190	game::RunActorPreCalc+0xe8
+game::ActorIdleListener::Listener::Notify	0x28	game::CalcActorPost+0xb4c
 game::ActorJob::Run	0x10	game::RunActorJobs+0xf4
 game::ActorModelLink::Cast	0x0	game::UpdateActorModelUnits+0x24c4	# compared with two of the game's first
 game::ActorModelSource::GetGroup	0x100	actor_model_show+0x38	# compared with the class's own first
@@ -41,6 +43,7 @@ game::ActorModelSwitchTarget::IsSwitchedOff	0x160	game::UpdateActorModelUnits+0x
 game::ActorModelSwitchTarget::SetSwitch	0x158	game::CalcActorModel+0x574
 game::ActorQueryBounds::Cast	0x0	game::UpdateActorModelUnits+0x2890,game::UpdateActorModelUnits+0x3044	# the query's block
 game::ActorRigidObject::GetSpeed	0x68	game::UpdateActorModelUnits+0x1e4c	# compared with the default
+game::ActorTouch::Reset	0x20	game::CalcActorPost+0x688,game::CalcActorPost+0x6e8
 game::ActorUnitFilter::IsLookedAt	0x30	game::UpdateActorModelUnits+0xb18	# the job's +0x950, compared with the default
 game::GameDataArray::GetCount	0x20	tera::TerrainComponent::UpdateColourWeight+0x2f4
 game::PreActorListCallback::Invoke	0x0	game::PreActorRenderer::Update+0x15a8
@@ -56,6 +59,7 @@ game::Proc::Initialize	0x50	game::MakeProc+0x168
 game::Proc::MakeParts	0x60	game::MakeProc+0x150
 game::Proc::OnMade	0x58	game::MakeProc+0x1d0
 game::Proc::Prepare	0x48	game::MakeProc+0x44
+game::SceneComponent::Cast	0x0	game::CalcActorPost+0x464,game::CalcActorPost+0x4d4
 gsys::DecalAoItem::BeginDraw	0x18	pass_decal_ao+0x1b8
 gsys::DecalAoItem::Draw	0x20	pass_decal_ao+0x1d4
 gsys::DepthPickItem::SetDepth	0x28	gsys::DepthPicks::ReadItem+0x80

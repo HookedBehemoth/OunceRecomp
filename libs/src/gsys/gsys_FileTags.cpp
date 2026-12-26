@@ -24,7 +24,10 @@ s32 TagList::Find(const char* pName) const {
 }
 
 bool TaggedFiles::HasTag(s32 fileIndex, const char* pTag) const {
-    const s32 tag = tags.Find(pTag);
+    return HasTag(fileIndex, tags.Find(pTag));
+}
+
+bool TaggedFiles::HasTag(s32 fileIndex, s32 tag) const {
     if (tag < 0 || fileIndex < 0) return false;
     const s32 bit = fileIndex * static_cast<s32>(tags.GetCount()) + tag;
     return pBits[bit / 8] >> (bit % 8) & 1;

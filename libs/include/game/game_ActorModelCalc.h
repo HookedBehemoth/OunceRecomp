@@ -63,19 +63,18 @@ struct ActorCalcRates {
 /// The actor's model calc of the frame
 GUEST_REPLACE() void CalcActorModel(ActorFadeOwner& actor, const ActorCalcArgs& args);
 
-// The game's functions it calls (the request functions' kinds: see ActorFadeOwner::requestState)
-GUEST_CALL() void CalcActorPost(ActorFadeOwner& actor, const ActorCalcArgs& args);
-
 /// A request to delete the actor, to sleep, to stop, each for a reason (kind): whether it is the first (of A: whether it is
 /// one now). The proc threads look at them later. A is refused while the actor has uses of the kind's sort
 GUEST_REPLACE() bool RequestActorA(ActorFadeOwner& actor, s32 kind);
 GUEST_REPLACE() bool RequestActorB(ActorFadeOwner& actor, s32 kind);
 GUEST_REPLACE() bool RequestActorC(ActorFadeOwner& actor, s32 kind);
 /// A, unless the actor has uses of the kind's sort, which are not counted any more from now on: left in the request word of
-/// an active actor whose body defers requests, and its placement told
-void RequestActorAUnused(ActorFadeOwner& actor, s32 kind);
+/// an active actor whose body defers requests, and its placement told. Whether it was made or left
+bool RequestActorAUnused(ActorFadeOwner& actor, s32 kind);
 /// B, left in the request word of an active actor whose body defers requests
 GUEST_REPLACE() bool RequestActorD(ActorFadeOwner& actor, s32 kind);
+/// C likewise
+GUEST_REPLACE() bool RequestActorE(ActorFadeOwner& actor, s32 kind);
 
 /// An event left for the actor by its hash, with a value (a later one replaces it); nothing for an actor this thread may not
 /// use now, or for one that sleeps (state 3 or 6) and does not listen then. Whether it was left
@@ -111,21 +110,32 @@ struct ActorCalcBody {
 };
 static_assert(NN_OFFSETOF(ActorCalcBody, requestFlags) == 0xb0);
 
+struct ActorBody;
 /// The bodies the actor is moved by (its components' +0x50): where they start
 struct ActorBodyOwner {
     struct Start {
         u8 reserved00[0x10];
         nn::util::Float3 position;                      // +0x10
     };
+    /// The shape that the map itself has at the actor's placement
+    struct MapShape {
+        u8 reserved00[0x18];
+        u32 flags;                                      // +0x18
+    };
     struct Bodies {
         u8 reserved000[0x180];
         const Start* pStart;                            // +0x180
+        const MapShape* pMapShape;                      // +0x188
+        const ActorBody* pMainBody;                     // +0x190
     };
 
     u8 reserved00[0x20];
     const Bodies* pBodies;                              // +0x20
+    u8 reserved28[0x38 - 0x28];
+    const ActorFadeOwner* pActor;                       // +0x38
 };
 static_assert(NN_OFFSETOF(ActorBodyOwner::Bodies, pStart) == 0x180);
+static_assert(NN_OFFSETOF(ActorBodyOwner, pActor) == 0x38);
 
 /// What a model switch's actor sets on or off (its components' +0x70)
 struct GUEST_CLASS() ActorModelSwitchTarget {
@@ -133,6 +143,18 @@ struct GUEST_CLASS() ActorModelSwitchTarget {
     /// whether it is switched off (the class's own: its signed byte +0x1c is negative)
     GUEST_VIRTUAL(0x160) bool IsSwitchedOff();
 };
+
+/// An actor's effects or sounds, which their XLink system steps when they are in its queue
+struct ActorXLinkUser {
+    static constexpr u32 Flag_Effects = 1u << 12;       // else sounds
+
+    u8 reserved00[0x18];
+    u32 flags;                                          // +0x18
+    u8 reserved1c[4];
+    s32 requestCount;                                   // +0x20: above 0: in the queue
+    u8 reserved24[4];
+};
+static_assert(sizeof(ActorXLinkUser) == 0x28);
 
 /// An effect of a model switch
 struct ActorSwitchEffect {
@@ -146,8 +168,7 @@ struct ActorSwitchEffectGroup {
     sead::OffsetList<ActorSwitchEffect> listB;          // +0x98
 };
 static_assert(NN_OFFSETOF(ActorSwitchEffectGroup, listB) == 0x98);
-struct ActorSwitchEffects {
-    u8 reserved00[0x28];
+struct ActorSwitchEffects : ActorXLinkUser {
     sead::OffsetList<ActorSwitchEffectGroup> groups;    // +0x28
 };
 static_assert(NN_OFFSETOF(ActorSwitchEffects, groups) == 0x28);
@@ -160,7 +181,8 @@ struct ActorModelSwitch {
     ActorFadeOwner* pActor;                             // +0x10: whose components' target it sets
     u8 reserved18[0x70 - 0x18];
     ActorSwitchEffects* pEffects;                       // +0x70
-    u8 reserved78[0x88 - 0x78];
+    ActorXLinkUser* pSounds;                            // +0x78
+    u8 reserved80[8];
     s8 linkState;                                       // +0x88: negative: the record's switch stays on
     u8 flags;                                           // +0x89
 };
@@ -235,6 +257,7 @@ enum class ActorUnitFlag : u64 {
 NN_UTIL_ENUM_FLAGS(ActorUnitFlag)
 /// The model unit's wants (+0xc4)
 enum class ActorUnitWant : u16 {
+    StopsActor = 1u << 3,               // while its room is not seen
     Hidden = 1u << 4,
     InfluencesActor = 1u << 10,         // mirrored in the actor's flags4a8 bit 24
     Linked = 1u << 11,
@@ -249,6 +272,11 @@ NN_UTIL_ENUM_FLAGS(ActorUnitHiddenFlag)
 
 /// A model unit of the components (+0xb0): linked while its flag asks it (actor_model_unit_on/off)
 struct ActorModelUnitA {
+    enum RoomFlag : u32 {
+        RoomFlag_Skipped = 1u << 9,
+        RoomFlag_Hidden = 1u << 11,     // its actor's room is not seen
+    };
+
     u8 reserved00[0x10];
     ActorOpaqueComponent* pUnit;                        // +0x10: the actor
     const ActorModelUnitResource* pResource;            // +0x18
@@ -260,7 +288,7 @@ struct ActorModelUnitA {
     ActorLodRequests* pLodRequests;                     // +0x58
     const ActorUnitPhysics* pPhysics;                   // +0x60
     f32 lodNearDistance;                                // +0x68
-    u8 reserved6c[4];
+    u32 roomFlags;                                      // +0x6c: RoomFlag
     ProcLink link;                                      // +0x70: the proc whose unit it follows up
     ActorModelUnitA* pRoot;                             // +0x88: the last unit of the links' chain
     u16 parentIndex;                                    // +0x90: in the physics world's parents (0xffff: none)
@@ -466,7 +494,10 @@ static_assert(NN_OFFSETOF(ActorReplacedTexture, isReplaced) == 0x390);
 struct ActorWetness {
     u8 reserved00[0x18];
     const ActorFadeOwner* pActor;                       // +0x18: whose bodies
+    u8 reserved0020[0x1178 - 0x20];
+    u32 roomIndex;                                      // +0x1178: the room they are in (ActorFadeOwner::roomIndex)
 };
+static_assert(NN_OFFSETOF(ActorWetness, roomIndex) == 0x1178);
 /// The component +0x200: its slots
 struct ActorComponent200 {
     struct Slot {

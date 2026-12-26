@@ -39,20 +39,4 @@ static_assert(NN_OFFSETOF(StarField, block) == 0x738);
 static_assert(NN_OFFSETOF(StarField, starCount) == 0x7c8);
 static_assert(NN_OFFSETOF(StarField, defaultColor) == 0x7cc);
 
-// ---- the engine's (not ported) ----
-
-/// The path past a device or root prefix (the engine's resource path check)
-GUEST_CALL() const char* SkipResourceRoot(const char* pPath);
-/// The node of a root that is not a container (the file, the root's offset + 4, its byte order)
-GUEST_CALL() u32 ResolveBymlRoot(const u8* pFile, u32 offset, bool isBigEndian);
-/// A dictionary's bool by key
-GUEST_CALL() bool TryGetBymlBool(const agl::utl::BymlIter& iter, bool* pOut, const char* pKey);
-/// A dictionary's container by key
-GUEST_CALL() bool TryGetBymlIter(const agl::utl::BymlIter& iter, agl::utl::BymlIter* pOut,
-                                                         const char* pKey);
-/// A container's element by index
-GUEST_CALL() bool GetBymlIterAt(const agl::utl::BymlIter& iter, agl::utl::BymlIter* pOut, u32 index);
-/// An array's float by index
-GUEST_CALL() bool TryGetBymlFloatAt(const agl::utl::BymlIter& iter, f32* pOut, u32 index);
-
 }  // namespace gsys

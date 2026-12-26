@@ -2,6 +2,7 @@
 
 #include "game/game_ActorJudge.h"
 #include "game/game_ActorModelCalc.h"
+#include "game/game_ActorPost.h"
 #include "game/game_ActorRandom.h"
 #include "game/game_ProcLink.h"
 #include "gsys/gsys_Env.h"
@@ -55,27 +56,9 @@ bool IsPreCalcHeld(const ActorFadeOwner& actor) {
            (pHolder->pUnitB != nullptr && nn::util::HasAny(pHolder->pUnitB->flags, ActorUnitBFlag::NoPreCalc));
 }
 
-void RequestSleep(ActorFadeOwner& actor) {
-    s32 kind = 0;
-    if (!actor.GetRequestB(&kind)) return;
-    if (kind == KindFar) actor.flags519 |= AskedToSleep;
-    if (!nn::util::HasAny(actor.stateFlags, ActorStateFlag::Sleeping) && actor.IsAwake() && actor.state == ActorState::Active &&
-        (actor.flags464 & NoStep_LateCalc) == 0) {
-        RequestActorD(actor, kind);
-    } else {
-        RequestActorB(actor, kind);
-    }
-}
-
 void SetStamp(ActorFadeOwner& actor, u32 frame, bool isMarked) {
     actor.stamp.Set(frame, isMarked);
     if (ActorSlotStamp* pStamp = actor.pSlot->pStamp) pStamp->stamp.Set(frame, isMarked);
-}
-
-void UpdateStamp(ActorFadeOwner& actor) {
-    const u32 frame = s_pGameFrame->frame;
-    const bool canMark = (actor.request & RequestLeavesMark) == 0 && s_pActorWatchers != nullptr;
-    SetStamp(actor, frame, canMark && actor.IsStampMarked());
 }
 
 /// Whether the actor stands where it was placed, turned as it was
@@ -106,25 +89,40 @@ bool IsStageUnitLeaving(const ActorFadeOwner& actor) {
     return pUnit != nullptr && (pUnit->flags & Unit::StateMask) == Unit::State_Leaving;
 }
 
-/// The paused actor's presence: whether it is still to be there
-void CalcPresence(ActorFadeOwner& actor) {
-    constexpr u32 IsLookedAt = 1u << 16;   // flags4a8
-    constexpr u32 NoSecondLook = 1u << 20;
-    if ((actor.request & RequestLeavesPresence) == 0) UpdateStamp(actor);
-    const bool isFirst = (nn::os::AtomicRef<u32>(actor.flags4a8).fetch_or(IsLookedAt) & IsLookedAt) == 0;
-    if (isFirst && IsStageUnitLeaving(actor) && RequestActorA(actor, KindUnit)) return;
-    if ((actor.flags4a8 & NoSecondLook) == 0 && (actor.request & RequestLeavesPresence) == 0) UpdateStamp(actor);
+}  // namespace
 
+void RequestActorSleep(ActorFadeOwner& actor) {
     s32 kind = 0;
-    if (!actor.GetRequestA(&kind)) return;
-    if (kind == KindFar && IsAtStart(actor) && (actor.pSlot->stateFlags & ActorSlotState::CollectMask) == ActorSlotState::CollectValue) {
-        RequestActorA(actor, kind);   // (its pre-actor takes its place)
+    if (!actor.GetRequestB(&kind)) return;
+    if (kind == KindFar) actor.flags519 |= AskedToSleep;
+    if (!nn::util::HasAny(actor.stateFlags, ActorStateFlag::Sleeping) && actor.IsAwake() && actor.state == ActorState::Active &&
+        (actor.flags464 & NoStep_LateCalc) == 0) {
+        RequestActorD(actor, kind);
     } else {
-        RequestActorAUnused(actor, kind);
+        RequestActorB(actor, kind);
     }
 }
 
-}  // namespace
+void UpdateActorStamp(ActorFadeOwner& actor) {
+    const u32 frame = s_pGameFrame->frame;
+    const bool canMark = (actor.request & RequestLeavesMark) == 0 && s_pActorWatchers != nullptr;
+    SetStamp(actor, frame, canMark && actor.IsStampMarked());
+}
+
+bool UpdateActorPresence(ActorFadeOwner& actor) {
+    constexpr u32 IsLookedAt = 1u << 16;   // flags4a8
+    constexpr u32 NoSecondLook = 1u << 20;
+    const bool isFirst = (nn::os::AtomicRef<u32>(actor.flags4a8).fetch_or(IsLookedAt) & IsLookedAt) == 0;
+    if (isFirst && IsStageUnitLeaving(actor) && RequestActorA(actor, KindUnit)) return true;
+    if ((actor.flags4a8 & NoSecondLook) == 0 && (actor.request & RequestLeavesPresence) == 0) UpdateActorStamp(actor);
+
+    s32 kind = 0;
+    if (!actor.GetRequestA(&kind)) return false;
+    if (kind == KindFar && IsAtStart(actor) && (actor.pSlot->stateFlags & ActorSlotState::CollectMask) == ActorSlotState::CollectValue) {
+        return RequestActorA(actor, kind);   // (its pre-actor takes its place)
+    }
+    return RequestActorAUnused(actor, kind);
+}
 
 ActorJobNode* ActorJobList::Take() {
     nn::os::AtomicRef<ActorJobNode*> next(pNext);
@@ -174,7 +172,7 @@ void RunActorPreCalc(ActorJob& job, engine::TaskContext* pContext) {
     const ActorRandomScope prepareRandom(actor, 0x190);
     actor.PrepareCalc(args);
     if (IsPreCalcHeld(actor)) return;
-    RequestSleep(actor);
+    RequestActorSleep(actor);
     if ((actor.flags464 & NoStep_PreCalc) != 0 || IsStopped(actor, *args.pFlags)) return;
     const gsys::TimeGroupScope group(actor.GetTimeGroup());
     actor.timeRate = group.GetRate();
@@ -198,7 +196,8 @@ void RunActorCalc(ActorJob& job, engine::TaskContext* pContext) {
         return;
     }
     if (args.pFlags->Test(actor.pauseFlag)) {
-        CalcPresence(actor);
+        if ((actor.request & RequestLeavesPresence) == 0) UpdateActorStamp(actor);
+        UpdateActorPresence(actor);
         return;
     }
     if (args.pFlags->Test(actor.stopFlag)) return;
