@@ -138,6 +138,29 @@ NVN type between libs and the renderer.
 
 The object storage types and the table of 735 procs (`gfx_GameProcs.cpp`) leave OoT's build.
 
+### 7. GPU memory is libs'
+
+First a table for `hyrule_field`: every byte of video memory by owner and purpose, what is there twice, what nothing ever
+wrote, and what is free room in our blocks. Then libs decides it as a whole: who allocates, for how long, from which kind of
+memory, and what leaves when it gets tight. The game's budgets and pool sizes are a console's and stay only where its own
+code reads them.
+
+### 8. Performance
+
+After stage 7, with nothing else running on the PC: no agents, no builds. Background work makes the numbers useless.
+
+1. **Measure.** One report a scene, the same scenes each time, the spread of repeated runs with it:
+   - CPU: each thread's time by phase of the frame, and what it waits for;
+   - GPU: time by pass, idle time, barriers and what they wait for;
+   - copies: bytes and number a frame by direction (RAM to VRAM, back, within VRAM) and by cause;
+   - frames that took too long, and why.
+   What `ounce profile`, `debug.gputime` and `debug.pstats` give already is used, not made again.
+2. **The renderer**: what we leave on the table ourselves. RGP captures for barriers, idle time and occupancy; RGA for the
+   costliest shaders' registers and spills.
+3. **The game and libs**: what they ask for that a PC does not need, or could ask for in another way.
+
+Each change is measured alone against the report, and one that gains less than the runs differ goes.
+
 ## Why commands before memory
 
 Commands touch the fewest shared parts: the typed calls exist, no object changes its layout, and `ounce check` compares
