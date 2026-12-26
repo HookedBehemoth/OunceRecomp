@@ -77,7 +77,7 @@ void Scene::DeleteNode(Node* node, bool isStreaming) {
     if (node->resource_mask != 0) {
         const u32 count = static_cast<u32>(std::popcount(node->resource_mask));
         for (u32 i = 0; i < count; i++) delete node->resources[i];
-        delete[] node->resources;
+        engine::heap_delete(node->resources, sizeof(*node->resources));
     }
     delete node;
     nn::os::UnlockMutex(&stream_mutex);

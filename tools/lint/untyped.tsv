@@ -215,7 +215,7 @@ libs/include/sead/sead_Framework.h	0	3	0
 libs/include/sead/sead_FreeList.h	0	2	0
 libs/include/sead/sead_Frustum.h	0	0	2
 libs/include/sead/sead_Hash.h	0	2	0
-libs/include/sead/sead_Heap.h	2	5	0
+libs/include/sead/sead_Heap.h	2	7	0
 libs/include/sead/sead_Projection.h	0	1	0
 libs/include/tera/tera_DrawTargets.h	3	0	0
 libs/include/tera/tera_GridMesh.h	8	0	0

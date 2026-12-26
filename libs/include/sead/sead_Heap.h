@@ -1,7 +1,10 @@
 #pragma once
 
 #include "engine/engine_Boundary.h"
+#include "engine/engine_Calls.h"
+
 #include <cstddef>
+#include <new>
 
 #include "nn/types.h"
 
@@ -112,3 +115,13 @@ GUEST_CALL() Heap* CreateStandardAllocatorHeap(u64 size, const SafeString& name,
                                                                                   bool hasThreadCache);
 
 }  // namespace sead
+
+/// In a class whose objects lie in the game's heaps, whoever made them: `delete` gives an object back to the heap that
+/// holds it, and `new` needs a heap (a plain one, which would take the host's memory, does not compile)
+#define SEAD_HEAP_OBJECT()                                                                                              \
+    static void* operator new(std::size_t size) = delete;                                                               \
+    static void* operator new(std::size_t, void* pPlace) noexcept { return pPlace; }                                    \
+    static void* operator new(std::size_t size, sead::Heap* pHeap, s32 alignment) {                                     \
+        return engine::heap_new(size, pHeap, alignment);                                                                \
+    }                                                                                                                   \
+    static void operator delete(void* pObject, std::size_t size) { engine::heap_delete(pObject, size); }

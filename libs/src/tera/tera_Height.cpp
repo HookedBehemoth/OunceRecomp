@@ -741,6 +741,7 @@ void Drawable::Precull(u32 drawerView, u32 teraView, u32 cameraIndex, const u32*
 }
 
 void Scene::Precull(u32 drawerView, u32 teraView, u32 cameraIndex, const u32* pStamp, const MaskCamera* pCamera) {
+    // (called directly: the drawables have one class, and its table is the only one with a precull)
     for (Drawable* d : drawables) d->Precull(drawerView, teraView, cameraIndex, pStamp, pCamera);
 }
 

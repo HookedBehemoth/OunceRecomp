@@ -231,6 +231,8 @@ static_assert(NN_OFFSETOF(ResourceData, height_bounds) == 0x4c8);
 static_assert(NN_OFFSETOF(ResourceData, height_image) == 0x4d8);
 
 struct Resource {
+    SEAD_HEAP_OBJECT()
+
     u8 unk_00[0x8];
     ResourceData* data;
     u8 kind;   // +0x10: its descriptor's
@@ -259,6 +261,8 @@ static_assert(sizeof(Resource) == 0x20);
 struct Descriptor;
 
 struct Node {
+    SEAD_HEAP_OBJECT()
+
     u8 bits;
     u8 unk_01;   // +0x01: 0 (no reader known)
     u16 id;
