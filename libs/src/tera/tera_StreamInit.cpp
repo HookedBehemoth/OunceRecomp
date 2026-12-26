@@ -174,8 +174,7 @@ void StreamManager::Initialize(const StreamManagerArg& arg) {
     // (the map was given nodes)
     if (owner_listeners.freeNodes.mWork != nullptr) {
         const StreamOwnerType tera{StreamJobInfo::kOwnerTera};
-        auto* pNode = owner_listeners.Find(tera);
-        if (pNode == nullptr) pNode = owner_listeners.Insert(tera);
+        auto* const pNode = owner_listeners.Insert(tera);
         if (pNode != nullptr) pNode->value = reinterpret_cast<StreamListener*>(terrain_listener);
     }
     std::memset(scenes, 0, sizeof(scenes));

@@ -63,11 +63,11 @@ GUEST_REPLACE(actor_request_a) bool RequestActorA(ActorFadeOwner& actor, s32 kin
 GUEST_REPLACE(actor_request_b) bool RequestActorB(ActorFadeOwner& actor, s32 kind);
 GUEST_REPLACE(actor_request_c) bool RequestActorC(ActorFadeOwner& actor, s32 kind);
 /// B, left in the request word of an active actor whose body defers requests
-GUEST_REPLACE(actor_request_d) void RequestActorD(ActorFadeOwner& actor, s32 kind);
+GUEST_REPLACE(actor_request_d) bool RequestActorD(ActorFadeOwner& actor, s32 kind);
 
 /// An event left for the actor by its hash, with a value (a later one replaces it); nothing for an actor this thread may not
-/// use now, or for one that sleeps (state 3 or 6) and does not listen then
-GUEST_REPLACE(actor_event_send) void SendActorEvent(ActorFadeOwner& actor, u32 hash, s32 value);
+/// use now, or for one that sleeps (state 3 or 6) and does not listen then. Whether it was left
+GUEST_REPLACE(actor_event_send) bool SendActorEvent(ActorFadeOwner& actor, u32 hash, s32 value);
 /// Takes an event: whether there was one
 bool TakeActorEvent(ActorFadeOwner& actor, u32 hash);
 /// The event that shows the model again, taken, and EventSent with it (actor_calc_sync_flag)

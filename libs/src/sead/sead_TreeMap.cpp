@@ -63,6 +63,15 @@ void TreeBase::Link(TreeNode& node, TreeNode* pParent, bool less) {
     pRoot->SetBlack(true);
 }
 
+void TreeBase::TakePlace(TreeNode& node, const TreeNode& old) {
+    node.pLess = old.pLess;
+    node.pGreater = old.pGreater;
+    if (node.pLess) node.pLess->SetParent(&node);
+    if (node.pGreater) node.pGreater->SetParent(&node);
+    node.SetBlack(old.IsBlack());
+    Replace(old.GetParent(), &old, &node);
+}
+
 void TreeBase::BalanceAfterLink(TreeNode* pNode) {
     for (;;) {
         TreeNode* pParent = pNode->GetParent();

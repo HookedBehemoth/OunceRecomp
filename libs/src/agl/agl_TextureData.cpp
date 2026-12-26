@@ -766,11 +766,7 @@ bool TextureDataMgr::AllocateMemory(TextureDataUnit& data, u64 size, u32 alignme
 
 void TextureDataMgr::Insert(TextureDataUnit& data) {
     const TexNameKey key = KeyOf(data);
-    if (auto* pNode = textures.Insert(key)) {
-        pNode->value = &data;
-    } else if (auto* pFound = textures.Find(key)) {
-        pFound->value = &data;
-    }
+    if (auto* pNode = textures.Insert(key)) pNode->value = &data;
     data.Set(TextureDataUnit::Flag::InMap);
 }
 

@@ -128,36 +128,36 @@ bool RequestActorC(ActorFadeOwner& actor, s32 kind) {
     return isFirst;
 }
 
-void RequestActorD(ActorFadeOwner& actor, s32 kind) {
+bool RequestActorD(ActorFadeOwner& actor, s32 kind) {
     constexpr u32 FunctionB = 2;
     constexpr u32 KindShift = 2;
     constexpr u32 RequestMask = 0x3f;
-    if ((1u << (kind & 31) & nn::util::ToUnderlying(actor.stateFlags & ActorStateFlag::SleepKinds)) != 0) return;
+    if ((1u << (kind & 31) & nn::util::ToUnderlying(actor.stateFlags & ActorStateFlag::SleepKinds)) != 0) return false;
     ActorCalcBody* pBody = actor.pModelHolder != nullptr ? actor.pModelHolder->pBody : nullptr;
     if (actor.state != ActorState::Active || pBody == nullptr || !nn::util::HasAny(pBody->requestFlags, ActorCalcRequestFlag::Defers)) {
-        RequestActorB(actor, kind);
-        return;
+        return RequestActorB(actor, kind);
     }
     nn::os::AtomicRef<u32> request(actor.request);
     u32 old = request.load(nn::os::MemoryOrder_Relaxed);
     do {
-        if ((old & RequestMask) != 0) return;
+        if ((old & RequestMask) != 0) return false;
     } while (!request.compare_exchange_weak(old, old | static_cast<u32>(kind) << KindShift | FunctionB));
     if (nn::util::HasAny(pBody->requestFlags, ActorCalcRequestFlag::Defers)) pBody->requestFlags |= ActorCalcRequestFlag::Deferred;
+    return true;
 }
 
-void SendActorEvent(ActorFadeOwner& actor, u32 hash, s32 value) {
+bool SendActorEvent(ActorFadeOwner& actor, u32 hash, s32 value) {
     constexpr u8 ListensAsleep = 1u << 4;   // flags518
-    if (!IsProcOpen(AsProc(actor))) return;
-    if ((actor.state == ActorState::Sleeping || actor.state == ActorState::Unk3) && (actor.flags518 & ListensAsleep) == 0) return;
+    if (!IsProcOpen(AsProc(actor))) return false;
+    if ((actor.state == ActorState::Sleeping || actor.state == ActorState::Unk3) && (actor.flags518 & ListensAsleep) == 0) return false;
     nn::os::LockMutex(&actor.eventMutex);
-    auto* pEvent = actor.events.Find({hash});
-    if (pEvent == nullptr) pEvent = actor.events.Insert({hash});
+    auto* const pEvent = actor.events.Insert({hash});
     if (pEvent != nullptr) {
         pEvent->value = value;
         nn::os::AtomicRef<u32>(actor.flags4a8).fetch_or(ActorEventsChanged);
     }
     nn::os::UnlockMutex(&actor.eventMutex);
+    return pEvent != nullptr;
 }
 
 bool TakeActorEvent(ActorFadeOwner& actor, u32 hash) {

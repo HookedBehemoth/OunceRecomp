@@ -48,6 +48,8 @@ struct TreeBase {
     /// Puts a new node below a parent (null for the root)
     void Link(TreeNode& node, TreeNode* pParent, bool less);
     void Unlink(TreeNode& node);
+    /// Puts a new node where another is, with its children and its color
+    void TakePlace(TreeNode& node, const TreeNode& old);
 
 private:
     void Replace(TreeNode* pParent, const TreeNode* pOld, TreeNode* pNew);
@@ -85,17 +87,24 @@ struct TreeMap : TreeBase {
         return nullptr;
     }
 
-    /// A key the map does not hold yet; null when the map is full
+    /// A new node of the key, in the place of the one that has it already, which is freed. A full map gives the node it has,
+    /// or null.
     Node* Insert(const Key& key) {
-        if (count >= capacity) return nullptr;
+        if (count >= capacity) return Find(key);
         Node* pNode = new (freeNodes.get()) Node;
         pNode->key = key;
         ++count;
         TreeNode* pParent = nullptr;
         bool less = false;
         for (TreeNode* pNext = pRoot; pNext; pNext = less ? pNext->pLess : pNext->pGreater) {
+            const s32 order = key.Compare(static_cast<Node*>(pNext)->key);
+            if (order == 0) {
+                TakePlace(*pNode, *pNext);
+                Free(*static_cast<Node*>(pNext));
+                return pNode;
+            }
             pParent = pNext;
-            less = key.Compare(static_cast<Node*>(pNext)->key) < 0;
+            less = order < 0;
         }
         Link(*pNode, pParent, less);
         return pNode;
@@ -103,6 +112,11 @@ struct TreeMap : TreeBase {
 
     void Erase(Node& node) {
         Unlink(node);
+        Free(node);
+    }
+
+private:
+    void Free(Node& node) {
         node.~Node();
         freeNodes.put(&node);
         --count;
