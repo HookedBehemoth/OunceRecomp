@@ -1,13 +1,89 @@
 #include "game/game_ProcLink.h"
 
 #include "gsys/gsys_FrameTimer.h"
+#include "nn/os/os_Atomic.h"
 #include "nn/os/os_Thread.h"
 
 namespace game {
 
+namespace {
+
+/// The holder's lock, which the proc threads do not take
+class HolderLock {
+public:
+    explicit HolderLock(ProcLinkHolder* pHolder) : m_pMutex(IsProcThread() ? nullptr : &pHolder->mutex) {
+        if (m_pMutex != nullptr) nn::os::LockMutex(m_pMutex);
+    }
+    ~HolderLock() {
+        if (m_pMutex != nullptr) nn::os::UnlockMutex(m_pMutex);
+    }
+    HolderLock(const HolderLock&) = delete;
+    HolderLock& operator=(const HolderLock&) = delete;
+
+private:
+    nn::os::MutexType* m_pMutex;
+};
+
+bool IsProcReady(const void* pProc) { return static_cast<const Proc*>(pProc)->state > 1; }
+
+/// One more or one less of each use's count: from 0 to 0x1fe and round again (0x1ff: not counted)
+void CountProcUses(u64& counts, u16 uses, bool isMore) {
+    constexpr s32 UseCount = 7;
+    constexpr s32 CountBits = 9;
+    constexpr u64 CountMask = (1u << CountBits) - 1;
+    constexpr u64 CountMax = CountMask - 1;
+    nn::os::AtomicRef<u64> ref(counts);
+    u64 old = ref.load(nn::os::MemoryOrder_Relaxed);
+    u64 next = old;
+    do {
+        next = old;
+        for (s32 i = 0; i < UseCount; ++i) {
+            const u64 count = old >> (i * CountBits) & CountMask;
+            if ((uses >> i & 1) == 0 || count == CountMask) continue;
+            const u64 changed = isMore ? (count == CountMax ? 0 : count + 1) : (count == 0 ? CountMax : count - 1);
+            next = (next & ~(CountMask << (i * CountBits))) | changed << (i * CountBits);
+        }
+        if (next == old) return;
+    } while (!ref.compare_exchange_weak(old, next));
+}
+
+/// The proc whose job the calling thread runs, or null
+void* GetJobProc(const gsys::ThreadSystem& system) {
+    const gsys::JobThreadIds* pJobs = system.pJobThreads;
+    if (pJobs == nullptr) return nullptr;
+    const auto* pThread =
+        reinterpret_cast<const gsys::ThreadObject*>(nn::os::GetTlsValue(gsys::s_pThreadRegistry->threadSlot));
+    if (pThread == nullptr) return nullptr;
+    for (s32 core = 0; core < 6; ++core) {
+        if (pJobs->coreThreadIds[core] == pThread->id) return pJobs->pCoreProcs[core];
+    }
+    return pJobs->extraThreadId == pThread->id ? pJobs->pExtraProc : nullptr;
+}
+
+/// Whether the target comes before the proc in the procs' orders (isBefore), or after it, at any distance
+bool IsProcOrderedOneWay(const gsys::ThreadSystem& system, const Proc& proc, const void* pTarget, bool isBefore) {
+    for (u32 i = 0; i < proc.orders.count; ++i) {
+        const gsys::ProcOrder& order = system.procOrders.get(proc.orders.Get(i));
+        if ((isBefore ? order.pSecond : order.pFirst) != &proc) continue;
+        const void* pOther = isBefore ? order.pFirst : order.pSecond;
+        if (pOther == nullptr) continue;
+        if (pOther == pTarget || IsProcOrderedOneWay(system, *static_cast<const Proc*>(pOther), pTarget, isBefore)) return true;
+    }
+    return false;
+}
+
+bool IsProcOrdered(const gsys::ThreadSystem& system, const Proc& proc, const void* pTarget) {
+    const bool isLocked = !IsProcThread();
+    if (isLocked) nn::os::LockMutex(&system.procOrderMutex);
+    const bool isOrdered = IsProcOrderedOneWay(system, proc, pTarget, true) || IsProcOrderedOneWay(system, proc, pTarget, false);
+    if (isLocked) nn::os::UnlockMutex(&system.procOrderMutex);
+    return isOrdered;
+}
+
+}  // namespace
+
 bool IsProcAlive(const void* pProc) {
-    const s32 state = *reinterpret_cast<const s32*>(static_cast<const u8*>(pProc) + 0x2c);
-    return static_cast<u32>(state - 7) >= 5;
+    return static_cast<u32>(static_cast<const Proc*>(pProc)->state - 7) >= 5;
 }
 
 bool IsProcThread() {
@@ -37,19 +113,79 @@ bool ProcLink::IsAliveUnlocked() const {
 
 bool ProcLink::IsAlive() const {
     if (!IsSet()) return false;
-    if (IsProcThread()) return IsAliveUnlocked();
-    ProcLinkHolder* pLocked = pHolder;
-    nn::os::LockMutex(&pLocked->mutex);
-    const bool isAlive = IsAliveUnlocked();
-    nn::os::UnlockMutex(&pLocked->mutex);
-    return isAlive;
+    const HolderLock lock(pHolder);
+    return IsAliveUnlocked();
 }
 
-void ProcLink::Touch() const {
-    if (IsProcThread()) return;
-    ProcLinkHolder* pLocked = pHolder;
-    nn::os::LockMutex(&pLocked->mutex);
-    nn::os::UnlockMutex(&pLocked->mutex);
+void ProcLink::Touch() const { const HolderLock lock(pHolder); }
+
+bool ProcLink::SetProc(void* pProc, u16 newUses) {
+    Proc* const pNew = static_cast<Proc*>(pProc);
+    if (pNew != nullptr && id == pNew->id && pHolder == pNew->pHolder && uses == newUses && (unk15 & 1) == 0) return IsAlive();
+    if (IsSet()) Release();
+    if (pNew == nullptr) return false;
+    ProcLinkHolder* const pNewHolder = nn::os::AtomicRef<ProcLinkHolder*>(pNew->pHolder).load(nn::os::MemoryOrder_Acquire);
+    if (pNewHolder == nullptr || !IsProcAlive(pNew)) return false;
+    pHolder = pNewHolder;
+    unk15 = 0;
+    id = pNew->id;
+    if (newUses != 0) {
+        CountProcUses(pNewHolder->useCounts, newUses, true);
+        uses = newUses;
+    }
+    return true;
+}
+
+bool ProcLink::CopyFrom(const ProcLink& source, u16 newUses) {
+    if (this == &source) return true;
+    if (source.unk14 == 1 && (unk14 & 1) == 0) return false;
+    if (id == source.id && pHolder == source.pHolder && unk15 == source.unk15 && uses == newUses) return true;
+    if (IsSet()) Release();
+    if (source.pHolder == nullptr) return false;
+    const HolderLock lock(source.pHolder);
+    return SetProc(source.IsAliveUnlocked() ? source.pHolder->pProc : nullptr, newUses);
+}
+
+void ProcLink::Release() {
+    if ((unk15 & 1) != 0 || uses != 0) {
+        if (pHolder == nullptr) {
+            unk15 = 0;
+            uses = 0;
+        } else {
+            const HolderLock lock(pHolder);
+            const bool isAlive = IsAliveUnlocked();
+            if ((unk15 & 1) != 0) {
+                if (isAlive || (pHolder->unk58 == 1 && pHolder->id == id)) pHolder->unk4c = 0;
+                unk15 = 0;
+            }
+            if (uses != 0) {
+                if (isAlive) CountProcUses(pHolder->useCounts, uses, false);
+                uses = 0;
+            }
+        }
+    }
+    id = NoId;
+}
+
+void* ProcLink::TakeProc(void* pUser, u8* pNeedsUseLock) {
+    const gsys::ThreadSystem& system = *gsys::s_pThreadSystem;
+    const gsys::ProcStep step = system.procStep;
+    if (step.kind != gsys::ProcStepKind::Group && step.kind != gsys::ProcStepKind::Single) {
+        const HolderLock lock(pHolder);
+        if (!IsAliveUnlocked() || !IsProcReady(pHolder->pProc)) return nullptr;
+        *pNeedsUseLock = 1;
+        return pHolder->pProc;
+    }
+    *pNeedsUseLock = 0;
+    if (pUser == nullptr) pUser = GetJobProc(system);
+    const HolderLock lock(pHolder);
+    if (!IsAliveUnlocked()) return nullptr;
+    void* const pProc = pHolder->pProc;
+    if (pProc == pUser) return pProc;
+    if (!IsProcReady(pProc)) return nullptr;
+    const bool isGroup = step.kind == gsys::ProcStepKind::Group && step.phase != gsys::ProcStep::None && step.group != gsys::ProcStep::None;
+    if (!isGroup || static_cast<const Proc*>(pProc)->GetJob(step.phase, step.group) == nullptr) return pProc;
+    return pUser != nullptr && IsProcOrdered(system, *static_cast<const Proc*>(pUser), pProc) ? pProc : nullptr;
 }
 
 void* ProcLink::Acquire(nn::os::MutexType** ppUseLock) {
@@ -70,6 +206,27 @@ void* ProcLink::Acquire(nn::os::MutexType** ppUseLock) {
     if (pHolder == nullptr) pProc = nullptr;
     if (isLocked) nn::os::UnlockMutex(&pLocked->mutex);
     return pProc;
+}
+
+ProcHandle::ProcHandle(const ProcLink& link, const void* pType) {
+    if (!link.IsSet()) return;
+    const HolderLock lock(link.pHolder);
+    if (!link.IsAliveUnlocked()) return;
+    Proc* const pLinked = static_cast<Proc*>(link.pHolder->pProc)->Cast(pType);
+    if (pLinked == nullptr || pLinked->state < 2 || pLinked->state > 6) return;
+    if (!IsProcThread()) {
+        nn::os::AtomicRef<s32> count(pLinked->handleCount);
+        s32 old = count.load(nn::os::MemoryOrder_Relaxed);
+        do {
+            if (old == Proc::NoHandles) return;
+        } while (!count.compare_exchange_weak(old, old + 1));
+        m_IsCounted = true;
+    }
+    m_pProc = pLinked;
+}
+
+ProcHandle::~ProcHandle() {
+    if (m_IsCounted && m_pProc->handleCount > 0) nn::os::AtomicRef<s32>(m_pProc->handleCount).fetch_sub(1);
 }
 
 }  // namespace game

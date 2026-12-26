@@ -34,14 +34,9 @@ bool IsCalcComponentKept(ActorFadeModelHolder& holder) {
 bool IsWatchedProcKept(const ActorFadeModelHolder& holder) {
     const ActorProcWatch* pWatch = holder.pProcWatch;
     if (pWatch == nullptr || (pWatch->flags & 1) == 0 || pWatch->kind != 1 || !pWatch->link.IsAlive()) return false;
-    ProcHandle handle = AcquireProcHandle(pWatch->link);
-    const ActorPartList* pParts = nullptr;
-    if (handle.pProc != nullptr && handle.pProc->pModelHolder != nullptr) pParts = handle.pProc->pModelHolder->pParts;
-    if (handle.isCounted == 1 && handle.pProc != nullptr) {
-        s32& useCount = *reinterpret_cast<s32*>(reinterpret_cast<u8*>(handle.pProc) + 0x1b8);
-        if (useCount > 0) --useCount;
-    }
-    return pParts != nullptr;
+    const ProcHandle handle(pWatch->link, engine::MakeTypeObject(pActorType, pActorTypeVtable));
+    const auto* pActor = reinterpret_cast<const ActorFadeOwner*>(handle.GetProc());
+    return pActor != nullptr && pActor->pModelHolder != nullptr && pActor->pModelHolder->pParts != nullptr;
 }
 
 /// The calc flags of the frame (made once a frame)

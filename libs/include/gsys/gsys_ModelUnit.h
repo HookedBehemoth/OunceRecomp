@@ -1422,12 +1422,13 @@ struct SubmeshRun;
 /// The item's per-view submesh runs, one per view of its unit (f_8051d980)
 void AllocShapeItemViewLists(SetupShapeItem& item, sead::Heap* pAllocator);
 
-/// One of the occlusion queries of a shape (f_83608670 makes them empty)
+/// A view of a shape's query: the block of its index stream (the draw's arguments first) and where a LOD's indices
+/// begin (GeometryCullingMgr::AllocPart; f_83608670 makes them empty)
 struct ShapeOcclusionQueryView {
-    u64 reserved00 = 0;
-    u64 reserved08 = 0;
-    u64 reserved10 = 0;
-    u32 reserved18 = 0;
+    const agl::UniformBlock* pBlock = nullptr;   // +0x00
+    u64 offset = 0;                              // +0x08
+    u64 lodSize = 0;                             // +0x10
+    u32 frame = 0;                               // +0x18: GeometryCullingMgr::frame of the part
     u32 reserved1c;
 };
 static_assert(sizeof(ShapeOcclusionQueryView) == 0x20);

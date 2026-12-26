@@ -1,7 +1,9 @@
 #pragma once
 
+#include "nn/os/os_Mutex.h"
 #include "nn/os/os_Thread.h"
 #include "nn/types.h"
+#include "sead/sead_Buffer.h"
 
 namespace sead {
 class Heap;
@@ -47,15 +49,36 @@ static_assert(NN_OFFSETOF(FrameTimer, groupRates) == 0x140);
 static_assert(NN_OFFSETOF(FrameTimer, groupScale) == 0x1c0);
 static_assert(NN_OFFSETOF(FrameTimer, usesCoreRecords) == 0x1c4);
 
-/// The job threads' ids ([thread system + 0x80])
+/// The job threads' ids ([thread system + 0x80]) and the proc whose job each runs
 struct JobThreadIds {
     u8 reserved00[0x20] = {};
     u32 coreThreadIds[6] = {};        // +0x20
-    u8 reserved38[0x30] = {};
+    void* pCoreProcs[6] = {};         // +0x38
     u32 extraThreadId = 0;            // +0x68
+    void* pExtraProc = nullptr;       // +0x70
 };
 static_assert(NN_OFFSETOF(JobThreadIds, coreThreadIds) == 0x20);
 static_assert(NN_OFFSETOF(JobThreadIds, extraThreadId) == 0x68);
+
+/// The step of the procs' jobs that runs now
+enum class ProcStepKind : u8 {
+    Group = 2,    // the jobs of a phase and a group (0xfe for either: of none)
+    Single = 4,   // one proc's after another's
+};
+struct ProcStep {
+    static constexpr u8 None = 0xfe;
+
+    ProcStepKind kind{};
+    u8 phase = 0;
+    u8 group = 0;
+    u8 reserved3 = 0;
+};
+
+/// One proc waits for another: its jobs come after the other's
+struct ProcOrder {
+    const void* pFirst = nullptr;
+    const void* pSecond = nullptr;
+};
 
 /// *[g_84c9dc40]
 struct ThreadSystem {
@@ -66,12 +89,20 @@ struct ThreadSystem {
     s32 procThreadCapacity = 0;                  // +0x2b8
     s32 procThreadStart = 0;                     // +0x2bc
     u32 procThreadCount = 0;                     // +0x2c0
-    u8 reserved2c4[0x440 - 0x2c4] = {};
+    u8 reserved2c4[0x318 - 0x2c4] = {};
+    sead::Buffer<ProcOrder> procOrders{};        // +0x318
+    u8 reserved328[0x350 - 0x328] = {};
+    mutable nn::os::MutexType procOrderMutex;    // +0x350
+    u8 reserved370[0x440 - 0x370] = {};
     u32 frame = 0;                               // +0x440: the frames counted
-    u8 reserved444[0x450 - 0x444] = {};
+    u8 reserved444[0x44c - 0x444] = {};
+    ProcStep procStep;                           // +0x44c
     u32 mainThreadId = 0;                        // +0x450
 };
 static_assert(NN_OFFSETOF(ThreadSystem, pJobThreads) == 0x80);
+static_assert(NN_OFFSETOF(ThreadSystem, procOrders) == 0x318);
+static_assert(NN_OFFSETOF(ThreadSystem, procOrderMutex) == 0x350);
+static_assert(NN_OFFSETOF(ThreadSystem, procStep) == 0x44c);
 static_assert(NN_OFFSETOF(ThreadSystem, mainThreadId) == 0x450);
 static_assert(NN_OFFSETOF(ThreadSystem, procThreadCount) == 0x2c0);
 

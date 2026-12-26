@@ -1735,7 +1735,7 @@
 80cf8c50 ndsr_layer_ctor
 80cf8cc0 ndsr_layer_params_init  # enable, view mask, ratios, dithering, sharpening
 80cf8f30 proj_shadow_item_init
-80cf96b0 cull_geometry_mgr_ctor  # leaves unset a flag that slot allocation and drawing need
+80cf96b0 cull_geometry_mgr_ctor  # the culling is off until job_list_reset turns it on by a render setting
 80cfaed0 agl_shpp_params_ctor  # "aglshpp", the shadow pre-pass; every option off
 80cfbc70 sun_shadow_view_params_init  # "aglsdw": cascade count, bias, splits, margins
 80cfc060 sky_object_ctor  # "aglsky", its parameter list
@@ -2823,7 +2823,7 @@
 834bf650 texture_objects_log
 834bf750 desc_register_view
 834bf9b0 desc_id_release  # at 0 to the deferred list
-834bfb20 cull_geometry_store_address  # the only CPU write of the slices' GPU addresses; never runs in OoT
+834bfb20 cull_geometry_store_address
 834c0030 agl_rm_pool_initialize  # nvnMemoryPoolInitialize; the manager is unused
 834c0050 agl_rm_buffer_initialize  # nvnBufferInitialize, counted per kind
 834c00a0 agl_rm_buffer_finalize
@@ -3134,7 +3134,7 @@
 8361c8b0 decal_drawer_item_draw  # (drawer, , view, depth target, ...) one decal
 8361e520 index_stream_draw_range
 8361ef90 pass_decal_ao
-8361fde0 cull_geometry_slot_alloc  # GeometryCullingMgr: a shape's slice of the shared buffer
+8361fde0 cull_geometry_slot_alloc
 836206d0 ubo_cube_decode_write  # the scale gsys_cube_map samples are decoded by
 83620810 probe_capture_step4  # draws the light pre-pass; never in OoT, CreateLightPrePass is off
 836211c0 view_ctx_object_get

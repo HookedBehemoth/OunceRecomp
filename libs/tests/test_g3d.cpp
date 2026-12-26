@@ -20,7 +20,6 @@ namespace {
 void TestShaderParamConverters() {
     nn::g3d::ResShaderParam p;
     p.SetType(nn::g3d::ResShaderParam::Type_Srt2d);
-    p.InstallDefaultConverter();
 
     nn::g3d::Srt2d srt2d = {{2.0f, 3.0f}, 0.0f, {5.0f, -7.0f}};
     f32 out2d[6] = {};
@@ -34,7 +33,6 @@ void TestShaderParamConverters() {
     NN_TEST_NEAR(out2d[5], -7.0f, 1e-5f);
 
     p.SetType(nn::g3d::ResShaderParam::Type_Srt3d);
-    p.InstallDefaultConverter();
     nn::g3d::Srt3d srt3d = {{2.0f, 3.0f, 4.0f}, {0.0f, 0.0f, 0.0f}, {1.0f, 2.0f, 3.0f}};
     nn::util::MatrixRowMajor4x3f out3d = {};
     const u32 bytes3d = p.Convert(&out3d, &srt3d);
@@ -47,7 +45,6 @@ void TestShaderParamConverters() {
     NN_TEST_NEAR(out3d.m[2][3], 3.0f, 1e-5f);
 
     p.SetType(nn::g3d::ResShaderParam::Type_TexSrt);
-    p.InstallDefaultConverter();
     nn::g3d::TexSrt texSrt = {nn::g3d::TexSrt::Mode_Maya, {1.0f, 1.0f}, 0.0f, {0.25f, 0.5f}};
     f32 outTex[6] = {};
     NN_TEST_CHECK(p.Convert(outTex, &texSrt) == 24u);
@@ -63,7 +60,6 @@ void TestMaterialDirtyAndCalculate() {
     params[0].SetOffset(0);
     params[1].SetType(nn::g3d::ResShaderParam::Type_Srt2d);
     params[1].SetOffset(0x10);
-    params[1].InstallDefaultConverter();
 
     // Build layout-matching ResShaderParamTable and ResMaterial buffers.
     alignas(8) u8 tableBuf[0x50] = {};
@@ -116,7 +112,7 @@ void TestMaterialDirtyAndCalculate() {
     NN_TEST_CHECK(copyMasks[1] == 0x3u);
 
     alignas(4) u8 ubo[0x40] = {};
-    pMatObj->CalculateMaterial(1, ubo);
+    pMatObj->WriteDirtyParams(ubo, &copyMasks[1]);
     const auto* fUbo = reinterpret_cast<const f32*>(ubo);
     NN_TEST_NEAR(fUbo[0], 1.0f, 1e-5f);
     NN_TEST_NEAR(fUbo[3], 4.0f, 1e-5f);

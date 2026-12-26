@@ -24,6 +24,7 @@ game::ActorRigidObject::GetSpeed	0x68	model_prev_transform_write+0x1e4c	# compar
 game::ActorUnitFilter::IsLookedAt	0x30	model_prev_transform_write+0xb18	# the job's +0x950, compared with the default
 game::PreActorListCallback::Invoke	0x0	actor_preactor_render_update+0x15a8
 game::PreActorListCallback::IsSet	0x8	actor_preactor_render_update+0x1570	# the callback in the renderer at +0x6a8
+game::Proc::Cast	0x0	proc_link_acquire_handle+0x134,proc_link_handle_take+0x134	# compared with an actor's own first
 gsys::AnimItem::Apply	0x38	model_anim_step+0xd0
 gsys::AnimItem::StepOwner	0x18	model_anim_step+0xbc
 gsys::DecalAoItem::BeginDraw	0x18	pass_decal_ao+0x1b8

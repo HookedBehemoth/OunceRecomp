@@ -201,7 +201,6 @@ extern "C" {
 
 #define ENGINE_STUB(result, name, parameters, ...) \
     result hr_engine_##name parameters { std::abort(); }
-ENGINE_FUNCTION_LIST(ENGINE_STUB)
 ENGINE_SYSTEM_LIST(ENGINE_STUB)
 #undef ENGINE_STUB
 

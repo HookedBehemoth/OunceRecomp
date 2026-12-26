@@ -9,7 +9,6 @@
 
 extern "C" {
 #define ENGINE_CALL(result, name, parameters, ...) result hr_engine_##name parameters;
-    ENGINE_FUNCTION_LIST(ENGINE_CALL)
     ENGINE_SYSTEM_LIST(ENGINE_CALL)
 #undef ENGINE_CALL
 #define ENGINE_SLOT(name) extern void* hr_##name;
@@ -260,7 +259,6 @@ __attribute__((weak)) extern unsigned char pDrawTreeTagValue[];
 
 #define ENGINE_CALL(result, name, parameters, ...) \
     inline result name parameters { return hr_engine_##name(__VA_ARGS__); }
-ENGINE_FUNCTION_LIST(ENGINE_CALL)
 ENGINE_SYSTEM_LIST(ENGINE_CALL)
 #undef ENGINE_CALL
 

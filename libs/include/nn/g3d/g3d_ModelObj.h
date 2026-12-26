@@ -95,12 +95,20 @@ public:
     /// The material's number, or -1. Of a model with other materials in place of its own those are found by their names
     s32 FindMaterialIndex(const char* pName) const;
 
+    /// A copy of the rigid shapes' world matrices and of the blend shapes; not of the shapes that face the camera
+    /// (shape_world_write_units)
+    void CalculateShape(u32 copy) const;
+    /// A view's copy of the world matrices of the shapes that face the camera (shape_world_write_billboard)
+    void CalculateView(u32 view, const nn::util::MatrixColumnMajor4x3f& camera, u32 copy) const;
+
     SkeletonObj* GetSkeleton() const { return m_pSkeleton; }
     MaterialObj* GetMaterial(s32 index) const {
         return m_ppMaterialArray ? m_ppMaterialArray[index] : &m_pMaterialArray[index];
     }
 
 private:
+    /// Not skinned, or the model gives its skinned shapes a world matrix too
+    bool HasWorldMatrix(const ShapeObj& shape) const;
     void InitializeShapes(const InitializeArgument& arg, void* pMemory);
     void InitializeMaterials(const InitializeArgument& arg, void* pMemory);
 
@@ -124,7 +132,9 @@ private:
     u64 m_MemoryPoolOffset = 0;                                 // +0x60: ... and their place in it
     VisibilityCallback m_pBoneVisibilityCallback = nullptr;     // +0x68
     VisibilityCallback m_pMaterialVisibilityCallback = nullptr; // +0x70
-    u8 m_Reserved78[4] = {};                                    // +0x78
+    static constexpr u8 Flag_SkinnedShapeWorld = 1u << 0;
+    u8 m_Flags = 0;                                             // +0x78
+    u8 m_Reserved79[3] = {};
     s32 m_LodCountMax = 1;                                      // +0x7c
 
     friend struct ModelLayoutAssert;

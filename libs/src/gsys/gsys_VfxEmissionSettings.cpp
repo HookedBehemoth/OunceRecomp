@@ -190,13 +190,6 @@ u8* FindXLinkSlot(s8 table, s16 index, s32 id) {
     return pSlot;
 }
 
-// f_80399ca0's result: the proc, its use count (+0x1b8) raised when isCounted
-struct ProcUse {
-    u8* pProc = nullptr;
-    u8 isCounted = 0;
-    u8 reserved09[7] = {};
-};
-
 // The game's proc of that name (murmur3) among the procs by name (their list at +0x50, a node's hash at its -0x20 and
 // its link at -0x18)
 const game::ProcLink* FindNamedProc(u32 nameHash) {
@@ -461,13 +454,12 @@ void EmissionSettingsModule::EmitContactXLink(const nn::vfx::EmitterSet& set) {
 
     const game::ProcLink* pLink = FindNamedProc(nn::util::CalculateMurmur3Hash32("ReactionField", 0));
     if (pLink == nullptr || !pLink->IsAlive()) return;
-    ProcUse use;
-    engine::proc_link_use(&use, pLink);   // f_80399ca0
-    if (use.pProc != nullptr) {
+    const game::ProcHandle handle(*pLink, engine::MakeTypeObject(game::pActorType, game::pActorTypeVtable));
+    if (const auto* pProc = reinterpret_cast<const u8*>(handle.GetProc())) {
         XLinkHandles handles;
         // the proc's XLink user ([proc+0x270]+0x68), for each emission (mode 0: the effect, 1: the sound, 2: both)
         const auto emit = [&](XLinkNameBuffer& name, s32 mode) {
-            const u8* pXLinkOwner = *reinterpret_cast<const u8* const*>(use.pProc + 0x270);
+            const u8* pXLinkOwner = *reinterpret_cast<const u8* const*>(pProc + 0x270);
             if (pXLinkOwner == nullptr) return;
             void* pUser = *reinterpret_cast<void* const*>(pXLinkOwner + 0x68);
             if (pUser != nullptr) EmitXLinkEvent(pUser, &name, &handles, mode);
@@ -491,10 +483,6 @@ void EmissionSettingsModule::EmitContactXLink(const nn::vfx::EmitterSet& set) {
             *reinterpret_cast<u32*>(pSound + 0xb8) |= 0x400;
             *reinterpret_cast<u32*>(pSound + 0xbc) |= 0x400;
         }
-    }
-    if (use.isCounted == 1 && use.pProc != nullptr) {
-        s32* pCount = reinterpret_cast<s32*>(use.pProc + 0x1b8);
-        if (*pCount >= 1) __atomic_fetch_add(pCount, -1, __ATOMIC_RELAXED);
     }
 }
 

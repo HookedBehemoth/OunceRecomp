@@ -468,14 +468,12 @@ void ShapeObj::WriteShapeBlock(ShapeBlock* pBlock, const nn::util::MatrixColumnM
 }
 
 void ShapeObj::CalculateShape(u32 viewIndex, const nn::util::MatrixColumnMajor4x3f& worldMtx, u32 bufferIndex) {
-    if (!m_BlockViewCount || (m_Flags & Flag_HasSlots) == 0) return;
+    if (m_BlockViewCount == 0) return;
 
     const s32 slot = m_ViewDependent ? static_cast<s32>(viewIndex * m_CopyCount + bufferIndex)
                                      : static_cast<s32>(bufferIndex);
     nn::gfx::Buffer& buffer = m_pShapeBlockArray[slot];
-    if (auto* pBlock = static_cast<ShapeBlock*>(buffer.Map())) {
-        WriteShapeBlock(pBlock, worldMtx);
-    }
+    WriteShapeBlock(static_cast<ShapeBlock*>(buffer.Map()), worldMtx);
 }
 
 void ShapeObj::CalculateBlendShape(u32 bufferIndex) const {

@@ -141,7 +141,7 @@ void InitShapeItems(ModelUnit& unit, const ModelInitRecord& record, SetupAllocCo
                 pItem->drawFlags |= nn::util::ToUnderlying(ItemPathFlag::SubmeshesA);
                 if (viewLists) pItem->drawFlags |= nn::util::ToUnderlying(ItemPathFlag::ViewList);
             }
-            if (pItem->pSlotObject != nullptr) queries = true;
+            if (pItem->pOcclusionQuery != nullptr) queries = true;
             if (record.previousBlocks == 1) pItem->drawFlags |= nn::util::ToUnderlying(ItemPathFlag::PreviousShapeBlock);
         }
         if (queries) unit.cullFlags |= SetupQueryFlag::OcclusionQuery;

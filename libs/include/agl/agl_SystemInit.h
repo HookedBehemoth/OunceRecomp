@@ -150,6 +150,8 @@ struct DynamicBlockAllocator {
 
     /// Its blocks' objects and its memory from the heap (agl_dynamic_block_alloc_b)
     void Initialize(const BlockAllocatorArg& arg);
+    /// A piece of the memory as a block of its own; the size a multiple of the alignment
+    const ShaderStorageBlock& Allocate(u32 size, u32 alignment);
 };
 static_assert(NN_OFFSETOF(DynamicBlockAllocator, blockCursor) == 0x68);
 static_assert(NN_OFFSETOF(DynamicBlockAllocator, frameBank) == 0x80);

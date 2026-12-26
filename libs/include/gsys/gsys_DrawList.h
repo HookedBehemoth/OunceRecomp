@@ -202,6 +202,8 @@ void GetShapeItemEntrySphere(const ShapeListItem& item, f32 sph[4]);
 u32 TestShapeItemLod(const ShapeListItem& item, ShapeViewLocals& locals);
 u32 GetShapeItemSlotPassWord(const ShapeListItem& item, s32 k);
 
+struct ShapeOcclusionQuery;
+
 /// An engine shape item as the cull reads it (its virtual functions: ShapeItemOfGame's)
 struct ShapeListItem : ShapeItemOfGame {
     virtual ~ShapeListItem() = default;
@@ -222,7 +224,7 @@ struct ShapeListItem : ShapeItemOfGame {
     const ShapeResource* pShape = nullptr;      // +0x68
     const MaterialResource* pMaterial = nullptr;   // +0x70
     ItemSubmeshRuns* pSubmeshRuns = nullptr;    // +0x78
-    const void* pSlotObject = nullptr;          // +0x80
+    ShapeOcclusionQuery* pOcclusionQuery = nullptr;   // +0x80
     u8 reserved88[8] = {};                      // +0x88
 };
 static_assert(sizeof(ShapeListItem) == 0x90);
@@ -233,6 +235,6 @@ static_assert(NN_OFFSETOF(ShapeListItem, passedViews) == 0x24);
 static_assert(NN_OFFSETOF(ShapeListItem, drawFlags) == 0x54);
 static_assert(NN_OFFSETOF(ShapeListItem, pShape) == 0x68);
 static_assert(NN_OFFSETOF(ShapeListItem, pSubmeshRuns) == 0x78);
-static_assert(NN_OFFSETOF(ShapeListItem, pSlotObject) == 0x80);
+static_assert(NN_OFFSETOF(ShapeListItem, pOcclusionQuery) == 0x80);
 
 }  // namespace gsys

@@ -3,8 +3,11 @@
 #include "engine/engine_Calls.h"
 #include "nn/os/os_Atomic.h"
 #include "gsys/gsys_ViewCreate.h"
+#include "gsys/gsys_GeometryCulling.h"
 #include "gsys/gsys_ModelInstance.h"
 #include "gsys/gsys_RenderPipeline.h"
+#include "nn/g3d/g3d_MaterialObj.h"
+#include "nn/g3d/g3d_ModelObj.h"
 #include "nn/g3d/g3d_SkeletonObj.h"
 #include "nn/util/util_Math.h"
 
@@ -393,8 +396,9 @@ void UpdateModelUnits(ModelUnit& m) {
         const u32 written = ~(0xffffffffu << ((h >> nn::g3d::RingState::CountShift) & 3u));
         m.ring = static_cast<u16>((h & 0xffffff8fu) | (written << nn::g3d::RingState::WrittenShift));
     }
-    WriteSkeletonPalette(m.animTarget, ring & nn::g3d::RingState::CopyMask);
-    WriteWorldUnits(m.animTarget, ring & nn::g3d::RingState::CopyMask);
+    const nn::g3d::ModelObj& model = m.GetModelObj();
+    model.GetSkeleton()->CalculateMtxBlock(static_cast<s32>(ring & nn::g3d::RingState::CopyMask));
+    model.CalculateShape(ring & nn::g3d::RingState::CopyMask);
 }
 
 namespace {
@@ -684,7 +688,7 @@ u32 TestShapeItemLod(const ShapeListItem& item, ShapeViewLocals& loc) {
         }
     }
     if (item.drawFlags & ShapeItemFlag::kSlotAlloc) {
-        AllocGeometrySlot(loc.pGeometryCull, item.pSlotObject, loc.view, loc.lod, 1, geometryUsed);
+        loc.pGeometryCulling->AllocPart(*item.pOcclusionQuery, loc.view, loc.lod, geometryUsed != 0);
     }
     return visible;
 }
@@ -728,7 +732,7 @@ void CullCpuShapesShapeLists(ModelUnit& model, const ModelViewRecord* pVrs, cons
             loc.pCam = V.ppCameras[cam];
             loc.pOccluder = V.pOccluder;
             loc.pCullVolume = V.ppCullVolumes[cam];
-            loc.pGeometryCull = pipeline.pGeometryCulling;
+            loc.pGeometryCulling = pipeline.pGeometryCulling;
             loc.pLodDistanceOut = &lodDistance;
             const u32 u57 = pVr->mask, u55 = nn::util::ToUnderlying(pVr->cameraBits);
             const u8 b10 = pVr->flags, b11 = pVr->biasedLod;
@@ -916,16 +920,11 @@ void UpdateModelBlocks(ModelUnit& m, const ModelView* pViews, s32 count,
                 const ModelView& v = pViews[i];
                 if (!((m.viewResult >> (v.viewIndex & 31)) & 1u)) continue;
                 const f32(*r)[4] = v.ppCameras[m.pMaterialSet->cameraIndex]->view.m;
-                f32 t[16];
-                for (s32 c = 0; c < 4; ++c) {
-                    t[c * 4 + 0] = r[0][c];
-                    t[c * 4 + 1] = r[1][c];
-                    t[c * 4 + 2] = r[2][c];
-                    t[c * 4 + 3] = 0.0f;
-                }
-                std::memcpy(&rec.unk04, &t[1], 4);
-                std::memcpy(&rec.unk24, &t[9], 4);
-                WriteWorldBillboard(m.animTarget, v.viewIndex, t, cur);
+                nn::util::MatrixColumnMajor4x3f camera;
+                for (s32 c = 0; c < 4; ++c) camera.c[c] = {r[0][c], r[1][c], r[2][c], 0.0f};
+                std::memcpy(&rec.unk04, &camera.c[0].y, 4);
+                std::memcpy(&rec.unk24, &camera.c[2].y, 4);
+                m.GetModelObj().CalculateView(v.viewIndex, camera, cur);
             }
         }
         u32 lod = 0;
@@ -966,7 +965,7 @@ void UpdateModelBlocks(ModelUnit& m, const ModelView* pViews, s32 count,
         m.ring = static_cast<u16>(h & ~(0x80u << cur));
         const s32 n = m.GetMaterialCount();
         for (u32 i = 0; n >= 1 && i < static_cast<u32>(n); ++i) {
-            WriteMaterialCopy(m.GetMaterial(static_cast<s32>(i)), cur);
+            m.GetModelObj().GetMaterial(static_cast<s32>(i))->CalculateMaterial(static_cast<s32>(cur));
         }
     }
 }

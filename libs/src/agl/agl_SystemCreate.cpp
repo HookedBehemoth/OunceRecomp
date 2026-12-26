@@ -645,6 +645,34 @@ void DynamicBlockAllocator::Initialize(const BlockAllocatorArg& arg) {
     AllocGPUMemBlockOfKind(memory, desc, 1);
 }
 
+const ShaderStorageBlock& DynamicBlockAllocator::Allocate(u32 size, u32 alignment) {
+    const u32 limit = static_cast<u32>(memory.GetSize());
+    nn::os::AtomicRef<u32> nextByte(offset);
+    u32 old = nextByte.load(nn::os::MemoryOrder_Relaxed);
+    u32 begin = 0;
+    u32 skipped = 0;   // (of the memory's end)
+    do {
+        begin = nn::util::AlignUp(old, alignment);
+        const bool isPastEnd = u64(begin) + size > limit;
+        skipped = isPastEnd ? limit - old : 0;
+        if (isPastEnd) begin = 0;
+    } while (!nextByte.compare_exchange_weak(old, begin + size));
+
+    nn::os::AtomicRef<u32> nextBlock(blockCursor);
+    u32 index = nextBlock.load(nn::os::MemoryOrder_Relaxed);
+    while (!nextBlock.compare_exchange_weak(index, (index + 1) % blockCount)) {
+    }
+    ShaderStorageBlock& block = pBlocks[index < blockCount ? index : 0];
+
+    GPUMemAddress address(memory);
+    address.offset += begin;
+    block.SetAlignment(alignment);
+    block.SetStorage(address, size);
+    nn::os::AtomicRef<s32>(allocationCount).fetch_add(1);
+    nn::os::AtomicRef<s32>(allocatedSize).fetch_add(static_cast<s32>(size + skipped));
+    return block;
+}
+
 // agl_dynamic_block_alloc_c
 void InitializeQueryPool(gsys::QueryPool* pPool, const QueryPoolArg& arg) {
     gsys::QueryPool& pool = *pPool;

@@ -53,11 +53,6 @@ NVN_PROC_LIST(NVN_STUB)
 /* nvnBootstrapLoader for libs: the proc of the name, as the runtime's import answers it (runtime/nvn_native.c) */
 uint64_t hr_nvn_BootstrapLoader(const char *name) { return nvn_native_proc(name); }
 
-/* ---- the game's functions that are not translated yet (the others are libs' GUEST_CALL declarations) */
-/* (a link's proc with its use count raised: {proc, counted} through x8, a class the boundary's calls cannot return) */
-GUEST_FN(0x80399ca0, none, proc_link_use, as(x8, void *, out), as(x0, const void *, link));
-void hr_engine_proc_link_use(void *out, const void *link) { proc_link_use(out, link); }
-
 float oot_sun_shadow_scale(void);   /* graphics.c */
 extern volatile int hos_fixed_resolution, hos_dynres_runs;   /* (frame_rate.c) */
 extern volatile uint32_t hos_fixed_scale_bits;

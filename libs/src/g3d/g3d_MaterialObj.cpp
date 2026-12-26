@@ -165,25 +165,16 @@ void MaterialObj::WriteDirtyParams(void* pUniformBlock, const u32* pCopyMask) co
             void* pDst = nn::util::BytePtr(pUniformBlock, pOffsets[paramIndex]).Get();
             const u8* pSrc = m_pParamValues + param.GetOffset();
 
-            if (!param.GetConvertCallback()) {
-                param.Convert(pDst, pSrc, m_pUserPtr);
+            if (!param.HasConverter()) {
+                param.Convert(pDst, pSrc);
             } else {
                 u8 converted[0x80];
-                const u32 size = param.Convert(converted, pSrc, m_pUserPtr);
+                const u32 size = param.Convert(converted, pSrc);
                 nn::util::CopyMemory(pDst, converted, nn::util::AlignUp(static_cast<usize>(size), 4));
             }
             bits ^= 0x80000000u >> lead;
         }
     }
-}
-
-void MaterialObj::CalculateMaterial(s32 bufferIndex, void* pUniformBlock) const {
-    if (!m_pRes || !pUniformBlock || !m_pParamValues || !m_pRes->GetParamTable()) return;
-    const usize wordCount =
-        nn::util::DivideUp(m_pRes->GetParamTable()->GetParams().size(), nn::util::BitArray::BitsPerWord);
-    static constexpr u32 NoBits[0x10000 / nn::util::BitArray::BitsPerWord] = {};
-    const u32* pCopyMask = m_Dirty.pCopyMasks ? m_Dirty.pCopyMasks + wordCount * static_cast<usize>(bufferIndex) : NoBits;
-    WriteDirtyParams(pUniformBlock, pCopyMask);
 }
 
 void MaterialObj::CalculateMaterial(s32 bufferIndex) {

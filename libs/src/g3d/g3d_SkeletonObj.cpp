@@ -374,36 +374,24 @@ void SkeletonObj::CalculateBillboardMtx(nn::util::MatrixColumnMajor4x3f* pOutMtx
     nn::util::CopyMemory(pOutMtx, &result, sizeof(result));
 }
 
-void SkeletonObj::CalculateMtxBlock(void* pOutBlock) const {
-    if (!pOutBlock || !m_pRes || !m_pWorldMatrices) return;
+void SkeletonObj::CalculateMtxBlock(s32 bufferIndex) const {
+    if (m_MtxBlockSize == 0) return;
 
     // One row-major 4x3 matrix per palette entry: the smooth skinning ones are world * inverse bind (model) matrix,
     // the rigid ones the bone's world matrix.
-    auto* pPalette = static_cast<nn::util::MatrixRowMajor4x3f*>(pOutBlock);
+    auto* pPalette = static_cast<nn::util::MatrixRowMajor4x3f*>(m_pMtxBlockBuffers[bufferIndex].Map());
     const ResSkeleton& res = *m_pRes;
     const u32 smoothCount = res.smoothCount;
     const u32 totalCount = smoothCount + res.rigidCount;
 
-    if (smoothCount > 0 && res.inverseModel) {
-        for (u32 i = 0; i < smoothCount; ++i) {
-            const nn::util::MatrixRowMajor4x3f world = m_pWorldMatrices[res.matrixToBone[i]].ToRowMajor();
-            pPalette[i] = nn::util::MatrixMultiply(world, res.inverseModel[i]);
-        }
+    for (u32 i = 0; i < smoothCount; ++i) {
+        const nn::util::MatrixRowMajor4x3f world = m_pWorldMatrices[res.matrixToBone[i]].ToRowMajor();
+        pPalette[i] = nn::util::MatrixMultiply(world, res.inverseModel[i]);
     }
 
     for (u32 i = smoothCount; i < totalCount; ++i) {
         pPalette[i] = m_pWorldMatrices[res.matrixToBone[i]].ToRowMajor();
     }
-}
-
-void SkeletonObj::CalculateMtxBlock(s32 bufferIndex) const {
-    if (m_MtxBlockSize == 0 || !m_pRes || !m_pMtxBlockBuffers) return;
-
-    const nn::gfx::Buffer& buf = m_pMtxBlockBuffers[bufferIndex];
-    void* pDst = buf.Map();
-    if (!pDst) return;
-
-    CalculateMtxBlock(pDst);
 }
 
 }  // namespace nn::g3d

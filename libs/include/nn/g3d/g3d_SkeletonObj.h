@@ -162,7 +162,7 @@ public:
                                bool combineWorld = true,
                                CustomBillboardCallback pCustomCallback = nullptr) const;
 
-    void CalculateMtxBlock(void* pOutBlock) const;
+    /// A copy of the skinning palette
     void CalculateMtxBlock(s32 bufferIndex) const;
 
     const ResSkeleton* GetResource() const { return m_pRes; }

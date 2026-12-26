@@ -181,8 +181,6 @@ public:
     /// Writes copy bufferIndex of the material block when it is dirty (or the shading always writes): the dirty
     /// parameters, then clears the copy's mask and flushes the block.
     void CalculateMaterial(s32 bufferIndex);
-    /// The dirty parameters of copy bufferIndex into a block the caller holds (the copy's mask is not cleared).
-    void CalculateMaterial(s32 bufferIndex, void* pUniformBlock) const;
     /// The parameters set in the copy's mask or the shading's shared mask, converted into the block at their offsets.
     void WriteDirtyParams(void* pUniformBlock, const u32* pCopyMask) const;
 

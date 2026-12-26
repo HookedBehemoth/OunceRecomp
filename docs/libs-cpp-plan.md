@@ -83,9 +83,7 @@ All of them, with their addresses: the `guest_call` rows of `work/oot/boundary.t
 
 | Area | Calls | In a frame (how often: kokiri; hyrule_field) | Seldom or loading | Not seen there | Instructions | What stands in the way |
 |---|---|---|---|---|---|---|
-| The actors' step | 35 | 13 (337; 187) | 6 | 16 | 14,527 | Nothing for most of it. `actor_post_calc` and `actor_model_state_update` are the actor's own step (3,051 and 6,482 instructions) and call virtual functions of game classes: those stay `GUEST_VIRTUAL` |
-| The links between procs | 3 | 1 (21; 2) | 0 | 2 | 504 | Nothing |
-| A shape's and a material's blocks | 5 | 3 (133; 394) | 1 | 1 | 377 | Nothing |
+| The actors' step | 32 | 13 (337; 187) | 6 | 13 | 14,074 | Nothing for most of it. `actor_post_calc` and `actor_model_state_update` are the actor's own step (3,051 and 6,482 instructions) and call virtual functions of game classes: those stay `GUEST_VIRTUAL` |
 | The placements' models | 9 | 4 (24; 134) | 5 | 0 | 2,348 | The queue and the effect links need the memory and the resources |
 | The frame's passes | 60 | 0 (0; 0) | 10 | 50 | 5,923 | Nothing for those that draw. The emission's ray cast rests on the physics' queries |
 | The pipeline's making | 44 | 1 (1; 9) | 30 | 13 | 6,197 | The memory: nearly all of them allocate |
@@ -99,13 +97,11 @@ All of them, with their addresses: the `guest_call` rows of `work/oot/boundary.t
 | The C++ library | 7 | 1 (5; 47) | 4 | 2 | 241 | The statics' guards and the atomics' waits are shared with the game's code |
 | The SDK | 11 | 0 (0; 0) | 9 | 2 | 44 | They are the SDK's entry points, not the game's functions |
 | The options' menu | 2 | 0 (0; 0) | 0 | 2 | 180 | The game's layout objects |
-| **All** | **282** | **35** | **129** | **118** | | |
+| **All** | **271** | **31** | **128** | **112** | | |
 
 Those of a frame, the most frequent first:
 
 - The actors' step: `actor_model_state_update`, `actor_post_calc`, `actor_model_unit_shown_locked`, `model_unit_list_append`, `actor_component200_calc`, `actor_model_fade_update_delegated`, `actor_component420_calc`, `actor_part_b_apply`, `actor_part_list_step_a`, `actor_part_list_step_b`, `actor_part_list_step_c`, `actor_part_list_step_d`, `actor_part_list_step_e`.
-- The links between procs: `event_acquire_link`.
-- A shape's and a material's blocks: `shape_model_skeleton_palette_write`, `shape_world_write_units`, `ubo_material_copy_write`.
 - The placements' models: `vfx_elink_preactor_add`, `actor_preactor_bakes_update`, `actor_preactor_info_loaded`, `actor_preactor_type_model`.
 - The pipeline's making: `cull_group_node_add`.
 - The frame loop and the system: `frame_app_messages`, `frame_proc_calc`, `frame_proc_reset`, `frame_task_mgr_pre`, `frame_variable_refresh`, `sead_method_tree_call`.

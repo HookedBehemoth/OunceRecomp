@@ -66,28 +66,19 @@ public:
         Type_TexSrt = 0x1e,   // the last with a converter: the engine's table has 0x1c..0x1e and its walk no upper bound
     };
 
-    using ConvertCallback = u32 (*)(void* pDst, const void* pSrc, const ResShaderParam* pParam, const void* pUserPtr);
-
-    static u32 ConvertSrt2dCallback(void* pDst, const void* pSrc, const ResShaderParam* pParam, const void* pUserPtr);
-    static u32 ConvertSrt3dCallback(void* pDst, const void* pSrc, const ResShaderParam* pParam, const void* pUserPtr);
-    static u32 ConvertTexSrtCallback(void* pDst, const void* pSrc, const ResShaderParam* pParam, const void* pUserPtr);
-    static u32 ConvertTexSrtMayaCallback(void* pDst, const void* pSrc, const ResShaderParam* pParam, const void* pUserPtr);
-    static u32 ConvertTexSrtMaxCallback(void* pDst, const void* pSrc, const ResShaderParam* pParam, const void* pUserPtr);
-    static u32 ConvertTexSrtSoftimageCallback(void* pDst, const void* pSrc, const ResShaderParam* pParam, const void* pUserPtr);
-
     Type GetType() const { return m_Type; }
     u16 GetOffset() const { return m_Offset; }
-    ConvertCallback GetConvertCallback() const { return m_pConvertCallback; }
+    /// A transform, which goes into the block as a matrix
+    bool HasConverter() const { return m_Type >= Type_Srt2d; }
 
     void SetType(Type type) { m_Type = type; }
     void SetOffset(u16 offset) { m_Offset = offset; }
-    void SetConvertCallback(ConvertCallback pCallback) { m_pConvertCallback = pCallback; }
 
-    void InstallDefaultConverter();
-    u32 Convert(void* pDst, const void* pSrc, const void* pUserPtr = nullptr) const;
+    /// The value as the uniform block has it; the bytes of a converted one, else 0
+    u32 Convert(void* pDst, const void* pSrc) const;
 
 private:
-    ConvertCallback m_pConvertCallback = nullptr;    // +0x00
+    const void* m_pConverter = nullptr;              // +0x00: the game's (Convert goes by the type)
     const char* m_pName = nullptr;                   // +0x08
     u16 m_Offset = 0;                                // +0x10
     Type m_Type = Type_Float;                        // +0x12
@@ -98,7 +89,7 @@ private:
 static_assert(sizeof(ResShaderParam) == 0x18);
 
 struct ResShaderParamLayoutAssert {
-    static_assert(NN_OFFSETOF(ResShaderParam, m_pConvertCallback) == 0x00);
+    static_assert(NN_OFFSETOF(ResShaderParam, m_pConverter) == 0x00);
     static_assert(NN_OFFSETOF(ResShaderParam, m_Offset) == 0x10);
     static_assert(NN_OFFSETOF(ResShaderParam, m_Type) == 0x12);
 };

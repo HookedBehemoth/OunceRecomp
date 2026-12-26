@@ -27,9 +27,7 @@ void CopyPlainParam(ResShaderParam::Type type, void* pDst, const void* pSrc) {
     }
 }
 
-}  // namespace
-
-u32 ResShaderParam::ConvertSrt2dCallback(void* pDst, const void* pSrc, const ResShaderParam*, const void*) {
+u32 ConvertSrt2d(void* pDst, const void* pSrc) {
     const auto* pSrt = static_cast<const Srt2d*>(pSrc);
     auto* pOut = static_cast<f32*>(pDst);
 
@@ -46,7 +44,7 @@ u32 ResShaderParam::ConvertSrt2dCallback(void* pDst, const void* pSrc, const Res
     return sizeof(f32) * 6;
 }
 
-u32 ResShaderParam::ConvertSrt3dCallback(void* pDst, const void* pSrc, const ResShaderParam*, const void*) {
+u32 ConvertSrt3d(void* pDst, const void* pSrc) {
     const auto* pSrt = static_cast<const Srt3d*>(pSrc);
 
     f32 sx = 0.0f, cx = 0.0f;
@@ -77,7 +75,7 @@ u32 ResShaderParam::ConvertSrt3dCallback(void* pDst, const void* pSrc, const Res
     return sizeof(mtx);
 }
 
-u32 ResShaderParam::ConvertTexSrtMayaCallback(void* pDst, const void* pSrc, const ResShaderParam*, const void*) {
+u32 ConvertTexSrtMaya(void* pDst, const void* pSrc) {
     const auto* pSrt = static_cast<const TexSrt*>(pSrc);
     auto* pOut = static_cast<f32*>(pDst);
 
@@ -97,7 +95,7 @@ u32 ResShaderParam::ConvertTexSrtMayaCallback(void* pDst, const void* pSrc, cons
     return sizeof(f32) * 6;
 }
 
-u32 ResShaderParam::ConvertTexSrtMaxCallback(void* pDst, const void* pSrc, const ResShaderParam*, const void*) {
+u32 ConvertTexSrtMax(void* pDst, const void* pSrc) {
     const auto* pSrt = static_cast<const TexSrt*>(pSrc);
     auto* pOut = static_cast<f32*>(pDst);
 
@@ -122,7 +120,7 @@ u32 ResShaderParam::ConvertTexSrtMaxCallback(void* pDst, const void* pSrc, const
     return sizeof(f32) * 6;
 }
 
-u32 ResShaderParam::ConvertTexSrtSoftimageCallback(void* pDst, const void* pSrc, const ResShaderParam*, const void*) {
+u32 ConvertTexSrtSoftimage(void* pDst, const void* pSrc) {
     const auto* pSrt = static_cast<const TexSrt*>(pSrc);
     auto* pOut = static_cast<f32*>(pDst);
 
@@ -144,42 +142,32 @@ u32 ResShaderParam::ConvertTexSrtSoftimageCallback(void* pDst, const void* pSrc,
     return sizeof(f32) * 6;
 }
 
-u32 ResShaderParam::ConvertTexSrtCallback(void* pDst, const void* pSrc, const ResShaderParam* pParam, const void* pUserPtr) {
-    const auto* pSrt = static_cast<const TexSrt*>(pSrc);
-    switch (pSrt->mode) {
+u32 ConvertTexSrt(void* pDst, const void* pSrc) {
+    switch (static_cast<const TexSrt*>(pSrc)->mode) {
     case TexSrt::Mode_Maya:
-        return ConvertTexSrtMayaCallback(pDst, pSrc, pParam, pUserPtr);
+        return ConvertTexSrtMaya(pDst, pSrc);
     case TexSrt::Mode_Max:
-        return ConvertTexSrtMaxCallback(pDst, pSrc, pParam, pUserPtr);
+        return ConvertTexSrtMax(pDst, pSrc);
     case TexSrt::Mode_Softimage:
-        return ConvertTexSrtSoftimageCallback(pDst, pSrc, pParam, pUserPtr);
+        return ConvertTexSrtSoftimage(pDst, pSrc);
     }
     return 0;
 }
 
-void ResShaderParam::InstallDefaultConverter() {
+}  // namespace
+
+u32 ResShaderParam::Convert(void* pDst, const void* pSrc) const {
     switch (m_Type) {
     case Type_Srt2d:
-        m_pConvertCallback = &ConvertSrt2dCallback;
-        break;
+        return ConvertSrt2d(pDst, pSrc);
     case Type_Srt3d:
-        m_pConvertCallback = &ConvertSrt3dCallback;
-        break;
+        return ConvertSrt3d(pDst, pSrc);
     case Type_TexSrt:
-        m_pConvertCallback = &ConvertTexSrtCallback;
-        break;
+        return ConvertTexSrt(pDst, pSrc);
     default:
-        m_pConvertCallback = nullptr;
-        break;
+        CopyPlainParam(m_Type, pDst, pSrc);
+        return 0;
     }
-}
-
-u32 ResShaderParam::Convert(void* pDst, const void* pSrc, const void* pUserPtr) const {
-    if (m_pConvertCallback) {
-        return m_pConvertCallback(pDst, pSrc, this, pUserPtr);
-    }
-    CopyPlainParam(m_Type, pDst, pSrc);
-    return 0;
 }
 
 }  // namespace nn::g3d

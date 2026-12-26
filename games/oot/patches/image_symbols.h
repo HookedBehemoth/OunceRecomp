@@ -285,6 +285,10 @@ IMAGE_ALIAS(0x84eb1920, game::s_pGameFrame);   /* the game's frame counter's obj
 IMAGE_ALIAS(0x84e40c08, game::s_pActorFadeGameState);
 IMAGE_ALIAS(0x84e3f7a8, game::pActorModelLinkType);   /* the model units' step: the cast of the unit's model link */
 IMAGE_ALIAS(0x84b301a0, game::pActorModelLinkTypeVtable);
+IMAGE_ALIAS(0x84df2ab0, game::pActorType);   /* what a proc link's handle casts the proc to */
+IMAGE_ALIAS(0x8499bc58, game::pActorTypeVtable);
+IMAGE_ALIAS(0x84df11e8, game::pActorBaseType);
+IMAGE_ALIAS(0x84994ae0, game::pActorBaseTypeVtable);
 IMAGE_ALIAS(0x84e293b8, game::pActorQueryBoundsType);   /* the model units' step: the cast of the query block */
 IMAGE_ALIAS(0x84aaae20, game::pActorQueryBoundsTypeVtable);
 IMAGE_ALIAS(0x84e41cc0, engine::pActorModelResourceType);

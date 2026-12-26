@@ -283,6 +283,7 @@ nn_sources = files(
     'src/gsys/gsys_ModelSetup.cpp',
     'src/gsys/gsys_ShapeItemBindings.cpp',
     'src/gsys/gsys_ShapeOcclusionQuery.cpp',
+    'src/gsys/gsys_GeometryCulling.cpp',
     'src/gsys/gsys_DrawList.cpp',
     'src/gsys/gsys_VfxBlurModule.cpp',
     'src/gsys/gsys_VfxBlurPrimitive.cpp',

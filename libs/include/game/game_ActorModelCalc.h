@@ -49,15 +49,6 @@ struct ActorCalcRates {
     f32 altStep;   // +0x4
 };
 
-/// What a proc link's handle holds (f_8015d130's result, 9 bytes the game writes; declared larger so that the
-/// boundary passes it in memory at x8, as the game returns it)
-struct ProcHandle {
-    ActorFadeOwner* pProc;   // +0x00
-    u8 isCounted;            // +0x08: its use count (+0x1b8) taken
-    u8 reserved09[0xf];
-};
-static_assert(sizeof(ProcHandle) == 0x18);
-
 /// The actor's model calc of the frame
 GUEST_REPLACE(actor_model_calc) void CalcActorModel(ActorFadeOwner& actor, const ActorCalcArgs& args);
 
@@ -69,7 +60,6 @@ GUEST_CALL(actor_request_d) void RequestActorD(ActorFadeOwner& actor, s32 kind);
 GUEST_CALL(actor_post_calc) void CalcActorPost(ActorFadeOwner& actor, const ActorCalcArgs& args);
 GUEST_CALL(actor_calc_sync_flag) void SyncActorCalcFlag(ActorFadeOwner& actor);
 GUEST_CALL(actor_event_send) void SendActorEvent(ActorFadeOwner& actor, u32 hash, s32 kind);
-GUEST_CALL(proc_link_acquire_handle) ProcHandle AcquireProcHandle(const ProcLink& link);
 
 }  // namespace game
 

@@ -514,26 +514,17 @@ bool BindMaterial(JobContext& ctx, const SetupShapeItem& item) {
 
 namespace {
 
-/// A view of the query: the block of its index stream (the draw's arguments first) and where a LOD's indices begin
-struct IndexStreamView {
-    const agl::UniformBlock* pBlock = nullptr;   // +0x00
-    u64 offset = 0;                              // +0x08
-    u64 lodSize = 0;                             // +0x10
-    u64 unk18 = 0;
-};
-static_assert(sizeof(IndexStreamView) == sizeof(ShapeOcclusionQueryView));
 constexpr u32 kIndirectArgumentBytes = 0x14;
 
-const IndexStreamView& GetStreamView(const ShapeOcclusionQuery& query, u32 view) {
-    const u32 count = static_cast<u32>(query.views.size());
-    return reinterpret_cast<const IndexStreamView*>(query.views.data())[view < count ? view : 0];
+const ShapeOcclusionQueryView& GetStreamView(const ShapeOcclusionQuery& query, u32 view) {
+    return query.views.get(static_cast<s32>(view));
 }
 
 }  // namespace
 
 bool BindIndexStream(const ShapeOcclusionQuery& query, NvnCommandBufferObject* pNvnCommands, u32 view, s32 lod) {
     if (query.indexStreamLocation == agl::LocationWord::kNone) return false;
-    const IndexStreamView& stream = GetStreamView(query, view);
+    const ShapeOcclusionQueryView& stream = GetStreamView(query, view);
     if (stream.pBlock == nullptr) return false;
     const u32 offset = static_cast<u32>(stream.offset) + static_cast<u32>(stream.lodSize) * static_cast<u32>(lod);
     agl::BindBlockAt(pNvnCommands, *stream.pBlock, query.indexStreamLocation, stream.pBlock->GetBaseAddress() + offset,
@@ -542,7 +533,7 @@ bool BindIndexStream(const ShapeOcclusionQuery& query, NvnCommandBufferObject* p
 }
 
 void DrawIndexStreamLod(const ShapeOcclusionQuery& query, NvnCommandBufferObject* pNvnCommands, u32 view, s32 lod) {
-    const IndexStreamView& stream = GetStreamView(query, view);
+    const ShapeOcclusionQueryView& stream = GetStreamView(query, view);
     const u64 arguments = stream.pBlock->GetBaseAddress() + stream.offset + stream.lodSize * static_cast<u64>(static_cast<s64>(lod));
     nn::gfx::CommandBuffer(pNvnCommands).DrawElementsIndirect(
         nn::gfx::DrawPrimitive::Triangles, static_cast<nn::gfx::IndexType>(query.indexFormat),

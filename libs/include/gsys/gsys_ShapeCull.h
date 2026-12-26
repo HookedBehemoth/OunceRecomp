@@ -14,6 +14,8 @@ class ModelObj;
 
 namespace gsys {
 
+struct GeometryCullingMgr;
+
 // ---- Shape world spheres & boxes (Region A) ---------------------------------
 
 struct ShapeSphere {
@@ -145,17 +147,8 @@ void UpdateModelShapeSpheres(ModelUnit& model);
 void UpdateModelBlocks(ModelUnit& m, const ModelView* pViews, s32 count, ModelEvent& rec);
 void UpdateModelUnits(ModelUnit& m);
 
-/// The game's writers of a model part's blocks (ModelUnit::animTarget), for the ring copy
-GUEST_CALL(shape_world_write_billboard) void WriteWorldBillboard(void* pPart, u32 view, const f32* pColumns, u32 copy);
-GUEST_CALL(shape_model_skeleton_palette_write) void WriteSkeletonPalette(void* pPart, u32 copy);
-GUEST_CALL(shape_world_write_units) void WriteWorldUnits(void* pPart, u32 copy);
-/// A material's block copy (ring copy copy)
-GUEST_CALL(ubo_material_copy_write) void WriteMaterialCopy(Material* pMaterial, u32 copy);
 /// The material set's pass bits from the model's materials
 GUEST_REPLACE(model_shape_pass_bits_build) void BuildShapePassBits(PassMaterialSet* pSet, ModelUnit* pModel);
-/// A shape's slice of the geometry cull's block for a view (GeometryCullingMgr; the pipeline's +0x3b78)
-GUEST_CALL(cull_geometry_slot_alloc)
-void AllocGeometrySlot(const void* pManager, const void* pObject, u32 view, s32 lod, u32 one, u32 used);
 
 /// A model's manager, as its second base (the model's +0x80: the model manager's +8, model_mgr_ctor)
 struct GUEST_CLASS(vt_model_manager_lists) ModelManagerLink {
@@ -243,7 +236,7 @@ struct ShapeViewLocals {
     const ViewCamera* pCam = nullptr;                   // +0x10
     const GridOccluder* pOccluder = nullptr;            // +0x18
     const sead::CameraVolume* pCullVolume = nullptr;    // +0x20: the view's of the camera
-    const void* pGeometryCull = nullptr;                // +0x28: the pipeline's object +0x3b78 (AllocGeometrySlot)
+    GeometryCullingMgr* pGeometryCulling = nullptr;     // +0x28: the pipeline's
     f32* pLodDistanceOut = nullptr;                     // +0x30
 };
 static_assert(sizeof(ShapeViewLocals) == 0x38);

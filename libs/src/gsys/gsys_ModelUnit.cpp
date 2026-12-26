@@ -1,4 +1,3 @@
-#include "gsys/gsys_ModelBlocks.h"
 #include "gsys/gsys_ModelUnit.h"
 #include "gsys/gsys_DrawList.h"
 #include "gsys/gsys_ShapeCull.h"
@@ -668,18 +667,6 @@ void SetModelMaterialFade(PassUnit& unit, s32 material, u32 fade, f32 value) {
     if (on == ((entry.state & MaterialState::Fade) != 0)) return;
     entry.state = on ? (entry.state | MaterialState::Fade) : (entry.state & ~MaterialState::Fade);
     MarkMaterialChanged(set, material);
-}
-
-void CalculateModelShapes(ModelUnit& unit, u32 copy) {
-    constexpr u8 SkinnedShapeWorld = 1u << 0;   // ModelUnit::modelFlags: skinned shapes have a world matrix too
-    using nn::g3d::ShapeObj;
-    for (u32 k = 0; k < unit.shapeCount; ++k) {
-        ShapeObj& shape = unit.pShapeEntries[k];
-        const nn::g3d::ResShape& resource = *shape.GetResource();
-        const bool hasWorld = resource.vertexSkinCount == 0 || (unit.modelFlags & SkinnedShapeWorld);
-        if (hasWorld && !shape.IsPerView()) shape.CalculateShape(0, unit.pSkeleton->GetWorldMatrix(resource.boneIndex), copy);
-        if ((shape.GetFlags() & ShapeObj::Flag_WeightsMask) == ShapeObj::Flag_WeightsMask) shape.CalculateBlendShape(copy);
-    }
 }
 
 }  // namespace gsys

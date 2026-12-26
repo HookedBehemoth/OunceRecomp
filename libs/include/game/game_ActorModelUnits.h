@@ -363,10 +363,6 @@ static_assert(NN_OFFSETOF(ActorModelUnitJob, mode) == 0x9f0);
 /// The step of the job's units (each thread of the job runs it)
 GUEST_REPLACE(model_prev_transform_write) void UpdateActorModelUnits(ActorModelUnitJob& job);
 
-/// The proc of a link with its use count taken (ProcHandle), and the count given back
-GUEST_CALL(proc_link_handle_take) ProcHandle TakeProcHandle(const ProcLink& link);
-GUEST_CALL(proc_handle_release) void ReleaseProcHandle(ProcHandle* pHandle);
-
 // The run-time cast's type objects (their guarded statics) and their tables
 __attribute__((weak)) extern const void* pActorModelLinkType;
 __attribute__((weak)) extern const void* const pActorModelLinkTypeVtable[];

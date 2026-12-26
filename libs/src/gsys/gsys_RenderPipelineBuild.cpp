@@ -412,7 +412,7 @@ void RenderPipeline::Build(const PipelineBuildArgs& args, SetupAllocContext& con
     {
         void* pObject = Alloc(context, 0x110);
         ConstructGeometryCullingMgr(pObject);
-        pGeometryCulling = static_cast<const PipelineObject3b78*>(pObject);
+        pGeometryCulling = static_cast<GeometryCullingMgr*>(pObject);
         const u32 arg[3] =
             {pOptions->geometryCullingUnitNum, pOptions->geometryCullingBufferSize, static_cast<u32>(args.viewCount)};
         CreateGeometryCullingMemory(pObject, arg, &context);

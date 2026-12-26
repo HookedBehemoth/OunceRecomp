@@ -7,6 +7,7 @@
 #include "gsys/gsys_ShapeCull.h"
 #include "nn/util/util_BitArray.h"
 #include "nn/util/util_BitUtil.h"
+#include "nn/util/util_Matrix.h"
 
 namespace nn::g3d {
 
@@ -250,6 +251,45 @@ void ModelObj::SetBoneVisible(u32 bone, bool visible) {
 void ModelObj::SetMaterialVisible(u32 material, bool visible) {
     const bool changed = SetVisible(m_pMaterialVisibility, material, visible);
     if (changed && m_pMaterialVisibilityCallback != nullptr) m_pMaterialVisibilityCallback(this, static_cast<s32>(material));
+}
+
+bool ModelObj::HasWorldMatrix(const ShapeObj& shape) const {
+    return shape.GetResource()->vertexSkinCount == 0 || (m_Flags & Flag_SkinnedShapeWorld) != 0;
+}
+
+void ModelObj::CalculateShape(u32 copy) const {
+    for (u32 i = 0; i < m_ShapeCount; ++i) {
+        ShapeObj& shape = m_pShapeArray[i];
+        if (HasWorldMatrix(shape) && !shape.IsPerView()) {
+            shape.CalculateShape(0, m_pSkeleton->GetWorldMatrix(shape.GetResource()->boneIndex), copy);
+        }
+        if ((shape.GetFlags() & ShapeObj::Flag_WeightsMask) == ShapeObj::Flag_WeightsMask) shape.CalculateBlendShape(copy);
+    }
+}
+
+void ModelObj::CalculateView(u32 view, const nn::util::MatrixColumnMajor4x3f& camera, u32 copy) const {
+    if (m_ViewDependent != 1) return;
+    // The billboard matrix of the last bone it was made for: the shapes of one bone follow each other
+    s32 billboardBone = -1;
+    nn::util::MatrixColumnMajor4x3f billboard;
+    for (u32 i = 0; i < m_ShapeCount; ++i) {
+        ShapeObj& shape = m_pShapeArray[i];
+        if (!HasWorldMatrix(shape) || !shape.IsPerView()) continue;
+        const u32 bone = shape.GetResource()->boneIndex;
+        const nn::util::MatrixColumnMajor4x3f& world = m_pSkeleton->GetWorldMatrix(static_cast<s32>(bone));
+        const ResBone& resource = m_pSkeleton->GetBone(bone);
+        if (resource.GetBillboardMode() == BillboardMode_None) {
+            shape.CalculateShape(view, world, copy);
+            continue;
+        }
+        const bool isRoot = resource.parentIndex == ResBone::InvalidIndex;
+        const s32 source = isRoot ? static_cast<s32>(bone) : resource.parentIndex;
+        if (billboardBone != source) {
+            m_pSkeleton->CalculateBillboardMtx(&billboard, camera, source, isRoot);
+            billboardBone = source;
+        }
+        shape.CalculateShape(view, isRoot ? billboard : nn::util::MatrixMultiply(billboard, world), copy);
+    }
 }
 
 s32 ModelObj::FindMaterialIndex(const char* pName) const {

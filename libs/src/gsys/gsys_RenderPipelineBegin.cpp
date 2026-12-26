@@ -1,4 +1,5 @@
 // The frame's first step's parts: the queue build's start, the views' turns and the tone settings
+#include "gsys/gsys_GeometryCulling.h"
 #include "gsys/gsys_RenderPipeline.h"
 
 namespace gsys {
@@ -18,7 +19,7 @@ void RenderPipeline::BeginQueueBuild(QueueBuildFlag flags) {
     build = build | static_cast<QueueBuildFlag>(options.zPrePassOcclusionQuery << QueueBuildBit_ZPrePassOcclusionQuery);
     build = build | static_cast<QueueBuildFlag>(options.samplesPassedQuery << QueueBuildBit_SamplesPassedQuery);
     if (config.pGeometryCulling != nullptr &&
-        NN_UTIL_HAS_ALL(config.pGeometryCulling->flags, PipelineObject3b78Flag::On)) {
+        NN_UTIL_HAS_ALL(config.pGeometryCulling->flags, GeometryCullingFlag::On)) {
         build = build | QueueBuildFlag::GeometryCulling;
     }
     if (NN_UTIL_HAS_ANY(flags3204, PipelineCullOption::SkipCascadeCalls)) build = build | QueueBuildFlag::SkipCascadeCalls;

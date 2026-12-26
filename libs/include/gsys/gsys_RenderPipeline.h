@@ -1668,19 +1668,7 @@ private:
     void ResetLines(GpuDebugTarget& target);
 };
 
-/// PipelineObject3b78::flags
-enum class PipelineObject3b78Flag : u8 {
-    None = 0,
-    On = 3,   // both bits
-};
-NN_UTIL_ENUM_FLAGS(PipelineObject3b78Flag)
-
-/// The pipeline's object +0x3b78
-struct PipelineObject3b78 {
-    u8 reserved000[0x10c] = {};
-    PipelineObject3b78Flag flags = PipelineObject3b78Flag::None;   // +0x10c
-};
-static_assert(NN_OFFSETOF(PipelineObject3b78, flags) == 0x10c);
+struct GeometryCullingMgr;
 
 /// The frame's first step's engine calls (not ported)
 bool BeginObject3108Frame(void* pObject);   // true: the object's flag +0x2a70 bit 7 is on after it
@@ -2027,7 +2015,7 @@ public:
     RenderPipelineListener* pListener = nullptr;  // +0x3b60
     PipelineObject3b68* pSnapshot = nullptr;      // +0x3b68: the views' camera 4 (null: none)
     void* pOcclusionQuery = nullptr;              // +0x3b70: the view phase 6's object (null: none)
-    const PipelineObject3b78* pGeometryCulling = nullptr;  // +0x3b78
+    GeometryCullingMgr* pGeometryCulling = nullptr;  // +0x3b78
     PipelineEffects* pEffects = nullptr;          // +0x3b80
     VfxQueueSet* pVfxQueues = nullptr;            // +0x3b88
     const FrameOverride* pFrameOverride = nullptr;   // +0x3b90

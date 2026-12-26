@@ -193,14 +193,12 @@ LinkStep FollowLink(ActorModelUnitA& unit) {
     // (tested again without the lock: a proc gone in between is taken by its handle)
     const ProcLinkHolder* pHolder = pLink->pHolder;
     if (pHolder->id != pLink->id || pHolder->pProc == nullptr || !IsProcAlive(pHolder->pProc)) {
-        ProcHandle handle = TakeProcHandle(*pLink);
-        const ProcLink* pResult = pLink;
-        if (handle.pProc != nullptr) {
-            const ActorFadeModelHolder* pModels = handle.pProc->pModelHolder;
-            if (IsLinkDetached(pModels != nullptr ? pModels->pUnitA : nullptr)) pResult = nullptr;
+        const ProcHandle handle(*pLink, engine::MakeTypeObject(pActorBaseType, pActorBaseTypeVtable));
+        if (const auto* pActor = reinterpret_cast<const ActorFadeOwner*>(handle.GetProc())) {
+            const ActorFadeModelHolder* pModels = pActor->pModelHolder;
+            if (IsLinkDetached(pModels != nullptr ? pModels->pUnitA : nullptr)) return {nullptr, nullptr, false};
         }
-        ReleaseProcHandle(&handle);
-        return {pResult, nullptr, false};
+        return {pLink, nullptr, false};
     }
     const ActorFadeOwner* pProc = static_cast<const ActorFadeOwner*>(pHolder->pProc);
     ActorModelUnitA* pNext = nullptr;

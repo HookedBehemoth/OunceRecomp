@@ -2,13 +2,8 @@
 
 #include <stdint.h>
 
-// What the translated code still runs in the game, one line each: ENGINE_CALL(result, name, parameters, arguments...).
-// The list shrinks as functions are translated. Read as C and C++
-
-// Functions of the game not translated yet, named as in the game's labels. The others are GUEST_CALL declarations
-// (docs/boundary.md); proc_link_use returns its result through x8, a class the boundary's calls cannot return
-#define ENGINE_FUNCTION_LIST(ENGINE_CALL) \
-    ENGINE_CALL(void, proc_link_use, (void* pOut, const void* pLink), pOut, pLink)
+// What the translated code asks of the C side and reads from the game's image, one line each. The game's functions that it
+// still calls are GUEST_CALL declarations (docs/boundary.md). Read as C and C++
 
 // The operating system's calls, and what the renderer wants to be told
 #define ENGINE_SYSTEM_LIST(ENGINE_CALL) \
