@@ -214,8 +214,8 @@ void DrawVfxRadialBlur(const nn::vfx::Renderer& renderer, nn::gfx::CommandBuffer
 }
 
 nn::vfx::RendererResource* CreateVfxRadialBlurResource(nn::vfx::InitContext* pContext) {
-    if (pContext == nullptr || pContext->GetHostSetHeap() == nullptr) return nullptr;
-    void* pMemory = pContext->GetHostSetHeap()->Allocate(sizeof(RadialBlurResource), alignof(RadialBlurResource));
+    if (pContext == nullptr || pContext->GetHostHeap() == nullptr) return nullptr;
+    void* pMemory = pContext->GetHostHeap()->Allocate(sizeof(RadialBlurResource), alignof(RadialBlurResource));
     return pMemory != nullptr ? std::construct_at(static_cast<RadialBlurResource*>(pMemory)) : nullptr;
 }
 
