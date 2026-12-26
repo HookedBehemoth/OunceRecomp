@@ -29,7 +29,7 @@ host_sources = files(
   'media/host_Sound.cpp',
   'media/host_Window.cpp',
 )
-foreach part : ['Clock', 'Fault', 'Fiber', 'File', 'Futex', 'Memory', 'Module', 'PageWatch', 'Process', 'SystemError', 'Thread']
+foreach part : ['Clock', 'Fault', 'Fiber', 'File', 'Futex', 'Memory', 'Module', 'Process', 'SystemError', 'Thread']
   host_sources += files('host_' + part + '.' + host_system + '.cpp')
 endforeach
 

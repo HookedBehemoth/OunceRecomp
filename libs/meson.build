@@ -693,8 +693,7 @@ foreach t : ['util', 'gfx', 'g3d', 'vfx', 'sead', 'agl', 'gsys', 'tera', 'water'
 endforeach
 
 # (host alone, as the game's C and the renderer link it: no part of libs under it)
-foreach name, modes : {'host': [[], ['one-core']], 'media': [[], ['headless']], 'motion': [[]],
-                         'page_watch': [[], ['mprotect'], ['mprotect', '8']], 'settings': [[]]}
+foreach name, modes : {'host': [[], ['one-core']], 'media': [[], ['headless']], 'motion': [[]], 'settings': [[]]}
   host_test = executable('libs_test_' + name, 'tests/test_' + name + '.cpp',
     cpp_args: host_cpp_args,
     link_args: cxx_link_args + ['-Wl,--gc-sections'],

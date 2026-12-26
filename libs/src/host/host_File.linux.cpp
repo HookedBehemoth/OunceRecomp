@@ -14,7 +14,6 @@
 #include <unistd.h>
 
 #include "host_SystemError.h"
-#include "host_WatchCallbacks.h"
 
 namespace host {
 
@@ -50,25 +49,15 @@ File::~File() {
     if (m_Handle != kNone) close(ToDescriptor(m_Handle));
 }
 
-// (a buffer in memory that the page watch write-protects: the hook makes it writable first. A look may protect it again
-// before the kernel's write, which then fails with EFAULT: made writable again and retried, a few times)
 int64_t File::ReadAt(std::span<std::byte> buffer, uint64_t offset) {
-    const KernelWriteCallback beforeWrite = GetKernelWriteCallback();
-    if (beforeWrite && !buffer.empty()) beforeWrite(buffer.data(), buffer.size());
     size_t done = 0;
-    int faults = 0;
     while (done < buffer.size()) {
         const std::span<std::byte> left = buffer.subspan(done);
         const ssize_t length = pread(ToDescriptor(m_Handle), left.data(), left.size(), static_cast<off_t>(offset + done));
         if (length < 0 && errno == EINTR) continue;
-        if (length < 0 && errno == EFAULT && beforeWrite && faults++ < 16) {
-            beforeWrite(left.data(), left.size());
-            continue;
-        }
         if (length < 0) return done != 0 ? static_cast<int64_t>(done) : static_cast<int64_t>(GetLastSystemError());
         if (length == 0) break;
         done += static_cast<size_t>(length);
-        faults = 0;
     }
     return static_cast<int64_t>(done);
 }

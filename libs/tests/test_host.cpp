@@ -39,28 +39,27 @@ constexpr int kThreads = 8;
 constexpr int kRounds = 200000;
 constexpr int64_t kLongNs = 60000000000;
 
-Event s_Go{EventReset::Manual};
-
 struct Worker {
     void (*run)(int index);
     int index;
+    Event* pGo;
 };
 void RunWorker(void* pArgument) {
     const Worker& worker = *static_cast<const Worker*>(pArgument);
-    s_Go.Wait();
+    worker.pGo->Wait();
     worker.run(worker.index);
 }
 /// All at once, until each has ended
 void RunAll(void (*run)(int index)) {
     Worker workers[kThreads];
     ThreadRef threads[kThreads];
-    s_Go.Reinitialize(EventReset::Manual, false);
+    Event go;
     for (int i = 0; i < kThreads; ++i) {
-        workers[i] = {run, i};
+        workers[i] = {run, i, &go};
         threads[i] = ThreadRef::Start(RunWorker, &workers[i], 0, "test");
         CHECK(threads[i]);
     }
-    s_Go.Set();
+    go.Set();
     for (const ThreadRef& thread : threads) CHECK(thread->Join(kLongNs));
 }
 

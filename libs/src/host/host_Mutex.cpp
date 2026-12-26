@@ -141,11 +141,6 @@ void ConditionVariable::Broadcast() {
     if (m_Waiters.load(std::memory_order_seq_cst) > 0) FutexWakeAll(&m_Sequence);
 }
 
-void Event::Reinitialize(EventReset reset, bool isSet) {
-    m_Reset = reset;
-    m_State.store(isSet ? 2 : 0, std::memory_order_release);
-}
-
 void Event::Set() {
     if (m_State.exchange(2, std::memory_order_seq_cst) == 1) FutexWakeAll(&m_State);
 }

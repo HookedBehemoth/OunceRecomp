@@ -78,7 +78,6 @@ public:
     Event(const Event&) = delete;
     Event& operator=(const Event&) = delete;
 
-    void Reinitialize(EventReset reset, bool isSet);
     void Set();
     bool TryWait();
     /// False: the time was up. A timeout of 0 only looks

@@ -27,11 +27,7 @@ Error GetAllocationError() {
     return error == ERROR_NOT_ENOUGH_MEMORY || error == ERROR_COMMITMENT_LIMIT ? Error::NoMemory : Error::Failed;
 }
 
-/// Every mapping is reserved with MEM_WRITE_WATCH, which the page watch needs: the renderer watches pools anywhere in these
-/// mappings and takes a failed watch as fatal. No reservation without it: that would only fail later, far from the cause
-void* ReserveWatched(void* pAddress, size_t size) {
-    return VirtualAlloc(pAddress, size, MEM_RESERVE | MEM_WRITE_WATCH, PAGE_READWRITE);
-}
+void* Reserve(void* pAddress, size_t size) { return VirtualAlloc(pAddress, size, MEM_RESERVE, PAGE_READWRITE); }
 
 /// Calls visit(state, begin, end) for each run of pages of one state in [begin, end), until one returns an error
 template <typename F>
@@ -98,7 +94,7 @@ Result<Mapping> Mapping::Reserve(size_t size, size_t alignment) {
     if (alignment < kReservationUnit) alignment = kReservationUnit;
     const size_t rounded = RoundUp(size, kMemoryPageSize);
     const size_t allocationSize = rounded + alignment - kReservationUnit;
-    void* pAllocation = ReserveWatched(nullptr, allocationSize);
+    void* pAllocation = Reserve(nullptr, allocationSize);
     if (!pAllocation) return GetAllocationError();
     void* pData = reinterpret_cast<void*>(RoundUp(reinterpret_cast<uintptr_t>(pAllocation), alignment));
     return Mapping({pData, rounded, pAllocation, allocationSize});
@@ -107,7 +103,7 @@ Result<Mapping> Mapping::Reserve(size_t size, size_t alignment) {
 Result<Mapping> Mapping::ReserveAt(uint64_t address, size_t size) {
     if (size == 0 || (address & (kReservationUnit - 1)) != 0) return Error::Invalid;
     const size_t rounded = RoundUp(size, kMemoryPageSize);
-    void* pAllocation = ReserveWatched(reinterpret_cast<void*>(address), rounded);
+    void* pAllocation = Reserve(reinterpret_cast<void*>(address), rounded);
     if (!pAllocation) return Error::Failed;
     return Mapping({pAllocation, rounded, pAllocation, rounded});
 }

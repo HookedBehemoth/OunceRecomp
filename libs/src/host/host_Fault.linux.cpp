@@ -11,15 +11,12 @@
 #include "host/host_Mutex.h"
 #include "host_FaultHandlers.h"
 #include "host_SignalStack.h"
-#include "host_WatchCallbacks.h"
 
 namespace host {
 
 namespace {
 
 constinit FaultHandlers s_Handlers;
-constinit std::atomic<WatchFaultCallback> s_WatchFault{nullptr};
-constinit std::atomic<KernelWriteCallback> s_BeforeKernelWrite{nullptr};
 struct sigaction s_Previous[32];
 
 // (StepAfterFault: the thread's request from a handler, then the step in flight. SIGTRAP is taken once a step is asked)
@@ -96,8 +93,6 @@ void Handle(int signal, siginfo_t* pInfo, void* pContext) {
 #endif
     const Fault fault = ReadFault(signal, *pInfo, context);
     if (fault.kind != FaultKind::Abort) {
-        const WatchFaultCallback watch = s_WatchFault.load(std::memory_order_acquire);
-        if (watch && watch(fault) == FaultAnswer::Resume) return;
         if (s_Handlers.Ask(fault) == FaultAnswer::Resume) {
 #if defined(__x86_64__)
             if (t_Step.isAsked) {
@@ -138,14 +133,6 @@ void SetLastFaultHandler(FaultHandler handler, uintptr_t data) {
     InstallFaultHandling();
     s_Handlers.SetLast(handler, data);
 }
-
-void SetWatchCallbacks(WatchFaultCallback onFault, KernelWriteCallback beforeKernelWrite) {
-    InstallFaultHandling();
-    s_BeforeKernelWrite.store(beforeKernelWrite, std::memory_order_release);
-    s_WatchFault.store(onFault, std::memory_order_release);
-}
-
-KernelWriteCallback GetKernelWriteCallback() { return s_BeforeKernelWrite.load(std::memory_order_acquire); }
 
 bool StepAfterFault(void (*done)(void* pArgument), void* pArgument) {
 #if defined(__x86_64__)

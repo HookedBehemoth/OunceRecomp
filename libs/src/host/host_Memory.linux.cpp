@@ -7,7 +7,6 @@
 #include <sys/sysinfo.h>
 #include <unistd.h>
 
-#include "host_PageWatch.h"
 #include "host_SystemError.h"
 
 namespace host {
@@ -128,9 +127,6 @@ void DiscardPages(void* pAddress, size_t size) {
     if (end <= begin) return;
     void* pBegin = reinterpret_cast<void*>(begin);
     madvise(pBegin, end - begin, MADV_DONTNEED);
-    // (the mprotect watch sees no write in the zeroing. Told after it, so that a look between the two cannot report the
-    // old contents as the last)
-    NotePagesChanged(pBegin, end - begin);
 }
 
 Error ProtectPages(void* pAddress, size_t size, Protection protection) {
