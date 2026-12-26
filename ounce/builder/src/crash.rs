@@ -32,7 +32,7 @@ struct Line {
 fn stamped(line: &str) -> Option<(String, &str)> {
     let rest = line.strip_prefix("[hos ")?;
     let (stamp, text) = rest.split_once("] ")?;
-    // ("<seconds> p<present> <thread name>", or "<thread name>" without log.time)
+    // ("<seconds> p<present> <thread name>")
     let mut w = stamp.splitn(3, ' ');
     let (a, b, c) = (w.next().unwrap_or(""), w.next(), w.next());
     let thread = match (b, c) {

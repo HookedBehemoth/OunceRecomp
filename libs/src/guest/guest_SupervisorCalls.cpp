@@ -43,7 +43,7 @@ bool ReadInfo(InfoType type, uint64_t subtype, uint64_t* pOut) {
         case InfoType::TotalMemorySize:
         case InfoType::TotalNonSystemMemorySize: *pOut = memory.GetTotalSize(); return true;
         case InfoType::UsedMemorySize:
-        case InfoType::UsedNonSystemMemorySize: *pOut = memory.GetUsedSize(true); return true;
+        case InfoType::UsedNonSystemMemorySize: *pOut = memory.GetUsedSize(); return true;
         case InfoType::RandomEntropy: *pOut = 0x5A3C9E1F0B7D2468 ^ (subtype * 0x9E3779B97F4A7C15); return true;
         case InfoType::AslrRegionAddress: *pOut = reinterpret_cast<uint64_t>(hos_image_mem); return true;
         case InfoType::AslrRegionSize: *pOut = uint64_t{1} << 40; return true;
@@ -142,7 +142,7 @@ void ExitProcess() {
 void ExitThread() { host::Thread::Exit(); }
 
 void SleepThread(int64_t ns, engine::SvcAddress address) {
-    guest::SleepThread(ns, static_cast<ReturnAddress>(static_cast<uint64_t>(address) | 1));   // (odd: an svc's in log.sleep)
+    guest::SleepThread(ns, static_cast<ReturnAddress>(static_cast<uint64_t>(address) | 1));   // (odd: an svc's)
 }
 
 Result GetThreadPriority(engine::SvcOut<int32_t>& priority, ThreadHandle thread) {

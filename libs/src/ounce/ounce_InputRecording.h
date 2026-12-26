@@ -30,7 +30,7 @@ namespace ounce {
 /// - "c <play> <k> <dx> <dy> <sensitivity>": the mouse's motion that the frame's k-th mouse camera update took.
 /// - "r <present> <w> <h>": the window's new size; a replay resizes at that present (debug.resize).
 /// - "p <play> <text>": every 60 frames the game's state (game_state_text); a replay compares its own.
-/// Format 2, pad lines alone, is replayed by the read's number, or by input.replay_key.
+/// Format 2, pad lines alone, is replayed by the read's number.
 class InputRecording {
 public:
     constexpr InputRecording() = default;

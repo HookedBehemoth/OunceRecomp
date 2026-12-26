@@ -21,11 +21,4 @@ constexpr uint32_t ToMxcsr(uint64_t fpcr) {
 /// The sticky exception bits
 inline constexpr uint32_t kMxcsrFlags = 0x3F;
 
-/// log.fp: told of each change of a thread's mode
-using FpChangeLog = void (*)(uint64_t fpcr, uint32_t from, uint32_t to);
-void SetFpChangeLog(FpChangeLog log);
-
-/// log.fp: the calling thread's guest FPCR and its MXCSR, at a present
-void LogFpMode(int64_t present);
-
 }  // namespace guest

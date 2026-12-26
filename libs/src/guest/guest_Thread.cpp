@@ -149,12 +149,6 @@ constinit std::atomic<uint64_t> s_NextId{kFirstId};
 
 uint32_t& HandleOf(nn::os::ThreadType* pType) { return reinterpret_cast<ThreadTypeFields*>(pType)->handle; }
 
-/// What log.fp tells: a change of a thread's floating-point mode
-void LogFpChange(uint64_t fpcr, uint32_t from, uint32_t to) {
-    static constinit std::atomic<int> s_Logged{0};
-    if (s_Logged.fetch_add(1, std::memory_order_relaxed) < 64) Log("fp: fpcr %#llx: mxcsr %#x -> %#x", static_cast<Hex>(fpcr), from, to);
-}
-
 }  // namespace
 
 Thread* Thread::Current() { return t_pCurrent; }
@@ -218,7 +212,6 @@ Thread* Thread::Create(const Start& start) {
 }
 
 Thread* Thread::BecomeMain(uint64_t stackSize) {
-    if (GetSettings().Get(setting::LOG_FP)) SetFpChangeLog(LogFpChange);
     Memory& memory = GetMemory();
     Thread* pThread = new Thread;
     pThread->m_pType = reinterpret_cast<nn::os::ThreadType*>(memory.AllocateSystem(kThreadTypeSize, 0x10));   // (the SDK has none yet)
@@ -264,7 +257,7 @@ void Thread::Main(void* pThread) {
     self.CallHook(hos_thread_start_hook);
     const LocalRegion& region = At<LocalRegion>(self.m_LocalRegion);
     if (hos_thread_start_hook != 0 && region.threadPointer != 0) pContext->tpidr_el0 = region.threadPointer;
-    if (IsTracing() || GetSettings().Get(setting::LOG_TLS)) {
+    if (IsTracing()) {
         Log("thread %s: TLS hook gave TP %#llx, DTV %#llx; ideal core %d mask %#llx priority %d", self.m_Name,
             static_cast<Hex>(pContext->tpidr_el0), static_cast<Hex>(At<uint64_t>(pContext->tpidr_el0 + 8)), self.GetPlacement().GetIdealCore(),
             static_cast<Hex>(self.GetPlacement().GetMask()), self.m_Priority);

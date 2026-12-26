@@ -146,7 +146,7 @@ namespace {
 
 // ---- the settings the pads read ----
 
-enum Row { Headless, NoPads, Rumble, Hd, Zone, InvertX, InvertY, Motion, PercentX, PercentY, MotionX, MotionY, Drift, LogMotion, Background, Rows };
+enum Row { Headless, Rumble, Hd, Zone, InvertX, InvertY, Motion, PercentX, PercentY, MotionX, MotionY, Drift, Background, Rows };
 constexpr SettingInfo Switch(const char* pKey, double value) {
     return {pKey, SettingType::Bool, SettingScope::User, value, 0, 1, nullptr, nullptr, ""};
 }
@@ -154,9 +154,9 @@ constexpr SettingInfo Number(const char* pKey, double value, double low, double 
     return {pKey, SettingType::Int, SettingScope::User, value, low, high, nullptr, nullptr, ""};
 }
 constexpr SettingInfo kInfos[Rows] = {
-    Switch("headless", 0), Switch("no_pads", 0), Number("rumble", 100, 0, 150), Switch("hd", 1), Number("zone", 1, 0, 5),
+    Switch("headless", 0), Number("rumble", 100, 0, 150), Switch("hd", 1), Number("zone", 1, 0, 5),
     Switch("ix", 0), Switch("iy", 0), Switch("motion", 1), Number("px", 100, 10, 400), Number("py", 100, 10, 400),
-    Switch("mx", 0), Switch("my", 0), Number("drift", 1, 0, 2), Switch("log", 0), Switch("background", 1),
+    Switch("mx", 0), Switch("my", 0), Number("drift", 1, 0, 2), Switch("background", 1),
 };
 SettingValue g_Values[Rows];
 
@@ -164,7 +164,6 @@ void SetUpSettings() {
     GetSettings().Register(kInfos, g_Values);
     MediaSettings keys{};
     keys.headless = {Headless};
-    keys.noPads = {NoPads};
     keys.padsInBackground = {Background};
     keys.rumblePercent = {Rumble};
     keys.hdRumble = {Hd};
@@ -177,7 +176,6 @@ void SetUpSettings() {
     keys.motionInvertX = {MotionX};
     keys.motionInvertY = {MotionY};
     keys.motionDeadZone = {Drift};
-    keys.logMotion = {LogMotion};
     SetMediaSettings(keys);
 }
 
@@ -189,14 +187,14 @@ void TestKeys() {
 #undef KEY_
     };
     const auto is = [](const auto& key, const char* pName) { return key.index >= 0 && std::strcmp(kKeys[key.index], pName) == 0; };
-    const auto& [headless, fullscreen, windowSize, displayHz, noPads, padsInBackground, rumblePercent, hdRumble, stickDeadZone, stickInvertX, stickInvertY, motion,
-                 motionPercentX, motionPercentY, motionInvertX, motionInvertY, motionDeadZone, logMotion] = ounce::kMediaSettings;
+    const auto& [headless, fullscreen, windowSize, displayHz, padsInBackground, rumblePercent, hdRumble, stickDeadZone, stickInvertX, stickInvertY, motion,
+                 motionPercentX, motionPercentY, motionInvertX, motionInvertY, motionDeadZone] = ounce::kMediaSettings;
     NN_TEST_CHECK(is(headless, "headless") && is(fullscreen, "fullscreen") && is(windowSize, "window_size") && is(displayHz, "display_hz"));
-    NN_TEST_CHECK(is(noPads, "no_sdl") && is(padsInBackground, "pads_in_background") && is(rumblePercent, "rumble") && is(hdRumble, "hd_rumble") && is(stickDeadZone, "stick_dead_zone"));
+    NN_TEST_CHECK(is(padsInBackground, "pads_in_background") && is(rumblePercent, "rumble") && is(hdRumble, "hd_rumble") && is(stickDeadZone, "stick_dead_zone"));
     NN_TEST_CHECK(is(stickInvertX, "stick_invert_x") && is(stickInvertY, "stick_invert_y") && is(motion, "motion"));
     NN_TEST_CHECK(is(motionPercentX, "motion_sensitivity_x") && is(motionPercentY, "motion_sensitivity_y"));
     NN_TEST_CHECK(is(motionInvertX, "motion_invert_x") && is(motionInvertY, "motion_invert_y"));
-    NN_TEST_CHECK(is(motionDeadZone, "motion_dead_zone") && is(logMotion, "log.motion"));
+    NN_TEST_CHECK(is(motionDeadZone, "motion_dead_zone"));
 }
 
 // ---- HD rumble's encoding ----

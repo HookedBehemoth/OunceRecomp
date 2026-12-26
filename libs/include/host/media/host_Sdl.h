@@ -15,7 +15,6 @@ struct MediaSettings {
     SettingKey<const char*> windowSize;   ///< <w>x<h>
     SettingKey<int64_t> displayHz;        ///< without a window: its refresh rate
 
-    SettingKey<bool> noPads;
     SettingKey<bool> padsInBackground;   ///< they count, and rumble, while another window is in front
     SettingKey<int64_t> rumblePercent;
     SettingKey<bool> hdRumble;
@@ -25,7 +24,6 @@ struct MediaSettings {
     SettingKey<int64_t> motionPercentX, motionPercentY;
     SettingKey<bool> motionInvertX, motionInvertY;
     SettingKey<int64_t> motionDeadZone;   ///< 0 tight, 1 standard, 2 loose
-    SettingKey<bool> logMotion;
 };
 void SetMediaSettings(const MediaSettings& settings);
 const MediaSettings& GetMediaSettings();

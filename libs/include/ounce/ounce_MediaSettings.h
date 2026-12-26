@@ -11,7 +11,6 @@ inline constexpr host::media::MediaSettings kMediaSettings{
     .fullscreen = setting::FULLSCREEN,
     .windowSize = setting::WINDOW_SIZE,
     .displayHz = setting::DISPLAY_HZ,
-    .noPads = setting::NO_SDL,
     .padsInBackground = setting::PADS_IN_BACKGROUND,
     .rumblePercent = setting::RUMBLE,
     .hdRumble = setting::HD_RUMBLE,
@@ -24,7 +23,6 @@ inline constexpr host::media::MediaSettings kMediaSettings{
     .motionInvertX = setting::MOTION_INVERT_X,
     .motionInvertY = setting::MOTION_INVERT_Y,
     .motionDeadZone = setting::MOTION_DEAD_ZONE,
-    .logMotion = setting::LOG_MOTION,
 };
 
 }  // namespace ounce

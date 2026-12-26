@@ -58,7 +58,7 @@ public:
     /// A buffer for the next output; `pOutSync` is 0 when it is in it, else its fence. -1: none is free
     int Acquire(gs::NativeSyncHandle* pOutSync);
     void Release(u32 index);
-    void Flush(const char* pWhat);
+    void Flush();
     BufferState GetBufferState(u32 index);
     /// Signalled while there is room for input. In the game's memory, the next decoder's when this one is gone
     os::SystemEventType* GetReadyEvent();
@@ -102,7 +102,6 @@ private:
     void FillWaiting();
     void StopWaiting(int buffer);
     void Update();
-    void LogDelivery(const Picture& picture, int buffer) const;
 
     // ---- the codec: the worker's, or a Flush's while the worker decodes nothing ----
     std::unique_ptr<AVCodecContext, ContextDeleter> m_pContext;
@@ -121,8 +120,6 @@ private:
     Buffer m_Buffers[kBuffers];
     os::SystemEventType* m_pReady = nullptr;
     s64 m_LastTime = 0;
-    s64 m_SubmitCount = 0, m_AcquireCount = 0;
-    int m_SubmitsToLog = 8;
     u32 m_FlushCount = 0;   ///< what was in the codec across a flush is dropped
     int m_Flushing = 0;     ///< the flushes that wait for the codec: the worker gives it nothing until they have it
     bool m_IsDecoding = false, m_IsStopping = false;

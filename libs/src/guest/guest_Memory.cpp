@@ -57,9 +57,7 @@ host::Mapping Memory::Reserve(uint64_t fixedAddress, size_t size, size_t alignme
 
 void Memory::Initialize(uint64_t imageEnd) {
     m_ProgramSize = imageEnd - hos_image_base;
-    // (an application's budget on a Switch 2 of 12 GB, unless the setting names one)
-    const uint64_t megabytes = static_cast<uint64_t>(GetSettings().Get(setting::MEMORY_MB));
-    m_TotalSize = (megabytes != 0 ? megabytes : 9809) << 20;
+    m_TotalSize = uint64_t{9809} << 20;   // (an application's budget on a Switch 2 of 12 GB)
     if (GetSettings().Get(setting::FIXED_ADDRESSES)) m_pFixed = new FixedAddresses;
 
     m_System = Reserve(FixedAddresses::kSystem, kSystemSize, kPageSize, "the system region");
@@ -93,8 +91,7 @@ void Memory::Commit(uint64_t address, uint64_t size) {
 }
 
 void Memory::Discard(uint64_t address, uint64_t size) {
-    static const bool s_IsKept = GetSettings().Get(setting::KEEP_FREED_PAGES);
-    if (size != 0 && !s_IsKept) host::DiscardPages(reinterpret_cast<void*>(address), size);
+    if (size != 0) host::DiscardPages(reinterpret_cast<void*>(address), size);
 }
 
 bool Memory::Contains(uint64_t address, size_t size) {
@@ -192,9 +189,7 @@ void Memory::NotePages(uint64_t address, uint64_t size, bool isMapped) {
     }
 }
 
-uint64_t Memory::GetUsedSize(bool isKernel) {
-    static const bool s_IsReal = GetSettings().Get(setting::MEM_REAL_USED);
-    if (!s_IsReal) return m_ProgramSize + (isKernel ? m_HeapRange.size : kSystemUsed);
+uint64_t Memory::GetUsedSize() {
     const host::ScopedLock lock(m_Mutex);
     return m_ProgramSize + kSystemUsed + m_HeapRange.size + m_MappedPages;
 }

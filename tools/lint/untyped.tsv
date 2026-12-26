@@ -243,7 +243,7 @@ libs/include/vk/gpu_cmd_api.h	0	2	0
 libs/include/vk/host.h	0	3	0
 libs/include/vk/nvn_api.h	0	16	0
 libs/include/vk/rx_nvn.h	0	1	0
-libs/include/vk/vk_list_api.h	0	9	0
+libs/include/vk/vk_list_api.h	0	8	0
 libs/src/agl/agl_CompactibleHeap.cpp	4	0	0
 libs/src/agl/agl_CompressedCopy.cpp	0	0	1
 libs/src/agl/agl_ComputeList.cpp	0	0	2
@@ -579,7 +579,7 @@ libs/src/vfx/vfx_StripeRenderer.cpp	13	0	0
 libs/src/vfx/vfx_StripeRenderer.h	3	0	0
 libs/src/vfx/vfx_System.cpp	0	1	0
 libs/src/vfx/vfx_TemporaryBuffer.cpp	0	2	0
-libs/src/vk/vk_assets.cpp	0	3	0
+libs/src/vk/vk_assets.cpp	0	2	0
 libs/src/vk/vk_cache_file.cpp	0	3	0
 libs/src/vk/vk_cache_file.h	0	2	0
 libs/src/vk/vk_check.cpp	0	1	0

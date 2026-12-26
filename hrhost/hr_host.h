@@ -41,8 +41,6 @@ float hr_host_sun_shadow_scale(void);
 float hr_host_global_step(float base, float quotient);   /* (libs' agl::DisplayFrame::RunFrame) */
 uint64_t hr_host_frame_end_tick(void *module);           /* (libs' agl::DisplayFrame::RunFrameBody) */
 void hr_host_adjust_viewport(int32_t *x, int32_t *y, uint32_t *width, uint32_t *height);
-uint32_t hr_host_park_frames(void);
-uint32_t hr_host_park_fill(void);
 float hr_host_local_shadow_scale(void);
 float hos_render_scale_chosen(void);   /* (the render scale setting's value, as the game patches' frame rate code reads it) */
 

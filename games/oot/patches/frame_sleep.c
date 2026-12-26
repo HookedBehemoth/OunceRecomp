@@ -3,14 +3,13 @@
 #include "hos.h"
 
 void hos_sleep_logged(int64_t ns, uint64_t lr);   /* (guest/hos_guest.h) */
-uint64_t hos_tick_read(uint64_t lr);             /* (guest/hos_guest.h) */
 extern volatile uint64_t hos_gfx_module;         /* (frame_rate.c) */
 
 /* (agl::DisplayFrame::RunFrameBody's frame-end clock read, its GetSystemTick call at 0x8348c76c: libs' agl::DisplayFrame::RunFrameBody, which
    replaces it, asks through frame_spine.c; the graphics module, for frame_rate.c's real-time step) the tick, as GetSystemTick */
 uint64_t oot_frame_end_tick(uint64_t module) {
     hos_gfx_module = module;
-    return hos_tick_read(0x8348c770);
+    return hos_ticks();
 }
 
 /* OptimizeChangeBanc's loop f_8002f7a0 walks the area's placed objects in rounds: the next at once, or after a sleep of 16 ms

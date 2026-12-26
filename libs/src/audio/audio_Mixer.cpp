@@ -7,12 +7,8 @@
 #include <string>
 
 #include "host/host_Log.h"
-#include "host/host_Settings.h"
-#include "ounce/ounce_SettingKeys.h"
 
 namespace nn::audio::detail {
-
-namespace setting = ounce::setting;
 
 Mixer& GetMixer() {
     static Mixer& s_Mixer = *new Mixer;
@@ -77,11 +73,6 @@ void Voice::Render(std::span<Frame> out) {
 }
 
 // ---- the changes ----
-
-bool Mixer::IsImmediate() {
-    static const bool s_IsImmediate = host::GetSettings().Get(setting::AUDIO_IMMEDIATE);
-    return s_IsImmediate;
-}
 
 void Mixer::RunChanges() {
     for (const Change& change : m_Changes) change.run(*this, change.data);
@@ -180,10 +171,8 @@ void Mixer::RenderVoice(Voice& voice) {
 }
 
 void Mixer::RenderEffects(int mix) {
-    static const bool s_IsDry = host::GetSettings().Get(setting::AUDIO_NO_REVERB);
     for (MixEffect* pEffect : m_EffectOrder) {
-        if (pEffect->mix != mix || (s_IsDry && (pEffect->tag == ObjectTag::Reverb || pEffect->tag == ObjectTag::I3dl2Reverb))) continue;
-        pEffect->Process(GetMix(mix).buffers);
+        if (pEffect->mix == mix) pEffect->Process(GetMix(mix).buffers);
     }
 }
 

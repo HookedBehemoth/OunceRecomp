@@ -4,8 +4,6 @@
 
 #include "audio_Mixer.h"
 #include "host/host_Log.h"
-#include "host/host_Settings.h"
-#include "ounce/ounce_SettingKeys.h"
 
 namespace nn::audio {
 
@@ -48,20 +46,6 @@ void SetMixVolume(const VoiceType* pVoice, f32 volume, s32 channel, s32 buffer) 
     ChangeVoice(pVoice, [volume, channel, buffer](Voice& voice) { voice.volumes.wanted[channel][buffer] = volume; });
 }
 
-/// audio.wb_dump: the first 40 buffers, each after the coefficients
-void DumpBuffer(int voice, SampleFormat format, s32 sampleRate, const WaveBuffer& buffer) {
-    constexpr int kMostFiles = 40;
-    static int s_Count = 0;   // (the mixer's mutex is held)
-    const char* pFolder = host::GetSettings().Get(ounce::setting::AUDIO_WB_DUMP);
-    if (*pFolder == 0 || s_Count == kMostFiles) return;
-    char path[512];
-    std::snprintf(path, sizeof(path), "%s/wb%02d_v%d_f%d_r%d_s%d_e%d.bin", pFolder, s_Count++, voice, static_cast<int>(format), sampleRate, buffer.start, buffer.end);
-    std::FILE* pFile = std::fopen(path, "wb");
-    if (!pFile) host::Fatal("audio.wb_dump: %s cannot be written", path);
-    std::fwrite(buffer.pBuffer, 1, buffer.size, pFile);
-    std::fclose(pFile);
-}
-
 }  // namespace
 
 bool AcquireVoiceSlot(AudioRendererConfig*, VoiceType* pVoice, s32 sampleRate, s32 channelCount, SampleFormat format, s32, const AdpcmParameter* pParameter,
@@ -76,9 +60,6 @@ bool AcquireVoiceSlot(AudioRendererConfig*, VoiceType* pVoice, s32 sampleRate, s
     voice.format = format;
     voice.source.Reset(format, voice.channelCount, parameterSize >= sizeof(AdpcmParameter) ? pParameter : nullptr);
     pVoice->handle = {static_cast<u32>(index), static_cast<u32>(detail::ObjectTag::Voice)};
-    if (host::GetSettings().Get(ounce::setting::LOG_AUDIO)) {
-        host::Log("audio: voice %d: %d Hz, %d channels, format %d", index, voice.sampleRate, voice.channelCount, static_cast<int>(format));
-    }
     return true;
 }
 void ReleaseVoiceSlot(AudioRendererConfig*, VoiceType* pVoice) {
@@ -120,7 +101,6 @@ bool AppendWaveBuffer(VoiceType* pVoice, const WaveBuffer* pBuffer) {
     const int index = mixer.GetIndex(pVoice);
     Voice& voice = mixer.GetVoice(index);
     if (voice.source.GetHeldCount() + voice.appendedCount >= detail::VoiceSource::kMostWaiting) return false;
-    DumpBuffer(index, voice.format, voice.sampleRate, *pBuffer);
     ++voice.appendedCount;
     mixer.Submit([index, pBuffer, buffer = *pBuffer](Mixer& later) {
         Voice& appended = later.GetVoice(index);

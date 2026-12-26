@@ -12,7 +12,6 @@
 #include "hos.h"
 #include "ounce/ounce_TextureStore.h"
 #include "gpu_object_api.h"
-#include "ounce/ounce_Settings.h"
 #include "vk_list_api.h"
 
 extern "C" volatile int64_t hos_present_count;
@@ -58,7 +57,7 @@ namespace {
 /// What the card can give the textures: the budget in bytes, and what they use of it
 struct VideoMemory {
     s64 used = -1;       // the store's images, less those that wait for their end
-    s64 budget = -1;     // tex.budget_mb, else three quarters of the card less this process's other use of it
+    s64 budget = -1;     // three quarters of the card less this process's other use of it
     s64 free = -1;       // as the driver sees it (other processes count)
 
     static VideoMemory Get();
@@ -67,15 +66,12 @@ struct VideoMemory {
 VideoMemory VideoMemory::Get() {
     // (what the console's texture heap holds, in the store's formats: BC7 for ASTC, about 1.8 times)
     constexpr s64 kLeastBudget = 4378ll << 20;
-    static const s64 s_Setting = setting_int(SET_TEX_BUDGET_MB) << 20;
     int64_t figures[3] = {-1, -1, -1};   // the textures, the card, this process's use of it
     gpu_vram_textures(figures);
     VideoMemory memory;
     memory.used = figures[0];
     memory.free = gpu_vram_free();
-    if (s_Setting != 0) {
-        memory.budget = s_Setting;
-    } else if (figures[0] >= 0 && figures[1] > 0 && figures[2] >= 0) {
+    if (figures[0] >= 0 && figures[1] > 0 && figures[2] >= 0) {
         memory.budget = std::max(figures[1] / 4 * 3 - (figures[2] - figures[0]), kLeastBudget);
     }
     return memory;
@@ -90,7 +86,6 @@ namespace agl {
 using namespace ounce;
 
 void OnTextureCached(TextureDataUnit& data, bool cached) {
-    if (!IsTextureStoreOn()) return;
     bool isChanged = false;
     {
         const std::lock_guard lock(s_Mutex);
@@ -111,7 +106,6 @@ void OnTextureCached(TextureDataUnit& data, bool cached) {
 }
 
 void OnTextureDestroyed(TextureDataUnit& data) {
-    if (!IsTextureStoreOn()) return;
     bool wasCached = false;
     {
         const std::lock_guard lock(s_Mutex);
@@ -126,7 +120,6 @@ void OnTextureDestroyed(TextureDataUnit& data) {
 }
 
 bool IsImageKeptByMove() {
-    if (!IsTextureStoreOn()) return false;
     ++s_Moved;
     return true;
 }
@@ -139,7 +132,6 @@ u64 GetTextureEvictionThreshold(u64 heapFree, u64 threshold) {   // DEVIATION(te
     constexpr s64 kLogInterval = 600;   // presents
     static bool s_IsOverBudget = false;
     static s64 s_RaisedFrames = 0, s_BudgetFrames = 0, s_LastLog = -1;
-    if (!IsTextureStoreOn()) return threshold;
 
     const VideoMemory memory = VideoMemory::Get();
     if (memory.budget > 0 && memory.used >= 0) {
@@ -153,9 +145,9 @@ u64 GetTextureEvictionThreshold(u64 heapFree, u64 threshold) {   // DEVIATION(te
     }
     if (hos_present_count / kLogInterval != s_LastLog) {
         s_LastLog = hos_present_count / kLogInterval;
-        hos_log("assets: VRAM eviction: textures %lld MB of a budget of %lld MB (%s), free VRAM %lld MB (margin %lld MB), textures in agl's "
+        hos_log("assets: VRAM eviction: textures %lld MB of a budget of %lld MB, free VRAM %lld MB (margin %lld MB), textures in agl's "
                 "cache %lld, the threshold raised in %lld frames (%lld of them over the budget)",
-                (long long)(memory.used >> 20), (long long)(memory.budget >> 20), setting_int(SET_TEX_BUDGET_MB) != 0 ? "tex.budget_mb" : "derived",
+                (long long)(memory.used >> 20), (long long)(memory.budget >> 20),
                 (long long)(memory.free >> 20), (long long)(kLeastFree >> 20), (long long)s_InCache, (long long)s_RaisedFrames,
                 (long long)s_BudgetFrames);
     }

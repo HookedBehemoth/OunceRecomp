@@ -1,7 +1,6 @@
 #include "nn/os/os_ConditionVariable.h"
 #include "os_Futex.h"
 #include "os_ObjectState.h"
-#include "os_WaitLog.h"
 
 #include <atomic>
 #include <cstring>
@@ -30,21 +29,18 @@ void FinalizeConditionVariable(ConditionVariableType* pCond) {
 }
 
 void SignalConditionVariable(ConditionVariableType* pCond) {
-    if (detail::GetWaitSettings().pWatchedMutex) [[unlikely]] detail::LogWatchedCondition("signal", pCond);
     FutexCondVar* cv = AsFutex(pCond);
     cv->seq.fetch_add(1u, std::memory_order_seq_cst);
     if (cv->waiters.load(std::memory_order_seq_cst) > 0) detail::FutexWake(&cv->seq, 1);
 }
 
 void BroadcastConditionVariable(ConditionVariableType* pCond) {
-    if (detail::GetWaitSettings().pWatchedMutex) [[unlikely]] detail::LogWatchedCondition("broadcast", pCond);
     FutexCondVar* cv = AsFutex(pCond);
     cv->seq.fetch_add(1u, std::memory_order_seq_cst);
     if (cv->waiters.load(std::memory_order_seq_cst) > 0) detail::FutexWakeAll(&cv->seq);
 }
 
 void WaitConditionVariable(ConditionVariableType* pCond, MutexType* pMutex) {
-    if (detail::IsWatched(pMutex)) [[unlikely]] detail::WatchCondition(pCond);
     FutexCondVar* cv = AsFutex(pCond);
     cv->waiters.fetch_add(1u, std::memory_order_seq_cst);
     const u32 q = cv->seq.load(std::memory_order_seq_cst);

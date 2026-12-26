@@ -32,7 +32,7 @@ How the game's GPU memory is backed on a PC, and why that is safe. The classes, 
 
 - **Read it:** every 600 presents the log has `direct: vram (MB)`, `direct: main memory (MB)` and `direct: memory counts`
   (`mem_owner_stats` in `libs/src/vk/vk_vma.cpp`).
-- **What the game is told** (`mem.real_used`, `libs/src/guest/guest_Memory.cpp`): used = program + 16 MB + heap + mapped
+- **What the game is told** (`libs/src/guest/guest_Memory.cpp`): used = program + 16 MB + heap + mapped
   pages. The game sizes its heap at the start as total − used − 2,802 MB. agl's address heap answers total − used as its
   free size, and its growth maps pages and never checks. Nothing in the game evicts on these figures.
 - **What our patches add** comes on top (`game_memory_extra`: the render-target pool's growth).

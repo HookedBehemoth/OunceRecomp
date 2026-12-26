@@ -92,8 +92,8 @@ u32 Register(T* pDecoder, u32 index, VideoDecoderImagePoolType* pPool) {
 }
 
 template <typename T>
-u32 Flush(T* pDecoder, const char* pWhat) {
-    if (const auto pOurs = s_Decoders.Find(pDecoder)) pOurs->Flush(pWhat);
+u32 Flush(T* pDecoder) {
+    if (const auto pOurs = s_Decoders.Find(pDecoder)) pOurs->Flush();
     return 0;
 }
 
@@ -205,8 +205,8 @@ u32 CalculateVp9DecoderWorkBuffer(u64* pOutSize, u64* pOutAlignment, u64, u16, u
 void FinalizeVp9Decoder(Vp9DecoderType* pDecoder) { s_Decoders.Remove(pDecoder); }
 u32 RegisterVp9DecoderBuffer(Vp9DecoderType* pDecoder, u32 index, VideoDecoderImagePoolType* pPool, u32) { return Register(pDecoder, index, pPool); }
 u32 UnregisterVp9DecoderBuffer(Vp9DecoderType* pDecoder, u32 index) { return Register(pDecoder, index, nullptr); }
-u32 StopVp9Decoder(Vp9DecoderType* pDecoder) { return Flush(pDecoder, "Stop"); }
-u32 FlushVp9Decoder(Vp9DecoderType* pDecoder) { return Flush(pDecoder, "Flush"); }
+u32 StopVp9Decoder(Vp9DecoderType* pDecoder) { return Flush(pDecoder); }
+u32 FlushVp9Decoder(Vp9DecoderType* pDecoder) { return Flush(pDecoder); }
 os::SystemEventType* GetVp9DecoderSubmissionReadyEvent(Vp9DecoderType* pDecoder) { return GetReadyEvent(pDecoder); }
 u32 GetVp9DecoderSubmissionReadyEvent(os::SystemEventType** ppOutEvent, Vp9DecoderType* pDecoder) {
     if (ppOutEvent) *ppOutEvent = GetReadyEvent(pDecoder);
@@ -241,8 +241,8 @@ u32 InitializeAv1Decoder(Av1DecoderType* pDecoder, u64, u16 width, u16 height, u
 u32 CalculateAv1DecoderWorkBuffer(u64* pOutSize, u64* pOutAlignment, u64, u16, u16) { return GetWorkBufferSize(pOutSize, pOutAlignment); }
 void FinalizeAv1Decoder(Av1DecoderType* pDecoder) { s_Decoders.Remove(pDecoder); }
 u32 RegisterAv1DecoderBuffer(Av1DecoderType* pDecoder, u32 index, VideoDecoderImagePoolType* pPool, u32) { return Register(pDecoder, index, pPool); }
-u32 StopAv1Decoder(Av1DecoderType* pDecoder) { return Flush(pDecoder, "Stop"); }
-u32 FlushAv1Decoder(Av1DecoderType* pDecoder) { return Flush(pDecoder, "Flush"); }
+u32 StopAv1Decoder(Av1DecoderType* pDecoder) { return Flush(pDecoder); }
+u32 FlushAv1Decoder(Av1DecoderType* pDecoder) { return Flush(pDecoder); }
 os::SystemEventType* GetAv1DecoderSubmissionReadyEvent(Av1DecoderType* pDecoder) { return GetReadyEvent(pDecoder); }
 u32 GetAv1DecoderSubmissionReadyEvent(os::SystemEventType** ppOutEvent, Av1DecoderType* pDecoder) {
     if (ppOutEvent) *ppOutEvent = GetReadyEvent(pDecoder);

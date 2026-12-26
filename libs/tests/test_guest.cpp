@@ -238,26 +238,26 @@ void TestMemory() {
     NN_TEST_CHECK(*reinterpret_cast<uint8_t*>(heap + megabyte - 1) == 1 && *reinterpret_cast<uint8_t*>(heap + megabyte) == 0);
 
     // The regions, and the pages the game maps in them: each once, unmapped when whole
-    const uint64_t used = memory.GetUsedSize(false), region = memory.AllocateRegion(0x12345, 0x200000), other = memory.AllocateRegion(0x1000, 1);
+    const uint64_t used = memory.GetUsedSize(), region = memory.AllocateRegion(0x12345, 0x200000), other = memory.AllocateRegion(0x1000, 1);
     NN_TEST_CHECK(region % 0x200000 == 0 && memory.Contains(region, 0x13000) && !memory.Contains(region, 0x13001));
     const std::optional<MemoryRange> found = memory.Find(region + 0x5000);
     NN_TEST_CHECK(found && found->base == region && found->size == 0x13000 && found->kind == MemoryKind::Region);
     memory.NotePages(region + 0x800, 0x1000, true);
     memory.NotePages(region + 0x1000, 0x1000, true);
-    NN_TEST_CHECK(memory.GetUsedSize(false) == used + 0x2000);
+    NN_TEST_CHECK(memory.GetUsedSize() == used + 0x2000);
     memory.NotePages(region + 0x800, 0x1000, false);
-    NN_TEST_CHECK(memory.GetUsedSize(false) == used + 0x2000);
+    NN_TEST_CHECK(memory.GetUsedSize() == used + 0x2000);
     memory.NotePages(region, 0x1000, false);
     memory.NotePages(memory.GetVirtualHeap().base, 0x3000, true);
     memory.NotePages(heap, 0x3000, true);   // (the heap counts whole)
-    NN_TEST_CHECK(memory.GetUsedSize(false) == used + 0x4000);
+    NN_TEST_CHECK(memory.GetUsedSize() == used + 0x4000);
     MemoryRange ranges[8];
     NN_TEST_CHECK(memory.CopyRanges(ranges, 8) == 6 && ranges[0].kind == MemoryKind::Image && ranges[1].size == 16 * megabyte && ranges[4].base == region);
     memory.FreeRegion(region);
-    NN_TEST_CHECK(memory.GetUsedSize(false) == used + 0x3000 && !memory.Contains(region, 1) && memory.Contains(other, 0x1000));
+    NN_TEST_CHECK(memory.GetUsedSize() == used + 0x3000 && !memory.Contains(region, 1) && memory.Contains(other, 0x1000));
     memory.FreeRegion(other);
     memory.NotePages(memory.GetVirtualHeap().base, 0x3000, false);
-    NN_TEST_CHECK(memory.GetUsedSize(false) == used && memory.CopyRanges(ranges, 1) == 4);
+    NN_TEST_CHECK(memory.GetUsedSize() == used && memory.CopyRanges(ranges, 1) == 4);
 
     const uint64_t a = memory.AllocateSystem(10, 0x100), b = memory.AllocateSystem(10, 0x100);
     NN_TEST_CHECK(a % 0x100 == 0 && b == a + 0x100 && memory.GetSystem().Contains(b));

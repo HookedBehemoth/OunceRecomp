@@ -68,45 +68,11 @@ bool FindInOverlay(const GuestPath& path, HostPath* pOut) {
     return true;
 }
 
-/// fs.delay_ms=<ms>[,<after s>] (an experiment): slower reads
-struct ReadDelay {
-    s64 ns, fromNs;
-
-    ReadDelay() {
-        const char* pText = host::GetSettings().Get(setting::FS_DELAY);
-        const char* pAfter = std::strchr(pText, ',');
-        ns = static_cast<s64>(std::atof(pText) * 1e6);
-        fromNs = host::NowNs() + (pAfter ? static_cast<s64>(std::atof(pAfter + 1) * 1e9) : 0);
-    }
-    void Wait(const OpenedFile& file, s64 offset, u64 size) const {
-        if (ns == 0 || host::NowNs() < fromNs) return;
-        if (IsLogging()) host::Log("fs: read %s at %lld, %llu bytes", file.path, static_cast<long long>(offset), static_cast<unsigned long long>(size));
-        host::SleepNs(ns);
-    }
-};
-
-/// fs.watch=<lo hex>:<hi hex> (debugging): the reads into that part of the memory
-struct WatchedMemory {
-    unsigned long long low = 0, high = 0;
-
-    WatchedMemory() {
-        if (std::sscanf(host::GetSettings().Get(setting::FS_WATCH), "%llx:%llx", &low, &high) != 2) low = high = 0;
-    }
-    void Note(const OpenedFile& file, s64 offset, u64 address, u64 size) const {
-        if (address >= high || address + size <= low) return;
-        host::Log("fs: read into watched memory: %s at %lld, %llu bytes to %#llx", file.path, static_cast<long long>(offset),
-                  static_cast<unsigned long long>(size), static_cast<unsigned long long>(address));
-    }
-};
-
 /// How much was read
 u64 ReadAt(FileHandle handle, s64 offset, void* pBuffer, u64 size) {
-    static const ReadDelay s_Delay;
-    static const WatchedMemory s_Watched;
     OpenedFile& file = s_Files.Get(handle.value);
     if (offset < 0 || !IsBuffer(pBuffer, size)) return 0;
     if (const auto onRead = GetHostFiles().onRead) onRead();
-    s_Delay.Wait(file, offset, size);
     const u64 address = reinterpret_cast<u64>(pBuffer);
     ounce::BeginWatchedRead(address, size, file.path);
     nvn_pool_file_read(address, size, 0);
@@ -123,9 +89,7 @@ u64 ReadAt(FileHandle handle, s64 offset, void* pBuffer, u64 size) {
     else if (const host::Error error = readAll(); error != host::Error::None) host::Log("fs: %s cannot be read: %s", file.path, host::GetErrorText(error));
     nvn_pool_file_read(address, size, 1);
     ounce::EndWatchedRead();
-    const u64 read = count > 0 ? static_cast<u64>(count) : 0;
-    s_Watched.Note(file, offset, address, read);
-    return read;
+    return count > 0 ? static_cast<u64>(count) : 0;
 }
 
 }  // namespace

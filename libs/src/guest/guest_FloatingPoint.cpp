@@ -6,32 +6,11 @@
 #include "guest_Lifted.h"
 #include "host/host_Log.h"
 
-namespace guest {
-
-namespace {
-
-constinit FpChangeLog s_ChangeLog = nullptr;
-
-}  // namespace
-
-void SetFpChangeLog(FpChangeLog log) { s_ChangeLog = log; }
-
-void LogFpMode(int64_t present) {
-    const Thread* pSelf = Thread::Current();
-    const Context* pContext = Thread::CurrentContext();
-    const uint32_t mxcsr = _mm_getcsr();
-    host::Log("fp: present %lld thread %s fpcr %#llx mxcsr %#x (expected %#x)", static_cast<long long>(present), pSelf ? pSelf->GetName() : "(host)",
-              pContext ? static_cast<unsigned long long>(pContext->fpcr) : 0ull, mxcsr, pContext ? ToMxcsr(pContext->fpcr) | (mxcsr & kMxcsrFlags) : 0u);
-}
-
-}  // namespace guest
-
 // The lifted code's, by these names
 extern "C" {
 
 void a64_fpcr_sync(GuestContext* A64_NOESC pContext) {
     const uint32_t from = _mm_getcsr(), to = guest::ToMxcsr(pContext->fpcr);
-    if (guest::s_ChangeLog && (from & ~guest::kMxcsrFlags) != to) [[unlikely]] guest::s_ChangeLog(pContext->fpcr, from, to);
     _mm_setcsr(to | (from & guest::kMxcsrFlags));
 }
 

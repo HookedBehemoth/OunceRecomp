@@ -10,9 +10,7 @@ namespace nn::os {
 using Tick = s64;
 /// The count of the whole process, the game's and libs' (guest::GetTick): both keep ticks in the same objects and subtract
 /// one's from the other's
-Tick GetSystemTick();
-/// The same, asked by the game
-GUEST_REPLACE_SDK(_ZN2nn2os13GetSystemTickEv) Tick GetSystemTickForGame(guest::ReturnAddress caller);
+GUEST_REPLACE_SDK() Tick GetSystemTick();
 GUEST_REPLACE_SDK() s64 GetSystemTickFrequency();
 GUEST_REPLACE_SDK(_ZN2nn2os13ConvertToTickENS_8TimeSpanE) Tick ConvertToTick(s64 timeSpan);
 GUEST_REPLACE_SDK(_ZN2nn2os17ConvertToTimeSpanENS0_4TickE) s64 ConvertToTimeSpan(Tick tick);

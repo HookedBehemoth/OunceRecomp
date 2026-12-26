@@ -60,12 +60,12 @@ void TestFlush() {
     test.Acquire(&ended);
     test.decoder.Submit(kEnd);
     for (s64 waited = 0; !test.decoder.GetBufferState(static_cast<u32>(ended)).isEnd && waited < kLong; waited += kMillisecond) os::SleepThreadForGame(kMillisecond, {});
-    test.decoder.Flush("test");
+    test.decoder.Flush();
     NN_TEST_CHECK(test.decoder.GetBufferState(static_cast<u32>(ended)).isEnd);
     for (int round = 0; round < 100; ++round) {
         const u8 noise[64] = {static_cast<u8>(round), 0x5A, 0x33};
         for (int i = 0; i < 6; ++i) test.decoder.Submit({noise, sizeof(noise), i, true});
-        test.decoder.Flush("test");
+        test.decoder.Flush();
         int index;
         const gs::NativeSyncHandle sync = test.Acquire(&index);
         NN_TEST_CHECK(sync.value != 0 && !gs::TimedWaitNativeSync(sync, kMillisecond / 5) && !test.decoder.GetBufferState(static_cast<u32>(index)).isEnd);

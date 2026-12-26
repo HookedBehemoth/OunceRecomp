@@ -56,17 +56,16 @@ void TestCalendar() {
     NN_TEST_CHECK(ToCalendarTime(&local, &info, {1782910800}) == 0 && is(local, 2026, 7, 1, 15, 0, 0) && info.isSummerTime && info.offset == 7200 && info.dayOfYear == 181);
     NN_TEST_CHECK(ToCalendarTime(&local, nullptr, {0}) == 0 && is(local, 1970, 1, 1, 1, 0, 0));
 
-    // fixed_time: the clock goes on from there
-    ounce_test::g_Values[SET_FIXED_TIME].number = 1000000;
     PosixTime now{}, later{};
-    ClockSnapshot first, second;
-    first.Construct(), second.Construct();
-    NN_TEST_CHECK(StandardUserSystemClock::GetCurrentTime(&now) == 0 && ClockSnapshot::CreateWithStandardSystemClock(&first) == 0);
+    NN_TEST_CHECK(StandardUserSystemClock::GetCurrentTime(&now) == 0 && StandardNetworkSystemClock::GetCurrentTime(&later) == 0 && later.seconds >= now.seconds);
     const s64 steady = StandardSteadyClock::GetNow();
     test_clock::SleepMs(3000);
+    NN_TEST_CHECK(StandardSteadyClock::GetNow() == steady + 3);
+    ClockSnapshot first, second;
+    first.Construct(), second.Construct();
+    NN_TEST_CHECK(ClockSnapshot::CreateWithStandardSystemClock(&first) == 0 && first.time.seconds >= now.seconds);
+    second.time.seconds = first.time.seconds + 3;
     s64 span = 0;
-    NN_TEST_CHECK(StandardNetworkSystemClock::GetCurrentTime(&later) == 0 && ClockSnapshot::CreateWithStandardSystemClock(&second) == 0);
-    NN_TEST_CHECK(now.seconds == 1000000 && later.seconds == now.seconds + 3 && StandardSteadyClock::GetNow() == steady + 3);
     NN_TEST_CHECK(CalculateSpanBetween(&span, first, second) == 0 && span == 3000000000 && CalculateSpanBetween(&span, second, first) == 0 && span == -3000000000);
 }
 
@@ -106,11 +105,11 @@ void TestPool() {
     constexpr ounce::PixelSize kUsual{2560, 1440}, k4K{3840, 2160};
     const struct {
         ounce::PixelSize output;
-        u64 widePicture, shippedMb, askedMb, expectedMb;
-    } cases[] = {{kUsual, 0, 305, 0, 512},   {k4K, 0, 305, 0, 687},   {kUsual, wide(3440, 1440), 305, 0, 512}, {kUsual, wide(5120, 1440), 305, 0, 610},
-                 {k4K, wide(7680, 2160), 305, 0, 687}, {kUsual, wide(1920, 1080), 305, 0, 512}, {kUsual, 0, 305, 256, 256}, {k4K, wide(7680, 2160), 305, 768, 768},
-                 {kUsual, 0, 768, 0, 768},   {k4K, 0, 768, 0, 1728}};
-    for (const auto& one : cases) NN_TEST_CHECK(ounce::GetRenderTargetPoolSize(one.shippedMb * kMb, one.output, one.widePicture, one.askedMb) == one.expectedMb * kMb);
+        u64 widePicture, shippedMb, expectedMb;
+    } cases[] = {{kUsual, 0, 305, 512},   {k4K, 0, 305, 687},   {kUsual, wide(3440, 1440), 305, 512}, {kUsual, wide(5120, 1440), 305, 610},
+                 {k4K, wide(7680, 2160), 305, 687}, {kUsual, wide(1920, 1080), 305, 512},
+                 {kUsual, 0, 768, 768},   {k4K, 0, 768, 1728}};
+    for (const auto& one : cases) NN_TEST_CHECK(ounce::GetRenderTargetPoolSize(one.shippedMb * kMb, one.output, one.widePicture) == one.expectedMb * kMb);
 }
 
 void TestServices() {

@@ -16,7 +16,7 @@ void ounce::SetUpHost() {
                 return pSelf ? pSelf->GetName() : "host";
             },
         .frame = [] { return GetPresentNumber(); },
-        .showsTimes = [] { return setting_bool(SET_LOG_TIME) != 0; },
+        .showsTimes = [] { return true; },
     });
     host::SetCrashSource({
         .explainAddress = guest::ExplainCrashAddress,

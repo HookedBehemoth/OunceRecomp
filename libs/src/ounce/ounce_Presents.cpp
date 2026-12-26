@@ -16,7 +16,6 @@
 #include "ounce_Bench.h"
 #include "ounce_FramePacer.h"
 #include "ounce_FrameReport.h"
-#include "ounce_GuestExpression.h"
 #include "ounce_Player.h"
 #include "ounce_PresentNumber.h"
 #include "ounce_Scenario.h"
@@ -80,11 +79,6 @@ bool IsPaced() {
     }
 }
 
-/// log.fp: the guest's FPCR and the host's MXCSR
-void LogFpModeAt(int64_t present) {
-    if ((present == 1 || present == 60 || present == 600) && host::GetSettings().Get(setting::LOG_FP)) hos_thread_fp_log(present);
-}
-
 void OnPresented() {
     const int64_t periodNs = GetPeriodNs(), now = host::NowNs();
     game_frame_timing(now);   // (the game's patches: its step and its limiter)
@@ -93,7 +87,6 @@ void OnPresented() {
     if (Bench::IsOn()) GetBench().OnPresent(shown, now);
     s_Pacer.Present(now, periodNs, s_IsHeld.load(std::memory_order_relaxed));
     const int64_t present = AddPresent();
-    LogFpModeAt(present);
     hos_debug_crash(present);
     ReportPresent(present, now, {periodNs, GetCap(), nn::vi::GetLayerFrameRate(), s_Interval.load(std::memory_order_relaxed)});
 }
@@ -123,7 +116,6 @@ void hos_window_interval(int requested) { ounce::s_Interval.store(ounce::Bench::
 
 void hos_window_presented(void) {
     game_frame();
-    ounce::LogGuestMemory();
     ounce::UpdateWriteWatch();
     ounce::ReportTextureWatch();
     __atomic_add_fetch(&hos_present_count, 1, __ATOMIC_SEQ_CST);

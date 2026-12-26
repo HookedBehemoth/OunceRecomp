@@ -6,7 +6,6 @@
 namespace nn::os {
 
 Tick GetSystemTick() { return static_cast<Tick>(guest::GetTick()); }
-Tick GetSystemTickForGame(guest::ReturnAddress caller) { return static_cast<Tick>(guest::GetTick(caller)); }
 
 s64 GetSystemTickFrequency() { return guest::kTickFrequencyHz; }
 Tick ConvertToTick(s64 timeSpan) { return timeSpan / guest::kNsPerTick; }

@@ -7,7 +7,6 @@
 #include "guest/guest_Memory.h"
 #include "host/host_Log.h"
 #include "nn/gs/gs_VideoFences.h"
-#include "ounce/ounce_SettingKeys.h"
 
 extern "C" {
 #include <libavcodec/avcodec.h>
@@ -17,11 +16,6 @@ extern "C" {
 namespace nn::codec::detail {
 
 namespace {
-
-bool IsLogged() {
-    static const bool s_IsLogged = host::GetSettings().Get(ounce::setting::LOG_VIDEO);
-    return s_IsLogged;
-}
 
 const char* GetName(VideoCodec codec) { return codec == VideoCodec::Av1 ? "AV1" : "VP9"; }
 
@@ -130,10 +124,7 @@ void VideoDecoder::Work() {
         m_IsDecoding = false;
         if (flushCount == m_FlushCount) {
             for (Picture& picture : m_Decoded) m_Outputs.push_back(std::move(picture));
-            if (!pPacket) {
-                m_SubmitsToLog = 8;   // (data after the end: a restart)
-                m_Outputs.emplace_back().isEnd = true;
-            }
+            if (!pPacket) m_Outputs.emplace_back().isEnd = true;
         }
         m_Decoded.clear();
         FillWaiting();
@@ -214,12 +205,6 @@ bool VideoDecoder::Submit(const Submission& submission) {
         }
     }
     if (submission.isLast) m_Inputs.push_back(nullptr);
-    ++m_SubmitCount;
-    const bool isOfFew = m_SubmitsToLog > 0;
-    if (isOfFew) --m_SubmitsToLog;
-    if (IsLogged() && (isOfFew || submission.isLast)) {
-        host::Log("video: submit %lld (%lld bytes, pts %lld%s)", ToLog(m_SubmitCount), ToLog(submission.size), ToLog(submission.time), submission.isLast ? ", last" : "");
-    }
     FillWaiting();
     Update();
     return true;
@@ -234,7 +219,6 @@ int VideoDecoder::Acquire(gs::NativeSyncHandle* pOutSync) {
         return -1;
     }
     const int index = static_cast<int>(pBuffer - m_Buffers);
-    ++m_AcquireCount;
     pBuffer->isOut = true;
     *pOutSync = {};
     if (m_Waiting.empty() && !m_Outputs.empty()) {
@@ -243,7 +227,6 @@ int VideoDecoder::Acquire(gs::NativeSyncHandle* pOutSync) {
         pBuffer->isEnd = false;   // (what was in it last)
         *pOutSync = gs::GetVideoFences().Give();
         m_Waiting.push_back({index, *pOutSync});
-        if (IsLogged()) host::Log("video: acquire %lld: buffer %d waits for the next picture", ToLog(m_AcquireCount), index);
     }
     Update();
     return index;
@@ -256,13 +239,8 @@ void VideoDecoder::Release(u32 index) {
     m_Buffers[index].isOut = false;
 }
 
-void VideoDecoder::Flush(const char* pWhat) {
+void VideoDecoder::Flush() {
     const host::ScopedLock lock(m_Mutex);
-    if (IsLogged()) {
-        host::Log("video: %s after %lld submits and %lld acquires (%zu queued, %zu submissions left)", pWhat, ToLog(m_SubmitCount), ToLog(m_AcquireCount), m_Outputs.size(),
-                  m_Inputs.size());
-    }
-    m_SubmitsToLog = 8;
     ++m_FlushCount;
     m_Inputs.clear();
     m_InputCount = 0;
@@ -303,7 +281,6 @@ void VideoDecoder::Deliver(int index) {
     }
     buffer.time = m_LastTime;
     buffer.isEnd = picture.isEnd;
-    if (IsLogged()) LogDelivery(picture, index);
 }
 
 void VideoDecoder::FillWaiting() {
@@ -326,20 +303,6 @@ void VideoDecoder::StopWaiting(int buffer) {
 void VideoDecoder::Update() {
     if (m_pReady && HasRoom()) os::SignalSystemEvent(m_pReady);
     m_Changed.Broadcast();
-}
-
-void VideoDecoder::LogDelivery(const Picture& picture, int buffer) const {
-    if (picture.isEnd) {
-        host::Log("video: acquire %lld: the end, buffer %d", ToLog(m_AcquireCount), buffer);
-        return;
-    }
-    if (m_AcquireCount > 8 && m_AcquireCount % 300 != 0) return;
-    u64 sum = 0, count = 0;   // (some of the luma: a black or garbage picture shows)
-    for (int y = 0; y < picture.height; y += 37) {
-        for (int x = 0; x < picture.width; x += 41, ++count) sum += picture.nv12.Get()[static_cast<usize>(y) * static_cast<usize>(picture.width) + static_cast<usize>(x)];
-    }
-    host::Log("video: acquire %lld: %dx%d pts %lld into buffer %d (mean Y %lld)", ToLog(m_AcquireCount), picture.width, picture.height, ToLog(picture.time), buffer,
-              ToLog(sum / std::max<u64>(count, 1)));
 }
 
 }  // namespace nn::codec::detail

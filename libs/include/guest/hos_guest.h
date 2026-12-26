@@ -60,13 +60,11 @@ HosThread *hos_self(void);                                 /* NULL on a host thr
 struct GuestContext *hos_ctx(void);                        /* the registers of the running thread or fiber; NULL there too */
 const char *hos_thread_name(const HosThread *t);
 int hos_current_core(uint64_t lr);                         /* GetCurrentCoreNumber for the running thread, asked at lr */
-void hos_thread_fp_log(long long present);                 /* log.fp: FPCR and MXCSR of the calling thread */
 
 /* ---- time (guest_Clock.h) */
 #define HOS_TICK_HZ 31250000ULL
 uint64_t hos_ticks(void);
-uint64_t hos_tick_read(uint64_t lr);              /* the same, read by the game at lr (log.tick) */
-void hos_sleep_logged(int64_t ns, uint64_t lr);   /* a sleep of the game's (log.sleep) */
+void hos_sleep_logged(int64_t ns, uint64_t lr);   /* a sleep of the game's */
 int64_t hos_now_ns(void);
 
 #ifdef __cplusplus

@@ -3,7 +3,6 @@
 
 #include "agl/agl_TextureRegistry.h"
 #include "ounce/ounce_Texels.h"
-#include "ounce/ounce_Settings.h"
 #include "ounce/ounce_TextureStore.h"
 #include "hos.h"
 #include "os.h"
@@ -90,7 +89,6 @@ const vk::Texture* GetRegistered(const agl::TextureData& texture) {
 bool HandOverStorageTexels(const agl::TextureData& texture, const void* pTexels, u64 size) {
     static StorageTexelCounts s_Counts;
     static volatile int64_t s_Refused = 0;
-    if (setting_bool(SET_DBG_NOASSETS)) return false;
     const vk::Texture* pNvnTexture = GetRegistered(texture);
     if (pNvnTexture != nullptr && UploadStorage(GPU_TEXELS_CPU, *pNvnTexture, static_cast<const u8*>(pTexels), size, s_Counts)) {
         return true;
@@ -125,7 +123,6 @@ TileCounts GetTileCounts() {
 }
 
 void HandOverTile(const agl::TextureData& tile, TileEvent event) {
-    if (!IsTextureStoreOn()) return;
     const bool isLoaded = event == TileEvent::Loaded;
     const vk::Texture* pNvnTexture = GetRegistered(tile);
     const auto* pTexels = tile.GetCpuAddress();
@@ -139,7 +136,6 @@ void HandOverTile(const agl::TextureData& tile, TileEvent event) {
 }
 
 void HandOverWrittenStorage(const agl::TextureData& texture) {
-    if (setting_bool(SET_DBG_NOASSETS)) return;
     const void* pStorage = texture.GetCpuAddress();
     if (pStorage == nullptr || HandOverStorageTexels(texture, pStorage, texture.shape.size)) return;
     ReportNotUploaded("a texture's written storage", static_cast<uint64_t>(reinterpret_cast<uintptr_t>(pStorage)), texture.shape.size,

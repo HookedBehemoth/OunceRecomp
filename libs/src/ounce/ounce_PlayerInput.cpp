@@ -16,7 +16,6 @@
 #include "ounce_Scenario.h"
 
 extern "C" {
-extern volatile int64_t hos_present_count;   // (ounce_Presents.cpp)
 double hos_mouse_sens = 0;   // (the sensitivity of the motion that hos_input_mouse_camera gave last: games/oot/patches/mouse_native.c)
 }
 
@@ -28,11 +27,6 @@ using host::media::Key;
 using host::media::MotionSample;
 
 constexpr float kTau = 6.283185307179586f;
-
-int64_t GetPresentCount() { return __atomic_load_n(&hos_present_count, __ATOMIC_RELAXED); }
-
-enum class ScriptClock { Wall, Presents, Game };   // (input.frame_clock's order)
-ScriptClock GetScriptClock() { return static_cast<ScriptClock>(host::GetSettings().Get(setting::INPUT_FRAME_CLOCK)); }
 
 /// A reading of a pad that lies face up and has been turned: about the up axis, then tilted
 MotionSample MakeTurned(const InputScript::Turn& rate, float yaw, float pitch) {
@@ -61,27 +55,18 @@ void PlayerInput::StartScript() {
     host::media::StickState sticks{};
     host::media::GetGamepads().Read(&inputs, &sticks);
     m_pScript = new InputScript;
-    m_ScriptStartNs = host::NowNs(), m_ScriptStartPresents = GetPresentCount(), m_ScriptStartClock = game_clock();
+    m_ScriptStartNs = host::NowNs();
     std::string problem;
     const int count = m_pScript->Add(settings.Get(setting::INPUT_SCRIPT), 0, &problem);
     if (count < 0) host::Fatal("hid: input.script: %s", problem.c_str());
-    m_ScriptedEndMs = m_pScript->GetEndMs();
     if (count != 0) {
-        host::Log("hid: input script of %d presses (last at %.0f s; the player's devices count too)", count, static_cast<double>(m_ScriptedEndMs) / 1000);
+        host::Log("hid: input script of %d presses (last at %.0f s; the player's devices count too)", count, static_cast<double>(m_pScript->GetEndMs()) / 1000);
     }
-    if (settings.Get(setting::INPUT_SCRIPT_BACKGROUND)) host::Log("hid: scripted input runs with the game in the background (input.script_background)");
 }
 
-int64_t PlayerInput::GetScriptMs(int64_t nowNs) const {
-    switch (GetScriptClock()) {
-    case ScriptClock::Presents: return (GetPresentCount() - m_ScriptStartPresents) * 1000 / 60;
-    case ScriptClock::Game: return static_cast<int64_t>((game_clock() - m_ScriptStartClock) * 1000 / 60);
-    case ScriptClock::Wall: break;
-    }
-    return (nowNs - m_ScriptStartNs) / 1000000;
-}
+int64_t PlayerInput::GetScriptMs(int64_t nowNs) const { return (nowNs - m_ScriptStartNs) / 1000000; }
 
-/// True: the script or the scenario alone drives the game now
+/// True: the scenario alone drives the game now
 bool PlayerInput::ReadScripted(int64_t nowNs, PadState* pState) {
     const host::Settings& settings = host::GetSettings();
     StartScript();
@@ -89,8 +74,7 @@ bool PlayerInput::ReadScripted(int64_t nowNs, PadState* pState) {
     const int64_t ms = GetScriptMs(nowNs);
     m_Live.Read(settings.Get(setting::INPUT_LIVE), nowNs, ms, m_pScript);
     m_pScript->Apply(ms, pState);
-    constexpr int64_t kExclusiveMs = 5000;
-    return isScenario || (settings.Get(setting::INPUT_EXCLUSIVE) && m_ScriptedEndMs != 0 && ms < m_ScriptedEndMs + kExclusiveMs);
+    return isScenario;
 }
 
 bool PlayerInput::IsInFront() {
@@ -183,7 +167,7 @@ PadState PlayerInput::ReadPad() {
     if (!ReadScripted(nowNs, &state)) {
         // The player's devices count beside a script. Behind another window the keyboard and mouse do not, and the pads only
         // when the player asked for it (pads_in_background)
-        const bool isInFront = IsInFront() || settings.Get(setting::INPUT_SCRIPT_BACKGROUND);
+        const bool isInFront = IsInFront();
         usesKeys = isInFront, usesPads = isInFront || settings.Get(setting::PADS_IN_BACKGROUND);
     }
     if (usesPads) ReadGamepads(nowNs, isStale, &state);

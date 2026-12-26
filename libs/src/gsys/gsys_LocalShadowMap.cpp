@@ -156,13 +156,7 @@ MapSizes s_MapSizes;
 
 /// The size of a map's texture for the size the game gives it
 u32 GetTextureSize(const LocalShadowMap& map, u32 size) {
-    const u32 rounding = engine::LocalShadowRounding();
-    if (rounding == 0 || size > kMaxSize) return size;
-    if (rounding > 1) {
-        constexpr u32 kMinRounded = 512;
-        return size < kMinRounded ? size : nn::util::AlignUpToMultiple(size, rounding);
-    }
-    if (size < kMinSize) return size;
+    if (size < kMinSize || size > kMaxSize) return size;
     const f32 scaled = static_cast<f32>(size) * engine::LocalShadowScale();
     return s_MapSizes.Choose(map, static_cast<u32>(nn::util::Clamp(scaled, f32(kMinSize), f32(kMaxSize))));
 }

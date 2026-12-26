@@ -16,7 +16,6 @@
 #include "guest/guest_Context.h"
 #include "guest_Lifted.h"
 #include "host/host_Log.h"
-#include "ounce/ounce_SettingKeys.h"
 
 namespace guest {
 
@@ -109,11 +108,6 @@ constinit thread_local JumpStack* t_pStack = nullptr;
     if (t_pStack) t_pStack->Pop(frame);
 }
 
-void LogOwner(uint64_t address) {
-    static constinit std::atomic<int> s_Logged{0};
-    if (s_Logged.fetch_add(1, std::memory_order_relaxed) < 8) host::Log("sj: call of a setjmp owner (setjmp returns to %#llx)", static_cast<Hex>(address));
-}
-
 }  // namespace
 
 }  // namespace guest
@@ -125,8 +119,6 @@ using namespace guest;
 /// The lifted code's call of a setjmp owner (ounce/lift, sjcall_<owner>)
 void hos_sj_call(GuestContext* A64_NOESC pContext, Code owner, uint64_t address0, uint64_t address1, uint64_t address2, uint64_t address3,
                  A64Fn code0, A64Fn code1, A64Fn code2, A64Fn code3) {
-    static const bool s_IsLogged = host::GetSettings().Get(ounce::setting::DBG_SJ);
-    if (s_IsLogged) LogOwner(address0);
     if (!t_pStack) t_pStack = new JumpStack;
     JumpFrame& frame = t_pStack->Push({{address0, address1, address2, address3}, {code0, code1, code2, code3}});
     if (guest_JumpSave(&frame.registers) == 0) {

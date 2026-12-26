@@ -6,10 +6,6 @@
    - Dynamic and fixed resolution, and the fixed path's scale reaching the 3D: libs' gsys::ResolutionControl::Update and
      the scene's update (hrhost::UpdateScene), ask the host
      (frame_spine.c, frame_rate.c).
-   - Native scene resolution (oscarrc91's PR #578 and i900gaming's PR #329): the graphics configuration has a scale table
-     apart from the GPU-time controller, (1.0, 0.8, 2/3) for each axis in two profiles, and the game runs in mode 1, so
-     even the fixed path's 100% sized the scene at 0.8 of the picture. With hos_native_scene (scene_native) mode 1's
-     0.8 becomes 1.0 and the mode compares unequal once, so the game's own notification remakes the targets.
    - The frame's real time in place of the nominal rate, for a Frame rate cap above 60 (hos_frame_seconds_bits; 0, as at
      a cap of 60: the game's own divide). The engine's two step divides "base / nominal" (f_80706be0: the frame's step,
      base 60.0 or 30.0, added to the game clock; f_83b6ea90: the global step) become base * seconds, both or neither (one
@@ -39,7 +35,6 @@
 #include <stdint.h>
 #include <string.h>
 
-extern volatile int hos_native_scene;
 extern volatile uint32_t hos_frame_seconds_bits;
 extern volatile uint64_t hos_step_probe;
 uint32_t hos_output_size(int height);
@@ -51,16 +46,6 @@ uint32_t hos_movie_frames(uint64_t player);
    strict aliasing (ounce/builder host_fl, unlike the lifted code's -fno-strict-aliasing): the structs are may_alias. */
 #define GUEST(type, addr) ((type *)A64_PTR(addr))
 
-/* gsys::DisplaySettings::Update's configuration (f_806702e0): a scale table per profile, (x, y) for modes 0..2 */
-typedef struct __attribute__((may_alias)) { float mode[3][2]; } OotScaleTable;
-typedef struct __attribute__((may_alias)) {
-    uint8_t _0[724];
-    OotScaleTable profile0;   /* +724 */
-    uint8_t _1[1244 - 748];
-    OotScaleTable profile1;   /* +1244 */
-} OotScaleConfig;
-_Static_assert(offsetof(OotScaleConfig, profile0) == 724 && offsetof(OotScaleConfig, profile1) == 724 + 520, "profiles");
-
 /* the graphics configuration gsys::SystemTask::Prepare reads (f_836ce9d0, x19) */
 typedef struct __attribute__((may_alias)) {
     uint8_t _0[1464];
@@ -70,38 +55,19 @@ _Static_assert(offsetof(OotGraphicsConfig, rt_pool_size) == 1464, "rt_pool_size"
 
 typedef uint64_t __attribute__((may_alias)) GuestU64;
 
-/* ---- native scene (scene_native) */
-
-/* f_806702e0 (config: x0), w14 the current mode: mode 1's base scale 0.8 -> 1.0 in a stock table, and the mode made to
-   compare unequal once (0xff), so the game's own refresh runs; the same after a window resize (the game then sizes its
-   frame again, makes its targets at that size and sets the window's crop to it) */
 static volatile int frame_refresh;   /* (game_frame_size: the game's frame to be sized again) */
 static void hud_rescale(void);
 static void hud_follow(void);
-static uint32_t scene_mode(uint64_t config, uint32_t mode) {
-    if (__atomic_exchange_n(&frame_refresh, 0, __ATOMIC_ACQ_REL)) {   /* (on the game's thread, in the frame it sizes again) */
-        mode = 0xff;
-        hud_rescale();
-    }
-    hud_follow();
-    if (!hos_native_scene) return mode;
-    OotScaleConfig *c = GUEST(OotScaleConfig, config);
-    OotScaleTable *const tables[2] = {&c->profile0, &c->profile1};
-    for (unsigned profile = 0; profile < 2; ++profile) {
-        OotScaleTable *t = tables[profile];
-        if (t->mode[0][0] == 1.0f && t->mode[0][1] == 1.0f && t->mode[1][0] == 0.8f && t->mode[1][1] == 0.8f &&
-            t->mode[2][0] == 2.0f / 3 && t->mode[2][1] == 2.0f / 3) {
-            t->mode[1][0] = t->mode[1][1] = 1.0f;
-            mode = 0xff;
-            hos_log("native-scene: profile %u mode 1 base scale 0.8 -> 1.0", profile);
-        }
-    }
-    return mode;
-}
 
-/* libs' code asks (frame_spine.c, from gsys::DisplaySettings::Update): whether
-   the mode counts as changed; the HUD's part is done here */
-uint32_t oot_display_refresh(uint64_t config) { return scene_mode(config, 0x100) != 0x100; }
+/* (frame_spine.c, from gsys::DisplaySettings::Update) whether the mode counts as changed once, so that the game sizes its frame
+   again, makes its targets at that size and sets the window's crop to it: after a window resize. The HUD's part is done here.
+   On the game's thread, in the frame it sizes again */
+uint32_t oot_display_refresh(void) {
+    const uint32_t asked = (uint32_t)__atomic_exchange_n(&frame_refresh, 0, __ATOMIC_ACQ_REL);
+    if (asked) hud_rescale();
+    hud_follow();
+    return asked != 0;
+}
 
 /* ---- frame seconds, movie frames */
 
@@ -635,7 +601,7 @@ static void hud_note(uint64_t canvas, int axis, float k) {
     }
     os_mutex_unlock(&hud_lock);
 }
-/* (hos_oot_scene_mode, when a resize sizes the frame again) each noted canvas's matrices (+8, and +72 its copy with the y row negated: 4x4 stored by
+/* (oot_display_refresh, when a resize sizes the frame again) each noted canvas's matrices (+8, and +72 its copy with the y row negated: 4x4 stored by
    columns, the x row at floats 0, 4, 8, 12, the y row at 1, 5, 9, 13) scaled from the squeeze they have to the frame's */
 static void hud_reanchor(void);
 static void hud_rescale(void) {

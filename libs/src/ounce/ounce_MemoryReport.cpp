@@ -21,7 +21,7 @@ extern "C" size_t hos_mem_ledger(char* out, size_t cap, hos_mem_figures* f) {
         static_cast<unsigned long long>(figures.usedSystem), static_cast<unsigned long long>(memory.GetSystem().size));
     *f = {};
     f->ours = static_cast<uint64_t>(video);
-    f->used_told = memory.GetUsedSize(false);
+    f->used_told = memory.GetUsedSize();
     f->total_told = memory.GetTotalSize();
     f->handed_out = figures.handedOut;
     f->pages = figures.pages;

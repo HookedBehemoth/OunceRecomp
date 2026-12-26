@@ -27,8 +27,6 @@ u32 WorkerIndex() { return CALL_HOST(hr_engine_worker_index); }
 void*ThreadValue(u32 slot) { return reinterpret_cast<void*>(nn::os::GetTlsValue(nn::os::TlsSlot{slot})); }
 u32 WholeFrames(const void* pCounter, f32 frames) { return ounce::WholeFrames(pCounter, frames); }
 void AdjustViewport(s32* pX, s32* pY, u32* pWidth, u32* pHeight) { CALL_HOST(hr_host_adjust_viewport, pX, pY, pWidth, pHeight); }
-u32 ParkFrames() { return CALL_HOST(hr_host_park_frames); }
-u32 ParkFill() { return CALL_HOST(hr_host_park_fill); }
 u64 TransientRangeSize(u64 poolSize) { return ounce::TransientRangeSize(poolSize); }
 u32 TransientPool(u64 begin, u64 end) { return ounce::TransientPool(begin, end); }
 u64 TransientImageNeed(u32 target, u32 format, u32 samples, u32 width, u32 height, u32 depth, u32 levels, u64* pAlignment) {
@@ -40,7 +38,6 @@ void TargetGiven(const vk::Texture& texture, u64 address) { ounce::TargetGiven(t
 void*DtaAllocAt(u32 place, void* pAllocator, void* pHolder, const void* pDesc, u32 flags) {
     return ounce::DtaAllocAt(place, pAllocator, pHolder, pDesc, flags);
 }
-u32 LocalShadowRounding() { return static_cast<u32>(CALL_HOST(setting_int, SET_RT_QUANT)); }
 f32 LocalShadowScale() { return CALL_HOST(hr_host_local_shadow_scale); }
 void CountVfx(VfxCount count, s64 amount, const char* pEffect) { ounce::CountVfx(static_cast<s32>(count), amount, pEffect); }
 void DeviationRan(const char* pId) { ounce::DeviationRan(pId); }

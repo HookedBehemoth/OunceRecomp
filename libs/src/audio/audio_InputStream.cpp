@@ -10,10 +10,8 @@
 #include "host/host_Clock.h"
 #include "host/host_Log.h"
 #include "host/host_Mutex.h"
-#include "host/host_Settings.h"
 #include "host/media/host_Sdl.h"
 #include "host/media/host_Sound.h"
-#include "ounce/ounce_SettingKeys.h"
 
 namespace nn::audio {
 
@@ -76,8 +74,6 @@ struct Stream {
     Format format;
     Ring ring;
     s64 readCount = 0;
-    s64 nextLogNs = 0;
-    int peak = 0;   ///< since the last line of the log
 };
 
 /// The system's default microphone in one format, for all started streams of it. One that is not there, or has given nothing for 2 s,
@@ -241,7 +237,6 @@ public:
         const std::span<u8> out(pOut, count * stream.format.GetFrameSize());
         stream.ring.Read(out);
         stream.readCount += static_cast<s64>(count);
-        if (host::GetSettings().Get(ounce::setting::LOG_MIC)) LogLevel(stream, out);
         return static_cast<s32>(count);
     }
 
@@ -283,20 +278,6 @@ private:
         if (!stream.isStarted) return 0;
         Pump();
         return stream.ring.GetSize() / stream.format.GetFrameSize();
-    }
-    void LogLevel(Stream& stream, std::span<const u8> bytes) {
-        if (stream.format.sample == SampleFormat::PcmInt16) {
-            for (size_t i = 0; i + 1 < bytes.size(); i += 2) {
-                s16 sample;
-                std::memcpy(&sample, &bytes[i], sizeof(sample));
-                stream.peak = std::max(stream.peak, std::abs(int{sample}));
-            }
-        }
-        const s64 now = host::NowNs();
-        if (now < stream.nextLogNs) return;
-        host::Log("audio in: stream %d: %lld samples read, peak %d of 32767 in the last second", static_cast<int>(&stream - m_Streams), static_cast<long long>(stream.readCount),
-                  stream.peak);
-        stream.peak = 0, stream.nextLogNs = now + kSecondNs;
     }
 
     host::Mutex m_Mutex;

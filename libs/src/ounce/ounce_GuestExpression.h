@@ -8,8 +8,7 @@
 
 #include "guest/guest_Context.h"
 
-/// What debug.guestlog and debug.watch share: places in the guest's memory named by an expression, and who wrote there
-/// (docs/graphics/pass-manifest.md)
+/// For debug.watch: places in the guest's memory named by an expression, and who wrote there
 namespace ounce {
 
 /// An item of `<expr>[:<bytes>],...`. An expression is a hex number, [<expr>] (the 64-bit value at that address)
@@ -41,9 +40,5 @@ struct GuestWriter {
     static GuestWriter Capture(uintptr_t pc);
     std::string Format() const;
 };
-
-/// At each present: debug.guestlog's items at debug.dump's present (else debug.blockdump's, else debug.drawlog's), and
-/// debug.memfind's search at its own
-void LogGuestMemory();
 
 }  // namespace ounce

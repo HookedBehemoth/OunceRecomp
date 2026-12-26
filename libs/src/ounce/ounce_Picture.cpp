@@ -17,8 +17,6 @@ extern "C" {
 // them. A size: the width, and the height above it; 0: the game's own 16:9
 volatile uint64_t hos_wide_out, hos_wide_scene;
 volatile float hos_wide_ratio, hos_wide_squeeze, hos_wide_margin;
-// scene_native: the scene's base scale 1.0 instead of 0.8
-volatile int hos_native_scene;
 }
 
 namespace ounce {
@@ -100,11 +98,9 @@ void ChoosePicture() {
         window = screen.height != 0 ? PixelSize{static_cast<u32>(kOpenedHeight * GetRatio(screen) + 0.5), kOpenedHeight} : PixelSize{1920, 1080};
     }
     s_BootWindow = window;
-    hos_native_scene = settings.Get(setting::SCENE_NATIVE);
-    if (hos_native_scene) host::Log("boot: scene_native: the scene's base scale 1.0 (the game's 0.8 otherwise)");
 
-    const double asked = settings.Get(setting::ASPECT), ratio = asked > 0 ? asked : GetRatio(window);
-    const bool followsWindow = asked <= 0 && !settings.IsGiven(setting::OUTPUT_RES.index);
+    const double ratio = GetRatio(window);
+    const bool followsWindow = !settings.IsGiven(setting::OUTPUT_RES.index);
     const PictureShape shape = followsWindow ? PictureShape::ForWindow(window, screen) : PictureShape::ForScreen(ratio, GetOutputSize().height);
     if (shape.picture.width == 0) {
         if (ratio > 1) host::Log("boot: widescreen: a %.4f screen is 16:9: the game's own picture", ratio);
@@ -137,9 +133,8 @@ u64 BootPictureSize() {
 PixelSize GetOutputSize() { return GetOutput().size; }
 bool HasOwnOutputSize() { return GetOutput().isOwn; }
 
-u64 GetRenderTargetPoolSize(u64 shipped, PixelSize output, u64 widePicture, u64 askedMb) {
+u64 GetRenderTargetPoolSize(u64 shipped, PixelSize output, u64 widePicture) {
     constexpr u64 kMb = 1 << 20, kLeast = 512 * kMb, kShippedPixels = 2560 * 1440;
-    if (askedMb != 0) return askedMb * kMb;
     const u64 pixels = std::min(std::max(u64{output.width} * output.height, (widePicture >> 32) * (widePicture & 0xFFFFFFFF)), static_cast<u64>(kMostPixels));
     const u64 scaled = pixels > kShippedPixels ? nn::util::AlignUp(shipped * pixels / kShippedPixels, kMb) : shipped;
     return std::max(scaled, kLeast);
@@ -155,7 +150,7 @@ uint32_t hos_output_size(int height) {
     return height != 0 ? size.height : size.width;
 }
 uint64_t hos_rt_pool_size(uint64_t shipped) {
-    const u64 size = ounce::GetRenderTargetPoolSize(shipped, ounce::GetOutputSize(), hos_wide_out, static_cast<u64>(host::GetSettings().Get(ounce::setting::RT_POOL_MB)));
+    const u64 size = ounce::GetRenderTargetPoolSize(shipped, ounce::GetOutputSize(), hos_wide_out);
     static const bool s_IsLogged = [&] {
         host::Log("applet: render target pool %llu MB (the game's %llu MB)", static_cast<unsigned long long>(size >> 20), static_cast<unsigned long long>(shipped >> 20));
         return true;

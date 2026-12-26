@@ -141,14 +141,13 @@ public:
         return static_cast<Effect*>(FindEffect(handle, Effect::kTag));
     }
 
-    /// change(mixer) with the next update; at once with audio.immediate
+    /// change(mixer) with the next update
     template <typename F>
     void Submit(const F& change) {
         static_assert(sizeof(F) <= sizeof(Change::data) && alignof(F) <= 8 && std::is_trivially_copyable_v<F> && std::is_trivially_destructible_v<F>);
         Change waiting{[](Mixer& mixer, const void* pData) { (*static_cast<const F*>(pData))(mixer); }, {}};
         new (waiting.data) F(change);
-        if (IsImmediate()) waiting.run(*this, waiting.data);
-        else m_Changes.push_back(waiting);
+        m_Changes.push_back(waiting);
     }
     void Update(s64 nowNs, bool isRendererRunning);
     /// The changes of a game that does not ask for an update, after 50 ms
@@ -191,7 +190,6 @@ private:
         const T& slot = slots[pObject->handle.index];
         return slot.isUsed && !slot.isReleased ? static_cast<int>(pObject->handle.index) : -1;
     }
-    static bool IsImmediate();
     void RunChanges();
 
     MixEffect* FindEffect(const ObjectHandle& handle, ObjectTag tag) const;

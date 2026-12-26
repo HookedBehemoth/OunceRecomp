@@ -5,15 +5,13 @@
 #include "hos.h"
 #include "renderer.h"
 #include "gpu_object_api.h"
-#include "ounce/ounce_Settings.h"
 #include "vk_address_map.h"
 
 namespace ounce {
 
 u64 TransientRangeSize(u64 poolSize) {
-    const u64 setting = static_cast<u64>(setting_int(SET_RT_SLOTS_MB)) << 20;
     constexpr u64 kLeast = 512ull << 20;
-    const u64 size = setting ? setting : (poolSize * 2 > kLeast ? poolSize * 2 : kLeast);
+    const u64 size = poolSize * 2 > kLeast ? poolSize * 2 : kLeast;
     return size < vk::kVirtualTail ? size : vk::kVirtualTail;
 }
 

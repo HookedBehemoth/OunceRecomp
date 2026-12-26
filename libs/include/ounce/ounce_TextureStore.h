@@ -7,9 +7,6 @@
 /// texture events"; nn::gfx::OnFileTextureInitialize)
 namespace ounce {
 
-/// Whether textures come from the store (debug.noassets: no). The first call opens it
-bool IsTextureStoreOn();
-
 /// agl's texture manager's textures, in the log's words
 struct TextureEventCounts {
     s64 created, aliases, moved, cached, takenBack, destroyed, inCache, unknown;
@@ -20,7 +17,7 @@ void NoteTextureMade(const void* pData, bool isAlias);
 
 /// The texture heap's compaction, by page
 struct HeapCopyCounts {
-    s64 blocks, bytes, copiedPages, leftPages, releasedPages, zeroedPages, checkedBlocks, badBlocks;
+    s64 blocks, bytes, copiedPages, leftPages, releasedPages, zeroedPages;
 };
 HeapCopyCounts GetHeapCopyCounts();
 

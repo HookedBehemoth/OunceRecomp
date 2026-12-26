@@ -42,11 +42,9 @@ HosThread* hos_self(void) { return Thread::Current(); }
 GuestContext* hos_ctx(void) { return Thread::CurrentContext(); }
 const char* hos_thread_name(const HosThread* t) { return t->GetName(); }
 int hos_current_core(uint64_t lr) { return Thread::AskCurrentCore(static_cast<ReturnAddress>(lr)); }
-void hos_thread_fp_log(long long present) { LogFpMode(present); }
 
 // ---- time ----
 uint64_t hos_ticks(void) { return GetTick(); }
-uint64_t hos_tick_read(uint64_t lr) { return GetTick(static_cast<ReturnAddress>(lr)); }
 void hos_sleep_logged(int64_t ns, uint64_t lr) { SleepThread(ns, static_cast<ReturnAddress>(lr)); }
 int64_t hos_now_ns(void) { return host::NowNs(); }
 

@@ -38,8 +38,8 @@ int64_t GetPresentCount() { return __atomic_load_n(&hos_present_count, __ATOMIC_
 
 /// A setting that the session was given and a replay is to have too: not the run's own
 bool IsKept(std::string_view key) {
-    constexpr std::string_view kOwn[] = {"shots",         "shot_every", "shots_from",    "headless",    "audio",         "present_trace",
-                                         "bench",         "debug.dump", "debug.dumpdir", "debug.dumpw", "debug.dumpraw", "debug.resize"};
+    constexpr std::string_view kOwn[] = {"shots", "shot_every", "shots_from",    "headless",    "audio",
+                                         "bench", "debug.dump", "debug.dumpdir", "debug.dumpw", "debug.dumpraw", "debug.resize"};
     return !key.starts_with("input.") && std::find(std::begin(kOwn), std::end(kOwn), key) == std::end(kOwn);
 }
 
@@ -166,9 +166,7 @@ void InputRecording::OpenReplay() {
                   "%zu state checks",
                   pPath, pReplay->version, pReplay->pads.size(), pReplay->motions.size(), pReplay->samples.size(), pReplay->mouse.size(), pReplay->states.size());
     } else {
-        constexpr const char* kKeys[] = {"read", "present", "ms"};
-        host::Log("hid: replaying %zu states from %s (format %d: pads only) by %s number", pReplay->pads.size(), pPath, pReplay->version,
-                  kKeys[host::GetSettings().Get(setting::INPUT_REPLAY_KEY)]);
+        host::Log("hid: replaying %zu states from %s (format %d: pads only) by read number", pReplay->pads.size(), pPath, pReplay->version);
     }
     if (pReplay->pads.empty()) delete pReplay;
     else m_pReplay = pReplay;
@@ -188,7 +186,7 @@ void InputRecording::EnterFrame() {
 
 bool InputRecording::ReplayPad(const int64_t (&keys)[4], PadState* pState) {
     Replay& replay = *m_pReplay;
-    const int by = replay.HasFrames() ? 3 : host::GetSettings().Get(setting::INPUT_REPLAY_KEY);
+    const int by = replay.HasFrames() ? 3 : 0;
     if (IsAtRest()) return true;
     while (replay.nextPad < replay.pads.size() && replay.pads[replay.nextPad].keys[by] <= keys[by]) ++replay.nextPad;
     const PadLine* pLine = replay.nextPad != 0 ? &replay.pads[replay.nextPad - 1] : nullptr;

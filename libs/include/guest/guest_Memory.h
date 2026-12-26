@@ -55,9 +55,8 @@ public:
     const MemoryRange& GetSystem() const { return m_SystemRange; }
     const MemoryRange& GetVirtualHeap() const { return m_VirtualHeapRange; }
     /// The memory in use as the console's kernel counts it: the program, the system's part, the heap whole and the pages
-    /// mapped outside it. With mem.real_used off, what the host answered before it counted pages: `isKernel` tells its two
-    /// answers apart (svcGetInfo's, nn::os::QueryMemoryInfo's)
-    uint64_t GetUsedSize(bool isKernel);
+    /// mapped outside it
+    uint64_t GetUsedSize();
 
     /// Zeroed and never freed; ends the process when the system's part is full
     uint64_t AllocateSystem(uint64_t size, uint64_t alignment);
@@ -75,7 +74,7 @@ public:
 
     /// Pages of the guest's memory made usable before they are touched (Windows); ends the process when the PC has none
     void Commit(uint64_t address, uint64_t size);
-    /// The whole pages in the range read as zero again, unless mem.keep_freed_pages
+    /// The whole pages in the range read as zero again
     void Discard(uint64_t address, uint64_t size);
     /// The game mapped or unmapped pages in a region or the virtual heap. A page counts once however often it is mapped; a
     /// map takes every page it touches, an unmap those it covers whole, as Discard does

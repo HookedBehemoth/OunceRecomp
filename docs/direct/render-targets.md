@@ -11,7 +11,7 @@
 - The window's size does not reach the game: the present blits into the swapchain.
 - A change of `s` (`render_scale`) works in play. `F`, the UI layer and the window textures are made once at boot. A scale
   above the boot one waits for the next start, because the target pool and the game's memory are sized at boot.
-- The target pool scales with `O` only. A large `S` at a small `O` needs `rt_pool_mb`.
+- The target pool scales with `O` only. A large `S` at a small `O` can run out of it.
 - Some passes take their viewport from the view rectangle, not from the target. Only passes that read the target's own size,
   as the local shadows do, can be resized at the allocator.
 - The game's `dta_alloc` descriptor says which targets are transient (freed within the frame): those live in
@@ -27,8 +27,7 @@ The RGBA8 scene-sized target is a screen-space mask, not normals: the frame is f
 | local lights | set per light each frame, square; one map per light and frame |
 | static sun shadow | 12288 x 12288 D16, made once |
 
-- libs rounds a local map up to a size class (`gsys_LocalShadowMap.cpp`) so that few shapes exist; `rt.quant=0` turns that
-  off.
+- libs rounds a local map up to a size class (`gsys_LocalShadowMap.cpp`) so that few shapes exist.
 - Filter widths are in texels: a larger map has a narrower penumbra unless the filter scales too.
 
 ## Upscaling

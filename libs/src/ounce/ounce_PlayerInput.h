@@ -39,8 +39,7 @@ private:
     bool m_IsScriptStarted = false;
     InputScript* m_pScript = nullptr;
     LiveInput m_Live;
-    int64_t m_ScriptStartNs = 0, m_ScriptStartPresents = 0, m_ScriptedEndMs = 0;
-    double m_ScriptStartClock = 0;
+    int64_t m_ScriptStartNs = 0;
 
     bool m_WasInFront = true;
     int64_t m_NextGamepadNs = 0;

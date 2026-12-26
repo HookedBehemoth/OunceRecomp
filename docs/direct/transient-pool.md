@@ -13,7 +13,7 @@ freed targets registered for long.
   to 2 presents after it was begun. The discard is sent at once, so an unsent list that still used the old owner would break.
 - An image object holds no memory and is kept for the next texture of its storage and shape.
 - **Parking:** a freed target that the game asks for again each frame keeps its texture object and descriptor
-  (`rt.park_frames`, `rt.park_fill`).
+  for 6 frames.
 - Persistent targets of the same allocator have memory of their own.
 
 ## What to look for in the log
@@ -21,6 +21,6 @@ freed targets registered for long.
 Every 600 presents: `direct: transient pool` and `lists handed to the queue 0, 1, 2, 3+ presents after they were
 begun`. A count under "3+" means that 3 presents are no longer safe.
 
-"A transient target placed outside the slots" or one that does not fit means that the range is too small: raise
-`rt_slots_mb` and report the scene. Scene loads are the peak, because the dynamic resolution steps through several sizes.
+"A transient target placed outside the slots" or one that does not fit means that the range is too small
+(`ounce::TransientRangeSize`). Scene loads are the peak, because the dynamic resolution steps through several sizes.
 `nvn.log_tex=<w>x<h>` logs each texture of a size as it is made, moved and ended.

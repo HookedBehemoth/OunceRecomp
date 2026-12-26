@@ -6,7 +6,6 @@
 #include "guest/guest_Trace.h"
 #include "host/host_Log.h"
 #include "nn/util/util_BitUtil.h"
-#include "ounce/ounce_SettingKeys.h"
 
 namespace nn::os {
 
@@ -55,10 +54,8 @@ u32 FreeAddressRegion(u64 address) {
 
 u32 AllocateMemoryPages(u64 address, u64 size) {
     guest::TraceCall("AllocateMemoryPages", address, size);
-    static const bool s_IsAllZeroed = host::GetSettings().Get(ounce::setting::ZERO_ALL_PAGES);
     guest::GetMemory().Commit(address, size);
     guest::GetMemory().NotePages(address, size, true);
-    if (s_IsAllZeroed && size != 0) std::memset(reinterpret_cast<void*>(address), 0, size);
     return 0;
 }
 u32 FreeMemoryPages(u64 address, u64 size) {
@@ -73,7 +70,7 @@ void QueryMemoryInfo(MemoryInfo* pOut) {
     guest::TraceCall("QueryMemoryInfo", pOut);
     guest::Memory& memory = guest::GetMemory();
     pOut->totalAvailableMemorySize = memory.GetTotalSize();
-    pOut->totalUsedMemorySize = memory.GetUsedSize(false);
+    pOut->totalUsedMemorySize = memory.GetUsedSize();
     pOut->totalMemoryHeapSize = memory.GetHeap().size;
     pOut->allocatedMemoryHeapSize = memory.GetHeapUsed();
     pOut->programSize = memory.GetProgramSize();

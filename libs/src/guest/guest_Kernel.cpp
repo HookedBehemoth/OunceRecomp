@@ -8,7 +8,6 @@
 #include "host/host_Clock.h"
 #include "host/host_Log.h"
 #include "host/host_Mutex.h"
-#include "ounce/ounce_SettingKeys.h"
 
 namespace guest {
 
@@ -97,16 +96,16 @@ void ReleaseMutex(uint32_t* pMutex) {
     waiter.pThread->Wake();
 }
 
-/// Spins before the thread sleeps, as long as threads.spin_us says: true once the mutex is no longer `held`. A mutex whose
+/// Spins before the thread sleeps, at most 5 us: true once the mutex is no longer `held`. A mutex whose
 /// last four spins were for nothing is spun on once in 32 asks
 bool SpinForRelease(uint32_t* pMutex, uint32_t held) {
-    static const int64_t s_LimitNs = host::GetSettings().Get(ounce::setting::SPIN_US) * 1000;
+    constexpr int64_t kLimitNs = 5000;
     static constinit std::atomic<int> s_Misses[256]{}, s_Tries[256]{};
     const uint64_t address = reinterpret_cast<uint64_t>(pMutex);
     const size_t slot = (address >> 3 ^ address >> 11) & 255;
     const int misses = s_Misses[slot].load(std::memory_order_relaxed);
-    if (s_LimitNs <= 0 || (misses >= 4 && ((s_Tries[slot].fetch_add(1, std::memory_order_relaxed) + 1) & 31) != 0)) return false;
-    const int64_t end = host::NowNs() + s_LimitNs;
+    if (misses >= 4 && ((s_Tries[slot].fetch_add(1, std::memory_order_relaxed) + 1) & 31) != 0) return false;
+    const int64_t end = host::NowNs() + kLimitNs;
     for (;;) {
         for (int i = 0; i < 16; ++i) {
             if (Read(pMutex) != held) {

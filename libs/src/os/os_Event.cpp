@@ -68,18 +68,9 @@ bool WaitImpl(FutexEvent* e, s64 timeoutNs) {
     }
 }
 
-/// The same, for log.waits and log.long_waits
+/// The same, for log.waits
 bool WaitLogged(FutexEvent* e, s64 timeoutNs, const char* pKind) {
-    const detail::WaitSettings& settings = detail::GetWaitSettings();
-    if (timeoutNs == 0 || (!settings.isWaitLogged && !settings.isLongWaitLogged)) [[likely]] return WaitImpl(e, timeoutNs);
-    if (settings.isLongWaitLogged && timeoutNs < 0) {
-        constexpr s64 kLongNs = 5000000000;
-        if (WaitImpl(e, kLongNs)) return true;
-        detail::LogLongWait("blocked 5 s on", pKind, reinterpret_cast<u64>(e));
-        WaitImpl(e, timeoutNs);
-        detail::LogLongWait("was let go by", pKind, reinterpret_cast<u64>(e));
-        return true;
-    }
+    if (timeoutNs == 0 || !detail::IsWaitLogged()) [[likely]] return WaitImpl(e, timeoutNs);
     const s64 start = detail::NowNs();
     const bool isSignaled = WaitImpl(e, timeoutNs);
     detail::LogWait(pKind, detail::NowNs() - start);
@@ -128,15 +119,9 @@ void InitializeLightEvent(LightEventType* pEvent, bool initiallySignaled, EventC
     InitImpl(AsFutex(pEvent), initiallySignaled, clearMode);
 }
 void FinalizeLightEvent(LightEventType* pEvent) { (void)pEvent; }
-void SignalLightEvent(LightEventType* pEvent) {
-    if (detail::GetWaitSettings().pWhoThread) [[unlikely]] detail::NoteWhoSignals(reinterpret_cast<u64>(pEvent));
-    SignalImpl(AsFutex(pEvent));
-}
+void SignalLightEvent(LightEventType* pEvent) { SignalImpl(AsFutex(pEvent)); }
 void ClearLightEvent(LightEventType* pEvent) { ClearImpl(AsFutex(pEvent)); }
-void WaitLightEvent(LightEventType* pEvent) {
-    if (detail::GetWaitSettings().pWhoThread) [[unlikely]] detail::NoteWhoWaits(reinterpret_cast<u64>(pEvent));
-    WaitLogged(AsFutex(pEvent), -1, "light");
-}
+void WaitLightEvent(LightEventType* pEvent) { WaitLogged(AsFutex(pEvent), -1, "light"); }
 bool TryWaitLightEvent(LightEventType* pEvent) { return TryWaitImpl(AsFutex(pEvent)); }
 bool TimedWaitLightEvent(LightEventType* pEvent, s64 timeout) {
     return WaitLogged(AsFutex(pEvent), detail::AtLeastZero(timeout), "light timed");

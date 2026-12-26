@@ -1,7 +1,6 @@
 #include "nn/os/os_Mutex.h"
 #include "os_Futex.h"
 #include "os_ObjectState.h"
-#include "os_WaitLog.h"
 
 #include <atomic>
 #include <cstring>
@@ -55,11 +54,9 @@ void InitializeMutex(MutexType* pMutex, bool recursive, s32 lockLevel) {
     m->sdkHeader[0] = 1;  // State_Initialized
     m->sdkHeader[1] = recursive ? 1 : 0;
     std::memcpy(&m->sdkHeader[4], &lockLevel, sizeof(lockLevel));
-    if (detail::IsWatched(pMutex)) [[unlikely]] detail::LogMutex("init", pMutex);
 }
 
 void FinalizeMutex(MutexType* pMutex) {
-    if (detail::IsWatched(pMutex)) [[unlikely]] detail::LogMutex("finalize", pMutex);
     std::memset(pMutex->storage, 0, sizeof(pMutex->storage));
 }
 
@@ -71,12 +68,9 @@ void LockMutex(MutexType* pMutex) {
         return;
     }
 
-    const bool isWatched = detail::IsWatched(pMutex);
-    if (isWatched) [[unlikely]] detail::LogMutex("lock", pMutex);
     detail::LockWord(&m->state);
     m->owner.store(tid, std::memory_order_relaxed);
     m->count = 1;
-    if (isWatched) [[unlikely]] detail::LogMutex("locked", pMutex);
 }
 
 bool TryLockMutex(MutexType* pMutex) {
@@ -91,10 +85,8 @@ bool TryLockMutex(MutexType* pMutex) {
     if (m->state.compare_exchange_strong(expected, 1, std::memory_order_acquire, std::memory_order_relaxed)) {
         m->owner.store(tid, std::memory_order_relaxed);
         m->count = 1;
-        if (detail::IsWatched(pMutex)) [[unlikely]] detail::LogMutex("trylock ok", pMutex);
         return true;
     }
-    if (detail::IsWatched(pMutex)) [[unlikely]] detail::LogMutex("trylock failed", pMutex);
     return false;
 }
 
@@ -103,7 +95,6 @@ void UnlockMutex(MutexType* pMutex) {
     const u32 tid = detail::SelfTid();
     if (m->owner.load(std::memory_order_relaxed) != tid) return;
     if (--m->count > 0) return;
-    if (detail::IsWatched(pMutex)) [[unlikely]] detail::LogMutex("unlock", pMutex);
 
     m->owner.store(0, std::memory_order_relaxed);
     detail::UnlockWord(&m->state);

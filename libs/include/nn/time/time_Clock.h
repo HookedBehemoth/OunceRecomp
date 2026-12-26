@@ -3,7 +3,7 @@
 #include "engine/engine_Boundary.h"
 #include "nn/types.h"
 
-/// The PC's clock and time zone. fixed_time: the clock starts at that second, in UTC
+/// The PC's clock and time zone.
 namespace nn::time {
 
 struct PosixTime {

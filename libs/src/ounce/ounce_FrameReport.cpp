@@ -5,10 +5,8 @@
 #include <iterator>
 
 #include "host/host_Log.h"
-#include "host/host_Settings.h"
 #include "host/host_Thread.h"
 #include "host/media/host_Window.h"
-#include "ounce/ounce_SettingKeys.h"
 
 namespace ounce {
 
@@ -111,11 +109,6 @@ public:
         ++m_Frames;
         if (nowNs - m_StartNs < 5 * kSecond) return;
         const double seconds = static_cast<double>(nowNs - m_StartNs) / 1e9;
-        const host::Settings& settings = host::GetSettings();
-        if (settings.Get(setting::DBG_LOGVI) || settings.Get(setting::DBG_LOGALL)) {
-            host::Log("vi: %lld frames presented (%.1f fps over the last %.1f s, interval %d)", static_cast<long long>(present), m_Frames / seconds, seconds,
-                      pace.interval);
-        }
         // (shown faster than what they are paced to, the frames are as fast as the PC makes them)
         host::Log("vi: present intervals: <15.5 ms %d, 15.5-17.8 %d, 17.8-22 %d, 22-30 %d, 30-40 %d, over 40 %d; paced to %.1f fps "
                   "(cap %d, display %.2f Hz, the game asks %d)",
@@ -136,37 +129,10 @@ private:
 
 }  // namespace
 
-PresentTrace::PresentTrace(const char* pPath) {
-    if (*pPath == 0) return;
-    m_pFile = std::fopen(pPath, "w");
-    if (!m_pFile) {
-        host::Log("vi: could not open present trace %s", pPath);
-        return;
-    }
-    std::setvbuf(m_pFile, nullptr, _IOFBF, size_t{64} << 10);
-    std::fputs("frame,return_ns,interval_ns\n", m_pFile);
-}
-PresentTrace::~PresentTrace() {
-    if (m_pFile) std::fclose(m_pFile);
-}
-
-void PresentTrace::Add(int64_t frame, int64_t nowNs) {
-    if (!m_pFile) return;
-    if (m_LastNs == 0) m_WrittenNs = nowNs;
-    std::fprintf(m_pFile, "%lld,%lld,%lld\n", static_cast<long long>(frame), static_cast<long long>(nowNs),
-                 static_cast<long long>(m_LastNs != 0 ? nowNs - m_LastNs : 0));
-    m_LastNs = nowNs;
-    if (nowNs - m_WrittenNs < kSecond) return;
-    std::fflush(m_pFile);
-    m_WrittenNs = nowNs;
-}
-
 void ReportPresent(int64_t present, int64_t nowNs, const FramePace& pace) {
     constexpr int kCpuFrames = 600;
-    static PresentTrace& s_Trace = *new PresentTrace(host::GetSettings().Get(setting::PRESENT_TRACE));   // (kept: the process may end during a present)
     static IntervalReport s_Intervals;
     if (present % kCpuFrames == 0) ReportCpu(present, kCpuFrames);
-    s_Trace.Add(present, nowNs);
     s_Intervals.Add(present, nowNs, pace);
 }
 

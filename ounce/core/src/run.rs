@@ -375,7 +375,7 @@ pub fn run(layout: &Layout, config: &Config, game: &Game, o: &Options) -> Result
 /// it makes (ounce_InputRecording.cpp, IsKept)
 fn own_setting(key: &str) -> bool {
     key.starts_with("input.")
-        || ["shots", "shot_every", "shots_from", "headless", "audio", "present_trace", "bench", "debug.dump", "debug.dumpdir",
+        || ["shots", "shot_every", "shots_from", "headless", "audio", "bench", "debug.dump", "debug.dumpdir",
             "debug.dumpw", "debug.dumpraw", "debug.resize"]
             .contains(&key)
 }

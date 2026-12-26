@@ -36,7 +36,8 @@ DynamicTextureArena& GetArena(const DynamicTextureAllocator& allocator, const Dy
 
 /// A parked texture keeps the block of the worker that first asked for it, so one worker's arena could fill up
 bool IsTight(const DynamicTextureArena& arena) {
-    return arena.usedSize * 100 > arena.end * engine::ParkFill() || arena.spare.count < kMinSpareBlocks;
+    constexpr u32 kMostFilledPercent = 40;
+    return arena.usedSize * 100 > arena.end * kMostFilledPercent || arena.spare.count < kMinSpareBlocks;
 }
 
 }  // namespace
@@ -109,9 +110,9 @@ std::vector<DynamicTexturePlaces::Parked> DynamicTexturePlaces::TakeExpired() {
     m_LastExpiry = m_Present;
     std::vector<Parked> expired = std::move(m_Stolen);
     m_Stolen.clear();
-    const u64 parkedPresents = engine::ParkFrames();
+    constexpr u64 kParkedPresents = 6;
     const auto kept = std::stable_partition(m_Parked.begin(), m_Parked.end(),
-                                            [&](const Parked& parked) { return parked.present + parkedPresents > m_Present; });
+                                            [&](const Parked& parked) { return parked.present + kParkedPresents > m_Present; });
     expired.insert(expired.end(), kept, m_Parked.end());
     m_Parked.erase(kept, m_Parked.end());
     return expired;

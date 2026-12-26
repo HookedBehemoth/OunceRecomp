@@ -29,8 +29,11 @@ float hr_host_fixed_render_scale(void) {
 void hr_host_dynamic_resolution_ran(void) { hos_dynres_runs++; }
 uint64_t oot_picture_size(void), oot_window_frame_size(void);   /* oot_probes.c */
 uint64_t hr_host_picture_size(void) { return oot_picture_size(); }
-uint32_t oot_display_refresh(uint64_t config);
-uint32_t hr_host_display_refresh_wanted(void *settings) { return oot_display_refresh(ARG(settings)); }
+uint32_t oot_display_refresh(void);
+uint32_t hr_host_display_refresh_wanted(void *settings) {
+    (void)settings;
+    return oot_display_refresh();
+}
 uint64_t hr_host_window_frame_size(void) { return oot_window_frame_size(); }
 void oot_rt_pool_config(uint64_t config);   /* oot_probes.c */
 void hr_host_scale_rt_pool(void *task) { oot_rt_pool_config(ARG(task)); }
@@ -47,14 +50,6 @@ uint32_t hr_engine_worker_index(void) {   /* (the engine's: its TLS slot's value
 }
 void hos_oot_save_picture_viewport(int32_t *x, int32_t *y, uint32_t *width, uint32_t *height);   /* oot_probes.c */
 void hr_host_adjust_viewport(int32_t *x, int32_t *y, uint32_t *width, uint32_t *height) { hos_oot_save_picture_viewport(x, y, width, height); }
-uint32_t hr_host_park_frames(void) {
-    const int v = (int)setting_int(SET_RT_PARK_FRAMES);
-    return v > 0 ? (uint32_t)v : 1;
-}
-uint32_t hr_host_park_fill(void) {
-    const int v = (int)setting_int(SET_RT_PARK_FILL);
-    return v > 0 ? (uint32_t)v : 100;
-}
 uint64_t dta_alloc_libs(uint64_t caller, uint64_t dta, uint64_t holder, uint64_t desc, uint64_t flags) {
     return ARG(ounce_dta_alloc(GP(dta), GP(holder), GP(desc), (uint32_t)flags, caller));
 }

@@ -22,7 +22,6 @@ constexpr int64_t kPollNs = 4000000;
 constexpr int64_t kScanNs = 1000000000;
 constexpr int64_t kMotionRetryNs = 2000000000;
 constexpr int64_t kDriftReportNs = 30000000000;
-constexpr int64_t kMotionLogNs = 500000000;
 constexpr int kTriggerPressed = 8000;
 constexpr uint32_t kRumbleMs = 1000;
 constexpr int kButtons = static_cast<int>(PadInput::Right) + 1;   // (SDL_GamepadButton's order)
@@ -130,8 +129,7 @@ void Gamepads::Pump() {
 int Gamepads::Read(uint64_t* pButtons, StickState* pSticks) {
     if (!m_IsStarted.load(std::memory_order_relaxed) && !m_IsStarted.exchange(true, std::memory_order_seq_cst)) {
         // (a headless run never opens the PC's pads: no rumble, and no stray input from one in someone's hand)
-        const MediaSettings& keys = GetMediaSettings();
-        if (GetSettings().Get(keys.noPads) || GetSettings().Get(keys.headless)) return 0;
+        if (GetSettings().Get(GetMediaSettings().headless)) return 0;
         if (GetWindow().OwnsSdl()) {
             m_IsPumpAsked.store(true, std::memory_order_seq_cst);
         } else {
@@ -315,18 +313,6 @@ void Gamepads::KeepBias(const Pad* pNext) {
     if (m_Filter.GetBias().seconds > 0) m_pMotionPad->bias = m_Filter.GetBias();
 }
 
-void Gamepads::LogMotion(int64_t nowNs) {
-    if (nowNs < m_MotionLogNs) return;
-    m_MotionLogNs = nowNs + kMotionLogNs;
-    const MotionState& state = m_Filter.GetState();
-    const float(&d)[9] = state.direction;
-    const float(&bias)[3] = m_Filter.GetBias().rate;
-    Log("hid: motion: accel (%+.2f, %+.2f, %+.2f) G, gyro (%+.3f, %+.3f, %+.3f) turns/s, direction rows "
-        "(%+.2f %+.2f %+.2f / %+.2f %+.2f %+.2f / %+.2f %+.2f %+.2f), bias (%+.4f, %+.4f, %+.4f)",
-        state.accel[0], state.accel[1], state.accel[2], state.gyro[0], state.gyro[1], state.gyro[2], d[0], d[1], d[2], d[3], d[4], d[5],
-        d[6], d[7], d[8], bias[0], bias[1], bias[2]);
-}
-
 /// The sensors on while motion is wanted, and the pad with them that was used last read into the filter
 void Gamepads::PollMotion(int64_t nowNs) {
     const Settings& store = GetSettings();
@@ -374,8 +360,6 @@ void Gamepads::PollMotion(int64_t nowNs) {
             "table for a second (if it is on a table and this stays, its sensor may be noisier than the stillness "
             "test allows)", GetName(pPad->pGamepad));
     }
-    static const bool s_Logs = store.Get(keys.logMotion);
-    if (s_Logs) LogMotion(nowNs);
 
     // (the time since the reading before, capped as the filter caps it: a stalled pad's next reading is no jump)
     constexpr int64_t kLongestNs = static_cast<int64_t>(MotionFilter::kLongestInterval * 1e9);

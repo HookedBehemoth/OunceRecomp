@@ -108,7 +108,6 @@ private:
     void PollMotion(int64_t nowNs);
     void SwitchMotion(Pad& pad, bool isWanted, int64_t nowNs);
     void KeepBias(const Pad* pNext);
-    void LogMotion(int64_t nowNs);
 
     // The polling thread's
     Pad m_Pads[kMostPads]{};
@@ -117,7 +116,7 @@ private:
     MotionFilter m_Filter;
     Pad* m_pMotionPad = nullptr;
     uint32_t m_MotionSerial = 0;
-    int64_t m_MotionNs = 0, m_ReadingNs = 0, m_MotionLogNs = 0, m_MotionStartNs = 0, m_Readings = 0;
+    int64_t m_MotionNs = 0, m_ReadingNs = 0, m_MotionStartNs = 0, m_Readings = 0;
     bool m_IsDriftReported = false;
     uint32_t m_HeardVibrations = 0;   ///< m_Vibrations when it was last another
     int64_t m_HeardNs = 0;

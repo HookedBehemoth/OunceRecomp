@@ -1,7 +1,6 @@
 #include "nn/os/os_MessageQueue.h"
 #include "os_Futex.h"
 #include "os_ObjectState.h"
-#include "os_WaitLog.h"
 
 #include <atomic>
 #include <cstdlib>
@@ -46,7 +45,6 @@ void FiniImpl(FutexMessageQueue* q) {
 
 /// A negative timeout: for ever; 0: only looks (as GetImpl)
 bool PutImpl(FutexMessageQueue* q, u64 data, bool jam, s64 timeoutNs) {
-    if (detail::GetWaitSettings().isQueueLogged) [[unlikely]] detail::LogQueuePut(jam ? "jam" : "send", reinterpret_cast<u64>(q), data);
     const s64 deadline = detail::GetDeadline(timeoutNs);
     detail::LockWord(&q->mutexState);
     while (q->count.load(std::memory_order_relaxed) == q->capacity) {
@@ -75,7 +73,6 @@ bool PutImpl(FutexMessageQueue* q, u64 data, bool jam, s64 timeoutNs) {
 }
 
 bool GetImpl(FutexMessageQueue* q, u64* pOutData, bool take, s64 timeoutNs) {
-    const s64 start = timeoutNs != 0 && detail::GetWaitSettings().isWakeLatencyLogged ? detail::NowNs() : 0;
     const s64 deadline = detail::GetDeadline(timeoutNs);
     detail::LockWord(&q->mutexState);
     while (q->count.load(std::memory_order_relaxed) == 0) {
@@ -99,7 +96,6 @@ bool GetImpl(FutexMessageQueue* q, u64* pOutData, bool take, s64 timeoutNs) {
         detail::FutexWakeAll(&q->seq);
         detail::NotifyHolders(reinterpret_cast<u64>(q), MultiWaitHolderType::Kind::QueueNotFull);
     }
-    if (start != 0) [[unlikely]] detail::LogQueueWait(detail::NowNs() - start);
     return true;
 }
 

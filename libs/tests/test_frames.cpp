@@ -1,4 +1,4 @@
-// The frames' pace on the console's display queue, the frame rate cap, the trace of the presents and nn::vi's answers to them
+// The frames' pace on the console's display queue, the frame rate cap and nn::vi's answers to them
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -6,7 +6,6 @@
 
 #include "nn/vi/vi_Display.h"
 #include "src/ounce/ounce_FramePacer.h"
-#include "src/ounce/ounce_FrameReport.h"
 #include "test_harness.h"
 
 using namespace ounce;
@@ -73,36 +72,6 @@ void TestPacer() {
     NN_TEST_CHECK(single.GetTextureFreeNs(1) == 510);
 }
 
-void TestPresentTrace() {
-    constexpr int64_t kTimes[] = {1000000000, 1016666667, 1066666667, 9066666667, 9083333334};
-    char path[] = "/tmp/present-trace-XXXXXX";
-    const int file = mkstemp(path);
-    NN_TEST_CHECK(file >= 0);
-    std::fclose(fdopen(file, "w"));
-    const auto read = [&](char* pOut, size_t capacity) {
-        std::FILE* pFile = std::fopen(path, "r");
-        pOut[std::fread(pOut, 1, capacity - 1, pFile)] = 0;
-        std::fclose(pFile);
-    };
-    char text[512];
-    constexpr const char* kAll =
-        "frame,return_ns,interval_ns\n1,1000000000,0\n2,1016666667,16666667\n3,1066666667,50000000\n4,9066666667,8000000000\n5,9083333334,16666667\n";
-    {
-        PresentTrace trace(path);
-        for (size_t i = 0; i < std::size(kTimes); ++i) {
-            trace.Add(static_cast<int64_t>(i) + 1, kTimes[i]);
-            if (i != 3) continue;
-            read(text, sizeof(text));   // (written out after the stall)
-            NN_TEST_CHECK(std::strlen(text) == static_cast<size_t>(std::strstr(kAll, "5,908") - kAll) && std::strncmp(text, kAll, std::strlen(text)) == 0);
-        }
-    }
-    read(text, sizeof(text));
-    NN_TEST_CHECK(std::strcmp(text, kAll) == 0);
-    std::remove(path);
-    PresentTrace none("");
-    none.Add(1, 5);
-}
-
 void TestDisplay() {
     using namespace nn::vi;
     u8 isOn = 1;
@@ -125,7 +94,6 @@ void TestDisplay() {
 int main() {
     TestRates();
     TestPacer();
-    TestPresentTrace();
     TestDisplay();
     return nn::test::g_Failures == 0 ? 0 : 1;
 }

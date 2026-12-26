@@ -26,13 +26,13 @@ What identifies a texture:
 ## The heap's memory
 
 No texel is copied into the heap, so its blocks are a header and zeros. A plain `memcpy` of the moves would make 2.1 GB of
-zeros resident; the host's copy (`ounce_HeapCopy.cpp`) writes only what is not zero. `tex.verify_moves=1` checks every copy.
+zeros resident; the host's copy (`ounce_HeapCopy.cpp`) writes only what is not zero.
 
 ## Eviction by a texture budget and by free VRAM
 
 The game evicts by its heap's free bytes, which say nothing about VRAM. The host raises its threshold
 (`GetTextureEvictionThreshold`), and the game then evicts in its own order. Two triggers: the textures' budget
-(`tex.budget_mb`; by default three quarters of the VRAM less the process's other use, at least 4,378 MB, what the console's
+(three quarters of the VRAM less the process's other use, at least 4,378 MB, what the console's
 heap holds in the store's formats), and less than 1.5 GB of free VRAM, other processes counted. The log line is "assets: VRAM
 eviction".
 

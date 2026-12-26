@@ -34,7 +34,6 @@ extern "C" {
     S(WINDOW_SIZE, "window_size", DEV, "", "<w>x<h>: the window's (or the headless image's) size")                             \
     S(SCREEN_SIZE, "screen_size", DEV, "", "without a window: <w>x<h>, the screen's size the picture is made for (ounce run --like)") \
     I(DISPLAY_HZ, "display_hz", DEV, 0, 0, 1000, "without a window: the display's refresh rate frame_rate=vsync paces to (0: 60)") \
-    F(ASPECT, "aspect", DEV, 0, 0, 10, "the picture's width over its height (0: the window's)")                                \
     /* ---- the game */                                                                                                       \
     E(LANGUAGE, "language", USER, 0, "en-US|en-GB|fr|fr-CA|de|it|es|es-419|pt-BR|nl|pl|ru|ja|ko|zh-Hans|zh-Hant", "the game's language; applies at the next start") \
     E(TEXT_SPEED, "text_speed", USER, 0, "normal|2x|4x|instant", "how fast the game's texts appear")                          \
@@ -70,67 +69,25 @@ extern "C" {
     S(INPUT_LIVE, "input.live", DEV, "", "a file of presses a test appends to, read every 30 ms")                              \
     S(INPUT_SCENARIO, "input.scenario", DEV, "", "a scenario file: what the player does and what must hold (libs/src/ounce/ounce_Scenario.h)") \
     S(GAME_HOUR, "game.hour", DEV, "", "H[:MM]: the time of day set once the player is first in play (OoT: oot_scenario.c)")      \
-    B(INPUT_EXCLUSIVE, "input.exclusive", DEV, 0, "the script alone drives the game until 5 s after its last press")          \
-    E(INPUT_FRAME_CLOCK, "input.frame_clock", DEV, 0, "off|presents|game", "the script's time: the wall clock, 60 presents a second, or the game clock") \
-    B(INPUT_SCRIPT_BACKGROUND, "input.script_background", DEV, 0, "scripted presses count with the window behind another")    \
     S(INPUT_RECORD, "input.record", DEV, "", "a folder: the session's input and the saves it started from")                    \
     S(INPUT_REPLAY, "input.replay", DEV, "", "an input.rec to replay")                                                        \
-    E(INPUT_REPLAY_KEY, "input.replay_key", DEV, 0, "read|present|ms", "what a replay's lines are matched by")              \
     I(INPUT_FIXED_STEP, "input.fixed_step", DEV, 0, 0, 240, "game time steps 1/<this> s a frame, 0 the clock's (a recording: the frame rate cap; a replay takes it from its recording)") \
     S(FS_OVERLAY, "fs.overlay", DEV, "", "a folder whose files stand in for the romfs's")                                     \
     S(MODS, "mods", DEV, "", "the mods folder (default: mods beside the game)")                                               \
     S(PREPARED, "prepared", DEV, "", "the texture store (default: prepared beside the game)")                                 \
-    I(FIXED_TIME, "fixed_time", DEV, 0, 0, INT64_MAX, "POSIX seconds: the clock starts there")                                \
-    I(MEMORY_MB, "memory_mb", DEV, 0, 0, 65536, "the application's memory in MB (0: the console's)")                         \
-    I(TEX_BUDGET_MB, "tex.budget_mb", DEV, 0, 0, 1048576, "OoT: the textures' VRAM in MB above which agl's cache evicts (0: three quarters of the VRAM heap less the rest of the process's use, at least 4378)") \
-    B(TEX_VERIFY_MOVES, "tex.verify_moves", DEV, 0, "OoT: each copy of the texture heap's compaction checked: the bytes the same, never-written pages left unbacked") \
-    B(MEM_REAL_USED, "mem.real_used", DEV, 1, "the game is told the memory it really uses (heap and mapped pages); off: program + 16 MB, as before") \
-    I(RT_POOL_MB, "rt_pool_mb", DEV, 0, 0, 65536, "the render targets' GPU pool in MB (0: scaled with the output)")           \
-    I(RT_SLOTS_MB, "rt_slots_mb", DEV, 0, 0, 65536, "OoT: the render-target slots' arenas in MB (0: the game's)")              \
-    I(RT_PARK_FRAMES, "rt.park_frames", DEV, 6, 0, 1000, "OoT: frames a freed render-target slot stays parked")               \
-    I(RT_PARK_FILL, "rt.park_fill", DEV, 40, 0, 100, "OoT: the arena's fill in percent above which parked slots go")          \
-    I(RT_QUANT, "rt.quant", DEV, 1, 0, 4096, "OoT: local shadow maps' size classes (0: the game's sizes, more: multiples of it)") \
-    B(SCENE_NATIVE, "scene_native", DEV, 0, "OoT: mode 1's scene base scale 1.0 instead of 0.8")                              \
     /* ---- threads and timing */                                                                                             \
-    S(PIN, "threads.pin", DEV, "", "<thread name>=<cpu>,...: threads pinned")                                                 \
-    S(PRIO, "threads.prio", DEV, "", "<thread name>=<-2..2>,...: thread priorities")                                          \
-    I(SPIN_US, "threads.spin_us", DEV, 5, 0, 100000, "microseconds a contended mutex spins before it sleeps") \
-    S(FS_DELAY, "fs.delay_ms", DEV, "", "<ms>[,<after s>]: every file read takes that much longer")                           \
     I(STATS_AFTER, "stats_after", DEV, 0, 0, 100000, "seconds: the threads and the back end's memory logged then")      \
     /* ---- logs and traces (a line each when on) */                                                                          \
     B(TRACE, "trace", DEV, 0, "trace the host calls, the TLS and the threads")                                               \
-    B(LOG_TIME, "log.time", DEV, 1, "the log's lines carry the time")                                                         \
-    B(LOG_FP, "log.fp", DEV, 0, "the guest FPCR and the host MXCSR at presents 1, 60 and 600")                                \
-    B(LOG_SLEEP, "log.sleep", DEV, 0, "sleeps and their overshoot")                                                           \
-    B(LOG_TICK, "log.tick", DEV, 0, "the guest tick's reads")                                                                 \
-    B(LOG_TLS, "log.tls", DEV, 0, "TLS slot use")                                                                             \
-    B(LOG_MIC, "log.mic", DEV, 0, "the microphone's streams")                                                                 \
-    B(LOG_MOTION, "log.motion", DEV, 0, "the gyroscope's readings")                                                           \
-    B(LOG_VIDEO, "log.video", DEV, 0, "video submissions and acquisitions")                                                   \
-    B(LOG_AUDIO, "log.audio", DEV, 0, "each voice that the game takes")                                                        \
     B(LOG_AUDIO_STATS, "log.audio_stats", DEV, 0, "once a second, what plays and where the signal is")                        \
     S(AUDIO_DUMP, "audio.dump", DEV, "", "a file: the mixed output as WAV")                                                   \
-    S(AUDIO_WB_DUMP, "audio.wb_dump", DEV, "", "a folder: the wave buffers as they are submitted")                            \
-    B(AUDIO_NO_REVERB, "audio.no_reverb", DEV, 0, "the reverb effect left out")                                               \
-    B(AUDIO_IMMEDIATE, "audio.immediate", DEV, 0, "commands run as they are submitted")                                       \
     B(LOG_FS, "log.fs", DEV, 0, "every file opened")                                                                          \
-    S(FS_WATCH, "fs.watch", DEV, "", "<lo hex>:<hi hex>: reads into that guest range, with the file")                         \
-    B(LOG_MUTEX_WAKE, "log.wake_latency", DEV, 0, "the latency of each wake")                                                 \
     B(LOG_WAITS, "log.waits", DEV, 0, "every wait")                                                                           \
-    B(LOG_LONG_WAITS, "log.long_waits", DEV, 0, "an untimed wait still blocked after 5 s")                                    \
-    B(LOG_QUEUES, "log.queues", DEV, 0, "message queue sends and receives")                                                   \
-    S(MUTEX_WATCH, "mutex.watch", DEV, "", "<hex>: that mutex's locks and unlocks")                                           \
-    S(WAIT_WHO, "wait.who", DEV, "", "a thread name: who wakes its waits")                                                    \
-    S(WAIT_WHO_LR, "wait.who_lr", DEV, "", "<hex>: only waits from that caller")                                              \
-    B(KEEP_FREED_PAGES, "mem.keep_freed", DEV, 0, "freed guest pages are kept, not released")                                 \
-    B(ZERO_ALL_PAGES, "mem.zero_all", DEV, 0, "every page given to the guest zeroed")                                         \
     B(FIXED_ADDRESSES, "mem.fixed", DEV, 1, "the same addresses each run: no address randomization (Linux: the process executes itself again once) and the guest's memory at fixed addresses") \
-    S(PRESENT_TRACE, "present_trace", DEV, "", "a CSV file: each present's times")                                            \
     E(PACING, "pacing", DEV, 0, "on|off|settled", "frames held to the display's rate; off: presented as fast as they come; settled: held only while the scene is not settled (Link not in play, a load, texture, shader, file or resource work)") \
     I(STOP_AT, "stop_at", DEV, 0, 0, 1000000000, "a present: the game stops before the frame after it, logs it, and waits for the run to end it (the last present a test's verdict needs)") \
     I(STOP_ANCHOR, "stop_anchor", DEV, 0, 0, 1000000000, "with stop_at: not before this many presents after the shots' anchor (shots_from: Link first in play, or the scenario's anchor)") \
     I(STOP_SCENARIO, "stop_scenario", DEV, 0, 0, 1000000000, "with stop_at: not before this many presents after the scenario's end") \
-    B(NO_SDL, "no_sdl", DEV, 0, "no SDL controllers")                                                                         \
     /* ---- the NVN layer's diagnostics */                                                                                    \
     B(NVN_LOG_OBJECTS, "nvn.log_objects", DEV, 0, "every NVN object made")                                                    \
     B(NVN_LOG_POOLS, "nvn.log_pools", DEV, 0, "who makes each memory pool")                                                   \
@@ -145,7 +102,6 @@ extern "C" {
     B(DBG_LOGLISTS, "debug.loglists", DEV, 0, "the renderer's lists")                                                         \
     B(DBG_LOGCOMPUTE, "debug.logcompute", DEV, 0, "the renderer's dispatches")                                                \
     B(DBG_LOGNVN, "debug.lognvn", DEV, 0, "the NVN layer's blocks")                                                           \
-    B(DBG_LOGVI, "debug.logvi", DEV, 0, "the display's pacing")                                                               \
     B(DBG_VALIDATION, "debug.validation", DEV, 0, "the Khronos validation layer, with synchronization validation")            \
     S(DBG_STRICT, "debug.strict", DEV, "", "any validation message ends the run (a value: only that reason)")                 \
     B(DBG_STRICTALL, "debug.strictall", DEV, 0, "with debug.strict: every reason's first messages, no stop")                 \
@@ -208,14 +164,10 @@ extern "C" {
     S(DBG_WORKERS, "debug.workers", DEV, "", "the renderer's worker threads")                                                 \
     S(DBG_ASSETCHECK, "debug.assetcheck", DEV, "", "prepared textures compared with the game's")                              \
     B(DBG_ASSETDUMP, "debug.assetdump", DEV, 0, "prepared textures dumped")                                                   \
-    B(DBG_NOASSETS, "debug.noassets", DEV, 0, "the texture store not used")                                                   \
     B(DBG_TEXWATCH, "debug.texwatch", DEV, 0, "CPU writes into texture storage")                                              \
     B(DBG_IMAGE_REFS, "debug.image_refs", DEV, 0, "each texture's image compared with the one its key finds")                 \
-    S(DBG_MEMFIND, "debug.memfind", DEV, "", "<values>[@<present>]: where in guest memory those values are")                  \
-    S(DBG_GUESTLOG, "debug.guestlog", DEV, "", "<expr>[:<bytes>],...: guest memory logged at debug.dump's present ([a] reads a pointer, @g the guest address of NVN GPU address g)") \
     S(DBG_WATCH, "debug.watch", DEV, "", "<expr>[:<bytes>],...: guest writes that change those bytes, with the writer (guestlog's expressions)") \
     S(DBG_RESIZE, "debug.resize", DEV, "", "<w>x<h>@<present>[+...]: the window resized then")                                \
-    B(DBG_SJ, "debug.sj", DEV, 0, "setjmp and longjmp logged")                                                                \
     E(DBG_RAND, "debug.rand", DEV, 0, "game|actor", "OoT, test-only: the global sead::Random: the game's; actor: each actor's update draws from its own (games/oot/patches/rand_streams.c), and nn::vfx's set seeds come from the sets' names (ounce::StableVfxSetSeed)") \
     S(DBG_FREEZE_EXPOSURE, "debug.freeze_exposure", DEV, "", "OoT, test-only: <A>,<B>: the eye adaptation's two averages while the scenario's freeze holds them (1,1)") \
     B(DBG_HOLD_LOADS, "debug.hold_loads", DEV, 1, "test runs (stop_at, input.fixed_step): the next frame's game logic waits until the loader threads are idle, so a load takes the same presents on a busy PC") \
