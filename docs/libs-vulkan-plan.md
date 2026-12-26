@@ -84,7 +84,8 @@ tiles included, and nothing asks any more which texture lives at an address. No 
   uses it any more. Textures over one storage in one shape share an image, and so do prepared textures of one content.
 - **A terrain tile holds the images that the GPU wrote**, from its load until its memory is freed. Its normal map is drawn
   once, and the texture over it is made again after a save loads. A compaction moves the tile, never the image.
-- **A list's copy of a texture holds nothing**, and finds the image by its key. That is the key's only use beside sharing.
+- **A list's copy of a texture**, a load-time list's or a capture's, has a hold on the image of its own. No key finds an image
+  after the texture is made.
 
 Rules that come from the game's code:
 
@@ -117,8 +118,8 @@ Each goes when its object has it. Sizes and offsets stay: the data goes into byt
 
 | # | Table | Finds | Goes to |
 |---|---|---|---|
-| 1 | `by_serial`, `links` (`vk_assets.cpp`) | a texture's asset record, and the record for the object's next making | the texture's image; an argument of the making |
-| 2 | `by_key` for a storage address, `find_by_key` (`vk_image.cpp`) | the image over a storage in a shape | the texture; who makes a second texture over a storage names the first |
+| 1 | (done) `by_serial`, `links` (`vk_assets.cpp`) | a texture's asset record, and the record for the object's next making | the texture's image; an argument of the making (`vk::TextureContent`) |
+| 2 | `by_key` for a storage address (`vk_image.cpp`) | the image over a storage in a shape | the texture; who makes a second texture over a storage names the first |
 | 3 | `tile_places` (`vk_image.cpp`), `s_WrittenTiles` (`ounce_NvnTexels.cpp`) | a terrain tile by address; the tiles written | `tera::ResourceData` |
 | 4 | `Pool::caps` (`vk_image.cpp`) | the bytes of a render target's slot | the slot of `agl_DynamicTexturePlaces` |
 | 5 | `pools` (`vk_memory.cpp`) | a pool by address | `vk::MemoryPool` (212 bytes of it are free) |

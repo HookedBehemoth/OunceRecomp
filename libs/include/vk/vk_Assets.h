@@ -11,6 +11,7 @@ namespace vk {
 
 class Texture;
 class TextureView;
+struct Image;
 
 /// What a load does to a texture
 enum class AssetLoad : u32 {
@@ -21,9 +22,9 @@ enum class AssetLoad : u32 {
     MadeByGame,   ///< the game's code made its texels: they are not in the store, and UploadTexels brings them
 };
 
-/// The texture that a load initializes next, as its file describes it
+/// The texture that a load makes next, as its file describes it
 struct AssetKey {
-    const Texture* pTexture = nullptr;
+    const Texture* pRebound = nullptr;   ///< (Rebind) the texture as it was
     AssetLoad load = AssetLoad::File;
     std::string_view name;   ///< its name in the file (null: the data is not from a file)
     u32 format = 0;          ///< and its description there: an nn::gfx ImageFormat
@@ -42,8 +43,15 @@ struct AssetKey {
 
 /// The store's folder (index.bin, pack_NNN.bin), once
 void OpenAssets(const char* pFolder);
-void LoadAsset(const AssetKey& key);
-/// The pool of the game's texture heap: a texture there needs a load
+/// What a texture is made of, which its maker passes to vk::Texture::Initialize. None: the storage it lies in
+struct TextureContent {
+    u32 record = 0;              ///< the store's record (0: none), whose image all textures of one content share
+    Image* pImage = nullptr;     ///< another texture's image, which lives
+    bool isOwn = false;          ///< an image of its own, empty, wherever its storage lies
+    const char* pMiss = nullptr; ///< it is the store's, which has no record of it: why. Making it is fatal
+};
+TextureContent FindContent(const AssetKey& key);
+/// The pool of the game's texture heap: a texture there needs a content
 void SetAssetHeap(u64 begin, u64 end);
 
 /// Where the texels that the CPU brings are from

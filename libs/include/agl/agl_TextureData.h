@@ -493,12 +493,12 @@ GUEST_REPLACE() void InitializeFileTexture(nn::gfx::ResTexture& texture);
 
 // ---- the host's texture events (the back end) ----
 
-/// A texture's texels, for the back end to make its image of. Nothing is copied into the heap
-void OnTextureLoad(TextureDataUnit& data, const void* pTexels, bool madeByGame);
+/// A texture's texels: the content that the back end makes its image of. Nothing is copied into the heap
+vk::TextureContent OnTextureLoad(TextureDataUnit& data, const void* pTexels, bool madeByGame);
 /// After the texture's objects were made (the texels a game-made texture's back end copies now)
 void OnTextureInitialized(TextureDataUnit& data, const void* pTexels, bool madeByGame);
 /// A texture initialized again from a description with new content (a Replace's swap; not a move, whose image stays)
-void OnTextureRebind(TextureDataUnit& data, const TexData& description);
+vk::TextureContent OnTextureRebind(TextureDataUnit& data, const TexData& description);
 /// A texture's memory is elsewhere now: true when its image stays as it is, and only its object's place changes. (Without
 /// the texture store the image is the storage's: the object is ended and made again, as the game does)
 bool IsImageKeptByMove();
@@ -531,7 +531,7 @@ void PlaceMips(TexData& texture, const u8* const* ppFrom, u16 count, u64 block);
 /// The id released and the objects finalized; forget: the id and view forgotten too
 GUEST_REPLACE() void Unregister(TexData& texture, bool forget);
 /// texdata_rebind: the objects over a block of a pool, and the listeners told
-void Rebind(TextureDataUnit& data, u64 block, const TexData& description, TexturePoolContext& pool);
+void Rebind(TextureDataUnit& data, u64 block, const TexData& description, TexturePoolContext& pool, const vk::TextureContent& content);
 /// The objects of a texture with a new block (a Replace's) over it
 GUEST_REPLACE() void RebindMoved(TextureDataUnit& data, TexturePoolContext& pool);
 /// The memory is locked (being written)

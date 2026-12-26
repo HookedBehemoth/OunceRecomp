@@ -135,20 +135,9 @@ bool block_of(const Rec& r, uint32_t& bpb, uint32_t& bw, uint32_t& bh) {
     return true;
 }
 
-// ---- links: a texture object -> its load's record (armed by a load or a rebind, taken by the next initialization) ----
-struct Link {
-    uint32_t rec = 0;   // (+1; 0: a miss)
-    const char* why = nullptr;
-    bool armed = false;
-    uint64_t plain = 0;
-};
-std::atomic<uint64_t> plain_ids{0};
+// ---- the content of a load ----
 std::atomic<int64_t> st_cpu_made{0};   // (AssetLoad::MadeByGame: textures the game's code made)
 std::atomic<int64_t> st_plain{0};
-std::mutex links_mu;
-std::unordered_map<const void*, Link> links;
-std::shared_mutex serial_mu;
-std::unordered_map<uint64_t, AssetRef> by_serial;
 std::atomic<uint64_t> pool_lo{0}, pool_hi{0};
 
 // ---- counters ----
@@ -165,8 +154,8 @@ std::vector<ThreadStat*> all_stats;
 std::atomic<uint32_t> present_tid{0};
 std::atomic<int64_t> f_n[S_N]{}, f_bytes[S_N]{}, t_n[S_N]{}, t_bytes[S_N]{}, t_ns[S_N]{}, on_present[S_N]{};
 std::atomic<int64_t> st_loads{0}, st_inplace{0}, st_prepared{0}, st_miss_name{0}, st_miss_desc{0}, st_miss_place{0},
-    st_miss_nobntx{0}, st_miss_nostore{0}, st_rebinds{0}, st_rebind_nolink{0}, st_created{0}, st_unarmed{0}, st_link_desc{0},
-    st_unseen{0}, st_fills{0}, st_fill_bytes{0}, st_fill_zbytes{0}, st_fill_ns{0}, st_zstd_ns{0}, st_fill_uploads{0},
+    st_miss_nobntx{0}, st_miss_nostore{0}, st_rebinds{0}, st_rebind_nolink{0}, st_created{0},
+    st_fills{0}, st_fill_bytes{0}, st_fill_zbytes{0}, st_fill_ns{0}, st_zstd_ns{0}, st_fill_uploads{0},
     st_read_fail{0};
 std::atomic<int64_t> st_staging_max{0};
 std::atomic<int64_t> st_kept_taken{0}, st_kept_had{0};   // (TexelSource::KeptTile)
@@ -279,8 +268,8 @@ std::atomic<int64_t> st_ambiguous{0}, st_by_name{0};
 
 namespace {
 std::atomic<int64_t> st_rebind_rec{0}, st_rebind_same{0}, st_rebind_changed{0}, st_rebind_kept{0};
-/// A rebind whose resource is a file's BRTI with its data there: that record (the texture's data now), else the link as it was
-void rebind_load(const vk::AssetKey& k) {
+/// A rebind whose resource is a file's BRTI with its data there: that record (the texture's data now), else what it was
+vk::TextureContent rebind_load(const vk::AssetKey& k) {
     uint32_t found = 0;
     if (S.ok && k.name.data() && k.pData)
         for (uint32_t e = S.bucket[name_hash(k.name.data(), (uint32_t)k.name.size()) & (S.nbucket - 1)]; e && !found; e = S.next[e]) {
@@ -292,87 +281,67 @@ void rebind_load(const vk::AssetKey& k) {
             if (bntx_at((const uint8_t*)k.pData, r.doff, r.index, k.name.data(), (uint32_t)k.name.size())) found = e;
         }
     st_rebinds.fetch_add(1, std::memory_order_relaxed);
-    std::lock_guard lk(links_mu);
-    auto it = links.find(k.pTexture);
+    const Image* const was = k.pRebound->GetImage();
     if (found) {
         st_rebind_rec.fetch_add(1, std::memory_order_relaxed);
-        if (it != links.end() && it->second.rec == found) st_rebind_same.fetch_add(1, std::memory_order_relaxed);
-        else st_rebind_changed.fetch_add(1, std::memory_order_relaxed);
-        Link l;
-        l.rec = found, l.armed = true;
-        links[k.pTexture] = l;
-        return;
+        (was && was->asset == found ? st_rebind_same : st_rebind_changed).fetch_add(1, std::memory_order_relaxed);
+        return {.record = found};
     }
-    if (it == links.end()) return void(st_rebind_nolink.fetch_add(1, std::memory_order_relaxed));
+    if (!was) return st_rebind_nolink.fetch_add(1, std::memory_order_relaxed), vk::TextureContent{};
     st_rebind_kept.fetch_add(1, std::memory_order_relaxed);
-    it->second.armed = true;
+    return {.record = was->asset, .isOwn = was->no_data};
 }
 }  // namespace
 
 namespace {
 std::atomic<int64_t> st_same{0}, st_same_rec{0}, st_same_plain{0};
 /// A load with no data whose texels are another texture's (a UnifyTex alias; the host names its target, the head
-/// of its alias chain): that texture's link; its descriptor must agree
-void same_load(const vk::AssetKey& k) {
+/// of its alias chain): that texture's image; its descriptor must agree
+vk::TextureContent same_load(const vk::AssetKey& k) {
     st_same.fetch_add(1, std::memory_order_relaxed);
-    Link l;
-    l.armed = true;
-    std::lock_guard lk(links_mu);
-    auto it = links.find(k.pAliased);
-    const bool known = it != links.end();
+    Image* const im = k.pAliased->GetImage();
     const char* why = nullptr;
     char whyb[256];
-    if (!known) {
-        why = "no load of its target seen";
-    } else if (it->second.rec) {
-        const uint32_t rec = it->second.rec;
+    if (!im) {
+        why = "its target is not made";
+    } else if (im->asset) {
         Rec r;
-        rec_at(rec - 1, r);
-        if (r.nvn_format == k.format && r.w == k.width && r.h == k.height && r.layers == k.layers && r.mips == k.mips &&
-            r.isz == k.imageSize)
-            l.rec = rec;
-        else
+        rec_at(im->asset - 1, r);
+        if (r.nvn_format != k.format || r.w != k.width || r.h != k.height || r.layers != k.layers || r.mips != k.mips || r.isz != k.imageSize)
             std::snprintf(whyb, sizeof whyb, "its record has another descriptor ('%.*s', BNTX format %#x %ux%u x%u, %u mips, %u bytes)",
                           (int)r.name_len, (const char*)S.str + r.name_off, r.nvn_format, r.w, r.h, r.layers, r.mips, r.isz),
             why = whyb;
-    } else if (it->second.plain) {
-        l.plain = it->second.plain;
-    } else {
-        why = "its target has no record either";
+    } else if (!im->no_data) {
+        why = "its target was not loaded";
+    } else if (im->width != k.width || im->height != k.height || im->levels != k.mips) {
+        std::snprintf(whyb, sizeof whyb, "its target's image is another shape (%ux%u, %u mips)", im->width, im->height, im->levels), why = whyb;
     }
-    if (l.rec) st_same_rec.fetch_add(1, std::memory_order_relaxed), st_prepared.fetch_add(1, std::memory_order_relaxed);
-    else if (l.plain) st_same_plain.fetch_add(1, std::memory_order_relaxed);
-    else {
+    if (why)
         host::Fatal("'%.*s' (BNTX format %#x %ux%u x%u, %u mips, %u bytes) is loaded with no data over another texture's content, but %s",
                   (int)k.name.size(), k.name.data(), k.format, k.width, k.height, k.layers, k.mips, k.imageSize, why);
-    }
-    links[k.pTexture] = l;
+    (im->asset ? st_same_rec : st_same_plain).fetch_add(1, std::memory_order_relaxed);
+    if (im->asset) st_prepared.fetch_add(1, std::memory_order_relaxed);
+    return {.pImage = im};
 }
 }  // namespace
 
 }  // namespace vk
 
-void vk::LoadAsset(const AssetKey& k) {
+vk::TextureContent vk::FindContent(const AssetKey& k) {
     using namespace vk;
     if (k.load == AssetLoad::Rebind) return rebind_load(k);
     if (k.load == AssetLoad::Alias) return same_load(k);
-    if (k.load == AssetLoad::MadeByGame) {   // (a plain image, which UploadTexels fills)
-        Link l;
-        l.armed = true;
-        l.plain = plain_ids.fetch_add(1, std::memory_order_relaxed) + 1;
+    if (k.load == AssetLoad::MadeByGame) {   // (which UploadTexels fills)
         st_cpu_made.fetch_add(1, std::memory_order_relaxed);
-        std::lock_guard lk(links_mu);
-        links[k.pTexture] = l;
-        return;
+        return {.isOwn = true};
     }
     (k.load == AssetLoad::InPlace ? st_inplace : st_loads).fetch_add(1, std::memory_order_relaxed);
-    Link l;
-    l.armed = true;
+    TextureContent l;
     if (!S.ok) {
-        l.why = "no prepared store";
+        l.pMiss = "no prepared store";
         st_miss_nostore.fetch_add(1, std::memory_order_relaxed);
     } else if (!k.name.data()) {
-        l.why = "its data is not from a BNTX";
+        l.pMiss = "its data is not from a BNTX";
         st_miss_nobntx.fetch_add(1, std::memory_order_relaxed);
         name_once("a texture load whose data is not from a BNTX: format %#x %ux%u x%u, %u mips, %u bytes: no image",
                   k.format, k.width, k.height, k.layers, k.mips, k.imageSize);
@@ -394,37 +363,36 @@ void vk::LoadAsset(const AssetKey& k) {
             if (!nodata && (k.dataOffset ? r.index != k.index || r.doff != k.dataOffset
                                            : !bntx_at((const uint8_t*)k.pData, r.doff, r.index, k.name.data(), (uint32_t)k.name.size())))
                 continue;
-            if (!l.rec) {
-                l.rec = e, hash = r.hash;
+            if (!l.record) {
+                l.record = e, hash = r.hash;
             } else if (r.hash != hash) {   // (two contents match: a load with data takes the first; one without none)
                 st_ambiguous.fetch_add(1, std::memory_order_relaxed);
                 name_once("'%.*s': records of two contents match its load%s", (int)k.name.size(), k.name.data(),
                           nodata ? " (it has no data): no image" : ": the first taken");
-                if (nodata) l.rec = 0, why = 4;
+                if (nodata) l.record = 0, why = 4;
                 break;
             }
         }
-        if (l.rec && !k.dataOffset && !k.pData) st_by_name.fetch_add(1, std::memory_order_relaxed);
-        if (l.rec) {
+        if (l.record && !k.dataOffset && !k.pData) st_by_name.fetch_add(1, std::memory_order_relaxed);
+        if (l.record) {
             st_prepared.fetch_add(1, std::memory_order_relaxed);
         } else if (!k.dataOffset && !k.pData && why == 1) {
             // (no data at its load and no BNTX of its name: not an asset; written by the GPU (copies, rendering), so a plain
             // image, kept across its moves; counted and named)
-            l.plain = plain_ids.fetch_add(1, std::memory_order_relaxed) + 1;
+            l.isOwn = true;
             st_plain.fetch_add(1, std::memory_order_relaxed);
             name_once("'%.*s' (BNTX format %#x %ux%u x%u, %u mips): loaded with no data and in no BNTX: a plain image", (int)k.name.size(),
                       k.name.data(), k.format, k.width, k.height, k.layers, k.mips);
         } else {
-            l.why = why == 1 ? "no record of its name" : why == 2 ? "no record of its descriptor"
+            l.pMiss = why == 1 ? "no record of its name" : why == 2 ? "no record of its descriptor"
                   : why == 3 ? "no record of its place in its file" : "no data and records of two contents";
             (why == 1 ? st_miss_name : why == 2 ? st_miss_desc : st_miss_place).fetch_add(1, std::memory_order_relaxed);
             name_once("'%.*s' (BNTX format %#x %ux%u x%u, %u mips, #%d at %#x in its BNTX, %s): %s: no image", (int)k.name.size(),
                       k.name.data(), k.format, k.width, k.height, k.layers, k.mips, k.dataOffset ? (int)k.index : -1, k.dataOffset,
-                      k.load == AssetLoad::InPlace ? "in place" : "loaded", l.why);
+                      k.load == AssetLoad::InPlace ? "in place" : "loaded", l.pMiss);
         }
     }
-    std::lock_guard lk(links_mu);
-    links[k.pTexture] = l;
+    return l;
 }
 
 void vk::SetAssetHeap(u64 lo, u64 hi) {
@@ -448,66 +416,28 @@ void vk::UploadTexels(TexelSource source, const Texture& texture, u32 level, u32
 namespace vk {
 
 // ---- the image side ----
-bool assets_created(const vk::Texture* t, AssetRef& a) {
-    if (!t || !t->GetSerial()) return false;
-    Link l;
-    bool found = false;
-    {
-        std::lock_guard lk(links_mu);
-        auto it = links.find((const void*)t);
-        if (it != links.end()) {
-            found = true;
-            if (!it->second.armed) st_unarmed.fetch_add(1, std::memory_order_relaxed);
-            it->second.armed = false;
-            l = it->second;
-        }
-    }
-    if (!found) {
+void assets_check(const vk::Texture& t, const vk::TextureContent& content, const char* maker) {
+    const auto miss = [&](const char* why) {
+        host::Fatal("the store has no record of a texture that the game loaded: %#llx %ux%ux%u NVN format %#x, made by %s: %s", (unsigned long long)t.GetGpuAddress(),
+                    t.GetShape().width, t.GetShape().height, t.GetShape().depth, (int)t.GetFormat(), maker, why);
+    };
+    if (content.pMiss) miss(content.pMiss);
+    if (!content.record && !content.pImage && !content.isOwn) {
         const uint64_t hi = pool_hi.load(std::memory_order_acquire);
-        if (!hi || t->GetGpuAddress() < pool_lo.load(std::memory_order_relaxed) || t->GetGpuAddress() >= hi) return false;
-        l.why = "in the asset heap with no load seen";
-        st_unseen.fetch_add(1, std::memory_order_relaxed);
-        name_once("a texture in the asset heap with no load seen: NVN format %#x %ux%ux%u, %u levels, at %#llx: no image",
-                  (int)t->GetFormat(), t->GetShape().width, t->GetShape().height, t->GetShape().depth, t->GetShape().levels, (unsigned long long)t->GetGpuAddress());
+        if (hi && t.GetGpuAddress() >= pool_lo.load(std::memory_order_relaxed) && t.GetGpuAddress() < hi) miss("in the asset heap with no load seen");
+        return;
     }
     st_created.fetch_add(1, std::memory_order_relaxed);
-    a.rec = l.rec, a.why = l.why, a.plain = l.plain;
-    if (a.rec) {
-        Rec r;
-        rec_at(a.rec - 1, r);
-        const uint32_t layers = t->GetTarget() == nvn::TextureTarget::Target2dArray || t->GetTarget() == nvn::TextureTarget::TargetCubemapArray ? t->GetShape().depth
-                              : t->GetTarget() == nvn::TextureTarget::TargetCubemap ? 6 : 1;
-        if (t->GetShape().width != r.w || t->GetShape().height != r.h || std::max(1u, t->GetShape().levels) != r.mips || layers != r.layers || t->GetStorageSize() != r.isz) {
-            st_link_desc.fetch_add(1, std::memory_order_relaxed);
-            name_once("'%.*s': the texture initialized (%ux%u x%u, %u levels, %llu bytes) is not its record's (%ux%u x%u, %u, %u): "
-                      "no image", (int)r.name_len, (const char*)S.str + r.name_off, t->GetShape().width, t->GetShape().height, layers,
-                      t->GetShape().levels, (unsigned long long)t->GetStorageSize(), r.w, r.h, r.layers, r.mips, r.isz);
-            a.rec = 0, a.why = "initialized with another descriptor than its record's";
-        }
-    }
-    std::unique_lock lk(serial_mu);
-    by_serial[t->GetSerial()] = a;
-    return true;
-}
-
-bool assets_of(const vk::Texture* t, AssetRef& a) {
-    if (!t || !t->GetSerial()) return false;
-    std::shared_lock lk(serial_mu);
-    if (by_serial.empty()) return false;
-    auto it = by_serial.find(t->GetSerial());
-    if (it == by_serial.end()) return false;
-    a = it->second;
-    return true;
-}
-
-void assets_released(const vk::Texture* t) {
-    if (!t || !t->GetSerial()) return;
-    {   // (an object made at that address later is another texture; one whose next initialization is announced keeps its link)
-        std::lock_guard lk(links_mu);
-        if (auto it = links.find(t); it != links.end() && !it->second.armed) links.erase(it);
-    }
-    std::unique_lock lk(serial_mu);
-    by_serial.erase(t->GetSerial());
+    if (!content.record) return;
+    Rec r;
+    rec_at(content.record - 1, r);
+    const uint32_t layers = t.GetTarget() == nvn::TextureTarget::Target2dArray || t.GetTarget() == nvn::TextureTarget::TargetCubemapArray ? t.GetShape().depth
+                          : t.GetTarget() == nvn::TextureTarget::TargetCubemap ? 6 : 1;
+    if (t.GetShape().width == r.w && t.GetShape().height == r.h && std::max(1u, t.GetShape().levels) == r.mips && layers == r.layers && t.GetStorageSize() == r.isz) return;
+    char why[320];
+    std::snprintf(why, sizeof why, "it is initialized as x%u, %u levels, %llu bytes, its record '%.*s' is %ux%u x%u, %u, %u", layers, t.GetShape().levels,
+                  (unsigned long long)t.GetStorageSize(), (int)r.name_len, (const char*)S.str + r.name_off, r.w, r.h, r.layers, r.mips, r.isz);
+    miss(why);
 }
 
 bool assets_desc(uint32_t rec, AssetDesc& d) {

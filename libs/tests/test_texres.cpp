@@ -126,9 +126,12 @@ void CopyMovedBytes(u64 to, u64 from, u64 size) { std::memmove(reinterpret_cast<
 const void* GetReplaceThreadFunction() { return nullptr; }
 const void* GetRetryThreadFunction() { return nullptr; }
 u64 GetPoolPageSize() { return 0x1000; }
-void OnTextureLoad(TextureDataUnit&, const void*, bool) {}
+vk::TextureContent OnTextureLoad(TextureDataUnit&, const void*, bool) { return {}; }
 void OnTextureInitialized(TextureDataUnit&, const void*, bool) {}
-void OnTextureRebind(TextureDataUnit&, const TexData&) { ++g_Rebinds; }
+vk::TextureContent OnTextureRebind(TextureDataUnit&, const TexData&) {
+    ++g_Rebinds;
+    return {};
+}
 bool IsImageKeptByMove() {
     ++g_Moves;
     return g_IsImageKept;

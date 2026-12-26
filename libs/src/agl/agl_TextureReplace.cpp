@@ -147,11 +147,11 @@ bool TextureDataMgr::PutRequestsInPlace() {
         }
         if (detail::IsLocked(data.memory)) continue;
         // (the host's: the new content, before the texture's objects end and are made again over it) DEVIATION(texture-host-events)
-        OnTextureRebind(data, *request.pDescription);
+        const vk::TextureContent content = OnTextureRebind(data, *request.pDescription);
         detail::Unregister(data.texture, false);
         data.Clear(TextureDataUnit::Flag::Registered);
         TakeDescription(data, *request.pDescription);
-        detail::Rebind(data, request.pTexels, *request.pDescription, request.pool);
+        detail::Rebind(data, request.pTexels, *request.pDescription, request.pool, content);
         replaceRequests.erase(&request);
         replacing.pushBack(&request);
         request.frames = ReplaceFrames;

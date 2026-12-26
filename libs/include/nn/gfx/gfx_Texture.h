@@ -86,6 +86,8 @@ public:
     /// (The size goes only to a sparse texture's set-up, f_812c5950, which does nothing.)
     GUEST_REPLACE() void Initialize(const Device* pDevice, const TextureInfoData& info,
                                                           const MemoryPool* pPool, s64 offset, u64 size);
+    /// ... of a content that is not its memory's
+    void Initialize(const Device* pDevice, const TextureInfoData& info, const MemoryPool* pPool, s64 offset, const vk::TextureContent& content);
     /// The texture ended, the object no longer initialized (nn::gfx::Texture::Finalize; the device is not read)
     GUEST_REPLACE() void Finalize(const Device* pDevice);
     bool IsInitialized() const { return m_State != 0; }

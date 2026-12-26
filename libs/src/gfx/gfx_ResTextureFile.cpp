@@ -27,8 +27,10 @@ void ResTextureFile::Finalize() {
     container.pCurrentMemoryPool = nullptr;
 }
 
-void ResTexture::Initialize(const Device* pDevice) {
-    pTexture->Initialize(pDevice, info, pContainer->pCurrentMemoryPool, GetMemoryPoolOffset(), imageSize);
+void ResTexture::Initialize(const Device* pDevice) { Initialize(pDevice, {}); }
+
+void ResTexture::Initialize(const Device* pDevice, const vk::TextureContent& content) {
+    pTexture->Initialize(pDevice, info, pContainer->pCurrentMemoryPool, GetMemoryPoolOffset(), content);
     TextureViewInfoData viewInfo = TextureViewInfoData::MakeDefault();
     viewInfo.dimension = imageDimension;
     viewInfo.format = info.format;
@@ -46,9 +48,9 @@ void ResTexture::Finalize(const Device* pDevice) {
 
 void ResTextureFile::InitializeTexture(s32 index, const Device* pDevice) {
     ResTexture& texture = *GetResTexture(index);
-    OnFileTextureInitialize(texture);   // DEVIATION(texture-host-events)
+    const vk::TextureContent content = OnFileTextureInitialize(texture);   // DEVIATION(texture-host-events)
     OUNCE_DEVIATION(texture-host-events);
-    texture.Initialize(pDevice);
+    texture.Initialize(pDevice, content);
 }
 
 }  // namespace nn::gfx

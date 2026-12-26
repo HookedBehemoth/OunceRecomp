@@ -140,7 +140,7 @@ struct ListState {
     std::vector<uint8_t> pkt; // (the packet: per op {op, size} then the payload, 8-byte aligned; callees in place)
     uint32_t pkt_ops = 0;
     std::vector<ProgramRef> programs;   // (what its packet or its capture's records name)
-    std::deque<vk::Texture> textures;   // (those its packet names, each with a hold on its image)
+    std::deque<vk::Texture> textures;   // (those its packet or its capture names, each with a hold on its image)
     const vk::Texture* hold(const vk::Texture& t) {
         if (t.GetImage()) image_hold(t.GetImage());
         return &textures.emplace_back(t);

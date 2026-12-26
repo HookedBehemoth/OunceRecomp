@@ -5,6 +5,7 @@
 
 #include "host/host_Log.h"
 #include "nn/gfx/gfx_Enum.h"
+#include "vk_Assets.h"
 #include "vk_MemoryPool.h"
 
 namespace vk {
@@ -71,6 +72,10 @@ void Texture::Place(const MemoryPool* pPool, s64 offset) {
 }
 
 void Texture::Initialize(const nn::gfx::TextureDesc& desc, const MemoryPool* pPool, s64 offset, const char* pMaker) {
+    Initialize(desc, pPool, offset, pMaker, {});
+}
+
+void Texture::Initialize(const nn::gfx::TextureDesc& desc, const MemoryPool* pPool, s64 offset, const char* pMaker, const TextureContent& content) {
     if (!IsAllowed()) return;
     Finalize();
     *this = {};
@@ -79,7 +84,7 @@ void Texture::Initialize(const nn::gfx::TextureDesc& desc, const MemoryPool* pPo
     Place(pPool, offset);
     m_Magic = kMagic;
     m_Serial = s_Serial.fetch_add(1, std::memory_order_relaxed) + 1;
-    m_pImage = TextureMade(*this, pMaker);
+    m_pImage = TextureMade(*this, pMaker, content);
 }
 
 void Texture::Move(const MemoryPool* pPool, s64 offset) {
@@ -98,7 +103,6 @@ void Texture::Finalize() {
 Texture Texture::MakeKeptCopy() const {
     Texture copy = *this;
     copy.m_Magic = kKeptMagic;
-    copy.m_pImage = nullptr;
     return copy;
 }
 

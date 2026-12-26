@@ -307,10 +307,8 @@ void set_rt(List* l, int n_in, const vk::Texture* const* colors, const vk::Textu
         const uint32_t level = v ? v->GetFirstLevel() : 0, layer = v ? v->GetFirstLayer() : 0;
         out.view = im ? image_attachment_view(im, image_view_format(t, v), level, layer, &out.format) : VK_NULL_HANDLE;
         if (!out.view) {
-            char what[256];
-            image_key_describe(t, what, sizeof what);
-            host::Fatal("a render target has no image: texture %#llx %ux%u NVN format %#x, level %u, layer %u; %s", (unsigned long long)t->GetGpuAddress(),
-                      t->GetShape().width, t->GetShape().height, (int)t->GetFormat(), level, layer, what);
+            host::Fatal("a render target has no image: texture %#llx %ux%u NVN format %#x, level %u, layer %u; serial %llu, %s", (unsigned long long)t->GetGpuAddress(),
+                      t->GetShape().width, t->GetShape().height, (int)t->GetFormat(), level, layer, (unsigned long long)t->GetSerial(), im ? "no view of it" : "none was made");
         }
         out.im = im, out.level = level, out.layer = layer, out.aspect = im->aspect;
         if (!any) p.samples = im->samples;

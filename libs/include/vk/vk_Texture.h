@@ -16,6 +16,7 @@ struct Image;   // (the renderer's: libs/src/vk/vk_image.h)
 namespace vk {
 
 class MemoryPool;
+struct TextureContent;   // (vk_Assets.h)
 
 /// The description as a texture keeps it. Fatal for the stencil of a depth texture, and for no swizzle
 TextureShape MakeShape(const nn::gfx::TextureDesc& desc);
@@ -39,6 +40,8 @@ public:
     /// One that the object still holds ends first. The maker is named in the log and in errors: a string that stays. Fatal in a
     /// pool that has ended, and for the stencil of a depth texture
     void Initialize(const nn::gfx::TextureDesc& desc, const MemoryPool* pPool, s64 offset, const char* pMaker);
+    /// ... of a content that is not the storage's
+    void Initialize(const nn::gfx::TextureDesc& desc, const MemoryPool* pPool, s64 offset, const char* pMaker, const TextureContent& content);
     /// The same texture in other storage: its serial and its image stay, and so do the views and the descriptors of it. Fatal
     /// for no texture
     void Move(const MemoryPool* pPool, s64 offset);
@@ -72,7 +75,7 @@ public:
     /// has no image of its own
     vk::Image* GetImage() const { return m_pImage; }
 
-    /// The object as a display-list capture keeps it, which holds no image and is no texture to end or to move
+    /// The object as a display-list capture keeps it, whose list holds the image: no texture to end or to move
     Texture MakeKeptCopy() const;
     bool IsKeptCopy() const { return m_Magic == kKeptMagic; }
 
@@ -107,7 +110,7 @@ struct TextureLayoutAssert {
 /// What vk::Texture tells of a texture: it is made (for its maker, a string that stays), its storage has moved with its image
 /// the same, or it ends. The record is read before the call returns.
 /// A texture that is made gets its image with one count, which its end gives back (null: it has none)
-vk::Image* TextureMade(const Texture& texture, const char* pMaker);
+vk::Image* TextureMade(const Texture& texture, const char* pMaker, const TextureContent& content);
 void TextureEnded(const Texture& texture);
 /// agl let go of the texture into its cache (registered still, its texels kept), or took it back: counted, nothing goes
 void TextureCached(const Texture& texture, bool isCached);

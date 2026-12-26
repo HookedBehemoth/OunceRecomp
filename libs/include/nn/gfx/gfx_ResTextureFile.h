@@ -6,6 +6,7 @@
 #include "nn/gfx/gfx_Texture.h"
 #include "nn/util/util_BinaryFormat.h"
 #include "nn/util/util_ResDic.h"
+#include "vk/vk_Assets.h"
 
 namespace nn::gfx {
 
@@ -53,6 +54,7 @@ struct ResTexture {
     }
     /// The texture and the view of all its levels and layers, over the container's current pool
     void Initialize(const Device* pDevice);
+    void Initialize(const Device* pDevice, const vk::TextureContent& content);
     void Finalize(const Device* pDevice);
 };
 static_assert(NN_OFFSETOF(ResTexture, info) == 0x10);
@@ -92,7 +94,7 @@ struct ResTextureFile {
 static_assert(NN_OFFSETOF(ResTextureFile, container) == 0x20);
 static_assert(sizeof(ResTextureFile) == 0x58);
 
-/// Before a file's texture is made: the host's image of it is its record in the prepared store
-void OnFileTextureInitialize(const ResTexture& texture);
+/// Before a file's texture is made: its content for the host, its record in the prepared store
+vk::TextureContent OnFileTextureInitialize(const ResTexture& texture);
 
 }  // namespace nn::gfx

@@ -161,9 +161,9 @@ void FinalizeTexture(nn::gfx::Texture& texture) {
 const nn::gfx::Device* GetDevice() { return static_cast<const nn::gfx::Device*>(GetRenderManager().pDevice); }
 
 /// The texture's objects over its memory, registered by its name
-void InitializeObjects(TexData& texture) {
+void InitializeObjects(TexData& texture, const vk::TextureContent& content) {
     texture.GetView().SetUserPtr(&texture);
-    texture.Initialize(GetDevice());
+    texture.Initialize(GetDevice(), content);
     const nn::gfx::TextureView& view = *texture.pView;
     const s32 id = RegisterTexture(GetRenderManager(), view.GetNvnTexture(), view.GetNativeView(), texture.pName->text);
     if (id == -1) texture.Finalize(GetDevice());
@@ -192,19 +192,19 @@ void SetRegistered(TextureDataUnit& data) {
 
 /// texdata_copy_texels: the texels to the back end, then the texture's objects
 void LoadTexels(TextureDataUnit& data, const void* pSource, bool madeByGame) {
-    OnTextureLoad(data, pSource, madeByGame);   // DEVIATION(texture-texels-host-store)
-    InitializeObjects(data.texture);
+    const vk::TextureContent content = OnTextureLoad(data, pSource, madeByGame);   // DEVIATION(texture-texels-host-store)
+    InitializeObjects(data.texture, content);
     SetRegistered(data);
     OnTextureInitialized(data, pSource, madeByGame);   // DEVIATION(texture-host-events)
 }
 
 /// texdata_rebind: the texture's objects over a block of a pool (its mips' pointers from the description), and its
 /// listeners told
-void Rebind(TextureDataUnit& data, u64 block, const TexData& description, TexturePoolContext& pool) {
+void Rebind(TextureDataUnit& data, u64 block, const TexData& description, TexturePoolContext& pool, const vk::TextureContent& content) {
     PlaceMips(data.texture, description.ppMips, description.info.mipCount, block);
     PlaceContainer(data.texture, block, pool);
     if (!data.Has(TextureDataUnit::Flag::Registered)) {
-        InitializeObjects(data.texture);
+        InitializeObjects(data.texture, content);
         SetRegistered(data);
     } else {
         // the same object and id over the new memory
@@ -324,9 +324,9 @@ TextureFormat ToTextureFormat(u32 imageFormat) {
 }
 
 void InitializeFileTexture(nn::gfx::ResTexture& texture) {
-    nn::gfx::OnFileTextureInitialize(texture);   // DEVIATION(texture-host-events)
+    const vk::TextureContent content = nn::gfx::OnFileTextureInitialize(texture);   // DEVIATION(texture-host-events)
     OUNCE_DEVIATION(texture-host-events);
-    InitializeObjects(texture);
+    InitializeObjects(texture, content);
 }
 
 bool detail::IsLocked(const TextureMemory& memory) {
@@ -975,7 +975,7 @@ bool TextureDataMgr::Update() {
 bool TextureDataMgr::ApplyMoves() { return false; }   // DEVIATION(texture-heap-range)
 
 void detail::RebindMoved(TextureDataUnit& data, TexturePoolContext& pool) {
-    Rebind(data, data.memory.GetAddress(), data.texture, pool);
+    Rebind(data, data.memory.GetAddress(), data.texture, pool, {});   // (its object is made: it moves)
 }
 
 }  // namespace agl

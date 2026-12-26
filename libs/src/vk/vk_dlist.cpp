@@ -167,29 +167,30 @@ void note_issuer(DlCap& c) {
     append(c, DL_ISSUER, &id, sizeof id);
 }
 
-void tex(DlCap& c, uint32_t slot, const vk::Texture* t) {
+void tex(List* l, uint32_t slot, const vk::Texture* t) {
     if (!t) return;
     DlTex r{};
-    r.slot = slot, r.t = t->MakeKeptCopy();   // (its image is found when the file is shown)
-    append(c, DL_TEX, &r, sizeof r);
+    r.slot = slot, r.t = t->MakeKeptCopy();
+    l->hold(*t);   // (its image, as long as the capture)
+    append(*l->dl, DL_TEX, &r, sizeof r);
 }
 /// The texture objects a command names, as records before it (the objects are the game's, changed later)
-void note_textures(DlCap& c, uint32_t kind, const uint8_t* p) {
+void note_textures(List* l, uint32_t kind, const uint8_t* p) {
     switch (kind) {
     case CMD_SET_RENDER_TARGETS: {
         const auto r = pkt_get<PSetRT>(p);
-        for (int i = 0; i < r.n && i < 8; i++) tex(c, (uint32_t)i, r.color[i]);
-        tex(c, 8, r.depth);
+        for (int i = 0; i < r.n && i < 8; i++) tex(l, (uint32_t)i, r.color[i]);
+        tex(l, 8, r.depth);
         break;
     }
     case CMD_COPY_BUFFER_TO_TEXTURE:
-    case CMD_COPY_TEXTURE_TO_BUFFER: tex(c, 0, pkt_get<PCopyBT>(p).tex); break;
+    case CMD_COPY_TEXTURE_TO_BUFFER: tex(l, 0, pkt_get<PCopyBT>(p).tex); break;
     case CMD_COPY_TEXTURE_TO_TEXTURE: {
         const auto r = pkt_get<PCopyTT>(p);
-        tex(c, 0, r.src), tex(c, 1, r.dst);
+        tex(l, 0, r.src), tex(l, 1, r.dst);
         break;
     }
-    case CMD_CLEAR_TEXTURE: tex(c, 0, pkt_get<PClearTex>(p).tex); break;
+    case CMD_CLEAR_TEXTURE: tex(l, 0, pkt_get<PClearTex>(p).tex); break;
     default: break;
     }
 }
@@ -537,7 +538,7 @@ void dlist_put(List* l, uint32_t kind, const void* rec, size_t n, const void* ex
     DlCap* c = l->dl;
     if (!c) return;
     note_issuer(*c);
-    note_textures(*c, kind, static_cast<const uint8_t*>(rec));
+    note_textures(l, kind, static_cast<const uint8_t*>(rec));
     c->cur = (uint32_t)c->buf.size();
     append(*c, kind, rec, n, extra, extra_n);
 }
@@ -558,7 +559,7 @@ void dlist_packet(List* l, const List* packet) {
         std::memcpy(&h, data + at, sizeof h);
         const size_t step = sizeof h + ((h.size + 7) & ~(size_t)7);
         if (at + step > size) break;
-        note_textures(*c, h.kind, data + at + sizeof h);
+        note_textures(l, h.kind, data + at + sizeof h);
         c->pkt_at.push_back((uint32_t)c->buf.size());
         append(*c, h.kind, data + at + sizeof h, h.size);
         at += step;

@@ -126,7 +126,6 @@ std::atomic<int64_t> st_made{0}, st_destroyed{0},
     st_buffer_tex{0}, st_texels{0}, st_bytes{0},
     st_made_total{0}, st_asset_images{0}, st_asset_bytes{0}, st_asset_shared{0}, st_asset_fill_waits{0};
 
-enum { K_NONE, K_PLAIN, K_ASSET, K_ASSET_MISS, K_LINKED_PLAIN };
 constexpr uint32_t kAssetClass = 0x80000u;
 /// The key of an asset texture's image: its record's content and descriptor, so every texture of that content
 /// (moved by compaction, or the same texture in another file) has the one image
@@ -139,22 +138,9 @@ void asset_key(const AssetDesc& d, Key& k) {
     k.cls = kAssetClass;
 }
 
-/// The table's key of an NVN texture: K_NONE a buffer texture or no storage; K_ASSET an
-/// asset texture (d: its record's image); K_ASSET_MISS an asset texture with no record
-int key_of(const vk::Texture* t, Key& k, FormatInfo& fi, int& bw, int& bh, int& bpb, AssetRef* ar = nullptr, AssetDesc* ad = nullptr) {
-    if (!t || !t->GetGpuAddress() || t->GetTarget() == nvn::TextureTarget::TargetBuffer) return K_NONE;
-    AssetRef a;
-    const bool linked = assets_of(t, a);
-    if (linked && !a.plain) {
-        if (ar) *ar = a;
-        AssetDesc d;
-        if (!a.rec || !assets_desc(a.rec, d)) return K_ASSET_MISS;
-        asset_key(d, k);
-        fi = FormatInfo{d.format, (int)d.bw, (int)d.bh};
-        bw = (int)d.bw, bh = (int)d.bh, bpb = (int)d.bpb;
-        if (ad) *ad = d;
-        return K_ASSET;
-    }
+/// The key of a texture's storage in its shape; false: a buffer texture or no storage
+bool key_of(const vk::Texture* t, Key& k, FormatInfo& fi, int& bw, int& bh, int& bpb) {
+    if (!t->GetGpuAddress() || t->GetTarget() == nvn::TextureTarget::TargetBuffer) return false;
     fi = vk_format(t->GetFormat());
     bw = 1, bh = 1;
     bpb = nvn_block_size(t->GetFormat(), &bw, &bh);
@@ -174,12 +160,7 @@ int key_of(const vk::Texture* t, Key& k, FormatInfo& fi, int& bw, int& bh, int& 
     k.cls = is_depth_format(fi.format) ? 0x10000u | (uint32_t)fi.format
           : is_bc(fi.format) ? 0x20000u | (uint32_t)linear_twin(fi.format)
                              : 0x40000u | (uint32_t)bpb;
-    if (linked) {   // (A-rt: a texture loaded with no data: its own image wherever its storage moves)
-        k.gpu = 0xC000000000000000ull | a.plain;
-        if (ar) *ar = a;
-        return K_LINKED_PLAIN;
-    }
-    return K_PLAIN;
+    return true;
 }
 
 /// (images_mu held) A texture over a tile's memory has its place in it for its key
@@ -418,26 +399,30 @@ Image* make_asset(const vk::Texture* t, const Key& k, const AssetDesc& d, uint32
     return enter(std::move(x), k, nullptr);
 }
 
-/// Finds or makes t's image (images_mu held exclusively)
-Image* get(const vk::Texture* t) {
+/// Finds or makes the image of t, which is made of the content (images_mu held exclusively)
+Image* get(const vk::Texture* t, const vk::TextureContent& content) {
+    if (content.pImage) return content.pImage;
     Key k;
+    if (content.record) {
+        AssetDesc d;
+        if (!assets_desc(content.record, d)) no_image(Source(*t), "its record cannot be read");
+        asset_key(d, k);
+        if (const auto it = by_key.find(k); it != by_key.end()) return st_asset_shared.fetch_add(1, std::memory_order_relaxed), it->second;
+        return make_asset(t, k, d, content.record);
+    }
     FormatInfo fi;
     int bw, bh, bpb;
-    AssetRef a;
-    AssetDesc d;
-    const int kind = key_of(t, k, fi, bw, bh, bpb, &a, &d);
-    if (kind == K_NONE) return nullptr;
-    if (kind == K_ASSET_MISS) no_image(Source(*t), a.why ? a.why : "its record cannot be read");
-    TileMemory* const tile = kind == K_PLAIN ? tile_key(k) : nullptr;
-    auto it = by_key.find(k);
-    if (it != by_key.end()) {
-        if (kind == K_ASSET) st_asset_shared.fetch_add(1, std::memory_order_relaxed);
-        return it->second;
+    if (!key_of(t, k, fi, bw, bh, bpb)) return nullptr;
+    if (content.isOwn) {
+        static uint64_t ids = 0;   // (images_mu)
+        k.gpu = 0xC000000000000000ull | ++ids;
+        Image* const im = make(Source(*t), k, fi, bw, bh, bpb, nullptr);
+        im->no_data = true;
+        return im;
     }
-    if (kind == K_ASSET) return make_asset(t, k, d, a.rec);
-    Image* im = make(Source(*t), k, fi, bw, bh, bpb, tile);
-    if (kind == K_LINKED_PLAIN) im->no_data = true;
-    return im;
+    TileMemory* const tile = tile_key(k);
+    if (const auto it = by_key.find(k); it != by_key.end()) return it->second;
+    return make(Source(*t), k, fi, bw, bh, bpb, tile);
 }
 
 /// (images_mu held exclusively)
@@ -468,31 +453,14 @@ void destroy(Image* im) {
 
 }  // namespace
 
-namespace {
-Image* find_by_key(const vk::Texture* t) {   // (images_mu held)
-    Key k;
-    FormatInfo fi;
-    int bw, bh, bpb;
-    const int kind = key_of(t, k, fi, bw, bh, bpb);
-    if (kind == K_NONE || kind == K_ASSET_MISS) return nullptr;
-    if (kind == K_PLAIN) tile_key(k);
-    const auto it = by_key.find(k);
-    return it != by_key.end() ? it->second : nullptr;
-}
-}  // namespace
-
-Image* TextureMade(const vk::Texture& t, const char* maker) {
+Image* TextureMade(const vk::Texture& t, const char* maker, const vk::TextureContent& content) {
     if (t.GetTarget() == nvn::TextureTarget::TargetBuffer) {
         st_buffer_tex.fetch_add(1, std::memory_order_relaxed);
         return nullptr;
     }
-    AssetRef a;
-    const bool asset = assets_created(&t, a);   // (A-rt: the record its load named, kept for its serial)
-    if (asset && !a.rec && !a.plain)
-        host::Fatal("the store has no record of a texture that the game loaded: %#llx %ux%u NVN format %#x, made by %s: %s", (unsigned long long)t.GetGpuAddress(),
-                  t.GetShape().width, t.GetShape().height, (int)t.GetFormat(), maker, a.why);
+    assets_check(t, content, maker);
     std::unique_lock lk(images_mu);
-    Image* im = get(&t);
+    Image* im = get(&t, content);
     if (!im) return nullptr;
     im->refs++;
     if (im->pooled) claim(im, "initialized");   // (a texture over that storage now: the range is its image's)
@@ -631,7 +599,6 @@ void TextureEnded(const vk::Texture& t) {
         std::unique_lock lk(images_mu);
         give_back(im, &t);
     }
-    assets_released(&t);
 }
 
 void image_hold(Image* im) {
@@ -705,24 +672,7 @@ void TextureCached(const vk::Texture& t, bool cached) {
         host::Fatal("image #%u leaves the texture cache more often than it came into it, by texture %llu", im->id, (unsigned long long)t.GetSerial());
 }
 
-void image_key_describe(const vk::Texture* t, char* out, size_t cap) {   // (why a texture's image is what it is, for logs)
-    Key k;
-    FormatInfo fi;
-    int bw, bh, bpb;
-    AssetRef a;
-    const int kind = key_of(t, k, fi, bw, bh, bpb, &a);
-    AssetRef now;
-    const bool linked = assets_of(t, now);
-    static const char* const kinds[] = {"none", "plain", "asset", "asset with no record", "linked plain"};
-    std::snprintf(out, cap, "serial %llu key %s, linked %d (record %u, plain %llu, why '%s')", t ? (unsigned long long)t->GetSerial() : 0ull,
-                  kinds[kind], (int)linked, now.rec, (unsigned long long)now.plain, now.why ? now.why : "");
-}
-
-Image* image_find(const vk::Texture* t) {
-    if (!t->IsKeptCopy()) return t->GetImage();
-    std::shared_lock lk(images_mu);
-    return find_by_key(t);
-}
+Image* image_find(const vk::Texture* t) { return t->GetImage(); }
 
 nvn::Format image_view_format(const vk::Texture* t, const vk::TextureView* v) { return v && v->HasFormat() ? v->GetFormat() : t->GetFormat(); }
 

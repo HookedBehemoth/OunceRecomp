@@ -64,7 +64,7 @@ struct Image {
     std::atomic<uint8_t> fill{0};
     VkImageViewType asset_view = VK_IMAGE_VIEW_TYPE_2D;
     uint8_t chan_map[4] = {VK_COMPONENT_SWIZZLE_R, VK_COMPONENT_SWIZZLE_G, VK_COMPONENT_SWIZZLE_B, VK_COMPONENT_SWIZZLE_A};
-    bool no_data = false;   // (a texture loaded with no data and in no BNTX: what writes it is counted)
+    bool no_data = false;   // (TextureContent::isOwn: what writes it is counted)
     // (lifetime: the live NVN textures over it; images_mu held)
     int refs = 0;
     int cached_refs = 0;
@@ -96,8 +96,6 @@ bool image_stale(const Image* im);
 void image_stale_bound();   // (a draw bound one: counted for the pool's line)
 /// The image of an NVN texture (null: a buffer texture or none made)
 Image* image_find(const vk::Texture* t);
-/// (logs) what t's image is keyed by: its kind and its asset link
-void image_key_describe(const vk::Texture* t, char* out, size_t cap);
 /// A view of one level and layer (a 3D image's slice) as an attachment, in the view's format; null when none can be
 /// made (a compressed format, a level or layer outside the image)
 VkImageView image_attachment_view(Image* im, nvn::Format nvn_format, uint32_t level, uint32_t layer, VkFormat* format_out);

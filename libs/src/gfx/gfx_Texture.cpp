@@ -155,12 +155,17 @@ void GetTextureStorageSize(u64* pSize, u64* pAlignment, const Device* /*pDevice*
     *pAlignment = storage.alignment;
 }
 
-void Texture::Initialize(const Device* /*pDevice*/, const TextureInfoData& info, const MemoryPool* pPool, s64 offset,
+void Texture::Initialize(const Device* pDevice, const TextureInfoData& info, const MemoryPool* pPool, s64 offset,
                          u64 /*size*/) {
+    Initialize(pDevice, info, pPool, offset, vk::TextureContent{});
+}
+
+void Texture::Initialize(const Device* /*pDevice*/, const TextureInfoData& info, const MemoryPool* pPool, s64 offset,
+                         const vk::TextureContent& content) {
     // (a texture the shaders read, GpuAccess bit 5, goes on to f_812c5950 with the pool, the offset and the size: it
     // does nothing)
     m_pNvnTexture = reinterpret_cast<vk::Texture*>(this + 1);   // (TextureObject's storage)
-    m_pNvnTexture->Initialize(MakeTextureDesc(info), pPool->GetHandle(), offset, "nn::gfx::Texture::Initialize");
+    m_pNvnTexture->Initialize(MakeTextureDesc(info), pPool->GetHandle(), offset, "nn::gfx::Texture::Initialize", content);
     m_Flags = static_cast<u8>(m_Flags & ~1u);
     m_State = 1;
 }

@@ -81,15 +81,15 @@ namespace nn::gfx {
 
 /// the host's texture events (ounce_TextureStore.cpp and its neighbours in the game): the tests have no back end. Weak:
 /// a test may count them (test_texres.cpp)
-void OnFileTextureInitialize(const ResTexture&) {}
+vk::TextureContent OnFileTextureInitialize(const ResTexture&) { return {}; }
 
 }  // namespace nn::gfx
 
 namespace agl {
 
-__attribute__((weak)) void OnTextureLoad(TextureDataUnit&, const void*, bool) {}
+__attribute__((weak)) vk::TextureContent OnTextureLoad(TextureDataUnit&, const void*, bool) { return {}; }
 __attribute__((weak)) void OnTextureInitialized(TextureDataUnit&, const void*, bool) {}
-__attribute__((weak)) void OnTextureRebind(TextureDataUnit&, const TexData&) {}
+__attribute__((weak)) vk::TextureContent OnTextureRebind(TextureDataUnit&, const TexData&) { return {}; }
 __attribute__((weak)) bool IsImageKeptByMove() { return true; }
 __attribute__((weak)) void OnTextureCached(TextureDataUnit&, bool) {}
 __attribute__((weak)) void OnTextureDestroyed(TextureDataUnit&) {}

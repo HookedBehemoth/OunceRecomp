@@ -1,6 +1,6 @@
 // Prepared assets: the texture store of
-// ounce tool textures (index.bin and pack_NNN.bin, mapped; ounce/tex/src/store.rs describes the format) and the links from
-// the host's loader hooks (vk::LoadAsset: a texture object -> its record) to the images vk_image makes. An asset
+// ounce tool textures (index.bin and pack_NNN.bin, mapped; ounce/tex/src/store.rs describes the format) and the content of
+// the host's loads (vk::FindContent), which the texture's making passes to vk_image. An asset
 // texture's image is made in the record's format when the texture is initialized, keyed by the record's content, and
 // filled from the packs on the initializing thread (its uploads, sent at once with their own timeline values): so before
 // the texture is registered, and so before any list can draw it. A texture whose load found no record ends
@@ -9,18 +9,13 @@
 
 #include <cstdint>
 
+#include "vk_Assets.h"
 #include "vk_internal.h"
 
 namespace vk {
 
 struct Image;
 
-/// What an asset texture is: rec = its texture record + 1 (0: no record, why says)
-struct AssetRef {
-    uint32_t rec = 0;
-    const char* why = nullptr;
-    uint64_t plain = 0;   // (no record and no data at its load: the GPU fills it; a plain image that follows its object)
-};
 /// What an image of a record needs
 struct AssetDesc {
     uint64_t key = 0;   // (the content: the record's content hash and descriptor)
@@ -30,14 +25,9 @@ struct AssetDesc {
     uint8_t map[4] = {};
 };
 
-/// At t's initialization: the asset its object was linked to by the last load (true), kept for t's serial; false: t is no
-/// asset texture
-bool assets_created(const vk::Texture* t, AssetRef& a);
-/// After: the asset of t, by its serial; false: none
-bool assets_of(const vk::Texture* t, AssetRef& a);
-/// t is gone (after its image was let go)
-void assets_released(const vk::Texture* t);
-/// The image description of a record (rec as AssetRef's)
+/// A texture is made of the content: fatal for one that the store should have and has not, or has in another shape
+void assets_check(const vk::Texture& t, const vk::TextureContent& content, const char* maker);
+/// The image description of a record (its number + 1)
 bool assets_desc(uint32_t rec, AssetDesc& d);
 /// The record's texels into im (made by the caller in its format, layout undefined): moved to GENERAL and filled by this
 /// thread's uploads

@@ -28,7 +28,7 @@ struct Ended {};
 }  // namespace host
 namespace vk {
 /// (each texture an image of its own: an address that is only compared)
-vk::Image* TextureMade(const Texture& texture, const char*) { return reinterpret_cast<vk::Image*>(texture.GetSerial() * 16); }
+vk::Image* TextureMade(const Texture& texture, const char*, const TextureContent&) { return reinterpret_cast<vk::Image*>(texture.GetSerial() * 16); }
 void TextureEnded(const Texture&) {}
 static int g_holds;
 void image_hold(Image*) { g_holds++; }
