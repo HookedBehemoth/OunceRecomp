@@ -8,11 +8,15 @@
 
 namespace ounce {
 
+namespace {
+
 u64 GetRenderTargetPoolGrowth() {
     const f32 scale = GetBootRenderScale();
     const u64 shipped = scale > 1.0f ? nn::util::AlignUp(static_cast<u64>(static_cast<f32>(kShippedRenderTargetPool) * scale * scale), u64{1} << 20) : kShippedRenderTargetPool;
     return GetRenderTargetPoolSize(shipped, GetOutputSize(), GetWidePicture()) + GetShadowPoolGrowth() - kShippedRenderTargetPool;
 }
+
+}  // namespace
 
 void GrowRenderTargetPool(u64* pSize) {
     if (*pSize != kShippedRenderTargetPool) return;

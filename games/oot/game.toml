@@ -20,8 +20,7 @@ spine = true
 # the game's patch files (C and C++, beside this file): built with the runtime's (runtime/sources.txt) and read by the patch scan.
 # Rows at one instruction run in this order
 patches = [
-    "patches/scene_jobs.cpp", "patches/cull_lists.c", "patches/ndsr.c",
-    "patches/picture.cpp", "patches/frame_time.cpp",
+    "patches/scene_jobs.cpp", "patches/cull_lists.c", "patches/ndsr.c", "patches/frame_time.cpp",
     "patches/hooks.cpp", "patches/player.cpp", "patches/scenario.cpp",
 ]
 # the header of the image's names (IMAGE_DATA, IMAGE_FN: runtime/patch.h), beside this file: the lift

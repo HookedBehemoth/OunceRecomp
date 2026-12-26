@@ -4,6 +4,7 @@
 #include "agl/agl_TexResMgr.h"
 #include "agl/agl_WindowBlit.h"
 #include "engine/engine_Calls.h"
+#include "engine/engine_Deviation.h"
 #include "nn/gfx/gfx_Device.h"
 #include "nn/gfx/gfx_Enum.h"
 #include "nn/gfx/gfx_NvnObject.h"
@@ -13,6 +14,7 @@
 #include "nn/os/os_Tick.h"
 #include "nn/vi/vi_Display.h"
 #include "nn/nv/nv_Graphics.h"
+#include "ounce/ounce_Picture.h"
 #include "sead/sead_SafeString.h"
 #include "vk/vk_Device.h"
 
@@ -53,6 +55,11 @@ engine::GuestCode CodeOf(T* pCode) {
 
 void DisplayFrame::InitializeGraphicsSystem(sead::Heap* pHeap, sead::Heap* pDevtoolsHeap, sead::Heap* pAllocatorHeap,
                                             const f32* pVirtualSize) {
+    if (const ounce::PixelSize picture = ounce::GetBootPictureSize(); picture.width != 0) {   // DEVIATION(docked-picture-size)
+        OUNCE_DEVIATION(docked-picture-size);
+        width = picture.width;
+        height = picture.height;
+    }
     nv::SetGraphicsAllocator(CodeOf(engine::addresses.pGraphicsAllocate), CodeOf(engine::addresses.pGraphicsFree),
                              CodeOf(engine::addresses.pGraphicsReallocate), pAllocatorHeap);
     nv::InitializeGraphics(nullptr, 0);

@@ -187,3 +187,6 @@
 8489a9a0 vt_skeletal_anim         # nn::g3d::SkeletalAnimObj's
 8489aa90 vt_material_anim         # nn::g3d::MaterialAnimObj's
 8489aa40 vt_bone_visibility_anim  # nn::g3d::BoneVisibilityAnimObj's
+84c844c8 vt_scene_root         # the scene root as a module (+0x10 gsys::RmRoot::Step, +0x38 its making f_83b71980): game::Module
+84c84498 vt_scene_root_arg     # what it is made with (+0x10 its deleting destructor f_83b728d0): game::ModuleArg
+84bb8fe0 vt_module_factory     # the game's modules (+0x68 module_arg_create): game::ModuleFactory

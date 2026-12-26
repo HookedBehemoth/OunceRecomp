@@ -399,6 +399,7 @@ IMAGE_ALIAS(0x84c22b88, engine::pOcclusionQueryVirtuals); /* agl::OcclusionQuery
 IMAGE_ALIAS(0x84c22d28, engine::pOcclusionQueryMemoryVirtuals); /* the reports' block's table (gsys::QueryBlock::Allocate) */
 IMAGE_ALIAS(0x83e246b4, engine::pOcclusionQueryName);   /* "agl::cull::OcclusionQuery" (gsys::QueryBlock::Allocate) */
 IMAGE_ALIAS(0x84d6454c, gsys::s_FrameTime60);
+IMAGE_ALIAS(0x84eb0e48, game::s_pHeapBudgets);
 IMAGE_ALIAS(0x84d64548, gsys::s_UnitScale);           /* the world's unit scale (1; the system task's prepare sets it) */
 IMAGE_ALIAS(0x84ea2998, gsys::s_pArenaSlots);           /* the arenas' slots (gsys::CommitCullArena, the render jobs' scratch; GOT slot 0x84cb5a10) */
 IMAGE_ALIAS(0x84ea2cd0, gsys::s_OwnerlessDistanceRule);  /* 1: an instance with no LOD owner takes its LOD from its view depth (the instance culls' LOD choice) */
@@ -408,6 +409,8 @@ IMAGE_ALIAS(0x84ea2cc8, gsys::s_pQueryPool);            /* the occlusion queries
 IMAGE_ALIAS(0x84c229a8, engine::pGpuTimestampSetVirtuals); /* gsys::GpuTimestampSet::Destruct's table */
 IMAGE_ALIAS(0x84c1af40, engine::pGpuTimestampMemoryVirtuals); /* its memory block's (0x84c1af30 + 0x10) */
 IMAGE_ALIAS(0x84c1aa90, engine::pGPUMemBlockVirtuals);   /* agl::GPUMemBlockBase's, which agl::GPUMemBlockBase::Destruct stores */
+IMAGE_ALIAS(0x84c22640, engine::pTextureArenaVirtuals);  /* agl::DynamicTextureArena's (0x84c22630 + 0x10) */
+IMAGE_ALIAS(0x83e0330b, engine::pUnusedBlockName);       /* "unused" (agl::DynamicTextureArena::Initialize) */
 IMAGE_ALIAS(0x84c1ab20, engine::pPoolHeapVirtuals);        /* vt_gpu_pool_heap, which agl::detail::MemoryPoolHeapGroup::CreateBlock stores */
 IMAGE_ALIAS(0x84c1abe8, engine::pPoolHeapFixedVirtuals);   /* vt_gpu_pool_heap_fixed */
 IMAGE_ALIAS(0x84c1ac50, engine::pPoolHeapRangedVirtuals);  /* vt_gpu_pool_heap_ranged */

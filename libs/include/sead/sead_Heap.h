@@ -75,6 +75,8 @@ public:
     GUEST_VIRTUAL(0x90) u64 GetMaxAllocatableSize(s32 alignment);
     /// isInside: whether the address is in its memory
     GUEST_VIRTUAL(0xa0) bool IsInside(const void* pAddress);
+    /// isEmpty: whether it holds nothing
+    GUEST_VIRTUAL(0xa8) bool IsEmpty() const;
     /// Whether a block's memory can be given back alone (agl::detail::MemoryPoolHeapGroup::CreateBlock makes a ranged
     /// heap pool where it can, a bumped one where it cannot; the name a guess by that use)
     GUEST_VIRTUAL(0xb0) bool IsFreeable() const;

@@ -253,6 +253,9 @@ struct ParamObjTable {
 static_assert(sizeof(ParamObjTable<u8>) == 0x30);
 
 struct BymlIter {
+    /// The file's root; an empty iterator without a file
+    static BymlIter GetRoot(const u8* pFile);
+
     const u8* pFile = nullptr;
     u32 nodeOffset = 0;
     u8 type = 0;

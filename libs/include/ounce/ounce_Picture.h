@@ -2,6 +2,9 @@
 
 #include "nn/types.h"
 
+// Where the game has its picture's size and shape as constants comes from NX2navi's recomp/patches-v111.txt, which credits the sites to
+// Ivan0xFF (MIT, "The matrix-update, UI and movie sites: Copyright (c) 2026 Ivan0xFF")
+
 namespace ounce {
 
 struct PixelSize {

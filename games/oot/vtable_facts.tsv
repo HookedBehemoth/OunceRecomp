@@ -185,3 +185,6 @@ vt_probe_ahead_state	84c79c00	3	-	-
 vt_skeletal_anim	8489a9a0	8	-	-
 vt_material_anim	8489aa90	9	-	-
 vt_bone_visibility_anim	8489aa40	8	-	-
+vt_scene_root	84c844c8	35	0x330	f_80fb6290
+vt_scene_root_arg	84c84498	4	-	-
+vt_module_factory	84bb8fe0	18	-	-

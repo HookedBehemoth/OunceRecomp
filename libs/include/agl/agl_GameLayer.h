@@ -23,7 +23,6 @@ struct BlitOverlay;
 extern BlitOverlay* const s_pBlitOverlay;
 GUEST_CALL() void DrawBlitOverlay(BlitOverlay* pOverlay, agl::DrawHolder& holder, void* pWindow);
 GUEST_CALL() void ReleaseGpuMemory(void* pAddress);
-GUEST_CALL() void CreateTexturePoolRecord(void* pRecord, u32 unk, u32 index, u32 arenas, u32 textures, u64 size, u32 flags, void* pHeap);
 GUEST_CALL() void CheckTextureLeaks(void* pAllocator);
 GUEST_CALL() void AllocateReducedShadow(void* pReduced, agl::DrawHolder& holder, void* pTexture, u32 unk);
 

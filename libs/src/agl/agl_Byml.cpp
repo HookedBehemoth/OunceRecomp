@@ -95,6 +95,22 @@ struct HashLayout {
 
 }  // namespace
 
+BymlIter BymlIter::GetRoot(const u8* pFile) {
+    BymlIter iter;
+    iter.pFile = pFile;
+    if (pFile == nullptr) return iter;
+    const BymlReader reader(pFile);
+    const u32 offset = reader.Word(pFile + 0xc);
+    if (offset == 0) return iter;
+    const u8 type = pFile[offset];
+    iter.nodeOffset = offset;
+    iter.type = type;
+    constexpr u8 kAltBit = BymlType::kArrayAlt ^ BymlType::kArray;
+    const bool isContainer = (type & static_cast<u8>(~kAltBit)) == BymlType::kArray || IsDictType(type) || type == 0 || IsHash(type);
+    if (!isContainer) iter.nodeOffset = reader.Word(pFile + offset + 4);
+    return iter;
+}
+
 bool BymlDict::Find(const BymlIter& iter, const char* pKey, u32& outEntryWord, u32& outValue) {
     if (!iter.pFile || !pKey || !IsDictType(iter.type)) return false;
 

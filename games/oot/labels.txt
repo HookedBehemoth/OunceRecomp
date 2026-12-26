@@ -935,7 +935,7 @@
 805b63e0 ui_pouch_count  # (pouch manager, &name, 0, 0)
 805b8be0 actor_after_calcs_job_c
 805c0d50 agl::record::ApplyDepth
-805c2630 config_heapdef_read
+805c2630 game::HeapBudgets::Read
 805c5420 vfx_texture_release_callback  # (texture id, user data)
 805c54a0 agl::TexResMgr::ReleaseWithUnified
 805c5690 vfx_texture_fallback_callback  # (texture out, texture id, user data)
@@ -1646,7 +1646,7 @@
 80c1d8a0 game::UpdateActorImpact  # (impact, rates) the strongest contact of the main body
 80c31c10 fluid_area_ctor  # vfx3's VolumeRenderer (2dVolume area)
 80c49070 agl::detail::InitializeDynamicTextureAllocator  # agl::utl::DynamicTextureAllocator: entries and pools
-80c49380 agl::CreateTexturePoolRecord  # physical pool, 7 arenas, virtual pools
+80c49380 agl::DynamicTextureRecord::Create
 80c49620 agl_hostpc_init
 80c49ab0 agl_private_resource_init
 80c49c80 agl_dynamic_uniform_block_init
@@ -2327,6 +2327,7 @@
 81503b80 ndsr_layers_init
 81503ce0 ndsr_networks_init
 815044e0 sead_szs_decode
+81505930 ui2d::AllocateMemory
 81509ee0 ui_material_constants
 8150a630 ui_material_setup
 8150b6e0 ui_material_blend  # also polygon and multisample state
@@ -2351,8 +2352,9 @@
 81539300 ui2d::GlyphTexture::Plot
 815419c0 ui2d::Effects::WriteConstants
 815457d0 ui_pane_changed_notify  # capture and redraw after a watched change
+81545d60 ui2d::Layout::BuildPanes
 815476d0 ui_layout_pane_index
-81549620 ui_pane_build  # from its layout record, or copied from a template
+81549620 ui2d::BuildPane  # from its layout record, or copied from a template
 8154abb0 ui_pane_draw_dispatch
 8154ac30 ui_pane_constants
 8154ee50 ui_capture_draw  # a material quad over a captured texture
@@ -2726,7 +2728,7 @@
 831fa8f0 gsys::EnvVolumeFog::Draw
 831fb020 gsys::WaterPushes::PushSplash
 831fb660 gsys::ColorCopyPass::BlurTextureDraw::Draw
-83213890 display_settings_build  # 2560x1440 and 1920x1080
+83213890 module_arg_create  # what each module is made with, by its kind (4: the scene root's, with 2560x1440 and 1920x1080)
 83218680 actor_judge_point_set  # writes the point's unused copy, then flips; vtable +0x20
 832db150 seq_apply_env_set_exec  # SeqExecuteApplyEnvSet: EnvSetName on the ModelSceneType scene
 832dc070 seq_request_load_current_scene_name  # "SeqExecuteBancBasedResourceMgrRequestLoadCurrentScene"
@@ -2926,7 +2928,7 @@
 83518ac0 ndsr_stage_pass_scaled  # for a scale other than 1.0
 83518d40 ndsr_holder_release  # the NDSR holder's networks and texture ids
 83519420 gsys::BakeSky
-8351c280 sys_abort_budget  # aborts below zero
+8351c280 sys_abort_budget  # nn::diag::detail::AbortImpl
 8351cef0 agl::UniformBlock::InvalidateElement
 8351d360 agl::DepthBufferDraw::DrawFullFromHalf
 8351dd30 agl::DepthPyramid::Release
@@ -3449,7 +3451,7 @@
 83b797e0 module_system_prepare  # boot's single-threaded part: modules, threads, Bootup pack
 83b7a2c0 module_bootup_pack_load
 83b7b100 module_system_task_calc
-83b7b340 heap_module_heaps_create  # also checks the budgets
+83b7b340 game::GameModule::RunModuleStage
 83b7bc70 module_system_task_draw
 83b7bff0 movie_module_update  # feeds the game's frame time to movie_frame_chooser
 83b7c020 game::PlayMovie  # a null NDVE resource: no upscaling

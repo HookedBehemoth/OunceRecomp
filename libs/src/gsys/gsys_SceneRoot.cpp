@@ -1,4 +1,5 @@
 #include "gsys/gsys_Env.h"
+#include "gsys/gsys_RmRootArg.h"
 #include "gsys/gsys_FrameTimer.h"
 #include "gsys/gsys_GameState.h"
 #include "gsys/gsys_SystemTask.h"
@@ -7,6 +8,11 @@
 #include "sead/sead_Thread.h"
 
 namespace gsys {
+
+void RmRootArg::SetPicture() {
+    if (const ounce::PixelSize size = ounce::GetWidePicture(); size.width != 0) picture = size;
+    if (const ounce::PixelSize size = ounce::GetWideScene(); size.width != 0) scene = size;
+}
 
 void RmRoot::Step(const StepArg& arg) {
     constexpr s64 kMessageAsked = 0x4a8;

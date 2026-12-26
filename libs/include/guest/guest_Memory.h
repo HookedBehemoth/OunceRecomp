@@ -48,7 +48,6 @@ public:
 
     // What the game is told
     uint64_t GetTotalSize() const { return m_TotalSize; }
-    void AddTotalSize(uint64_t size) { m_TotalSize += size; }
     uint64_t GetProgramSize() const { return m_ProgramSize; }
     const MemoryRange& GetHeap() const { return m_HeapRange; }
     uint64_t GetHeapCapacity() const { return m_Heap.GetSize(); }

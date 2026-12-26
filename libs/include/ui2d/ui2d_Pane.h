@@ -123,7 +123,8 @@ struct Pane {
     f32 globalAlpha = 0.0f;        // +0x78
     u32 reserved7c = 0;
     f32 extension = 0.0f;          // +0x80
-    u8 reserved84[0x24] = {};
+    u8 reserved84[0x20] = {};
+    s32 indexa4 = -1;              // +0xa4: (-1 until its content is made)
     u32 flags = 0;                 // +0xa8
     u32 reservedac = 0;
 
@@ -146,5 +147,7 @@ static_assert(NN_OFFSETOF(Pane, size) == 0x58);
 static_assert(NN_OFFSETOF(Pane, globalAlpha) == 0x78);
 static_assert(NN_OFFSETOF(Pane, extension) == 0x80);
 static_assert(NN_OFFSETOF(Pane, flags) == 0xa8);
+static_assert(NN_OFFSETOF(Pane, translate) == 0x6c);
+static_assert(NN_OFFSETOF(Pane, indexa4) == 0xa4);
 
 }  // namespace ui2d

@@ -135,7 +135,6 @@ int RunGameThread() {
     memory.Initialize(hos_image_end);
     guest::RelocateImage();
     ChoosePicture();
-    memory.AddTotalSize(GetRenderTargetPoolGrowth());
     host::Log("boot: image %llu MB at %p (orig %#llx), %llu MB of memory for the game", static_cast<unsigned long long>((hos_image_end - hos_image_base) >> 20),
               static_cast<void*>(hos_image_mem), static_cast<unsigned long long>(hos_image_base), static_cast<unsigned long long>(memory.GetTotalSize() >> 20));
     if (GetSettings().Get(setting::FIXED_ADDRESSES)) {

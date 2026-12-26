@@ -141,18 +141,6 @@ struct DynamicTextureUse {
 };
 static_assert(sizeof(DynamicTextureUse) == 0x28);
 
-/// A virtual pool over a record's memory, for the textures of a storage class
-struct DynamicTexturePool {
-    void* pVtable = nullptr;
-    u8* pMemory = nullptr;                // +0x08
-    detail::MemoryPool* pPool = nullptr;  // +0x10
-    u8 reserved18[0x18] = {};
-    u64 size = 0;                         // +0x30: 0: not made
-
-    u64 GetOffset() const;
-};
-static_assert(NN_OFFSETOF(DynamicTexturePool, size) == 0x30);
-
 /// DynamicTextureArena::flags
 enum class DynamicTextureArenaFlag : u8 {
     None = 0,
@@ -161,8 +149,9 @@ enum class DynamicTextureArenaFlag : u8 {
 NN_UTIL_ENUM_FLAGS(DynamicTextureArenaFlag)
 
 struct DynamicTextureArena {
+    /// A virtual pool over a record's memory, for the textures of a storage class
     struct ClassPool {
-        DynamicTexturePool* pPool = nullptr;
+        GPUMemBlockBase* pBlock = nullptr;
         s16 storageClass = 0;
     };
     struct ClassPools {
@@ -170,22 +159,27 @@ struct DynamicTextureArena {
         ClassPool* pItems = nullptr;
     };
 
-    u8 reserved00[0x18] = {};
-    detail::MemoryPool* pPool = nullptr;             // +0x18: null: not made
-    u8 reserved20[8] = {};
-    u64 end = 0;                                     // +0x28
+    const void* pVirtuals = nullptr;                 // +0x00: the image's
+    GPUMemAddress memory;                            // +0x08: without a pool: not made
+    u64 end = 0;                                     // +0x28: the offset after the memory
     u64 usedSize = 0;                                // +0x30
     u64 peakSize = 0;                                // +0x38
     const ClassPools* pClassPools = nullptr;         // +0x40
-    u8 reserved48[0x10] = {};
+    u32 blockCount = 0;                              // +0x48
+    DynamicTextureBlock* pBlocks = nullptr;          // +0x50: those of the next three lists
     sead::OffsetList<DynamicTextureBlock> used;      // +0x58
     sead::OffsetList<DynamicTextureBlock> free;      // +0x70: by address
     sead::OffsetList<DynamicTextureBlock> spare;     // +0x88
-    u8 reserveda0[0x10] = {};
+    u32 useCount = 0;                                // +0xa0
+    DynamicTextureUse* pUses = nullptr;              // +0xa8: those of the next two
     sead::OffsetList<DynamicTextureUse> uses;        // +0xb0: by address
     sead::OffsetList<DynamicTextureUse> spareUses;   // +0xc8
     DynamicTextureArenaFlag flags = DynamicTextureArenaFlag::None;                                    // +0xe0
 
+    DynamicTextureArena();
+
+    /// Over the memory, all free, for blocks of that number. The pools are the record's
+    void Initialize(u32 newBlockCount, const GPUMemAddress& newMemory, u64 size, const ClassPools* pNewClassPools, sead::Heap* pHeap);
     /// The texture's block at the beginning of the first free one that is large enough
     DynamicTextureBlock* Allocate(const TextureStorage& storage, const char* pName, GPUMemAddress* pExtra);
     /// The same from the end of the last one
@@ -204,8 +198,11 @@ private:
     void RemoveFree(DynamicTextureBlock& block);
     void RemoveUse(DynamicTextureUse& use);
 };
+static_assert(NN_OFFSETOF(DynamicTextureArena, end) == 0x28);
 static_assert(NN_OFFSETOF(DynamicTextureArena, usedSize) == 0x30);
+static_assert(NN_OFFSETOF(DynamicTextureArena, pBlocks) == 0x50);
 static_assert(NN_OFFSETOF(DynamicTextureArena, used) == 0x58);
+static_assert(NN_OFFSETOF(DynamicTextureArena, pUses) == 0xa8);
 static_assert(NN_OFFSETOF(DynamicTextureArena, uses) == 0xb0);
 static_assert(NN_OFFSETOF(DynamicTextureArena, flags) == 0xe0);
 static_assert(sizeof(DynamicTextureArena) == 0xe8);
@@ -213,15 +210,28 @@ static_assert(sizeof(DynamicTextureArena) == 0xe8);
 struct DynamicTextureRecord {
     static constexpr u32 PersistentArena = 6;
 
-    u8 reserved00[0x40] = {};
+    u8 isAdded = 0;                          // +0x00: made later, for want of memory
+    u8 index = 0;                            // +0x01
+    u8 reserved02[6] = {};
+    GPUMemAddress memory;                    // +0x08
+    u64 size = 0;                            // +0x28
+    DynamicTextureArena::ClassPools classPools;   // +0x30: a virtual pool over all of it for each storage class
     u32 lastUse = 0;                         // +0x40: the frame
     u32 reserved44 = 0;
     u32 arenaCount = 0;                      // +0x48
     DynamicTextureArena* pArenas = nullptr;  // +0x50
 
-    DynamicTextureArena& GetArena(u32 index) { return pArenas[index < arenaCount ? index : 0u]; }
+    DynamicTextureArena& GetArena(u32 arena) { return pArenas[arena < arenaCount ? arena : 0u]; }
+
+    /// Made in place for textures of that number: its memory, the arenas and, with virtual pools, one for each storage class. The memory
+    /// is the renderer's own, outside the game's heaps, which have a place of a fixed size for it
+    GUEST_REPLACE() static void Create(DynamicTextureRecord* pRecord, bool isAdded, u8 index, u32 arenaCount, u32 textureCount, u64 size, u32 attributes,
+                                       sead::Heap* pHeap);
 };
+static_assert(sizeof(DynamicTextureArena::ClassPool) == 0x10);
+static_assert(NN_OFFSETOF(DynamicTextureRecord, size) == 0x28);
 static_assert(NN_OFFSETOF(DynamicTextureRecord, lastUse) == 0x40);
+static_assert(NN_OFFSETOF(DynamicTextureRecord, pArenas) == 0x50);
 static_assert(sizeof(DynamicTextureRecord) == 0x58);
 
 /// DynamicTextureShape::flags: how a texture is laid out

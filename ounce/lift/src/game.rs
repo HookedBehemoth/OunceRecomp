@@ -278,7 +278,7 @@ mod tests {
         assert_eq!(g.assets.zstd_dictionaries.as_deref(), Some("Pack/ZsDic.pack.zs"));
         assert!(g.assets.texture_skip_dirs.iter().any(|d| d == "TerrainArc"));
         assert_eq!(g.identity.main_sha256, "2591fb99008d0814f8056c3f36b36790048ed857ff0ae2bb3a4c1e37b960a4de");
-        assert!(g.patches.iter().any(|p| p.ends_with("games/oot/patches/picture.cpp")));
+        assert!(g.patches.iter().any(|p| p.ends_with("games/oot/patches/frame_time.cpp")));
         assert!(g.image_symbols.as_ref().unwrap().ends_with("games/oot/patches/image_symbols.h"));
         assert_eq!(g.labels().unwrap().get(&0x8002a580).map(String::as_str), Some("ubo_alignment_get"));
         assert!(g.icon.as_ref().unwrap().ends_with("games/oot/icon.bmp") && g.icon.as_ref().unwrap().is_file());

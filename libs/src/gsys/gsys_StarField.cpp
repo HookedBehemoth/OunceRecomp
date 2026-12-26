@@ -6,37 +6,6 @@ namespace gsys {
 
 namespace {
 
-u32 ReadWord(const u8* p) {
-    u32 word;
-    std::memcpy(&word, p, sizeof(word));
-    return word;
-}
-
-// The file's root as the engine's iterator takes it
-agl::utl::BymlIter MakeRootIter(const u8* pFile) {
-    namespace Type = agl::utl::BymlType;
-    agl::utl::BymlIter iter;
-    iter.pFile = pFile;
-    if (pFile == nullptr) return iter;
-    u16 magic;
-    std::memcpy(&magic, pFile, sizeof(magic));
-    const bool isBigEndian = magic == agl::utl::kBymlBigEndianMagic;
-    const u32 word = ReadWord(pFile + 0xc);
-    const u32 offset = isBigEndian ? __builtin_bswap32(word) : word;
-    if (offset == 0) return iter;
-    const u8 type = pFile[offset];
-    iter.nodeOffset = offset;
-    iter.type = type;
-    constexpr u8 kAltBit = Type::kArrayAlt ^ Type::kArray;
-    const bool isContainer = (type & static_cast<u8>(~kAltBit)) == Type::kArray || type == Type::kDict ||
-                             type == Type::kDictAlt || type == 0 || (type & Type::kHashMask) == Type::kHashFirst;
-    if (!isContainer) {
-        const u32 node = ReadWord(pFile + offset + 4);
-        iter.nodeOffset = isBigEndian ? __builtin_bswap32(node) : node;
-    }
-    return iter;
-}
-
 /// The path without the start that names no folder of the game's files: a '/' or '?', "Work/", or all to the first "/Work/"
 const char* SkipResourceRoot(const char* pPath) {
     constexpr char Work[] = "work/";
@@ -67,7 +36,7 @@ void StarField::Load(const char* const* ppName) {
         return;
     }
 
-    const agl::utl::BymlIter root = MakeRootIter(static_cast<const u8*>(pFile->pData));
+    const agl::utl::BymlIter root = agl::utl::BymlIter::GetRoot(static_cast<const u8*>(pFile->pData));
     bool hasColors = false;
     BymlDict::TryGetBool(root, &hasColors, "has_color_data");
     agl::utl::BymlIter data;

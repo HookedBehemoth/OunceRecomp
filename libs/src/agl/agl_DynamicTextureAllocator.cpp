@@ -8,7 +8,10 @@
 #include "agl/agl_DynamicTexturePlaces.h"
 #include "agl/agl_TextureRegistry.h"
 #include "engine/engine_Calls.h"
+#include "engine/engine_Deviation.h"
 #include "engine/engine_System.h"
+#include "host/host_Log.h"
+#include "host/host_Memory.h"
 #include "nn/os/os_Mutex.h"
 #include "sead/sead_Heap.h"
 #include "nn/util/util_Hash.h"
@@ -27,6 +30,16 @@ constexpr s32 kBarrierOnReuse = nn::gfx::BarrierBit_OrderPrimitives | nn::gfx::B
 constexpr u32 kRecordFlags = 4;
 constexpr u32 kRecordFlag_VirtualPools = 1u << 8;
 
+/// Objects of that number on the heap, as they are made; null for none or a full heap
+template <typename T>
+T* AllocateArray(u32 count, sead::Heap* pHeap) {
+    if (static_cast<s32>(count) < 1) return nullptr;
+    T* const pItems = static_cast<T*>(detail::AllocHeapMemory(pHeap, count * sizeof(T), alignof(T)));
+    if (pItems == nullptr) return nullptr;
+    for (u32 i = 0; i < count; ++i) new (&pItems[i]) T;
+    return pItems;
+}
+
 struct Lock {
     explicit Lock(nn::os::MutexType& toLock) : mutex(toLock) { nn::os::LockMutex(&mutex); }
     ~Lock() { nn::os::UnlockMutex(&mutex); }
@@ -36,10 +49,41 @@ struct Lock {
 
 }  // namespace
 
-u64 DynamicTexturePool::GetOffset() const {
-    const detail::MemoryPoolHeap* pHeap = pPool->GetHeap();
-    if (pHeap == nullptr) return 0;
-    return static_cast<u64>(pMemory - static_cast<const u8*>(pHeap->GetStorage()));
+DynamicTextureArena::DynamicTextureArena() : pVirtuals(engine::pTextureArenaVirtuals) {
+    used.init(NN_OFFSETOF(DynamicTextureBlock, node));
+    free.init(NN_OFFSETOF(DynamicTextureBlock, node));
+    spare.init(NN_OFFSETOF(DynamicTextureBlock, node));
+    uses.init(NN_OFFSETOF(DynamicTextureUse, node));
+    spareUses.init(NN_OFFSETOF(DynamicTextureUse, node));
+}
+
+void DynamicTextureArena::Initialize(u32 newBlockCount, const GPUMemAddress& newMemory, u64 size, const ClassPools* pNewClassPools, sead::Heap* pHeap) {
+    pClassPools = pNewClassPools;
+    if (auto* const pNewBlocks = AllocateArray<DynamicTextureBlock>(newBlockCount, pHeap); pNewBlocks != nullptr) {
+        blockCount = newBlockCount;
+        pBlocks = pNewBlocks;
+    }
+    if (auto* const pNewUses = AllocateArray<DynamicTextureUse>(newBlockCount, pHeap); pNewUses != nullptr) {
+        useCount = newBlockCount;
+        pUses = pNewUses;
+    }
+    used.clear();
+    free.clear();
+    spare.clear();
+    uses.clear();
+    spareUses.clear();
+    for (u32 i = 0; i < blockCount; ++i) {
+        pBlocks[i].pName = engine::pUnusedBlockName;
+        spare.pushBack(&pBlocks[i]);
+        spareUses.pushBack(&pUses[i < useCount ? i : 0]);
+    }
+
+    DynamicTextureBlock& block = *spare.popBack();
+    block.address = newMemory;
+    block.size = size;
+    free.pushBack(&block);
+    memory = block.address;
+    end = block.address.offset + block.size;
 }
 
 u64 DynamicTextureArena::GetLastFreeOffset() const {
@@ -53,7 +97,7 @@ u64 DynamicTextureArena::GetFirstFreeEnd() const {
 }
 
 DynamicTextureBlock* DynamicTextureArena::Allocate(const TextureStorage& storage, const char* pName, GPUMemAddress* pExtra) {
-    if (pPool == nullptr) return nullptr;
+    if (memory.pPool == nullptr) return nullptr;
     for (DynamicTextureBlock* pBlock = free.first(); pBlock != nullptr; pBlock = free.next(pBlock)) {
         if (Take(*pBlock, storage, pName, pExtra, false)) return pBlock;
     }
@@ -61,7 +105,7 @@ DynamicTextureBlock* DynamicTextureArena::Allocate(const TextureStorage& storage
 }
 
 DynamicTextureBlock* DynamicTextureArena::AllocateFromEnd(const TextureStorage& storage, const char* pName, GPUMemAddress* pExtra) {
-    if (pPool == nullptr) return nullptr;
+    if (memory.pPool == nullptr) return nullptr;
     for (DynamicTextureBlock* pBlock = free.back(); pBlock != nullptr; pBlock = free.prev(pBlock)) {
         if (Take(*pBlock, storage, pName, pExtra, true)) return pBlock;
     }
@@ -110,15 +154,9 @@ void DynamicTextureArena::PlaceTexture(DynamicTextureBlock& block, const Texture
             const ClassPool& item = pClassPools->pItems[i];
             if (item.storageClass != storage.storageClass) continue;
             block.storageClass = item.storageClass;
-            const DynamicTexturePool* pClassPool = item.pPool;
-            if (pClassPool->size != 0) {
-                place.pPool = pClassPool->pPool;
-                place.pBlock = reinterpret_cast<const GPUMemBlockBase*>(pClassPool);
-                place.poolSerial = 0;
-                if (pClassPool->pPool != nullptr) {
-                    place.offset += pClassPool->GetOffset();
-                    place.poolSerial = pClassPool->pPool->GetSerial();
-                }
+            if (item.pBlock->GetSize() != 0) {
+                const GPUMemAddress pool(*item.pBlock);
+                place = GPUMemAddress(place.offset + pool.offset, pool.poolSerial, pool.pPool, pool.pBlock);
             }
             break;
         }
@@ -439,6 +477,45 @@ bool DynamicTextureAllocator::Collides(u32 arenaIndex) const {
     return false;
 }
 
+void DynamicTextureRecord::Create(DynamicTextureRecord* pRecord, bool isAdded, u8 index, u32 arenaCount, u32 textureCount, u64 size, u32 attributes,
+                                  sead::Heap* pHeap) {
+    constexpr s32 kAlignment = 8;
+    constexpr u32 kPoolAttributes = 4;
+    DynamicTextureRecord& record = *new (pRecord) DynamicTextureRecord;
+    record.isAdded = isAdded;
+    record.index = index;
+
+    // DEVIATION(render-target-pool-memory): for the whole run, no record is ever given back
+    OUNCE_DEVIATION(render-target-pool-memory);
+    host::Result<host::Mapping> mapping = host::Mapping::Reserve(size, kLargePage);
+    if (!mapping || mapping->Commit(0, size) != host::Error::None) host::Fatal("agl: no memory for a pool of render targets of %llu MB", static_cast<unsigned long long>(size >> 20));
+    auto* const pMemory = static_cast<u8*>(mapping->Detach().pData);
+    GameGPUMemBlock& block = *GameGPUMemBlock::New(pHeap);
+    auto* const pPoolPlace = static_cast<u8*>(detail::AllocHeapMemory(pHeap, sizeof(detail::MemoryPool), kAlignment));
+    block.CreateOwnPool(size, pMemory, pPoolPlace, attributes, {nn::gfx::PoolRole::Heap, "agl::utl::DynamicTextureAllocator"});
+    block.SetKind(static_cast<u16>(attributes));
+    record.memory = GPUMemAddress(block);
+    record.size = size;
+
+    if (auto* const pNewArenas = AllocateArray<DynamicTextureArena>(arenaCount, pHeap); pNewArenas != nullptr) {
+        record.arenaCount = arenaCount;
+        record.pArenas = pNewArenas;
+    }
+    for (u32 i = 0; i < record.arenaCount; ++i) record.pArenas[i].Initialize(textureCount, record.memory, record.size, &record.classPools, pHeap);
+    if ((attributes & kRecordFlag_VirtualPools) == 0) return;
+
+    const s32 classCount = s_pRenderManager->storageClassListCount;
+    auto* const pPools = AllocateArray<DynamicTextureArena::ClassPool>(static_cast<u32>(classCount), pHeap);
+    if (pPools == nullptr) return;
+    record.classPools = {classCount, pPools};
+    for (s32 i = 0; i < classCount; ++i) {
+        const u32 entry = static_cast<u32>(i) < s_pRenderManager->storageClassListCapacity ? static_cast<u32>(i) : 0;
+        GameGPUMemBlock& classBlock = *GameGPUMemBlock::New(pHeap);
+        pPools[i] = {&classBlock, s_pRenderManager->pStorageClassList[entry]};
+        classBlock.CreateVirtualPool(size, pHeap, kPoolAttributes, record.memory, static_cast<u16>(pPools[i].storageClass));
+    }
+}
+
 DynamicTextureRecord* DynamicTextureAllocator::AddRecord(u32 index, u64 size) {
     constexpr u64 kMaxSize = ~(kLargePage - 1);
     u64 recordSize = size > growSize ? size : growSize;
@@ -446,7 +523,7 @@ DynamicTextureRecord* DynamicTextureAllocator::AddRecord(u32 index, u64 size) {
     u32 recordFlags = kRecordFlags;
     if (NN_UTIL_HAS_ANY(flags, DynamicTextureAllocatorFlag::VirtualPools)) recordFlags |= kRecordFlag_VirtualPools;
     auto* pRecord = static_cast<DynamicTextureRecord*>(static_cast<sead::Heap*>(pGrowHeap)->TryAlloc(sizeof(DynamicTextureRecord), alignof(DynamicTextureRecord)));
-    CreateTexturePoolRecord(pRecord, 1, index, LaneCount, textureCount, recordSize, recordFlags, pGrowHeap);
+    DynamicTextureRecord::Create(pRecord, true, static_cast<u8>(index), LaneCount, textureCount, recordSize, recordFlags, static_cast<sead::Heap*>(pGrowHeap));
     GetRecord(index) = pRecord;
     return pRecord;
 }

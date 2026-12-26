@@ -5,6 +5,7 @@
 #include "nn/os/os_Mutex.h"
 #include "nn/types.h"
 #include "nn/util/util_EnumFlags.h"
+#include "sead/sead_Buffer.h"
 
 namespace agl {
 struct DisplayFrame;
@@ -12,12 +13,21 @@ struct DisplayFrame;
 namespace gsys {
 struct FrameTimer;
 }  // namespace gsys
+namespace sead {
+class Heap;
+class SafeString;
+}  // namespace sead
 
 namespace game {
 
 struct JobGraph;
 struct JobGraphDesc;
 struct JobGraphPool;
+struct Module;
+struct ModuleArg;
+struct ModuleContext;
+struct ModuleFactory;
+enum class ModuleStage : u64;
 
 /// GameModule::flags
 enum class ModuleFlag : u32 {
@@ -79,6 +89,13 @@ struct GameModule {
     /// A frame of the game: its step (the frame's own time: ounce_FrameTime.h), what its pauses hold, and its graphs of jobs. In a frozen
     /// world the step is 0 and the physics are held (DEVIATION(world-freeze))
     GUEST_REPLACE() void Calc();
+    /// A stage of a module's making at boot: its argument made first (makesArg), a heap of its budget for the stage, which is then shrunk to
+    /// what it holds and taken from the budget, and the argument given back (deletesArg). skipped: that module gets its argument alone.
+    /// measures: 1: its heap takes what the parent has, other values but 0: none. The scene root's argument gets the picture's sizes here
+    /// (ounce_Picture.h)
+    GUEST_REPLACE() void RunModuleStage(Module* const* ppModule, Module* const* ppModules, ModuleContext& context, ModuleFactory& factory,
+                                        sead::Buffer<ModuleArg*>& args, sead::Buffer<s64>& budgets, sead::Heap* pParent, sead::Heap* pArgHeap,
+                                        ModuleStage stage, s64 adjustment, bool makesArg, bool deletesArg, u8 skipped, s64 measures);
 
 private:
     void FollowDisplay(agl::DisplayFrame& displayFrame);
@@ -88,6 +105,48 @@ private:
     void CollectHolds();
     void SignalFrame();
 };
+/// What a module is made with
+struct GUEST_CLASS(vt_scene_root_arg) ModuleArg {
+    GUEST_VIRTUAL(0x10) void Delete();
+
+    void* pVtable;
+};
+struct ModuleContext {
+    sead::Heap* pHeap;      // +0x00: the stage's, or null
+    u8 reserved08[0x28];
+    ModuleArg* pArg;        // +0x30
+};
+/// The modules, by their places in the game's list
+enum class ModuleKind : s32 {
+    SceneRoot = 4,   // gsys::RmRoot
+};
+/// The stages in their order, as the boot names them: slots of Module's table
+enum class ModuleStage : u64 {
+    Create = 0x38,
+    AfterCreate = 0x48,
+    Third = 0x50,
+    Fourth = 0x58,
+    Last = 0x60,
+};
+/// A part of the game that is made at boot and has a step in each frame
+struct GUEST_CLASS(vt_scene_root) Module {
+    GUEST_VIRTUAL(0x38) void Create(ModuleContext& context);
+    GUEST_VIRTUAL(0x48) void AfterCreate(ModuleContext& context);
+    GUEST_VIRTUAL(0x50) void RunThird(ModuleContext& context);
+    GUEST_VIRTUAL(0x58) void RunFourth(ModuleContext& context);
+    GUEST_VIRTUAL(0x60) void RunLast(ModuleContext& context);
+    GUEST_VIRTUAL(0xc8) const char* GetName() const;
+
+    void* pVtable;
+    GameModule::Step* pStep;   // +0x08
+};
+/// What the game's own code gives its modules
+struct GUEST_CLASS(vt_module_factory) ModuleFactory {
+    GUEST_VIRTUAL(0x68) ModuleArg* CreateArg(u32 kind, sead::Heap* pHeap);
+
+    void* pVtable;
+};
+static_assert(NN_OFFSETOF(ModuleContext, pArg) == 0x30);
 static_assert(sizeof(GameModule::HoldRequest) == 0x20);
 static_assert(NN_OFFSETOF(GameModule, holdRequestCount) == 0x450);
 static_assert(NN_OFFSETOF(GameModule, holds) == 0x480);
