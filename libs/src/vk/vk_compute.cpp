@@ -21,6 +21,7 @@
 #include <unordered_set>
 #include <vector>
 
+#include "host/host_Log.h"
 #include "vk_marks.h"
 #include "os.h"
 #include "vk_passtime.h"
@@ -814,7 +815,7 @@ ListComp& ctx(List* l) {
 void count(List* l, Reason r) { bump(me().by_kind[l->kind()][r]); }
 
 [[noreturn]] void refuse(const List* l, const char* why) {
-    hos_fatal(nullptr, "a dispatch cannot be made: %s; program serial %#llx, list kind %u", why,
+    host::Fatal("a dispatch cannot be made: %s; program serial %#llx, list kind %u", why,
               l->cctx ? (unsigned long long)program_serial(l->cctx->prog) : 0ull, l->kind());
 }
 
@@ -1116,7 +1117,7 @@ void compute_clear_buffer(List* l, uint64_t dst, uint64_t size, uint32_t value, 
     VkDeviceSize dof;
     if (!size) return;
     if ((dst & 3) || (size & 3))
-        hos_fatal(nullptr, "a buffer clear of %#llx + %#llx is not aligned to 4 bytes, in a list of kind %u", (unsigned long long)dst, (unsigned long long)size,
+        host::Fatal("a buffer clear of %#llx + %#llx is not aligned to 4 bytes, in a list of kind %u", (unsigned long long)dst, (unsigned long long)size,
                   l->kind());
     memory_span(l, MU_FILL, dst, size, db, dof);
     VkCommandBuffer cb = cmd(l);

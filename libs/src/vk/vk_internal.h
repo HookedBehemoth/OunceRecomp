@@ -13,7 +13,6 @@
 
 #include "nvn_api.h"
 #include "vk_Queue.h"
-#include "host.h"     // (the host's functions the back end calls)
 #include "ounce/ounce_Settings.h"   // (the settings, the host's)
 #include "vk_PoolClass.h"
 #include "vk_Texture.h"
@@ -124,7 +123,7 @@ void mem_account_main(MemOwner owner, int64_t bytes);
 void mem_main_mapped(size_t n);
 /// What the images hold now, in bytes, by what they are for (a walk of the images under their lock)
 struct ImageSplit {
-    enum { STORE, TERRAIN, GLYPH, TEXELS, COPIED, NEVER, TARGET_DEPTH, TARGET_COLOUR, KINDS };
+    enum { STORE, TERRAIN, TEXELS, COPIED, NEVER, TARGET_DEPTH, TARGET_COLOUR, KINDS };
     uint64_t kind[KINDS] = {};   // (images with memory of their own, by their first source; rendered ones by aspect)
     uint64_t pool_use[3] = {};   // (the transient pool's ranges owned now: square depth (shadow maps), other depth, colour)
     uint64_t table = 0, images = 0;   // (table: the images' records, main memory)

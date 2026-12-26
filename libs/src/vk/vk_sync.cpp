@@ -23,6 +23,7 @@
 #include <thread>
 #include <unordered_map>
 
+#include "host/host_Log.h"
 #include "os.h"
 
 #include "vk_barrier.h"
@@ -807,7 +808,7 @@ void vk::WaitMarkedWork() {
         fences = marked;
     }
     for (const uint64_t fence : fences)
-        if (!fence_wait(fence, UINT64_MAX)) hos_fatal(nullptr, "direct: a frame's submission did not reach the GPU's end in an hour");
+        if (!fence_wait(fence, UINT64_MAX)) host::Fatal("direct: a frame's submission did not reach the GPU's end in an hour");
 }
 void vk::SetEvent(EventState& event, u32 value) { event_signal(event, value); }
 u32 vk::GetEventValue(const EventState& event) { return __atomic_load_n(&event.value, __ATOMIC_ACQUIRE); }

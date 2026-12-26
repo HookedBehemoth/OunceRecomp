@@ -1,7 +1,7 @@
 # nn::gfx and nn::g3d
 
 `nn::gfx` is the SDK's graphics layer. The engine records its draws through it; in libs each command of a `CommandBuffer`
-is a call of the renderer's (`libs/include/vk/gpu_cmd_api.h`). What still goes through NVN procs is in
+is a call of the renderer's (`libs/include/vk/vk_Commands.h`). What still goes through NVN procs is in
 [the plan](../../docs/libs-vulkan-plan.md). The unit tests link a recorder in the renderer's place
 ([gpu_recorder.h](../tests/gpu_recorder.h)).
 

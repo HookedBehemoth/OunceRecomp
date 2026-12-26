@@ -12,13 +12,15 @@
 #include <utility>
 #include <vector>
 
+#include "host/host_Log.h"
+#include "host/host_Clock.h"
 #include "vk_check.h"
 #include "vk_assets.h"
 #include "vk_cmd.h"
 #include "vk_pool.h"
 #include "vk_image.h"
 #include "vk_TransientPool.h"
-#include "vk_storage.h"
+#include "vk_Storage.h"
 
 namespace hsd {
 namespace {
@@ -219,7 +221,7 @@ struct Source {
 
 /// The renderer has no image for a texture: the end
 [[noreturn]] void no_image(const Source& t, const char* why) {
-    hos_fatal(nullptr, "texture %#llx %ux%ux%u, %u levels, NVN format %#x, target %d has no image: %s", (unsigned long long)t.gpu, t.shape.width,
+    host::Fatal("texture %#llx %ux%ux%u, %u levels, NVN format %#x, target %d has no image: %s", (unsigned long long)t.gpu, t.shape.width,
               t.shape.height, t.shape.depth, t.shape.levels, (uint32_t)t.shape.format, (int)t.shape.target, why);
 }
 
@@ -325,7 +327,7 @@ void destroy(Image* im);
 /// does on the console: the next texture there finds the image
 void give_back(Image* im, const vk::Texture* t) {
     if (im->refs <= 0)
-        hos_fatal(nullptr, "image #%u (%ux%u vk %d at %#llx) is given back more often than it was taken, by texture %llu", im->id, im->width, im->height,
+        host::Fatal("image #%u (%ux%u vk %d at %#llx) is given back more often than it was taken, by texture %llu", im->id, im->width, im->height,
                   (int)im->format, (unsigned long long)im->gpu, t ? (unsigned long long)t->GetSerial() : 0ull);
     if (--im->refs != 0) return;
     if (im->tile && im->written.load(std::memory_order_relaxed) & (W_ATTACHMENT | W_COPY | W_TEXELS)) return;
@@ -391,7 +393,7 @@ Image* make_asset(const vk::Texture* t, const Key& k, const AssetDesc& d, uint32
     // (ounce/tex/src/plan.rs); anything else is a store of another rule)
     if (nvn_astc((int)t->GetFormat()) && linear_twin(d.format) != linear_twin(vk_format((int)t->GetFormat()).format) &&
         !((d.format == VK_FORMAT_BC5_UNORM_BLOCK || d.format == VK_FORMAT_R8G8_UNORM) && (int)t->GetFormat() < 0x87))
-        hos_fatal(nullptr, "the store's record %u for the ASTC texture %#llx %ux%u (NVN format %#x) is vk %d", rec - 1, (unsigned long long)t->GetGpuAddress(),
+        host::Fatal("the store's record %u for the ASTC texture %#llx %ux%u (NVN format %#x) is vk %d", rec - 1, (unsigned long long)t->GetGpuAddress(),
                   d.width, d.height, (int)t->GetFormat(), (int)d.format);
     std::memcpy(im.chan_map, d.map, 4);
     VkImageCreateInfo ci{VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO};
@@ -488,7 +490,7 @@ Image* image_texture_created(const vk::Texture* t, const char* maker) {
     AssetRef a;
     const bool asset = assets_created(t, a);   // (A-rt: the record its load named, kept for its serial)
     if (asset && !a.rec && !a.plain)
-        hos_fatal(nullptr, "the store has no record of a texture that the game loaded: %#llx %ux%u NVN format %#x, made by %s: %s", (unsigned long long)t->GetGpuAddress(),
+        host::Fatal("the store has no record of a texture that the game loaded: %#llx %ux%u NVN format %#x, made by %s: %s", (unsigned long long)t->GetGpuAddress(),
                   t->GetShape().width, t->GetShape().height, (int)t->GetFormat(), maker, a.why);
     std::unique_lock lk(images_mu);
     Image* im = get(t);
@@ -550,7 +552,7 @@ void claim(Image* im, const char* how) {
 void image_pool_range(uint64_t lo, uint64_t hi) {
     std::unique_lock lk(images_mu);
     if (pool.on.load(std::memory_order_relaxed))
-        hos_fatal(nullptr, "a second range for the transient targets, %#llx..%#llx", (unsigned long long)lo, (unsigned long long)hi);
+        host::Fatal("a second range for the transient targets, %#llx..%#llx", (unsigned long long)lo, (unsigned long long)hi);
     // (the memory types an attachment image takes: a depth image's, as the pool's largest tenants are)
     VkImageCreateInfo ci{VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO};
     ci.imageType = VK_IMAGE_TYPE_2D;
@@ -562,7 +564,7 @@ void image_pool_range(uint64_t lo, uint64_t hi) {
                VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT;
     VkImage probe = VK_NULL_HANDLE;
     if (const VkResult r = vkCreateImage(dev.device, &ci, nullptr, &probe); r != VK_SUCCESS)
-        hos_fatal(nullptr, "no depth image to ask the transient pool's memory types of (VkResult %d)", (int)r);
+        host::Fatal("no depth image to ask the transient pool's memory types of (VkResult %d)", (int)r);
     VkMemoryRequirements req{};
     vkGetImageMemoryRequirements(dev.device, probe, &req);
     vkDestroyImage(dev.device, probe, nullptr);
@@ -660,7 +662,7 @@ void vk::ReleaseTile(uint64_t address) {
     std::unique_lock lk(images_mu);
     uint64_t offset = 0;
     TileMemory* const tile = tile_at(address, &offset);
-    if (!tile || offset != 0) hos_fatal(nullptr, "a tile's memory at %#llx is released, and no tile holds it", (unsigned long long)address);
+    if (!tile || offset != 0) host::Fatal("a tile's memory at %#llx is released, and no tile holds it", (unsigned long long)address);
     std::erase_if(tile_places, [&](const auto& place) { return place.second == tile; });
     for (Image* im : std::exchange(tile->images, {})) {
         im->tile = nullptr;
@@ -677,7 +679,7 @@ void vk::MoveStorage(uint64_t to, uint64_t from, uint64_t size) {
     uint64_t offset = 0;
     TileMemory* const tile = tile_at(from, &offset);
     if (!tile || offset != 0 || size < tile->size)
-        hos_fatal(nullptr, "texture storage that no tile holds is moved: %#llx <- %#llx, %llu bytes", (unsigned long long)to, (unsigned long long)from,
+        host::Fatal("texture storage that no tile holds is moved: %#llx <- %#llx, %llu bytes", (unsigned long long)to, (unsigned long long)from,
                   (unsigned long long)size);
     tile_put(tile, to);
     st_storage_moves.fetch_add(1, std::memory_order_relaxed);
@@ -702,7 +704,7 @@ void image_texture_cached(const vk::Texture* t, bool cached) {
     std::unique_lock lk(images_mu);
     im->cached_refs += cached ? 1 : -1;
     if (im->cached_refs < 0)
-        hos_fatal(nullptr, "image #%u leaves the texture cache more often than it came into it, by texture %llu", im->id, (unsigned long long)t->GetSerial());
+        host::Fatal("image #%u leaves the texture cache more often than it came into it, by texture %llu", im->id, (unsigned long long)t->GetSerial());
 }
 
 void image_key_describe(const vk::Texture* t, char* out, size_t cap) {   // (why a texture's image is what it is, for logs)
@@ -801,7 +803,7 @@ bool image_sub(const vk::Texture* t, const vk::TextureView* v, const NVNcopyRegi
     s.im = image_find(t);
     s.level = v ? v->GetFirstLevel() : 0;
     const auto refuse = [&](const char* why) {
-        hos_fatal(nullptr, "%s: region %d,%d,%d %dx%dx%d of level %u of texture %#llx %ux%ux%u, %u levels, NVN format %#x", why, r.xoffset, r.yoffset,
+        host::Fatal("%s: region %d,%d,%d %dx%dx%d of level %u of texture %#llx %ux%ux%u, %u levels, NVN format %#x", why, r.xoffset, r.yoffset,
                   r.zoffset, r.width, r.height, r.depth, s.level, (unsigned long long)t->GetGpuAddress(), t->GetShape().width, t->GetShape().height,
                   t->GetShape().depth, t->GetShape().levels, (int)t->GetFormat());
     };
@@ -833,12 +835,12 @@ void image_write_texels(const vk::Texture* t, unsigned level, unsigned layer0, c
 
 void image_upload_region(const vk::Texture* t, unsigned level, unsigned layer0, const NVNcopyRegion& r, const uint8_t* src,
                          uint64_t row, uint64_t img, uint8_t source) {
-    const int64_t t0 = hos_now_ns();
+    const int64_t t0 = host::NowNs();
     vk::TextureView v{};
     v.SetLevels((int32_t)level, 1);
     v.SetLayers((int32_t)layer0, 1);
     const auto refuse = [&](const char* why) {
-        hos_fatal(nullptr, "texels cannot be written to texture %#llx %ux%u, NVN format %#x, level %u: %s", (unsigned long long)t->GetGpuAddress(),
+        host::Fatal("texels cannot be written to texture %#llx %ux%u, NVN format %#x, level %u: %s", (unsigned long long)t->GetGpuAddress(),
                   t->GetShape().width, t->GetShape().height, (int)t->GetFormat(), level, why);
     };
     Sub s;
@@ -876,7 +878,7 @@ void image_upload_region(const vk::Texture* t, unsigned level, unsigned layer0, 
     vkCmdCopyBufferToImage(u.cb, u.staging, s.im->image, VK_IMAGE_LAYOUT_GENERAL, 1, &c);
     upload_end(u);
     s.im->written.fetch_or(source, std::memory_order_relaxed);
-    assets_note_upload(source, packed, hos_now_ns() - t0);
+    assets_note_upload(source, packed, host::NowNs() - t0);
 }
 
 void image_mem_split(ImageSplit& s) {

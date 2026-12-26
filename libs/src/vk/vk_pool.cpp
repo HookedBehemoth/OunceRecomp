@@ -6,6 +6,7 @@
 #include <memory>
 #include <mutex>
 
+#include "host/host_Log.h"
 #include "vk_Options.h"
 #include "vk_fault.h"
 #include "vk_marks.h"
@@ -410,24 +411,24 @@ void make_set() {
     VkDescriptorSetLayoutCreateInfo li{VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO};
     li.pNext = &bfi, li.flags = VK_DESCRIPTOR_SET_LAYOUT_CREATE_UPDATE_AFTER_BIND_POOL_BIT;
     li.bindingCount = kPoolBindings, li.pBindings = b;
-    if (vkCreateDescriptorSetLayout(dev.device, &li, nullptr, &set_layout) != VK_SUCCESS) hos_fatal(nullptr, "the pools' set's layout was not made");
+    if (vkCreateDescriptorSetLayout(dev.device, &li, nullptr, &set_layout) != VK_SUCCESS) host::Fatal("the pools' set's layout was not made");
     push_range.size = kMaxPush;
     VkPipelineLayoutCreateInfo pli{VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO};
     pli.setLayoutCount = 1, pli.pSetLayouts = &set_layout, pli.pushConstantRangeCount = 1, pli.pPushConstantRanges = &push_range;
-    if (vkCreatePipelineLayout(dev.device, &pli, nullptr, &pipe_layout) != VK_SUCCESS) hos_fatal(nullptr, "the pipeline layout was not made");
+    if (vkCreatePipelineLayout(dev.device, &pli, nullptr, &pipe_layout) != VK_SUCCESS) host::Fatal("the pipeline layout was not made");
     const VkDescriptorPoolSize ps[3] = {{VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, kViewTypes * kSlots},
                                         {VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, kViewTypes * kSlots},
                                         {VK_DESCRIPTOR_TYPE_SAMPLER, 2 * kSamplers}};
     VkDescriptorPoolCreateInfo pi{VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO};
     pi.flags = VK_DESCRIPTOR_POOL_CREATE_UPDATE_AFTER_BIND_BIT, pi.maxSets = 1, pi.poolSizeCount = 3, pi.pPoolSizes = ps;
     VkDescriptorPool pool;
-    if (vkCreateDescriptorPool(dev.device, &pi, nullptr, &pool) != VK_SUCCESS) hos_fatal(nullptr, "the descriptor pool was not made");
+    if (vkCreateDescriptorPool(dev.device, &pi, nullptr, &pool) != VK_SUCCESS) host::Fatal("the descriptor pool was not made");
     VkDescriptorSetAllocateInfo ai{VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO, nullptr, pool, 1, &set_layout};
-    if (vkAllocateDescriptorSets(dev.device, &ai, &set) != VK_SUCCESS) hos_fatal(nullptr, "the pools' set was not allocated");
+    if (vkAllocateDescriptorSets(dev.device, &ai, &set) != VK_SUCCESS) host::Fatal("the pools' set was not allocated");
     const SamplerState p = unregistered_sampler();
     for (const bool cmp : {false, true}) {
         const SamplerKey k = sampler_key(p, cmp);
-        if (vkCreateSampler(dev.device, &k.ci, nullptr, &default_sampler[cmp]) != VK_SUCCESS) hos_fatal(nullptr, "the default sampler was not made");
+        if (vkCreateSampler(dev.device, &k.ci, nullptr, &default_sampler[cmp]) != VK_SUCCESS) host::Fatal("the default sampler was not made");
     }
     std::vector<VkDescriptorImageInfo> infos(kSlots, VkDescriptorImageInfo{VK_NULL_HANDLE, VK_NULL_HANDLE, VK_IMAGE_LAYOUT_GENERAL});
     std::vector<VkDescriptorImageInfo> sinfos(2 * kSamplers);

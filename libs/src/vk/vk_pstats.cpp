@@ -5,6 +5,7 @@
 #include <cstring>
 #include <vector>
 
+#include "host/host_Clock.h"
 #include "vk_internal.h"
 #include "vk_pool.h"
 #include "vk_pstats.h"
@@ -44,7 +45,7 @@ void pstats_init() {
     const char* v = dbg_value(SET_DBG_PSTATS);
     if (!v) return;
     at = std::strcmp(v, "bench") ? std::atoll(v) : -1;   // (bench: the present vk::MeasurePasses arms)
-    if (v[0] == '@') at = -1, at_ns = hos_now_ns() + (int64_t)(std::atof(v + 1) * 1e9);   // (@<seconds>: the present then)
+    if (v[0] == '@') at = -1, at_ns = host::NowNs() + (int64_t)(std::atof(v + 1) * 1e9);   // (@<seconds>: the present then)
     mesh = caps.mesh_queries;
     pCreate = (PFN_vkCreateQueryPool)vkGetDeviceProcAddr(dev.device, "vkCreateQueryPool");
     pReset = (PFN_vkResetQueryPool)vkGetDeviceProcAddr(dev.device, "vkResetQueryPool");
@@ -106,7 +107,7 @@ void pstat_after(VkCommandBuffer cb, uint32_t i) {
 }
 
 void pstats_present(uint64_t present) {
-    if (pstats_enabled && at < 0 && at_ns && hos_now_ns() >= at_ns) at = (int64_t)present + 1, at_ns = 0, logf("direct: pstats: present %lld measured", (long long)at);
+    if (pstats_enabled && at < 0 && at_ns && host::NowNs() >= at_ns) at = (int64_t)present + 1, at_ns = 0, logf("direct: pstats: present %lld measured", (long long)at);
     if (!pstats_enabled || at < 0 || (int64_t)present != at + kAfter || written.exchange(true)) return;
     const uint32_t n = std::min(next.load(), kQueries);
     std::vector<uint64_t> r((size_t)n * (values + 1));

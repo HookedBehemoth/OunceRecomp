@@ -10,6 +10,7 @@
 #include <mutex>
 #include <string>
 
+#include "host/host_Log.h"
 #include "vk_check.h"
 #include "os.h"
 #include "vk_internal.h"
@@ -44,7 +45,7 @@ const StrictKnown* known(const char* reason) {
 }
 
 [[noreturn]] void stop(int code) {
-    hos_log_flush();
+    host::FlushLog();
     os_exit(code);   // (stdio flushed)
 }
 

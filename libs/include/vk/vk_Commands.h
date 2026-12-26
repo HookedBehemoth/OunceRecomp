@@ -1,10 +1,10 @@
-// The commands that a list records (libs/src/gfx/gfx_CommandBuffer.cpp -> libs/src/vk/vk_cmd_api.cpp): one function a command,
+// The commands that a list records (libs/src/gfx/gfx_CommandBuffer.cpp -> libs/src/vk/vk_Commands.cpp): one function a command,
 // on the calling thread, into the open list it is given (vk_CommandList.h; null is counted as a bad call). What a command
 // points at is read during the call: a texture object may change or go afterwards. A count or a mode that no list has stops
 // the game.
 #pragma once
 
-#include "gpu_object_api.h"
+#include "vk/vk_Program.h"
 #include "nn/gfx/gfx_CommandEnum.h"
 #include "nn/gfx/gfx_CommandList.h"
 #include "nn/gfx/gfx_FixedState.h"

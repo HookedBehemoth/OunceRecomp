@@ -3,12 +3,14 @@
 #define VMA_IMPLEMENTATION
 #define VMA_STATIC_VULKAN_FUNCTIONS 0
 #define VMA_DYNAMIC_VULKAN_FUNCTIONS 1
+#include "guest/guest_Memory.h"
+#include "guest/guest_Thread.h"
+#include "nn/codec/codec_VideoDecoder.h"
 #include "vk_check.h"
 #include "vk_internal.h"
 #include "vk_needs.h"
 #include "vk_fault.h"
 #include "os.h"
-#include "host.h"   // (hos_mem_ledger: libs/src/ounce/ounce_MemoryReport.cpp)
 #include "vk_TransientPool.h"
 #include <vk_mem_alloc.h>
 
@@ -302,7 +304,7 @@ void mem_stats(char* out, size_t cap) {
 // VRAM: VMA's blocks count whole with the driver, so their free room is added to the owners' sum; what is left as
 // "unaccounted" is the driver's own (command buffers, shader objects, descriptor state, the swapchain) or an owner missing.
 // Main memory: os_mem_use_get, whose counters cost nothing to read. The guest's memory is anonymous (native host mappings,
-// libs/src/guest/guest_Memory.cpp), so the anonymous pages are split three ways: the guest's (hos_mem_ledger's resident figures, by mincore:
+// libs/src/guest/guest_Memory.cpp), so the anonymous pages are split three ways: the guest's (guest::MemoryFigures, by mincore:
 // program, system region, heap, address regions, VAMM region), ours (the owners' counters and the host's ledger) and the rest.
 // The Vulkan host heaps are system memory the driver maps without it counting as resident, so they are printed apart.
 void mem_owner_stats(char* vram, char* main_mem, char* counts, size_t cap) {
@@ -334,11 +336,11 @@ void mem_owner_stats(char* vram, char* main_mem, char* counts, size_t cap) {
     uint64_t walked = 0;
     for (uint64_t v : im.kind) walked += v;
     const int64_t unwalked = b[MO_IMAGE_STORE][0] + b[MO_IMAGE][0] + b[MO_OTHER][0] - (int64_t)walked;
-    put("vram (MB): textures: store %lld, terrain %lld, glyphs %lld, texel writes %lld, copied or cleared %lld, never written %lld; "
+    put("vram (MB): textures: store %lld, terrain %lld, texel writes %lld, copied or cleared %lld, never written %lld; "
         "targets: transient pool %lld allocated, in use %lld (shadow maps %lld, other depth %lld, colour %lld), "
         "outside it depth %lld, colour %lld; buffers: arenas %lld, task pools %lld, constants %lld, tables %lld, pool "
         "buffers %lld, others' on these heaps %lld; shots, dumps, offscreen and images beside the walk %lld; room free in VMA's blocks %lld",
-        M(im.kind[ImageSplit::STORE]), M(im.kind[ImageSplit::TERRAIN]), M(im.kind[ImageSplit::GLYPH]), M(im.kind[ImageSplit::TEXELS]),
+        M(im.kind[ImageSplit::STORE]), M(im.kind[ImageSplit::TERRAIN]), M(im.kind[ImageSplit::TEXELS]),
         M(im.kind[ImageSplit::COPIED]), M(im.kind[ImageSplit::NEVER]), mb(b[MO_TRANSIENT][0]),
         M(im.pool_use[0] + im.pool_use[1] + im.pool_use[2]), M(im.pool_use[0]), M(im.pool_use[1]), M(im.pool_use[2]),
         M(im.kind[ImageSplit::TARGET_DEPTH]), M(im.kind[ImageSplit::TARGET_COLOUR]), mb(b[MO_ARENA][0]), mb(b[MO_TASK][0]),
@@ -355,24 +357,26 @@ void mem_owner_stats(char* vram, char* main_mem, char* counts, size_t cap) {
     os_mem_use_get(&mu);
     const long long rss = (long long)(mu.resident >> 20), anon = (long long)(mu.private_bytes >> 20),
                     file = (long long)(mu.file_bytes >> 20), shmem = (long long)(mu.shared_bytes >> 20);
-    char host_part[512];
-    hos_mem_figures g{};
-    hos_mem_ledger(host_part, sizeof host_part, &g);
+    guest::Memory& memory = guest::GetMemory();
+    const guest::MemoryFigures g = memory.GetFigures();
+    const guest::ThreadCounts threads = guest::Thread::GetCounts();
+    const int64_t video = nn::codec::GetVideoMemorySize();
     int64_t store_live[2], store_res[2];
     memory_storage_bytes(store_live, store_res);
-    const int64_t ours = sum[2] + (int64_t)im.table + (int64_t)g.ours;
-    const uint64_t guest = g.res_program + g.res_system + g.res_heap + g.res_regions + g.res_vamm;
+    const int64_t ours = sum[2] + (int64_t)im.table + video;
+    const uint64_t guest = g.residentProgram + g.residentSystem + g.residentHeap + g.residentRegions + g.residentVirtualHeap;
     out = main_mem, k = 0;
     put("main memory (MB): process %lld resident = anonymous %lld + file %lld + shared %lld; anonymous = the guest %lld + ours "
         "%lld + unaccounted %lld; the guest (resident): program %lld, system %lld, heap %lld, address regions %lld, VAMM %lld; of it "
         "pool storage: uploaded %lld (of %lld live), host-only %lld (of %lld); the guest is told: used %lld of %lld (mapped pages "
         "%lld), address space handed out %lld; ours: back end: lists %lld, store scratch %lld, shader code %lld, image records "
-        "%lld; host: %s; unaccounted: the driver's and the C library's heaps, stacks, tables not counted; file: the program's code "
+        "%lld; host: video pictures %lld; the game's threads: %llu made, %d alive; its system region: %llu of %llu bytes used; unaccounted: the driver's and the C library's heaps, stacks, tables not counted; file: the program's code "
         "and the store's maps (%lld mapped)",
-        rss, anon, file, shmem, M(guest), mb(ours), anon - M(guest) - mb(ours), M(g.res_program), M(g.res_system), M(g.res_heap),
-        M(g.res_regions), M(g.res_vamm), mb(store_res[0]), mb(store_live[0]), mb(store_res[1]), mb(store_live[1]), M(g.used_told),
-        M(g.total_told), M(g.pages), M(g.handed_out), mb(b[MO_M_LISTS][2]), mb(b[MO_M_SCRATCH][2]), mb(b[MO_M_SHADERS][2]),
-        M(im.table), host_part, mb(mapped_bytes.load(std::memory_order_relaxed)));
+        rss, anon, file, shmem, M(guest), mb(ours), anon - M(guest) - mb(ours), M(g.residentProgram), M(g.residentSystem), M(g.residentHeap),
+        M(g.residentRegions), M(g.residentVirtualHeap), mb(store_res[0]), mb(store_live[0]), mb(store_res[1]), mb(store_live[1]), M(memory.GetUsedSize()),
+        M(memory.GetTotalSize()), M(g.pages), M(g.handedOut), mb(b[MO_M_LISTS][2]), mb(b[MO_M_SCRATCH][2]), mb(b[MO_M_SHADERS][2]),
+        M(im.table), mb(video), (unsigned long long)threads.made, threads.alive, (unsigned long long)g.usedSystem,
+        (unsigned long long)memory.GetSystem().size, mb(mapped_bytes.load(std::memory_order_relaxed)));
     {
         const long long acc = mb(sum[1] + slack[1]), use = mb(usage[1]);
         put("; the Vulkan host heaps (system memory the driver maps, not in the resident figures): uploads %lld, query reports %lld, "

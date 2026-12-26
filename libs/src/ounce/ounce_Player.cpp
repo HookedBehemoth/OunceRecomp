@@ -26,6 +26,7 @@ void Player::OnUpdate(bool isLoading, bool hasEvent) {
     m_LastInPlay.store(state == State_InPlay ? present : kNever, std::memory_order_relaxed);
     int64_t none = -1;
     if (state == State_InPlay && m_FirstInPlay.load(std::memory_order_relaxed) < 0 && m_FirstInPlay.compare_exchange_strong(none, present)) {
+        vk::SetFirstInPlay();
         if (GetShotsFrom() == ShotsFrom::InPlay) SetShotsAnchor(present);
         if (GetShotsFrom() != ShotsFrom::Scenario) game_streams_from_here();
     }
@@ -46,8 +47,7 @@ int64_t GetShotsAnchor() { return s_ShotsAnchor.load(std::memory_order_relaxed);
 }  // namespace ounce
 
 extern "C" {
-// (the game's patches; hos_first_in_play the renderer too: libs/include/vk/host.h)
+// (the game's patches)
 void hos_player_update(int loading, int event_playing) { ounce::GetPlayer().OnUpdate(loading != 0, event_playing != 0); }
-long long hos_first_in_play(void) { return ounce::GetPlayer().GetFirstInPlay(); }
 long long hos_shots_anchor(void) { return ounce::GetShotsAnchor(); }
 }

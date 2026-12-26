@@ -4,18 +4,18 @@
 use ounce_tests::*;
 use std::path::PathBuf;
 
-/// The direct typed Vulkan commands (libs/include/vk/gpu_cmd_api.h + libs/src/vk/vk_cmd_api.cpp): per-frame lists
+/// The direct typed Vulkan commands (libs/include/vk/vk_Commands.h + libs/src/vk/vk_Commands.cpp): per-frame lists
 /// execute directly without packet buffering, load-time packets replay faithfully, and a null list is a bad op.
 #[test]
-fn gpu_cmd_api() {
-    let t = Tmp::new("gpu-cmd-api");
+fn vk_commands() {
+    let t = Tmp::new("vk-commands");
     let cxx = cc().replace("clang", "clang++").replace("gcc", "g++");
     let exe = compile(
         &cxx,
         &["-std=c++20", "-O2", "-Wall", "-Wextra", "-Werror", "-Wno-unused-parameter",
           &inc("libs/src/vk"), &inc("libs/include/vk"), &inc("libs/include"), &inc("libs/include/host"), &inc("third_party/headers"),
-          fixture_path("gpu_cmd_api_test.cpp").to_str().unwrap(),
-          path("libs/src/vk/vk_cmd_api.cpp").to_str().unwrap(),
+          fixture_path("vk_commands_test.cpp").to_str().unwrap(),
+          path("libs/src/vk/vk_Commands.cpp").to_str().unwrap(),
           path("libs/src/vk/vk_Texture.cpp").to_str().unwrap(),
           path("libs/src/vk/vk_TextureLayout.cpp").to_str().unwrap()],
         &t.join("fixture"),

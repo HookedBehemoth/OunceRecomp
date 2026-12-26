@@ -1,8 +1,8 @@
 #include "nn/gfx/gfx_Window.h"
 
 #include "engine/engine_System.h"
-#include "hos_window.h"
 #include "nn/gfx/gfx_Queue.h"
+#include "ounce/ounce_Presents.h"
 
 namespace nn::gfx {
 
@@ -14,14 +14,14 @@ Window::Window(s32 textureCount, vk::Texture* const* ppTextures) : m_TextureCoun
 s32 Window::AcquireTexture() {
     if (__builtin_expect(g_pBeforeSubmission != nullptr, 0)) g_pBeforeSubmission();
     const s32 texture = static_cast<s32>(m_AcquireCount++ % static_cast<u32>(m_ActiveCount));
-    hos_window_acquire(m_ActiveCount);
+    ounce::WaitForWindowTexture(m_ActiveCount);
     return texture;
 }
 
 void Window::Present(Queue& queue, s32 texture) {
     if (texture < 0 || texture >= m_TextureCount) engine::Fatal("gfx: a present of a texture the window does not have");
     queue.Present(m_pTextures[texture], m_Crop);
-    hos_window_presented();
+    ounce::FinishPresent();
 }
 
 void Window::SetActiveTextureCount(s32 count) {
@@ -38,7 +38,7 @@ void Window::SetCrop(s32 x, s32 y, s32 width, s32 height) {
 
 void Window::SetPresentInterval(s32 vsyncs) {
     if (__builtin_expect(g_pBeforeSubmission != nullptr, 0)) g_pBeforeSubmission();
-    hos_window_interval(vsyncs);
+    ounce::SetPresentInterval(vsyncs);
 }
 
 }  // namespace nn::gfx

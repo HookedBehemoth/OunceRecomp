@@ -612,7 +612,6 @@ ounce_lib = static_library('ounce', files(
     'src/ounce/ounce_InputScript.cpp',
     'src/ounce/ounce_Log.cpp',
     'src/ounce/ounce_MemoryNotice.cpp',
-    'src/ounce/ounce_MemoryReport.cpp',
     'src/ounce/ounce_Mods.cpp',
     'src/ounce/ounce_MouseStick.cpp',
     'src/ounce/ounce_NvnProcs.cpp',

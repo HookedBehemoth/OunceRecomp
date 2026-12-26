@@ -4,7 +4,7 @@
 #include "nn/util/util_EnumFlags.h"
 
 // A draw's fixed state as plain values: what the engine's state classes hold (gfx_State.h, agl's vertex array) and what the
-// renderer takes (libs/include/vk/gpu_cmd_api.h). They can be copied, compared and zeroed as any value. The enums' numbers are
+// renderer takes (libs/include/vk/vk_Commands.h). They can be copied, compared and zeroed as any value. The enums' numbers are
 // those the engine's draw contexts keep in their bytes and its tables give (gfx_StateInfo.cpp)
 
 namespace nn::gfx {

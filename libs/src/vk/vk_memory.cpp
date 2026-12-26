@@ -32,6 +32,7 @@
 #include <utility>
 #include <vector>
 
+#include "host/host_Log.h"
 #include "os.h"
 #include "vk_barrier.h"
 #include "vk_check.h"
@@ -87,7 +88,7 @@ constexpr uint32_t kGpuWriteUses = (1u << MU_STORAGE_WRITTEN) | (1u << MU_COPY_D
     std::vsnprintf(b, sizeof b, fmt, a);
     va_end(a);
     logf("direct: memory: FATAL: %s", b);
-    hos_log_flush();
+    host::FlushLog();
     os_exit(88);
 }
 

@@ -16,5 +16,5 @@ fn bench_fixed_step_and_unpaced() {
     let presented = body(&presents, "void OnPresented() {");
     assert!(presented.contains(".fixed = Bench::IsOn() ? 60 : hos_input_fixed_step()"), "a benchmark steps 1/60 s, an input recording its own");
     assert!(presented.contains("if (Bench::IsOn()) GetBench().OnPresent(shown, now);"));
-    assert!(presents.contains("s_Interval.store(ounce::Bench::IsOn() ? std::clamp(requested, 1, 4) : 1,"));
+    assert!(presents.contains("s_Interval.store(Bench::IsOn() ? std::clamp(vsyncs, 1, 4) : 1,"));
 }

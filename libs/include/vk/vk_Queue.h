@@ -38,7 +38,7 @@ enum class EventSetter : u32 {
     Graphics,
     Compute,
 };
-/// An event, in the engine's object: 0 when made. It outlives the lists that name it (gpu_cmd_api.h's SignalEvent, WaitEvent)
+/// An event, in the engine's object: 0 when made. It outlives the lists that name it (vk_Commands.h's SignalEvent, WaitEvent)
 struct EventState {
     u32 value = 0;
     EventSetter setter = EventSetter::None;

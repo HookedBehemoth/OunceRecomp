@@ -1,7 +1,8 @@
-/* Direct, typed Vulkan command recording: libs/include/vk/gpu_cmd_api.h's functions.
+/* Direct, typed Vulkan command recording: libs/include/vk/vk_Commands.h's functions.
    A command of a per-frame list records its Vulkan commands on the calling thread. A load-time list (l->packet) keeps
    typed packets instead, expanded into its callers at vk::CallLists. */
-#include "gpu_cmd_api.h"
+#include "host/host_Log.h"
+#include "vk_Commands.h"
 
 #include <algorithm>
 #include <atomic>
@@ -10,7 +11,6 @@
 #include <mutex>
 #include <unordered_set>
 
-#include "host.h"
 #include "os.h"
 #include "vk_compute.h"
 #include "vk_draw.h"
@@ -230,10 +230,10 @@ const uint64_t* handle_words(const nn::gfx::DescriptorHandle* handles) { return 
 
 /// n of a thing from first on, of the `limit` a list has
 void check_range(const char* what, int first, int n, int limit) {
-    if (first < 0 || n < 0 || first + n > limit) hos_fatal(nullptr, "%s %d+%d, of %d", what, first, n, limit);
+    if (first < 0 || n < 0 || first + n > limit) host::Fatal("%s %d+%d, of %d", what, first, n, limit);
 }
 void check_handles(int n) {
-    if (n < 0 || n > 32) hos_fatal(nullptr, "bind of %d handles", n);
+    if (n < 0 || n > 32) host::Fatal("bind of %d handles", n);
 }
 
 // Lists keep textures by pointer to an immutable copy: the caller may finalize or reuse a texture object after recording,
@@ -247,7 +247,7 @@ struct TexSame {
 };
 const vk::Texture* kept(const vk::Texture* t) {
     if (!t) return nullptr;
-    if (!t->GetSerial()) hos_fatal(nullptr, "a command names an uninitialized texture object %p", (const void*)t);
+    if (!t->GetSerial()) host::Fatal("a command names an uninitialized texture object %p", (const void*)t);
     static std::mutex mu;
     static auto& copies = *new std::unordered_set<vk::Texture, TexHash, TexSame>;   // (never destroyed: threads record until the end)
     std::lock_guard lk(mu);
@@ -257,7 +257,7 @@ const vk::Texture* kept(const vk::Texture* t) {
 }  // namespace
 }  // namespace hsd
 
-// ---- the commands (libs/include/vk/gpu_cmd_api.h), one function each ----
+// ---- the commands (libs/include/vk/vk_Commands.h), one function each ----
 
 namespace vk {
 using namespace hsd;
@@ -307,7 +307,7 @@ void SetRenderEnable(NativeCommandList* list, bool on) {
 void SetRenderEnableConditional(NativeCommandList* list, nn::gfx::ConditionalRenderMode condition, u64 addr) {
     CMD_ENTER(list, CMD_SET_RENDER_ENABLE_CONDITIONAL);
     const int mode = (int)condition;
-    if (mode != 0 && mode != 1) hos_fatal(nullptr, "SetRenderEnableConditional mode %d", mode);
+    if (mode != 0 && mode != 1) host::Fatal("SetRenderEnableConditional mode %d", mode);
     if (l->packet || l->dl) { pkt_put(l, CMD_SET_RENDER_ENABLE_CONDITIONAL, PCond{mode, addr}); if (l->packet) return; }
     exec_set_render_enable_conditional(l, mode, addr);
 }
@@ -405,7 +405,7 @@ void ClearTexture(NativeCommandList* list, const vk::Texture* tex, const vk::Tex
 void SetRenderTargets(NativeCommandList* list, s32 n, const vk::Texture* const* colors, const vk::TextureView* const* cviews,
                       const vk::Texture* depth, const vk::TextureView* dview) {
     CMD_ENTER(list, CMD_SET_RENDER_TARGETS);
-    if (n < 0 || n > 8) hos_fatal(nullptr, "SetRenderTargets with %d targets", n);
+    if (n < 0 || n > 8) host::Fatal("SetRenderTargets with %d targets", n);
     const vk::Texture* kept_colors[8]{};
     for (int i = 0; i < n; i++) kept_colors[i] = colors ? kept(colors[i]) : nullptr;
     colors = kept_colors, depth = kept(depth);

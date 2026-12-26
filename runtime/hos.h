@@ -67,10 +67,9 @@ static inline void *hos_guest_range(uint64_t a, uint64_t n) {
 /* ---- logging: trace logs every HLE call that uses HOS_TRACE_CALL */
 extern int hos_trace;
 long long hos_vi_present_number(void);   /* (ounce_Presents.cpp) */
-/* the player, as the game's patches tell at each update of him (libs/src/ounce/ounce_Player.h). The presents of the first update in
-   play and of the shots' anchor; -1: not yet */
+/* the player, as the game's patches tell at each update of him (libs/src/ounce/ounce_Player.h). The present of the shots'
+   anchor; -1: not yet */
 void hos_player_update(int loading, int event_playing);
-long long hos_first_in_play(void);
 long long hos_shots_anchor(void);
 /* a scenario's commands of the game's (libs/src/ounce/ounce_Scenario.h): the patches take one (1 and its text) where they can run it, and
    answer it once, ok or not, with what happened. */

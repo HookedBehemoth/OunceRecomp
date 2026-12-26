@@ -1,4 +1,4 @@
-// Command lists lifecycle and stats (vk_CommandList.h). Commands are recorded directly via vk_cmd_api.cpp's
+// Command lists lifecycle and stats (vk_CommandList.h). Commands are recorded directly via vk_Commands.cpp's
 // functions with zero NOP_* serialization/decoding for per-frame lists. Load-time pre-recorded lists (l->packet) keep a
 // compact typed command stream expanded into each caller at vk::CallLists.
 #include <algorithm>
@@ -8,6 +8,7 @@
 #include <mutex>
 #include <thread>
 
+#include "host/host_Log.h"
 #include "vk_assets.h"
 #include "vk_check.h"
 #include "vk_cmd.h"
@@ -281,7 +282,7 @@ void vk::CallLists(NativeCommandList* l, s32 count, NativeCommandList* const* pp
         if (c->packet) {
             l->counts[CMD_CALL]++;
             site_calls.add(c->site * kListKinds + (int)l->kind());
-            if (!c->ended) hos_fatal(nullptr, "a list of kind %s is called before it is ended", kListKindNames[c->kind()]);
+            if (!c->ended) host::Fatal("a list of kind %s is called before it is ended", kListKindNames[c->kind()]);
             if (l->packet) {
                 l->pkt.insert(l->pkt.end(), c->pkt.begin(), c->pkt.end());
                 l->programs.insert(l->programs.end(), c->programs.begin(), c->programs.end());

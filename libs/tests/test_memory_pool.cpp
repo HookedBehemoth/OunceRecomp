@@ -23,13 +23,6 @@ using nn::gfx::PoolRole;
 using nn::test::EndsProcess;
 using vk::PoolClass;
 
-extern "C" void hos_fatal(struct GuestContext*, const char* fmt, ...) {
-    std::va_list args;
-    va_start(args, fmt);
-    std::vfprintf(stderr, fmt, args);
-    va_end(args);
-    std::abort();
-}
 int setting_bool(setting_id) { return 0; }
 
 namespace {

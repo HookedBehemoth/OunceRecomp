@@ -2,9 +2,10 @@
 
 #include <type_traits>
 
-#include "gpu_cmd_api.h"
-#include "gpu_object_api.h"
-#include "hos_window.h"
+#include "ounce/ounce_Presents.h"
+#include "vk/vk_Program.h"
+#include "vk_Commands.h"
+#include "vk_Descriptors.h"
 #include "vk_MemoryPool.h"
 #include "vk_CommandList.h"
 
@@ -82,11 +83,13 @@ extern "C" {
 // (runtime/hos.h: what a command says once; weak, for the tests that link libs/src/ounce/ounce_Log.cpp)
 __attribute__((weak)) void hos_log(const char*, ...) {}
 
-void hos_window_acquire(int active) { Keep("window_acquire", nullptr, active); }
-void hos_window_interval(int vsyncs) { Keep("window_interval", nullptr, vsyncs); }
-void hos_window_presented(void) { Keep("window_presented", nullptr); }
-
 }  // extern "C"
+
+namespace ounce {
+void WaitForWindowTexture(int active) { Keep("window_acquire", nullptr, active); }
+void SetPresentInterval(int vsyncs) { Keep("window_interval", nullptr, vsyncs); }
+void FinishPresent() { Keep("window_presented", nullptr); }
+}  // namespace ounce
 
 namespace vk {
 

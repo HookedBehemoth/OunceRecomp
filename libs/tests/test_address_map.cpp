@@ -12,14 +12,6 @@
 #include "test_harness.h"
 #include "vk/vk_address_map.h"
 
-extern "C" void hos_fatal(struct GuestContext*, const char* fmt, ...) {
-    std::va_list args;
-    va_start(args, fmt);
-    std::vfprintf(stderr, fmt, args);
-    va_end(args);
-    std::abort();
-}
-
 namespace {
 
 /// Reads and writes that go through a range's memory, across its end, and after another memory took its place

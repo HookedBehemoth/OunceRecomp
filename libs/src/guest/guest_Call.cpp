@@ -1,5 +1,6 @@
 #include "guest/guest_Call.h"
 
+#include <algorithm>
 #include <cstddef>
 #include <cstring>
 
@@ -122,6 +123,13 @@ void CallOnStack(const char* pLabel, uint64_t code, const CallArguments& argumen
     Run(pLabel, code, arguments, sp, nullptr, 0, pResults);
 }
 
+void KeepIssuers(bool keeps) { hos_issuer_armed = keeps ? 1 : 0; }
+void CopyIssuers(std::span<const char*> labels, uint64_t* pFrames, int* pFrameCount) {
+    const int kept = std::min(t_Issuers.depth, IssuerStack::kCapacity);
+    for (int i = 0; i < static_cast<int>(labels.size()); ++i) labels[static_cast<size_t>(i)] = i < kept ? t_Issuers.pLabels[kept - 1 - i] : nullptr;
+    *pFrameCount = Thread::CopyCallFrames(pFrames, *pFrameCount);
+}
+
 void detail::FreeCallStacks() { t_Stacks.FreeAll(); }
 
 }  // namespace guest
@@ -144,11 +152,5 @@ int hos_issuer_push(const char* label) {
     return t_Issuers.depth++;
 }
 void hos_issuer_pop(int depth) { t_Issuers.depth = depth; }
-int hos_issuer_get(const char** labels, int cap, uint64_t* frames, int* nframes) {
-    const int kept = t_Issuers.depth < IssuerStack::kCapacity ? t_Issuers.depth : IssuerStack::kCapacity;
-    for (int i = 0; i < cap; ++i) labels[i] = i < kept ? t_Issuers.pLabels[kept - 1 - i] : nullptr;
-    *nframes = Thread::CopyCallFrames(frames, *nframes);
-    return t_Issuers.depth;
-}
 
 }  // extern "C"

@@ -1,3 +1,4 @@
+#include "host/host_Log.h"
 #include "vk_needs.h"
 
 #include <algorithm>
@@ -104,7 +105,7 @@ void device_fatal(const char* fmt, ...) {
     std::vsnprintf(b, sizeof b, fmt, a);
     va_end(a);
     logf("direct: FATAL: %s", b);
-    hos_log_flush();
+    host::FlushLog();
     os_exit(88);
 }
 

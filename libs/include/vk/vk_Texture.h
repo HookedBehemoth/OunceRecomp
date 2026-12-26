@@ -107,6 +107,14 @@ struct TextureLayoutAssert {
     static_assert(NN_OFFSETOF(Texture, m_Serial) == 0x78);
 };
 
+/// What vk::Texture tells of a texture: it is made (for its maker, a string that stays), its storage has moved with its image
+/// the same, or it ends. The record is read before the call returns.
+/// A texture that is made gets its image with one count, which its end gives back (null: it has none)
+hsd::Image* TextureMade(const Texture& texture, const char* pMaker);
+void TextureEnded(const Texture& texture);
+/// agl let go of the texture into its cache (registered still, its texels kept), or took it back: counted, nothing goes
+void TextureCached(const Texture& texture, bool isCached);
+
 /// Asked before a texture is made, moved or ended (null: nobody): false, it is not. For ounce's twin, whose processes share the GPU
 extern bool (*g_pBeforeTextureWork)();
 

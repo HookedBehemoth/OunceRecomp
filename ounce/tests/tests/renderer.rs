@@ -129,7 +129,7 @@ fn strict_stops_and_logs() {
     assert!(msg.contains("stop(87)"));
     assert!(msg.contains("s >= 2"), "warnings and errors stop");
     let stop = block(&s.check, "[[noreturn]] void stop(int code) {");
-    assert!(find(stop, "log_flush()") < find(stop, "_exit(code)"), "the reason reaches the log");
+    assert!(find(stop, "host::FlushLog()") < find(stop, "_exit(code)"), "the reason reaches the log");
     let made = block(&s.check, "void validation_instance_made(VkInstance instance) {");
     assert!(made.contains("layer_enabled()"), "asked here or by the loader's variables");
     assert!(made.contains("strict: known: %s: %s"), "the known list in the log");
@@ -187,10 +187,10 @@ fn strict_every_skip_is_an_event() {
     }
     // (what cannot be made is no skip: it ends the run)
     for name in ["vk_draw.cpp", "vk_compute.cpp"] {
-        assert!(block(&s.sources[name], "[[noreturn]] void refuse(const List* l, const char* why) {").contains("hos_fatal("), "{name}");
+        assert!(block(&s.sources[name], "[[noreturn]] void refuse(const List* l, const char* why) {").contains("host::Fatal("), "{name}");
     }
     let passes = &s.sources["vk_pass.cpp"];
-    assert!(block(passes, "void outside_op(const List* l, const char* what) {").contains("hos_fatal("));
+    assert!(block(passes, "void outside_op(const List* l, const char* what) {").contains("host::Fatal("));
     let jc = block(passes, "void jcount(int k) {");
     for k in ["J_NO_FORMATS", "J_MISMATCH", "J_NOT_SECONDARY"] {
         assert!(jc.contains(k), "{k}");

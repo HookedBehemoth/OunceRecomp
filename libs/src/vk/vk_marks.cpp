@@ -4,6 +4,7 @@
 #include <mutex>
 #include <vector>
 
+#include "host/host_Log.h"
 #include "vk_internal.h"
 #include "vk_marks.h"
 #include "vk_fault.h"
@@ -114,7 +115,7 @@ void device_lost(const char* why) {
     one.lock();
     fault_report(why);
     marks_report(why);
-    hos_log_flush();
+    host::FlushLog();
     abort();
 }
 

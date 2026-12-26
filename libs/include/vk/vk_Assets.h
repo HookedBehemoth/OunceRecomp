@@ -10,6 +10,7 @@
 namespace vk {
 
 class Texture;
+class TextureView;
 
 /// What a load does to a texture
 enum class AssetLoad : u32 {
@@ -55,5 +56,11 @@ enum class TexelSource : u32 {
 /// A region of the texture's level and first layer (rows and layers of so many bytes; 0: packed)
 void UploadTexels(TexelSource source, const Texture& texture, u32 level, u32 firstLayer, const NVNcopyRegion& region, const u8* pTexels,
                   u64 rowSize, u64 layerSize);
+
+/// The region's texels, tightly packed, into the image or out of it. The view gives the level and the first layer (null: the
+/// first ones); its format is the texture's. A read is fatal: agl reads a texture with
+/// a copy into a buffer, which it waits for (agl::ReadTexels), and nothing else reads one
+void WriteTexels(const Texture* pTexture, const TextureView* pView, const NVNcopyRegion& region, const u8* pTexels);
+void ReadTexels(const Texture* pTexture, const TextureView* pView, const NVNcopyRegion& region, u8* pTexels);
 
 }  // namespace vk

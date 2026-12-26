@@ -1,6 +1,7 @@
 // The host's upscale (vk_upscale.h).
+#include "host/host_Log.h"
 #include "vk_upscale.h"
-#include "vk_Upscale.h"
+#include "vk/vk_Upscale.h"
 
 #include <atomic>
 #include <cstring>
@@ -40,7 +41,7 @@ constexpr Dep kBeforeUpscale{VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT | V
                              VK_ACCESS_2_SHADER_SAMPLED_READ_BIT | VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT, 0};
 
 [[noreturn]] void refuse(const char* why, const vk::Upscale& u) {
-    hos_fatal(nullptr, "the upscale of %ux%u (texture %u) to %ux%u (image %u) with filter %u cannot be made: %s", u.sourceWidth, u.sourceHeight, u.sourceId,
+    host::Fatal("the upscale of %ux%u (texture %u) to %ux%u (image %u) with filter %u cannot be made: %s", u.sourceWidth, u.sourceHeight, u.sourceId,
               u.outputWidth, u.outputHeight, u.outputId, (uint32_t)u.filter, why);
 }
 
@@ -56,7 +57,7 @@ void upscale_device_created() {
     ci.pCode = upscale_spv;
     ci.pName = "main";
     if (const VkResult r = vkCreateShadersEXT(dev.device, 1, &ci, nullptr, &shader); r != VK_SUCCESS)
-        hos_fatal(nullptr, "the upscale shader was not made (VkResult %d)", (int)r);
+        host::Fatal("the upscale shader was not made (VkResult %d)", (int)r);
     object_made(1, "the upscale shader");
 }
 

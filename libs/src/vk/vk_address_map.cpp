@@ -1,3 +1,4 @@
+#include "host/host_Log.h"
 #include "vk_address_map.h"
 
 #include <algorithm>
@@ -6,7 +7,6 @@
 #include <thread>
 #include <vector>
 
-#include "host.h"
 #include "host/host_Mutex.h"
 
 namespace vk {
@@ -187,7 +187,7 @@ uint64_t ReserveAddresses(uint64_t cpu, uint64_t size) {
             s_Generation.fetch_add(1, std::memory_order_release);
         }
     }
-    if (gpu == 0) hos_fatal(nullptr, "out of 39-bit GPU addresses for %#llx bytes", static_cast<unsigned long long>(size));
+    if (gpu == 0) host::Fatal("out of 39-bit GPU addresses for %#llx bytes", static_cast<unsigned long long>(size));
     return gpu;
 }
 
@@ -228,7 +228,7 @@ void RetargetAddresses(uint64_t gpu, uint64_t cpu) {
         }
     }
     if (isFound) return WaitForCopies(gpu);   // (the storage may go now)
-    hos_fatal(nullptr, "retarget of GPU address %#llx, which no reservation starts at", static_cast<unsigned long long>(gpu));
+    host::Fatal("retarget of GPU address %#llx, which no reservation starts at", static_cast<unsigned long long>(gpu));
 }
 
 uint64_t ReserveVirtualAddresses(uint64_t size) { return s_NextVirtual.fetch_add(size + kVirtualTail, std::memory_order_relaxed); }

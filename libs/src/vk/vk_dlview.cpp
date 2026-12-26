@@ -1,6 +1,7 @@
 // The display-list viewer (vk_dlview.h, docs/dlist.md): its frame held, recorded again each present with the step, the
 // mutes and the highlight; the frame's tree and the textures it writes and reads for the overlay; the view's copy of an
 // image before the diff's command, and the pixel history, each from replays cut short.
+#include "guest/guest_Memory.h"
 #include "vk_dlview.h"
 
 #include <algorithm>
@@ -23,7 +24,6 @@
 #include <unistd.h>
 #endif
 
-#include "host.h"
 #include "vk_compute.h"
 #include "vk_draw.h"
 #include "vk_image.h"
@@ -33,7 +33,7 @@
 #include "vk_packet.h"
 #include "vk_pool.h"
 #include "vk_shader.h"
-#include "gpu_cmd_api.h"
+#include "vk_Commands.h"
 #include "vk_CommandList.h"
 #include "vk_address_map.h"
 
@@ -497,7 +497,7 @@ struct Builder {
         if (!src) return id;
         uint64_t v = 0;
         const void* at = reinterpret_cast<const void*>(static_cast<uintptr_t>(src));
-        if (hos_mapped_range(at, 8)) std::memcpy(&v, at, 8);
+        if (guest::GetMemory().Contains(reinterpret_cast<uintptr_t>(at), 8)) std::memcpy(&v, at, 8);
         return v ? (uint32_t)v & 0xFFFFF : 0;
     }
     /// The textures the bound program's stages read (the slots a stage reads, when its interface is known): the

@@ -60,7 +60,7 @@ vk_sources = files(
   'vk_upscale.cpp',
   'vk_vma.cpp',
   'vk_work.cpp',
-  'vk_cmd_api.cpp',
+  'vk_Commands.cpp',
 )
 vk_args = renderer_cpp_args
 vk_deps = [eden_dep, zstd_dep, imgui_dep]

@@ -3,7 +3,7 @@
 #include "host/host_Log.h"
 #include "nn/gfx/gfx_CommandBuffer.h"
 #include "ounce/ounce_SettingKeys.h"
-#include "vk_Upscale.h"
+#include "vk/vk_Upscale.h"
 
 namespace ounce {
 

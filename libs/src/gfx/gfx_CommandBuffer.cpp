@@ -3,7 +3,7 @@
 #include <new>
 
 #include "engine/engine_System.h"
-#include "gpu_cmd_api.h"
+#include "vk_Commands.h"
 #include "vk_CommandList.h"
 #include "nn/gfx/gfx_Texture.h"
 #include "nn/util/util_BitUtil.h"
@@ -13,7 +13,7 @@ extern "C" {   // (runtime/hos.h)
 void hos_log(const char* pFormat, ...);
 }
 
-// The commands are the renderer's calls (libs/include/vk/gpu_cmd_api.h), on the open list of the command buffer
+// The commands are the renderer's calls (libs/include/vk/vk_Commands.h), on the open list of the command buffer
 
 namespace nn::gfx {
 namespace {

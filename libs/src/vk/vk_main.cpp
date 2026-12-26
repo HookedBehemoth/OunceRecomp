@@ -9,6 +9,7 @@
 #include <mutex>
 #include <string>
 
+#include "host/host_Log.h"
 #include "vk_compute.h"
 #include "vk_fault.h"
 #include "vk_marks.h"
@@ -16,9 +17,11 @@
 #include "vk_passtime.h"
 #include "vk_pstats.h"
 #include "vk_internal.h"
-#include "gpu_object_api.h"
+#include "vk_Descriptors.h"
+#include "vk_Texture.h"
 #include "guest/guest_Thread.h"
 #include "os.h"
+#include "vk/vk_Assets.h"
 #include "vk_Renderer.h"
 #include "vk_TransientPool.h"
 #include "vk_image.h"
@@ -50,7 +53,7 @@ void logf(const char* fmt, ...) {
     const int want = std::vsnprintf(b, sizeof b, fmt, a);
     va_end(a);
     if (want >= (int)sizeof b) b[sizeof b - 2] = '~';
-    hos_log_line(b);
+    host::Log("%s", b);
 }
 
 void logf_changed(const char* key, const char* text) {
@@ -286,7 +289,7 @@ void vk::TextureEnded(const vk::Texture& texture) {
 void vk::RegisterTexture(s32 id, const vk::Texture* pTexture, const vk::TextureView* pView) { hsd::register_texture(id, pTexture, pView); }
 void vk::WriteTexels(const vk::Texture* pTexture, const TextureView* pView, const NVNcopyRegion& region, const u8* pTexels) {
     if (pView != nullptr && pView->HasFormat() && pView->GetFormat() != pTexture->GetFormat()) {
-        hos_fatal(nullptr, "texels written to texture %#llx through a view of format %#x (its own: %#x)", (unsigned long long)pTexture->GetGpuAddress(),
+        host::Fatal("texels written to texture %#llx through a view of format %#x (its own: %#x)", (unsigned long long)pTexture->GetGpuAddress(),
                   (unsigned)pView->GetFormat(), (int)pTexture->GetFormat());
     }
     // (tightly packed: rows of whole blocks)
@@ -299,7 +302,7 @@ void vk::WriteTexels(const vk::Texture* pTexture, const TextureView* pView, cons
 }
 void vk::ReadTexels(const vk::Texture* pTexture, const TextureView*, const NVNcopyRegion& region, u8*) {
     const TextureShape& d = pTexture->GetShape();
-    hos_fatal(nullptr, "texels are read back from texture %p (%ux%ux%u, format %#x, at GPU %#llx), %dx%dx%d of them: the renderer has no such read",
+    host::Fatal("texels are read back from texture %p (%ux%ux%u, format %#x, at GPU %#llx), %dx%dx%d of them: the renderer has no such read",
               static_cast<const void*>(pTexture), d.width, d.height, d.depth, static_cast<u32>(d.format), static_cast<unsigned long long>(pTexture->GetGpuAddress()), region.width,
               region.height, region.depth);
 }

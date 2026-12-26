@@ -1,4 +1,4 @@
-// The engine's programs (libs/include/vk/gpu_object_api.h): the stages' code as its maker gave it, and what the translators
+// The engine's programs (libs/include/vk/vk_Program.h): the stages' code as its maker gave it, and what the translators
 // keep of them (vk_shader.cpp's and vk_compute.cpp's slots).
 //
 // A program is counted. Its owner holds it until ReleaseProgram; so does each list state that has it bound, each
@@ -10,7 +10,7 @@
 #include <cstdint>
 #include <utility>
 
-#include "gpu_object_api.h"
+#include "vk/vk_Program.h"
 
 namespace hsd {
 struct GraphicsSlot;   // (vk_shader.cpp)

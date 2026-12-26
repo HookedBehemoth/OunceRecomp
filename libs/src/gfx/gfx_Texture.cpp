@@ -5,7 +5,9 @@
 
 #include "engine/engine_Deviation.h"
 #include "engine/engine_System.h"
-#include "gpu_object_api.h"
+#include "vk/vk_Assets.h"
+#include "vk_Descriptors.h"
+#include "vk_Texture.h"
 #include "nn/gfx/gfx_CommandBuffer.h"
 #include "nn/gfx/gfx_Device.h"
 #include "nn/gfx/gfx_Enum.h"

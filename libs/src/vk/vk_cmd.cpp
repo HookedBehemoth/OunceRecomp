@@ -4,6 +4,7 @@
 #include <cstdio>
 #include <memory>
 
+#include "host/host_Log.h"
 #include "vk_check.h"
 #include "vk_cmd.h"
 #include "vk_draw.h"
@@ -51,7 +52,7 @@ VkCommandPool make_pool(VkCommandPoolCreateFlags flags, uint32_t family) {
     VkCommandPool p = VK_NULL_HANDLE;
     if (vkCreateCommandPool(dev.device, &pi, nullptr, &p) != VK_SUCCESS) {
         logf("direct: vkCreateCommandPool failed");
-        hos_log_flush();
+        host::FlushLog();
         abort();
     }
     object_made(1, "a command pool");
@@ -71,7 +72,7 @@ VkCommandBuffer alloc_buffer(VkCommandPool pool, VkCommandBufferLevel level = VK
     VkCommandBuffer cb = VK_NULL_HANDLE;
     if (vkAllocateCommandBuffers(dev.device, &ai, &cb) != VK_SUCCESS) {
         logf("direct: vkAllocateCommandBuffers failed");
-        hos_log_flush();
+        host::FlushLog();
         abort();
     }
     object_made(1, level == VK_COMMAND_BUFFER_LEVEL_PRIMARY ? "a command buffer" : "a secondary command buffer");

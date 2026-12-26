@@ -3,7 +3,7 @@
 #include "nn/util/util_Hash.h"
 #include "tera/tera_System.h"
 #include "vk/vk_address_map.h"
-#include "vk/vk_storage.h"
+#include "vk/vk_Storage.h"
 
 namespace tera {
 namespace {

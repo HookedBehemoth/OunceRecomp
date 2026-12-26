@@ -1,4 +1,4 @@
-// The window's turns (hos_window.h, which nn::gfx::Window calls): a frame waits for its texture, and what runs at each
+// The window's turns (ounce_Presents.h): a frame waits for its texture, and what runs at each
 // present. On the console the acquire blocks while every texture waits for the display
 #include <algorithm>
 #include <atomic>
@@ -6,7 +6,6 @@
 #include "agl/agl_DynamicTexturePlaces.h"
 #include "guest/guest_CallCounts.h"
 #include "hos.h"
-#include "hos_window.h"
 #include "host/host_Clock.h"
 #include "host/host_Log.h"
 #include "host/media/host_Window.h"
@@ -14,6 +13,7 @@
 #include "ounce/ounce_Diagnostics.h"
 #include "ounce/ounce_FrameTime.h"
 #include "ounce/ounce_LoadHold.h"
+#include "ounce/ounce_Presents.h"
 #include "ounce/ounce_RenderScale.h"
 #include "ounce/ounce_SettingKeys.h"
 #include "ounce_Bench.h"
@@ -103,34 +103,30 @@ void OnPresented() {
 
 }  // namespace
 
-}  // namespace ounce
-
-extern "C" {
-
-int hos_fps_max(void) { return ounce::GetCap(); }
-
-void hos_window_acquire(int active) {
-    ounce::StopWhenAsked();
-    const bool isPaced = ounce::IsPaced();
-    ounce::s_IsHeld.store(isPaced, std::memory_order_relaxed);
+void WaitForWindowTexture(int active) {
+    StopWhenAsked();
+    const bool isPaced = IsPaced();
+    s_IsHeld.store(isPaced, std::memory_order_relaxed);
     if (!isPaced) return;
-    const int64_t wait = ounce::s_Pacer.GetTextureFreeNs(active) - host::NowNs();
+    const int64_t wait = s_Pacer.GetTextureFreeNs(active) - host::NowNs();
     if (wait > 0) host::SleepNs(wait);
 }
 
 /// OoT's frame-rate controller asks for 2, 3 or 4 vsyncs a frame whenever one runs long (480 changes a minute in Kokiri), and
 /// frames held to them snap to 33, 50 and 67 ms. The game's time follows the clock, so a frame is shown as soon as it is
 /// ready. A benchmark steps a 60th a frame: held to the game's interval
-void hos_window_interval(int requested) { ounce::s_Interval.store(ounce::Bench::IsOn() ? std::clamp(requested, 1, 4) : 1, std::memory_order_relaxed); }
+void SetPresentInterval(int vsyncs) { s_Interval.store(Bench::IsOn() ? std::clamp(vsyncs, 1, 4) : 1, std::memory_order_relaxed); }
 
-void hos_window_presented(void) {
+void FinishPresent() {
     guest::CountCallsAtPresent(hos_present_count);
     agl::GetDynamicTexturePlaces().BeginPresent();
-    ounce::UpdateWriteWatch();
+    UpdateWriteWatch();
     __atomic_add_fetch(&hos_present_count, 1, __ATOMIC_SEQ_CST);
-    ounce::ReportGlyphs(ounce::GetPresentNumber());
-    ounce::OnPresented();
+    ReportGlyphs(GetPresentNumber());
+    OnPresented();
     hos_display_presented();
 }
 
-}  // extern "C"
+}  // namespace ounce
+
+extern "C" int hos_fps_max(void) { return ounce::GetCap(); }

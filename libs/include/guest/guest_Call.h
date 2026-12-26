@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <span>
 
 #include "guest/hos_guest.h"
 
@@ -21,5 +22,10 @@ void Call(const char* pLabel, uint64_t code, const CallArguments& arguments, con
 /// The same with register arguments alone on the stack at `sp`: for a thread of the guest's whose function has returned, on its
 /// own stack
 void CallOnStack(const char* pLabel, uint64_t code, const CallArguments& arguments, uint64_t sp, CallResults* pResults);
+
+/// A display-list capture's issuers (hos_guest.h, hos_issuer_armed): whether the patches' entries push their labels
+void KeepIssuers(bool keeps);
+/// The calling thread's: the labels innermost first (null: no more), and the guest's frames, at most *pFrameCount, set to their number
+void CopyIssuers(std::span<const char*> labels, uint64_t* pFrames, int* pFrameCount);
 
 }  // namespace guest

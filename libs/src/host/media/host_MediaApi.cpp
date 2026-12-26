@@ -1,4 +1,4 @@
-// os.h's window and pads, and the two the renderer asks of the window (libs/include/vk/host.h)
+// os.h's window and pads
 #include "host/os.h"
 
 #include "host/media/host_Sdl.h"
@@ -14,9 +14,5 @@ int hos_key_down(int vk) { return GetWindow().IsKeyDown(static_cast<Key>(vk & 25
 int hos_window_focused(void) { return GetWindow().IsFocused(); }
 int hos_mouse_take(int32_t* dx, int32_t* dy) { return GetWindow().TakeMouse(dx, dy); }
 void hos_mouse_give_back(int32_t dx, int32_t dy) { GetWindow().ReturnMouse(dx, dy); }
-int hos_window_vulkan_surface(void* instance, void* surface_out) {
-    return GetWindow().CreateSurface(static_cast<VkInstance_T*>(instance), static_cast<VkSurfaceKHR_T**>(surface_out));
-}
-void hos_window_pixel_size(int* width, int* height) { GetWindow().GetPixelSize(width, height); }
 
 }  // extern "C"

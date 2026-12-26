@@ -11,7 +11,7 @@
 #include "game_hooks.h"
 #include "hos.h"
 #include "ounce/ounce_TextureStore.h"
-#include "gpu_object_api.h"
+#include "vk_Texture.h"
 #include "vk_Renderer.h"
 
 extern "C" volatile int64_t hos_present_count;

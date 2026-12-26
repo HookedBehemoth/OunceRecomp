@@ -3,7 +3,7 @@
 #include "nn/types.h"
 
 namespace vk {
-struct Program;   // (libs/include/vk/gpu_object_api.h)
+struct Program;   // (libs/include/vk/vk_Program.h)
 }
 
 namespace nn::gfx {

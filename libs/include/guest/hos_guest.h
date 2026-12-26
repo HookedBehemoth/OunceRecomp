@@ -44,9 +44,6 @@ int hos_call_stacks(uint64_t (*out)[2], int cap);
 extern volatile int32_t hos_issuer_armed;
 int hos_issuer_push(const char *label);
 void hos_issuer_pop(int depth);
-/* the thread's issuer now: the labels innermost first (up to cap), the guest's
-   frame chain (x30, then up the x29 chain, up to nframes); returns the stack's depth */
-int hos_issuer_get(const char **labels, int cap, uint64_t *frames, int *nframes);
 
 /* ---- memory (guest_Memory.h) */
 uint64_t hos_sys_alloc(uint64_t size, uint64_t align);     /* zeroed, from the system region, never freed */

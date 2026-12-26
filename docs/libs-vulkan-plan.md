@@ -1,14 +1,14 @@
 # Vulkan from libs without the NVN layer: the plan
 
 How libs gets from calling NVN to calling Vulkan, and in what order. **Stages 1 and 2 are done, and stage 3's core is**
-(programs, samplers, descriptors, fixed state, the typed `gpu_cmd_api.h`); the game's small functions around them are being
+(programs, samplers, descriptors, fixed state, the typed `vk_Commands.h`); the game's small functions around them are being
 ported. The renderer it builds on is described in [architecture.md](direct/architecture.md); its rules are in
 [direct-backend-plan.md](direct-backend-plan.md).
 
 ## Where we are
 
 No function of OoT's own code calls NVN any more (`ounce nvn oot`: 0 in the coverage runs). libs records a command with one
-call of the renderer's (`vk::DrawArrays` in `libs/src/vk/vk_cmd_api.cpp`). Its pools, buffers, textures, programs and syncs
+call of the renderer's (`vk::DrawArrays` in `libs/src/vk/vk_Commands.cpp`). Its pools, buffers, textures, programs and syncs
 are the renderer's classes, and the device's questions are a table (`vk_Device.cpp`).
 
 What is left of NVN is the room of its objects. Pools, buffers, textures, programs and syncs live in the
@@ -26,7 +26,7 @@ game's memory in NVN's sizes, and the renderer reads some of those structs (`vk:
 4. **The renderer's interface becomes typed C++.** It is C today (`extern "C"`, `void *list`, NVN's structs and integers
    for enums) because its first caller was the NVN layer, which is C. Each stage gives the functions it touches libs'
    types: a list is a `nn::gfx::NativeCommandList`, a state libs' struct, an enum an enum. Only what the C runtime calls
-   (the window, settings, logs: `host.h`, `settings.h`, `hos_window.h`) stays C until the runtime is C++ too.
+   (settings and files: `ounce_Settings.h`, `os.h`) stays C until the runtime is C++ too.
 
 ## Stages
 
@@ -38,7 +38,7 @@ Each stage lands by itself, with the game playable. None keeps a switch between 
 a recorder of those functions (`libs/tests/gpu_recorder.h`). Of what the layer did on the way:
 
 - **The checks of the arguments** and the copies of texture objects that a list keeps are the renderer's
-  (`libs/src/vk/vk_cmd_api.cpp`).
+  (`libs/src/vk/vk_Commands.cpp`).
 
 ### 2. Lists, submission, sync, present
 
@@ -100,7 +100,7 @@ of 2 and 3 itself where a function under the twin needs them.
 
 ### 6. Removal
 
-`gpu_cmd_api.h` and `nvn_api.h` end here: no `extern "C"`, no `void *` for an object, no
+`nvn_api.h` ends here: no `extern "C"`, no `void *` for an object, no
 NVN type between libs and the renderer.
 
 The object storage types and the table of 735 procs (`gfx_GameProcs.cpp`) leave OoT's build.

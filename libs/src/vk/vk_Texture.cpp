@@ -3,7 +3,6 @@
 #include <atomic>
 #include <cstring>
 
-#include "gpu_object_api.h"
 #include "host/host_Log.h"
 #include "nn/gfx/gfx_Enum.h"
 #include "vk_MemoryPool.h"

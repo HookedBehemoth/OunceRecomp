@@ -6,6 +6,7 @@
 #include <cstring>
 #include <mutex>
 
+#include "host/host_Log.h"
 #include "vk_check.h"
 #include "vk_cmd.h"
 #include "vk_draw.h"
@@ -106,10 +107,10 @@ void task_pool_reset(TaskPool* p) {
     std::memcpy(w, p->map, sizeof w);   // (the GPU is past the slot's last use: its counters, for the line and the size)
     const int64_t used = (int64_t)w[0] * 4;
     for (int64_t m = st_pool_most.load(std::memory_order_relaxed); used > m && !st_pool_most.compare_exchange_weak(m, used);) {}
-    if (w[2]) hos_fatal(nullptr, "%u indirect task+mesh draws have more task workgroups than the %u that a dispatch holds", w[2], max_tasks);
+    if (w[2]) host::Fatal("%u indirect task+mesh draws have more task workgroups than the %u that a dispatch holds", w[2], max_tasks);
     if (w[1]) {   // (what an indirect draw needs is known only once the GPU has read its record: those draws are missing in that frame)
         if (p->bytes >= kPoolMost)
-            hos_fatal(nullptr, "%u indirect task+mesh draws found no room in a task pool of %llu MB, the largest there is", w[1], (unsigned long long)(p->bytes >> 20));
+            host::Fatal("%u indirect task+mesh draws found no room in a task pool of %llu MB, the largest there is", w[1], (unsigned long long)(p->bytes >> 20));
         logf("direct: error: %u indirect task+mesh draws were left out of a frame: their task pool of %llu MB was full (%lld bytes used); it grows", w[1],
              (unsigned long long)(p->bytes >> 20), (long long)used);
         strict_event(kNames[T_REFUSED], "%u draws refused by a pool of %llu MB (its use %lld bytes)", w[1], (unsigned long long)(p->bytes >> 20), (long long)used);

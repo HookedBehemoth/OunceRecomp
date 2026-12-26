@@ -13,7 +13,7 @@
 #include "os.h"
 #include "ounce/ounce_TextureStore.h"
 #include "nvn_api.h"
-#include "vk_storage.h"
+#include "vk_Storage.h"
 #include "vk_address_map.h"
 
 namespace ounce {

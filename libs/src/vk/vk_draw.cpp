@@ -12,6 +12,8 @@
 #include <unordered_set>
 #include <vector>
 
+#include "host/host_Log.h"
+#include "host/host_Clock.h"
 #include "guest/guest_Thread.h"
 #include "os.h"
 #include "vk_pass.h"
@@ -66,7 +68,7 @@ void arena_alloc(CmdSlot* slot, uint32_t bytes, uint8_t*& map, VkDeviceAddress& 
     if (!slot->arena) slot->arena = new Arena;
     Arena& a = *slot->arena;
     bytes = (bytes + 63) & ~63u;
-    if (bytes > kChunk) hos_fatal(nullptr, "%u bytes of the frame arena, whose chunks have %llu", bytes, (unsigned long long)kChunk);
+    if (bytes > kChunk) host::Fatal("%u bytes of the frame arena, whose chunks have %llu", bytes, (unsigned long long)kChunk);
     while (a.cur < a.chunks.size() && a.used + bytes > a.chunks[a.cur].size) a.cur++, a.used = 0;
     if (a.cur == a.chunks.size()) {
         Arena::Chunk c;
@@ -75,7 +77,7 @@ void arena_alloc(CmdSlot* slot, uint32_t bytes, uint8_t*& map, VkDeviceAddress& 
         if (!mapped_buffer(kChunk, VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT | VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_INDIRECT_BUFFER_BIT |
                                VK_BUFFER_USAGE_TRANSFER_DST_BIT,
                            b, m, c.map, c.address, MO_ARENA))
-            hos_fatal(nullptr, "no memory for the frame arena, which has %zu chunks", a.chunks.size());
+            host::Fatal("no memory for the frame arena, which has %zu chunks", a.chunks.size());
         c.size = kChunk, c.buffer = b;
         a.chunks.push_back(c);
         a.used = 0;
@@ -663,7 +665,7 @@ const uint8_t* shadow_of(ListDraw& x, uint64_t addr, uint64_t size, uint64_t n) 
     char where[512], prog[400] = "";
     pass_where(l, where, sizeof where);
     if (l->dctx) shader_describe(l->dctx->s, prog, sizeof prog);
-    hos_fatal(nullptr, "a draw cannot be made: %s; %s; %s", why, prog, where);
+    host::Fatal("a draw cannot be made: %s; %s; %s", why, prog, where);
 }
 
 /// The address a uniform buffer of the variant reads
@@ -1046,7 +1048,7 @@ void drawlog(List* l, const char* what, const DrawProg* p, const Dyn* d, uint32_
 
 std::atomic<bool> scene_seen{false};   // (the first job draw logged once)
 uint64_t tsc_device = 0;
-int64_t t_device = 0;   // (hos_now_ns() when the draws' device part was made: the start of the start-time lines)
+int64_t t_device = 0;   // (host::NowNs() when the draws' device part was made: the start of the start-time lines)
 void strict_draw(List* l, Reason r);
 void count(List* l, Reason r) {
     // (rendering that the game disabled and a task draw of no workgroup draw nothing on the console either)
@@ -1056,7 +1058,7 @@ void count(List* l, Reason r) {
     if (l->info.kind == ListKind::Job) {   // (the first job draw, the scene's first frame: the start time's end)
         if (!scene_seen.load(std::memory_order_relaxed) && !scene_seen.exchange(true))
             logf("direct: start: the first job draw at present %llu, %.2f s after the device", (unsigned long long)present_count(),
-                 (hos_now_ns() - t_device) / 1e9);
+                 (host::NowNs() - t_device) / 1e9);
     }
     if (r != R_DRAWN && drawlog_on()) {   // (every list's skipped draws in the trace frame, with what was bound)
         char why[512];
@@ -1410,7 +1412,7 @@ VkShaderEXT clear_shader(VkShaderStageFlagBits stage, VkShaderStageFlags next, c
     ci.codeSize = size, ci.pCode = code;
     ci.pName = "main";
     VkShaderEXT s = VK_NULL_HANDLE;
-    if (const VkResult r = vkCreateShadersEXT(dev.device, 1, &ci, nullptr, &s); r != VK_SUCCESS) hos_fatal(nullptr, "a masked clear's shader was not made (%d)", (int)r);
+    if (const VkResult r = vkCreateShadersEXT(dev.device, 1, &ci, nullptr, &s); r != VK_SUCCESS) host::Fatal("a masked clear's shader was not made (%d)", (int)r);
     object_made(1, "a masked clear's shader");
     return s;
 }
@@ -1441,7 +1443,7 @@ void clear_draw(List* l, const PassRec& p, const VkRect2D& rect, DState& s, cons
 
 void draw_clear_color(List* l, const PassRec& p, const VkRect2D& rect, const float rgba[4], uint32_t channels) {
     if (color_type(p.color[0].format) != 0)
-        hos_fatal(nullptr, "a clear of the channels %#x of an integer texture (vk %d)", channels, (int)p.color[0].format);
+        host::Fatal("a clear of the channels %#x of an integer texture (vk %d)", channels, (int)p.color[0].format);
     DState s;
     s.ds.depthWrite = false;
     s.chmask.channels = channels;
@@ -1551,9 +1553,9 @@ void draw_table_set(uint32_t index, uint64_t value) {
 uint64_t draw_table_null(uint64_t guest) { return null_window - (guest >> kTableShift << kTableShift); }
 
 /// (vk_pool.cpp draw_device_created) the address table: every entry the null window until a region takes it; the zero buffer
-double seconds_since_device() { return (hos_now_ns() - t_device) / 1e9; }
+double seconds_since_device() { return (host::NowNs() - t_device) / 1e9; }
 void draw_window_table_init() {
-    t_device = hos_now_ns(), tsc_device = __builtin_ia32_rdtsc();
+    t_device = host::NowNs(), tsc_device = __builtin_ia32_rdtsc();
     VkBuffer b;
     VkDeviceMemory m;
     uint8_t* map;
@@ -1587,7 +1589,7 @@ void draw_window_table_init() {
 /// (draw_log) nanoseconds a time-stamp tick, from the host clock and the counter since the device was made
 double ns_per_tick() {
     const uint64_t dt = __builtin_ia32_rdtsc() - tsc_device;
-    const int64_t dn = hos_now_ns() - t_device;
+    const int64_t dn = host::NowNs() - t_device;
     return dt && dn > 0 ? (double)dn / (double)dt : 0.0;
 }
 int64_t draws_recorded() {

@@ -1,4 +1,4 @@
-/* Game-free check of the direct typed Vulkan commands (libs/include/vk/gpu_cmd_api.h + libs/src/vk/vk_cmd_api.cpp):
+/* Game-free check of the direct typed Vulkan commands (libs/include/vk/vk_Commands.h + libs/src/vk/vk_Commands.cpp):
    - direct per-frame recording calls straight into typed pass/draw/state/compute functions (zero packet buffering);
    - packet recording (l->packet = true) buffers compact typed commands and cmd_replay_packet replays them faithfully;
    - a count no list has stops the game, and a texture is kept as one copy a content. */
@@ -9,10 +9,10 @@
 #include <cstdlib>
 #include <cstring>
 
-#include "gpu_cmd_api.h"
-#include "gpu_object_api.h"
+#include "vk_Commands.h"
+#include "vk/vk_Program.h"
+#include "vk_Texture.h"
 #include "nn/gfx/gfx_Enum.h"
-#include "host.h"
 #include "vk_compute.h"
 #include "vk_draw.h"
 #include "vk_lists.h"
@@ -21,7 +21,9 @@
 
 namespace host {
 void Log(const char*, ...) {}
-[[noreturn]] void Fatal(const char*, ...) { std::abort(); }
+/// (a fatal error ends the call, as an exception here)
+struct Ended {};
+[[noreturn]] void Fatal(const char*, ...) { throw Ended{}; }
 }  // namespace host
 namespace vk {
 /// (each texture an image of its own: an address that is only compared)
@@ -114,14 +116,11 @@ void pass_set_viewports(List*, int, int, const float (*)[4]) {}
 
 }  // namespace hsd
 
-/* (the host's: a fatal error ends the call, as an exception here) */
-struct Fatal {};
-extern "C" void hos_fatal(struct GuestContext*, const char*, ...) { throw Fatal{}; }
 template <class F>
 static bool stops(F&& call) {
     try {
         call();
-    } catch (const Fatal&) {
+    } catch (const host::Ended&) {
         return true;
     }
     return false;

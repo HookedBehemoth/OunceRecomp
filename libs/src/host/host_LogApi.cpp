@@ -13,8 +13,5 @@ void hos_log(const char* fmt, ...) {
     host::LogV(fmt, arguments);
     va_end(arguments);
 }
-void hos_log_line(const char* line) { host::Log("%s", line); }
-void hos_log_flush(void) { host::FlushLog(); }
-
 
 }  // extern "C"

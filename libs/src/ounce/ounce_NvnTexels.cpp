@@ -8,7 +8,7 @@
 #include "os.h"
 #include "host/host_Log.h"
 #include "nvn_api.h"
-#include "vk_Assets.h"
+#include "vk/vk_Assets.h"
 #include "vk_Texture.h"
 
 #include <atomic>

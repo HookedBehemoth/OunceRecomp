@@ -1,4 +1,7 @@
 // debug.dlist (vk_dlist.h, docs/dlist.md): the capture's records, its frames' submissions, and the file of each frame.
+#include "guest/guest_Call.h"
+#include "vk_Renderer.h"
+#include "guest/guest_Memory.h"
 #include "vk_Options.h"
 #include "vk_dlist.h"
 #include "vk_dlview.h"
@@ -84,7 +87,7 @@ bool submitting(uint64_t n) {
 }
 std::atomic<bool> armed{false};
 void arm(bool on) {
-    if (armed.exchange(on) != on) hos_issuer_armed = on ? 1 : 0;
+    if (armed.exchange(on) != on) guest::KeepIssuers(on);
 }
 
 // ---- issuers: one table for the run, numbered as first seen
@@ -147,7 +150,7 @@ void note_issuer(DlCap& c) {
     int nframes = 3;
     const char* labels[4]{};
     uint64_t frames[3]{};
-    hos_issuer_get(labels, 4, frames, &nframes);
+    guest::CopyIssuers(labels, frames, &nframes);
     uint64_t host[kHostFrames]{};
     host_frames(host);
     // (the guest's frames are where the game last entered the host: kept, they name the game's caller)
@@ -239,7 +242,7 @@ void deferred_handles(const PBindHandles& r, uint64_t* out) {
     for (int k = 0; k < std::clamp(r.n, 0, 32); k++) {
         const void* at = reinterpret_cast<const void*>(static_cast<uintptr_t>(r.src + 8ull * k));
         out[k] = 0;
-        if (hos_mapped_range(at, 8)) std::memcpy(&out[k], at, 8);
+        if (guest::GetMemory().Contains(reinterpret_cast<uintptr_t>(at), 8)) std::memcpy(&out[k], at, 8);
     }
 }
 std::mutex frame_mu;
@@ -249,7 +252,7 @@ std::vector<Frame> frames_open;
 // frame, the uniform blocks' bytes, each submission's lists with their records as captured, then the tables. ounce
 // (ounce/builder/src/dlist_bin.rs) reads it and mirrors these kinds and the packets' layouts (asserted below).
 enum : uint32_t {
-    DLF_FRAME = 96,   // {u32 version, pad; u64 present; u64 base, size[4]: hos_memory_regions}
+    DLF_FRAME = 96,   // {u32 version, pad; u64 present; u64 base, size[4]: the program, the heap, the virtual heap, the system's part}
     DLF_SUB,          // {u64 queue}: a submission; its lists follow
     DLF_LIST,         // {u32 serial, kind, load_kind, captured; u64 pass_key}: a list, its records, DL_END
     DLF_SKIP,         // why the renderer did not run the record (or list, packet) before it: text
@@ -482,7 +485,12 @@ void write_frame(Frame f) {
     Writer w;
     w.frame = &f;
     uint64_t hd[10] = {kFileVersion, f.present};
-    hos_memory_regions(&hd[2]);
+    {   // (an address in a uniform block is compared by its offset in these, which does not change from run to run)
+        guest::MemoryRange m[4];   // (the program, the heap, the system's part, the virtual heap)
+        guest::GetMemory().CopyRanges(m, 4);
+        const uint64_t ranges[8] = {m[0].base, m[0].size, m[1].base, guest::GetMemory().GetHeapCapacity(), m[3].base, m[3].size, m[2].base, m[2].size};
+        std::memcpy(&hd[2], ranges, sizeof ranges);
+    }
     w.put(DLF_FRAME, hd, sizeof hd);
     for (size_t i = 0; i < f.blobs.size(); i++) {
         const uint64_t ix = i;
@@ -874,12 +882,14 @@ void dlist_submit(vk::NativeQueue* queue, const std::vector<List*>& lists) {
         }, 0);
 }
 
+static std::atomic<bool> in_play{false};   // (vk::SetFirstInPlay)
+
 void dlist_present(uint64_t n) {
     if (!dlist_enabled()) return;
     Window& w = window();
     // (@k: from the shots' anchor where a scenario sets it (shots_from=scenario), else from the first present in play)
     const bool scenario = vk::GetOptions().shots.origin == vk::ShotOrigin::Scenario;
-    if (w.after_anchor >= 0 && w.from.load(std::memory_order_relaxed) < 0 && (scenario ? shots_anchor_seen() : hos_first_in_play() >= 0)) {
+    if (w.after_anchor >= 0 && w.from.load(std::memory_order_relaxed) < 0 && (scenario ? shots_anchor_seen() : in_play.load(std::memory_order_relaxed))) {
         w.from.store((int64_t)n + w.after_anchor, std::memory_order_relaxed);
         logf("dlist: %s seen at present %llu: presents %lld to %lld are captured", scenario ? "the shots' anchor" : "the first present in play",
              (unsigned long long)n, (long long)n + w.after_anchor, (long long)n + w.after_anchor + w.frames - 1);
@@ -928,3 +938,5 @@ bool dlist_issuer(uint32_t id, DlIssuer& out) {
 }
 
 }  // namespace hsd
+
+void vk::SetFirstInPlay() { hsd::in_play.store(true, std::memory_order_relaxed); }

@@ -26,16 +26,6 @@ int hos_mem_ranges(uint64_t (*out)[3], int cap) {
     }
     return count;
 }
-void hos_memory_regions(uint64_t out[8]) {   // (libs/include/vk/host.h)
-    MemoryRange ranges[4];
-    GetMemory().CopyRanges(ranges, 4);
-    const MemoryRange heap{ranges[1].base, GetMemory().GetHeapCapacity(), MemoryKind::Heap};
-    int i = 0;
-    for (const MemoryRange& range : {ranges[0], heap, ranges[3], ranges[2]}) {
-        out[i++] = range.base;
-        out[i++] = range.size;
-    }
-}
 
 // ---- threads ----
 HosThread* hos_self(void) { return Thread::Current(); }

@@ -17,7 +17,7 @@ namespace hsd {
 
 struct DlCap;
 
-/// Internal command kind IDs (1:1 with libs/include/vk/gpu_cmd_api.h + Call, used for per-list stats and load-time packet replay)
+/// Internal command kind IDs (1:1 with libs/include/vk/vk_Commands.h + Call, used for per-list stats and load-time packet replay)
 enum CmdKind : uint8_t {
     CMD_CALL = 0,
     CMD_SIGNAL_EVENT, CMD_WAIT_EVENT, CMD_BARRIER,
@@ -193,9 +193,9 @@ void list_submitted(const List* l);
 /// command list: its ops recorded into an immediate list at its first submission, kept with it for the next ones
 List* list_for_submit(List* l);
 
-/// Replay a pre-recorded load-time packet's typed command stream into a recording list (vk_cmd_api.cpp)
+/// Replay a pre-recorded load-time packet's typed command stream into a recording list (vk_Commands.cpp)
 void cmd_replay_packet(List* l, const uint8_t* data, size_t size);
-/// Shared lightweight sampled timing for vk_cmd_api.cpp (vk_lists.cpp)
+/// Shared lightweight sampled timing for vk_Commands.cpp (vk_lists.cpp)
 bool list_cmd_timed();
 void list_cmd_ticks(uint32_t kind, uint64_t ticks);
 

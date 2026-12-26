@@ -7,7 +7,7 @@
 
 #include "engine/engine_Calls.h"
 #include "engine/engine_System.h"
-#include "gpu_object_api.h"
+#include "vk/vk_Program.h"
 #include "nn/gfx/gfx_MemoryPool.h"
 #include "nn/gfx/gfx_Device.h"
 #include "nn/util/util_ResDic.h"

@@ -6,6 +6,8 @@
 #include <cstdlib>
 #include <mutex>
 
+#include "guest/guest_Clock.h"
+#include "host/host_Log.h"
 #include "vk_check.h"
 #include "os.h"
 #include "vk_cmd.h"
@@ -123,7 +125,7 @@ QSlot* make_block() {
     if (r != VK_SUCCESS || !mem_buffer(QSlot::kBytes, VK_BUFFER_USAGE_TRANSFER_DST_BIT | VK_BUFFER_USAGE_STORAGE_BUFFER_BIT |
                                                           VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT, true, n->buf, n->mem, &map, MO_QUERY) || !map) {
         logf("direct: a command slot's query pools or report buffer not made");
-        hos_log_flush();
+        host::FlushLog();
         abort();
     }
     object_made(2, "a command slot's query pools and report buffer");
@@ -168,7 +170,7 @@ void report(List* l, ListQuery& x, uint64_t type_in, uint64_t addr, bool renderi
                                                   : type == NVN_COUNTER_TYPE_TIMESTAMP_TOP ? Q_TOP : Q_OTHER);
     if (l->secondary) count(Q_IN_JOB);
     if (!l->rec) return;   // (a job with no secondary: pass_call says so)
-    if (addr & 7) hos_fatal(nullptr, "a counter is reported to %#llx, which is not aligned to 8 bytes", (unsigned long long)addr);
+    if (addr & 7) host::Fatal("a counter is reported to %#llx, which is not aligned to 8 bytes", (unsigned long long)addr);
     VkCommandBuffer cb = cmd(l);
     QSlot* q = slot_of(l);
     const uint32_t ri = q->recs++;
@@ -179,7 +181,7 @@ void report(List* l, ListQuery& x, uint64_t type_in, uint64_t addr, bool renderi
         stretch_end(x, cb, true);   // (the counter goes on: the next draw opens the next stretch)
         if (!x.counting) count(Q_NO_RESET);
         if (x.nsegs > 1) count(Q_SUMMED);
-        if (x.over) hos_fatal(nullptr, "a report counts the samples of more than %u renderings", kSegs);
+        if (x.over) host::Fatal("a report counts the samples of more than %u renderings", kSegs);
         if (x.clobbered) count(Q_CLOBBERED);
         r.n = p.n = x.nsegs;
         std::copy_n(x.segs, x.nsegs, p.occ);
@@ -198,10 +200,10 @@ void calibrate() {
     ti[0].timeDomain = VK_TIME_DOMAIN_DEVICE_KHR, ti[1].timeDomain = VK_TIME_DOMAIN_CLOCK_MONOTONIC_KHR;
     uint64_t t[2], dev_max = 0;
     const int64_t a = os_now_ns();   // (CLOCK_MONOTONIC, the time domain asked for)
-    const uint64_t h = hos_ticks() * 32;   // (the guest's tick clock in ns, as nvnDeviceGetCurrentTimestampInNanoseconds)
+    const uint64_t h = guest::GetTick() * 32;   // (the guest's tick clock in ns, as nvnDeviceGetCurrentTimestampInNanoseconds)
     const int64_t z = os_now_ns();
     if (const VkResult r = pCalibrated(dev.device, 2, ti, t, &dev_max); r != VK_SUCCESS)
-        hos_fatal(nullptr, "the GPU's clock cannot be read (VkResult %d)", (int)r);
+        host::Fatal("the GPU's clock cannot be read (VkResult %d)", (int)r);
     const double mono_at_h = ((double)a + (double)z) / 2;
     const double host_ns = (double)h + ((double)t[1] - mono_at_h);   // (the device timestamp's moment on the guest clock)
     cal_host.store(host_ns * 12 / 625, std::memory_order_relaxed);   // (counter ticks: 19.2 MHz)
@@ -231,7 +233,7 @@ void query_device_created() {
     ci.pCode = report_resolve_spv;
     ci.pName = "main";
     if (const VkResult r = vkCreateShadersEXT(dev.device, 1, &ci, nullptr, &resolve); r != VK_SUCCESS)
-        hos_fatal(nullptr, "the report resolve shader was not made (VkResult %d)", (int)r);
+        host::Fatal("the report resolve shader was not made (VkResult %d)", (int)r);
     object_made(1, "the report resolve shader");
     calibrate();
     logf("direct: reports and conditions on the GPU: timestamp period %.3f ns", dev.props.limits.timestampPeriod);

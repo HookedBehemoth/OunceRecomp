@@ -19,6 +19,7 @@
 #include <cstdio>
 #include <cstring>
 
+#include "host/host_Log.h"
 #include "vk_counters.h"
 
 #include "vk_barrier.h"
@@ -343,7 +344,7 @@ void set_rt(List* l, int n_in, const vk::Texture* const* colors, const vk::Textu
         if (!out.view) {
             char what[256];
             image_key_describe(t, what, sizeof what);
-            hos_fatal(nullptr, "a render target has no image: texture %#llx %ux%u NVN format %#x, level %u, layer %u; %s", (unsigned long long)t->GetGpuAddress(),
+            host::Fatal("a render target has no image: texture %#llx %ux%u NVN format %#x, level %u, layer %u; %s", (unsigned long long)t->GetGpuAddress(),
                       t->GetShape().width, t->GetShape().height, (int)t->GetFormat(), level, layer, what);
         }
         out.im = im, out.level = level, out.layer = layer, out.aspect = im->aspect;
@@ -471,7 +472,7 @@ void barrier_impl(List* l, int32_t bits) {
                           part.layer, part.w, part.h, part.d);
         return std::string(b);
     };
-    hos_fatal(nullptr, "a copy or clear cannot be made (%s): from %s to %s, region %d,%d,%d %dx%dx%d", why, describe(src, s).c_str(), describe(dst, d).c_str(),
+    host::Fatal("a copy or clear cannot be made (%s): from %s to %s, region %d,%d,%d %dx%dx%d", why, describe(src, s).c_str(), describe(dst, d).c_str(),
               region.xoffset, region.yoffset, region.zoffset, region.width, region.height, region.depth);
 }
 
@@ -636,7 +637,7 @@ void clear_tex(List* l, const vk::Texture* tex, const vk::TextureView* view, NVN
 
 /// Before what cannot be inside a rendering: a job is one part of its caller's
 void outside_op(const List* l, const char* what) {
-    if (l->info.kind == ListKind::Job) hos_fatal(nullptr, "%s in a job's list (pass key %#llx), which is executed inside its caller's rendering", what, (unsigned long long)l->pass_key());
+    if (l->info.kind == ListKind::Job) host::Fatal("%s in a job's list (pass key %#llx), which is executed inside its caller's rendering", what, (unsigned long long)l->pass_key());
 }
 
 }  // namespace
@@ -716,7 +717,7 @@ void pass_clear_color(List* l, int index, const float rgba[4], int mask) {
     PassRec& p = l->pass;
     if (!p.noted || index < 0 || index >= p.n || p.color[index].format == VK_FORMAT_UNDEFINED)
         return count(S_CLEAR_NO_TARGET);   // (the console writes nothing for a target that is not set)
-    if ((mask & 0xF) != 0xF) hos_fatal(nullptr, "a clear of colour target %d with the channel mask %#x", index, mask);
+    if ((mask & 0xF) != 0xF) host::Fatal("a clear of colour target %d with the channel mask %#x", index, mask);
     VkClearValue v;
     std::memcpy(&v.color, rgba, 16);
     clear(l, 1u << index, VK_IMAGE_ASPECT_COLOR_BIT, (uint32_t)index, v);
@@ -816,8 +817,8 @@ void pass_call(List* l, const List* callee) {
             if (l->dl) dlist_skip(l, kJobNames[k]);
         };
         if (!records(l) || !l->pass.noted || l->secondary)
-            hos_fatal(nullptr, "a job (pass key %#llx) is called in a list of kind %u with no render targets set", (unsigned long long)callee->pass_key(), l->kind());
-        if (!callee->ended) hos_fatal(nullptr, "a job (pass key %#llx) is called before its list is ended", (unsigned long long)callee->pass_key());
+            host::Fatal("a job (pass key %#llx) is called in a list of kind %u with no render targets set", (unsigned long long)callee->pass_key(), l->kind());
+        if (!callee->ended) host::Fatal("a job (pass key %#llx) is called before its list is ended", (unsigned long long)callee->pass_key());
         const PassFormats now = formats_of(l->pass);
         if (!callee->secondary) {
             if (callee->draws) not_executed(J_NOT_SECONDARY);

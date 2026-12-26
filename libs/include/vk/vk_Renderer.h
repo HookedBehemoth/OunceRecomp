@@ -14,6 +14,8 @@ void StartPresents(bool isWindow);
 void ResizePresents(s32 width, s32 height);
 /// From the next present on the shots count (vk_Options.h's ShotOrigin)
 void SetShotsAnchor();
+/// The player is in play for the first time: debug.dlist's @k counts from here in a run whose shots have no scenario's anchor
+void SetFirstInPlay();
 
 /// The game's --precompile: the device, then the shader pack's programs into the caches. The process's exit code
 int PrecompileShaders();

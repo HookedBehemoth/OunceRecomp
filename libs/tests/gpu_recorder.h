@@ -1,6 +1,6 @@
 #pragma once
 
-// The renderer's command functions (libs/include/vk/gpu_cmd_api.h) as the unit tests link them: each call is kept with its
+// The renderer's command functions (libs/include/vk/vk_Commands.h) as the unit tests link them: each call is kept with its
 // arguments, so a test reads what a CommandBuffer asked of the renderer
 
 #include <cstring>

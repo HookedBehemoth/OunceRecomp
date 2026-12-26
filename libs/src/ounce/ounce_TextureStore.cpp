@@ -18,7 +18,7 @@
 #include "ounce/ounce_Texels.h"
 #include "os.h"
 #include "ounce/ounce_Settings.h"
-#include "vk_Assets.h"
+#include "vk/vk_Assets.h"
 #include "vk_address_map.h"
 
 namespace ounce {

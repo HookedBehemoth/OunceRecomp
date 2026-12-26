@@ -18,7 +18,10 @@
 
 #include <zstd.h>
 
-#include "vk_Assets.h"
+#include "host/host_Log.h"
+#include "host/host_Clock.h"
+#include "guest/guest_Memory.h"
+#include "vk/vk_Assets.h"
 #include "os.h"
 #include "vk_check.h"
 #include "vk_assets.h"
@@ -204,7 +207,7 @@ void name_once(const char* fmt, ...) {
 void vk::OpenAssets(const char* dir) {
     using namespace hsd;
     std::lock_guard lk(open_mu);
-    if (S.ok) hos_fatal(nullptr, "the prepared texture store is opened twice: %s after %s", dir, S.dir.c_str());
+    if (S.ok) host::Fatal("the prepared texture store is opened twice: %s after %s", dir, S.dir.c_str());
     S.dir = dir;
     S.idx = map_file(S.dir + "/index.bin", S.idx_n);
     if (!S.idx || S.idx_n < 128 || std::memcmp(S.idx, "HKTXIDX1", 8) || rd<uint32_t>(S.idx + 8) != 1) {
@@ -258,18 +261,18 @@ namespace {
 bool bntx_at(const uint8_t* data, uint32_t off, uint32_t index, const char* name, uint32_t name_len) {
     if (!data || off < 0x20 || (uintptr_t)data < off) return false;
     const uint8_t* b = data - off;
-    if (!hos_mapped_range(b, 0x30)) return false;
+    if (!guest::GetMemory().Contains(reinterpret_cast<uintptr_t>(b), 0x30)) return false;
     if (std::memcmp(b, "BNTX", 4) || (rd<uint32_t>(b + 8) & 0xffffff00u) != 0x00040100u ||   // (version 4.1.x)
         index >= rd<uint32_t>(b + 0x24)) return false;
     auto at = [&](uint64_t p) -> const uint8_t* {
         return p < (uintptr_t)b ? b + p : reinterpret_cast<const uint8_t*>(static_cast<uintptr_t>(p));
     };
     const uint8_t* tbl = at(rd<uint64_t>(b + 0x28));
-    if (!hos_mapped_range(tbl, 8ull * (index + 1))) return false;
+    if (!guest::GetMemory().Contains(reinterpret_cast<uintptr_t>(tbl), 8ull * (index + 1))) return false;
     const uint8_t* brti = at(rd<uint64_t>(tbl + 8ull * index));
-    if (!hos_mapped_range(brti, 0x68) || std::memcmp(brti, "BRTI", 4)) return false;
+    if (!guest::GetMemory().Contains(reinterpret_cast<uintptr_t>(brti), 0x68) || std::memcmp(brti, "BRTI", 4)) return false;
     const uint8_t* nm = at(rd<uint64_t>(brti + 0x60));
-    if (!hos_mapped_range(nm, 2ull + name_len) || rd<uint16_t>(nm) != name_len) return false;
+    if (!guest::GetMemory().Contains(reinterpret_cast<uintptr_t>(nm), 2ull + name_len) || rd<uint16_t>(nm) != name_len) return false;
     return !std::memcmp(nm + 2, name, name_len);
 }
 std::atomic<int64_t> st_ambiguous{0}, st_by_name{0};
@@ -341,7 +344,7 @@ void same_load(const vk::AssetKey& k) {
     if (l.rec) st_same_rec.fetch_add(1, std::memory_order_relaxed), st_prepared.fetch_add(1, std::memory_order_relaxed);
     else if (l.plain) st_same_plain.fetch_add(1, std::memory_order_relaxed);
     else {
-        hos_fatal(nullptr, "'%.*s' (BNTX format %#x %ux%u x%u, %u mips, %u bytes) is loaded with no data over another texture's content, but %s",
+        host::Fatal("'%.*s' (BNTX format %#x %ux%u x%u, %u mips, %u bytes) is loaded with no data over another texture's content, but %s",
                   (int)k.name.size(), k.name.data(), k.format, k.width, k.height, k.layers, k.mips, k.imageSize, why);
     }
     links[k.pTexture] = l;
@@ -578,7 +581,7 @@ bool read_range(const Rec& r, uint64_t a, uint64_t b, uint8_t* dst, int64_t& zby
 }  // namespace
 
 void assets_fill(Image& im, uint32_t rec) {
-    const int64_t t0 = hos_now_ns();
+    const int64_t t0 = host::NowNs();
     Rec r;
     rec_at(rec - 1, r);
     int64_t zbytes = 0, zns = 0, uploads = 0;
@@ -609,9 +612,9 @@ void assets_fill(Image& im, uint32_t rec) {
             break;
         }
         for (int64_t m = st_staging_max.load(); (int64_t)(b - a) > m && !st_staging_max.compare_exchange_weak(m, (int64_t)(b - a));) {}
-        const int64_t z0 = hos_now_ns();
+        const int64_t z0 = host::NowNs();
         ok = read_range(r, a, b, u.map, zbytes);
-        zns += hos_now_ns() - z0;
+        zns += host::NowNs() - z0;
         if (first) {   // (a new image: undefined to GENERAL before its first copy)
             VkImageMemoryBarrier2 ib{VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2};
             ib.srcStageMask = VK_PIPELINE_STAGE_2_NONE;
@@ -648,8 +651,8 @@ void assets_fill(Image& im, uint32_t rec) {
         uploads++;
         m0 = m1;
     }
-    const int64_t dt = hos_now_ns() - t0;
-    if (!ok) hos_fatal(nullptr, "the texels of '%.*s' cannot be read from the texture store", (int)r.name_len, (const char*)S.str + r.name_off);
+    const int64_t dt = host::NowNs() - t0;
+    if (!ok) host::Fatal("the texels of '%.*s' cannot be read from the texture store", (int)r.name_len, (const char*)S.str + r.name_off);
     st_fills.fetch_add(1, std::memory_order_relaxed);
     st_fill_bytes.fetch_add((int64_t)r.raw, std::memory_order_relaxed);
     st_fill_zbytes.fetch_add(zbytes, std::memory_order_relaxed);
@@ -685,14 +688,14 @@ uint64_t first_play = 0;
 void assets_present(uint64_t present) {
     if (present == 1) {
         present_tid.store(os_tid(), std::memory_order_relaxed);
-        load_t0 = hos_now_ns();
+        load_t0 = host::NowNs();
     }
     const int64_t jobs = st_jobs.exchange(0, std::memory_order_relaxed);
     if (!first_play && present > 1 && jobs >= 50) {   // (the scene's render jobs: the first frame in play)
         first_play = present;
         char b[2048];
         int k = std::snprintf(b, sizeof b, "direct: assets: the first frame in play at present %llu, %.2f s after present 1; at the load: ",
-                              (unsigned long long)present, (hos_now_ns() - load_t0) / 1e9);
+                              (unsigned long long)present, (host::NowNs() - load_t0) / 1e9);
         for (int i = 0; i < S_N; i++)
             k += std::snprintf(b + k, k < (int)sizeof b ? sizeof b - k : 0, "%s %lld uploads (%.1f MB, %.0f ms)%s", kSrcNames[i],
                                (long long)t_n[i].load(), t_bytes[i].load() / 1048576.0, t_ns[i].load() / 1e6, i + 1 < S_N ? ", " : "");

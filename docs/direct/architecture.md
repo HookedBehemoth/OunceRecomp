@@ -1,7 +1,7 @@
 # How the direct back end works
 
 libs (`libs/src/gfx/gfx_CommandBuffer.cpp`) calls the renderer for each command on the calling thread
-(`libs/include/vk/gpu_cmd_api.h`). Nothing walks the commands again later.
+(`libs/include/vk/vk_Commands.h`). Nothing walks the commands again later.
 
 **When a command needs something it does not carry, take it from the engine code that has it. Never infer it at submit.**
 Examples: the pass of a render job (its [key](jobs.md)), the kind of a list, a texture's record in the store.

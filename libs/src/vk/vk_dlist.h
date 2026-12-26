@@ -1,7 +1,7 @@
 // debug.dlist=<present>[+<frames>] (docs/dlist.md): every command of those frames, as libs recorded them,
 // written as a tree to dlist/<present>.txt (read with ounce dlist show|find|diff). A list begun in the capture's window
-// (l->dl) keeps each command as a record (vk_packet.h's, the packets' format; vk_cmd_api.cpp) besides running it, with
-// who issued it (hos_issuer_get: the patches' labels of libs' functions, or the game's return addresses). Without the
+// (l->dl) keeps each command as a record (vk_packet.h's, the packets' format; vk_Commands.cpp) besides running it, with
+// who issued it (guest::CopyIssuers: the patches' labels of libs' functions, or the game's return addresses). Without the
 // setting a command costs one more test of l->dl, and nothing here runs. The viewer (vk_dlview.h) captures its frame the
 // same way and walks the records below. What the renderer then did not run (a draw it skipped, a dispatch with no
 // variant, a job it did not execute) is noted beside its record (dlist_skip), so show, find and diff name it.
@@ -86,7 +86,7 @@ struct DlFrame {
 bool dlist_enabled();
 /// (vk::BeginList) l, begun in the capture's window, keeps its commands
 void dlist_begin(List* l);
-/// (vk_cmd_api.cpp) a command of a captured list: its record (kind, payload, extra bytes after it)
+/// (vk_Commands.cpp) a command of a captured list: its record (kind, payload, extra bytes after it)
 void dlist_put(List* l, uint32_t kind, const void* rec, size_t n, const void* extra, size_t extra_n);
 /// (vk::CallLists) a packet expanded into the captured l, and a list l calls
 void dlist_packet(List* l, const List* packet);

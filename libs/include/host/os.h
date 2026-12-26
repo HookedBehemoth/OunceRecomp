@@ -146,8 +146,6 @@ int os_rename(const char *from, const char *to, bool replace);
 
 /* ---- the log (host_Log.h) -------------------------------------------------------------------------------------------- */
 void hos_log(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
-void hos_log_line(const char *line);
-void hos_log_flush(void);
 
 /* ---- the window (host/media/host_Window.h) ------------------------------------------------------------------------------ */
 int hos_display_refresh_mhz(void);

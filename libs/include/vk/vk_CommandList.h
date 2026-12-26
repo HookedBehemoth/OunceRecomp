@@ -1,4 +1,4 @@
-// The lists that the renderer records (libs/src/vk/vk_lists.cpp): nn::gfx::CommandBuffer begins and ends them, gpu_cmd_api.h's
+// The lists that the renderer records (libs/src/vk/vk_lists.cpp): nn::gfx::CommandBuffer begins and ends them, vk_Commands.h's
 // functions fill the open one, a queue runs them. A list is filled by one thread at a time, beside other lists; it is held
 // and let go of from any thread
 #pragma once
