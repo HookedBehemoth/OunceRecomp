@@ -295,8 +295,14 @@ struct GpuTime {
         VkCommandBuffer start = VK_NULL_HANDLE, end = VK_NULL_HANDLE;
     };
     std::vector<Slot> slots;      // (made when a submit finds none free: a command buffer holds 80 KB of the driver's memory)
-    std::vector<uint32_t> unused;   // (whose two times were read)
-    std::deque<std::pair<uint32_t, int>> fifo;   // (slots sent, in queue order: kind 0 a batch, 1 a present)
+    std::vector<uint32_t> unused;
+    struct Sent {
+        uint32_t slot;
+        int kind;         // (0 a batch, 1 a present)
+        uint64_t value;   // (the newest graphics timeline value when it was sent: past it, the submit is over)
+    };
+    std::deque<Sent> fifo;   // (in queue order)
+    std::deque<Sent> read;   // (their times are read, but the driver may still hold their command buffers)
     std::mutex mu;
     PFN_vkCmdWriteTimestamp2 write = nullptr;
     PFN_vkResetQueryPool reset = nullptr;
@@ -337,8 +343,6 @@ uint32_t gputime_make_slot() {
     VkCommandBuffer cb[2];
     if (const VkResult r = vkAllocateCommandBuffers(dev.device, &ai, cb); r != VK_SUCCESS) host::Fatal("debug.gputime: no command buffers (%d)", (int)r);
     VkCommandBufferBeginInfo bi{VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};
-    // (sent again once its times are in, which is before the driver knows the submit as done)
-    bi.flags = VK_COMMAND_BUFFER_USAGE_SIMULTANEOUS_USE_BIT;
     for (uint32_t i = 0; i < 2; i++) {
         vkBeginCommandBuffer(cb[i], &bi);
         gt.write(cb[i], i ? VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT : VK_PIPELINE_STAGE_2_TOP_OF_PIPE_BIT, gt.pool, 2 * s + i);
@@ -347,15 +351,15 @@ uint32_t gputime_make_slot() {
     gt.slots.push_back({cb[0], cb[1]});
     return s;
 }
-/// (gt.mu held) the slots whose two timestamps are in, in queue order: read, and free again
+/// (gt.mu held) the slots whose two timestamps are in, in queue order
 void gputime_poll() {
     while (!gt.fifo.empty()) {
-        const auto [s, kind] = gt.fifo.front();
+        const auto [s, kind, value] = gt.fifo.front();
         uint64_t v[4];   // (start, its availability, end, its availability)
         if (gt.results(dev.device, gt.pool, 2 * s, 2, sizeof v, v, 16, VK_QUERY_RESULT_64_BIT | VK_QUERY_RESULT_WITH_AVAILABILITY_BIT) != VK_SUCCESS || !v[1] || !v[3])
             break;
+        gt.read.push_back(gt.fifo.front());
         gt.fifo.pop_front();
-        gt.unused.push_back(s);
         const uint64_t a = v[0], b = v[2];
         if (gt.busy_end && a > gt.busy_end) {
             const double gap = (a - gt.busy_end) * gt.period_ns;
@@ -376,14 +380,18 @@ struct GpuTimeSlot {
 /// a slot for the next submit (taken at the hand-over, order_mu held, or by the present after it, mu held: in queue order)
 GpuTimeSlot gputime_slot(int kind) {
     std::lock_guard lk(gt.mu);
-    if (gt.unused.empty()) gputime_poll();
+    if (gt.unused.empty()) {   // (those whose submit is over)
+        gputime_poll();
+        const uint64_t done = sync_completed(false);
+        for (; !gt.read.empty() && gt.read.front().value < done; gt.read.pop_front()) gt.unused.push_back(gt.read.front().slot);
+    }
     if (gt.unused.empty()) gt.unused.push_back(gputime_make_slot());
     const uint32_t s = gt.unused.back();
     gt.unused.pop_back();
     // (reset here, not by the slot's commands: the poll may read the slot before the queue runs them, and would find
     // queries never reset, or the times of the slot's last use)
     gt.reset(dev.device, gt.pool, 2 * s, 2);
-    gt.fifo.push_back({s, kind});
+    gt.fifo.push_back({s, kind, sent.load(std::memory_order_relaxed)});
     return {s, gt.slots[s]};
 }
 const BarrierBuffers& barrier_buffers() {
