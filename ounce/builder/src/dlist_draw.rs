@@ -1,5 +1,5 @@
 //! ounce dlist show <frame> <n>: one command whole, from the file alone: its state, the uniform blocks, pushed constants and
-//! storage buffers its stages read as numbers, and a draw's vertices by attribute (docs/dlist.md "One command").
+//! storage buffers its stages read as numbers, and a draw's vertices by attribute (docs/dlist.md "Find a wrong draw").
 
 use super::*;
 use crate::dlist_bin::{g, Missing};

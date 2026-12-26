@@ -1,239 +1,69 @@
 # Twin runs: the game's body against libs' port
 
-A libs function that replaces a game function (`GUEST_REPLACE`, [the typed boundary](boundary.md#patches)) must do
-what the game's function does. A twin run checks it on the game's own state: at a sampled call of a replaced function,
-the game's body and libs' port each run from the same state, and the memory each wrote and the result each returned
-are compared. The game's body is the lifted function itself (`hos_orig_<label>`), not a reading of it.
+At a sampled call of a function that libs replaces, a twin run runs the game's lifted body (`hos_orig_<label>`) and libs'
+port from the same state, each in a forked copy of the process, and compares the memory each wrote and the result each
+returned.
 
-## The twin build
+```sh
+ounce build oot --twin                                       # into work/oot-twin/, beside the normal build
+ounce twin oot --name kokiri --only 'blocks_*,ubo_*'         # the run folder's twin.txt; exits 1 on a difference
+```
 
-`ounce build oot --twin` builds into `work/oot-twin/` (`game/`, `lift/`, `obj/`) beside the normal build, which it
-leaves alone. Two things differ:
-
-- The lift writes every replaced function's body as `hos_orig_<label>`, a twin build or not (ounce/lift part.rs: a
-  patched function's lifted body takes that name, and `f_<label>` tail-calls the entry). The normal build's link drops
-  the bodies of the replaced functions, since nothing calls them (`--gc-sections`). The twin build's entries call
-  them, so they stay.
-- hrhost is `libhrhost_twin.a`: the same sources, with the generated entries of `ounce tool boundary --twin`
-  (`guest_calls_twin_<shard>.cpp`) and `libs/src/ounce/ounce_Twin.cpp`. A replace entry is then
-
-  ~~~cpp
-  static void hos_port_<label>(GuestContext* pContext) { /* the normal entry: libs' function */ }
-  extern "C" void hos_replace_<label>(GuestContext* pContext) {
-      static ounce::TwinSite s_Site{"<label>", <the result's register and bytes>};
-      ounce::Twin(s_Site, pContext, hos_orig_<label>, hos_port_<label>);
-  }
-  ~~~
-
-  `ounce::Twin` runs the port, and before it, on a sampled call, the twin. Hooks and wraps are not twinned (yet).
-
-The twin run is switched on per run: `--set debug.twin=<label>[,<label>...][@<samples>]`, a label ending in `*` a
-prefix (`debug.twin=ui_*,blocks_*@4`, or `*` for every replaced function). Each function is sampled at its calls 1, 2, 5,
-10, 20, 50, ... up to `samples` times (default 6). One twin runs at a time: a sampled call that comes while another
-thread's twin runs is put off to the function's next call. Without the setting the twin build runs as the normal one does.
-
-## One sample
-
-On the calling thread, synchronously, at the call:
-
-1. The thread forks the process (`_Fork`: no fork handlers run). The child is a copy of the game at the call: the guest
-   memory is copied on write, so nothing the child does reaches the game. The child has one thread, this one: no other
-   thread runs or writes while the two functions run, so the two start from the same state.
-2. The child write-protects the guest's memory (the ranges of `hos_mem_ranges`: the image's data, the heap, the
-   system region, the VAMM region, the address regions). A part of a range that another thread unmapped between the
-   parent's reading of the ranges and the fork is left out (`/proc/self/maps` says what is still mapped). A write to a
-   page faults once: the handler keeps the page's bytes as they were (its pre-image), makes it writable, and the write
-   goes on.
-
-   A host-cached or mapped pool's memory is a Vulkan mapping ([the pools' classes](../libs/include/vk/vk_PoolClass.h)),
-   which a fork shares with the parent and the GPU: what one side wrote there, the other would read, and the game would
-   see. The child makes it its own (`vk::ListMappedRanges`): each mapping is moved aside
-   (`mremap`) and its place is private memory that no one may touch, until a page is first touched (by either side, in
-   its own process). Then the handler puts the page's bytes in and makes the page read-only, as the guest's pages are. The
-   bytes are those the game's body was given when it filled the page first, kept for the port in memory the two share, so
-   both read one state though the GPU may have written the page since; else the GPU's. These pages are compared as the
-   guest's are.
-3. The child forks again: the game's body (`hos_orig_<label>`) runs in a process of its own, on the call's registers
-   and a stack of its own. (A lifted call of a replaced function leaves SP in the context as the caller's entry had it:
-   the lift stores SP for a callee that reads it, a replace with arguments on the stack among them. The caller's
-   locals, an argument's object among them, may lie below that SP, where the body's frames would go. The arguments
-   the call put on the stack, the bytes the inventory's `stack` column gives, are copied to the top of the body's
-   stack, where it reads them; the port reads them at the call's SP.) It keeps the bytes of each page it wrote and the result register, in memory it shares with the child,
-   and exits. The two sides so start from one state, the host's memory too: the runtime's books of the guest's memory
-   (a region the body frees with `nn::os::FreeAddressRegion` is free for the port again), libs' statics).
-   Nothing is put back between them.
-4. The child runs libs' port (`hos_port_<label>`, the normal entry) the same way.
-5. It compares, page by page over the pages either wrote, the game's bytes with the port's, and the result registers;
-   writes what it found to memory it shares with the parent; and exits. A page that one side wrote and then unmapped
-   (freed memory) and the other left mapped is a difference; one both unmapped is none.
-6. The parent waits for it (5 s at most, then kills it), logs the finding (`twin:` lines), and runs the port as any call
-   does.
-
-The child runs under a seccomp filter: a system call that writes (`write`, `pwrite`, ...) fails with `EBADF` (a log
-line of the port goes nowhere), and any other call but memory management, the clock and leaving (`ioctl` to the GPU, a
-file, a thread, a lock that waits) stops the child, reported as the system call it made. The child never talks to the
-GPU or the files the game has open.
-
-### The GPU
-
-A twin compares no function that makes GPU calls. libs records a command with a call of the renderer's
-([architecture](direct/architecture.md)), the game's body with an NVN proc that the host no longer has, so the two make
-nothing that could be compared, and a function that reaches the GPU fails its sample instead of passing on its memory
-alone:
-
-~~~
-blocks_bind call 1: failed: the game's body reaches the GPU (nvnCommandBufferBindUniformBuffer): ounce twin compares no function that records or submits GPU work (docs/twin.md)
-~~~
-
-In the child (`libs/src/ounce/ounce_Twin.cpp`):
-
-- `nn::gfx::g_pBeforeCommand` (`libs/src/gfx/gfx_CommandBuffer.cpp`) refuses each command that libs records or list that it calls.
-- `nn::gfx::g_pBeforeSubmission` (`libs/src/gfx/gfx_Queue.cpp`) refuses what libs' queues, syncs, events and windows ask of the
-  renderer and the host: a submit, a wait, a signal, a present. They take the renderer's locks, which another thread may
-  have held at the fork. An event's value is only read.
-- `vk::g_pBeforePoolWork` (`libs/src/vk/vk_MemoryPool.cpp`) refuses to make or end a memory pool, and leaves out a flush or an
-  invalidation of one. `vk::g_pBeforeTextureWork` (`libs/src/vk/vk_Texture.cpp`) refuses to make or end a texture.
-- `hos_proc_hook` (`runtime/patch.h`: with `debug.twin` set, the proc table hands out each proc's counted entry, which
-  asks it first; a proc with no implementation asks it too) refuses the NVN procs that reach the GPU: recording,
-  submitting, uploading, creating.
-- A proc that only reads or writes the guest's own objects runs as it is, on both sides: the getters (`Get`, `Is`), the
-  builders' procs, the state objects' setters (`nvnBlendState...` and the like).
-  No `Initialize` or `Finalize` does.
-- The procs of memory pools, buffers, textures and their views are gone. What the game's body asks a pool (its flags, size
-  and addresses) or a texture the child answers from libs' object. It makes, asks and ends a buffer as libs does, and fills
-  a view and a texture's builder (which it keeps as an `nn::gfx::TextureDesc`).
-- A proc that leaves nothing to compare is not made, on either side: a debugger's (`...DebugLabel`, `...DebugGroup...`,
-  `...DebugMarker...`), and a mapped range's flush or invalidation, so **a flush the port forgets is not found**.
-
-Some other call into the renderer still makes its system call and stops the child. Check a port that draws with
-`ounce check` ([dlist.md](dlist.md)) against the commit before it: the frames' commands must be the same. The part of it
-that computes is comparable when it is a function of its own.
+Each function is sampled at its calls 1, 2, 5, 10, 20, 50, ... (`--samples`, 6). A replaced function no test reaches: call its label
+from libs for the run only (a `GUEST_CALL` where a test passes), `ounce build oot` first, then the twin build. Hooks and wraps
+are not twinned. The code is `libs/src/ounce/ounce_Twin.cpp` and `ounce_TwinCore.cpp`.
 
 ## What counts as a difference
 
-- A byte of guest memory that the game's body and the port leave different, over the pages either wrote. A byte written
-  to the same value by both, or written by one to the value it had, is no difference.
-- The result: the declared result's bytes in `x0` (a `bool` its lowest byte, a `w0` 4 bytes) or `v0` (`s0` 4, `d0` 8).
-  A result returned in memory (`x8`) is memory. The other registers are not compared: the port's entry writes only
-  the result (a `PATCH_FUNC`'s callers keep what the declared registers say).
-- Not compared: the guest stack below the call's SP and the body's own stack (its frames; the port runs on the host's
-  stack), and host memory (libs' own statics and host heap, which the game's body never writes).
+- A byte of guest memory that the two leave different, over the pages either wrote, and the declared result. The other
+  registers, the guest stack below the call's SP and the host's memory are not compared: a port that keeps state on the
+  host is checked only for what it writes to the guest.
+- A run of bytes is named `x<n>+0x<offset>` (from an argument's pointer), `g_<address>` (the image's data),
+  `x<n>+0x<field>->+0x<offset>` (one pointer away), else the host address. `addr2line -f -e <the twin build's executable> <offset>` names the
+  code that wrote the page.
+- `(rounding)`: 1 or 2 ulps, the host compiler's.
+- A function that waits on a lock another thread held at the fork, or makes any system call but memory management and
+  the clock, stops the child and is reported as failed.
+
+### One sample
+
+- The child has one thread, and nothing it does reaches the game. A Vulkan mapping, which a fork shares, is made private
+  first, and both sides read the same bytes of it.
+- A lifted call leaves SP as the caller's entry had it, so the body gets a stack of its own, with the arguments the call put
+  on the stack copied to its top.
+
+### The GPU
+
+A twin compares no function that records or submits GPU work, or makes or ends a pool, a texture or a buffer: the sample fails with
+the command it reached. Procs that only read or write the guest's own objects run on both sides. A mapped range's flush
+is left out on both, so **a flush the port forgets is not found**. Check a port that draws with
+[`ounce check`](dlist.md#ounce-check); the part of it that computes is comparable when it is a function of its own.
 
 ### Host-side fields
 
-A few fields hold a value of the host's in libs where the game keeps another, by design: libs' texels where the game
-maps the texture's memory, say. `kHostFields` in `libs/src/ounce/ounce_Twin.cpp` lists each as the function's label, the argument
-register, the offset and the size, with why. Such a field is left out of the compare, and when the two leave it different
-the report names it (`host-side x0+0xf0: 8 bytes (...): not compared`) without counting it as a difference. A field
-belongs there only when no function of the game's that libs leaves to the game reads it (the readers are all libs'),
-and the comment beside it must say so.
-
-| Functions | Field | Why |
-|---|---|---|
-| `font_glyph_tex_init`, `font_glyph_tex_reset`, `ui_glyphs_end` | `x0+0xf0` (8) | `ui2d::GlyphTexture`: the game maps the texture's memory there from the reset to the unmap and plots with CPU stores through it; libs keeps its own texels there and sends them with an NVN copy ([terrain texels](direct/terrain-texels.md#the-font-glyph-cache)). The plot (`font_glyph_cell_write_b`) and the unmap are libs' (`ui_spine.c`) |
+A field where libs keeps a value of the host's by design is listed in `kHostFields` (`ounce_Twin.cpp`) with why, and left out. It
+belongs there only when no function that libs leaves to the game reads it.
 
 ### Known differences
 
-Differences a twin run reports that are not a port's mistake, each with what shows it. They stay reported: the twin
-has no way to leave them out.
-
-- `vfx_system_swap`: the game's body swaps the context's GPU heaps through their virtual function +0x20 (the heaps
-  of `f_81277610` and `f_81277620`), but the heaps are libs' `DefaultMemoryPoolHeap`, a C++ class of the host's
-  with the host's virtual table. The body leaves the heap's page unwritten; the port's
-  `DefaultMemoryPoolHeap::Swap` locks the heap's mutex, whose word (`x0+0x600->+0x1b8`) so differs. Whether game
-  code that libs leaves to the game reaches these virtual functions is not settled: the two getters have 11 more
-  callers, most not replaced themselves.
-Each difference is a run of bytes, named by where it is: `x<n>+0x<offset>` (from an argument register's pointer: the
-field of the object), `g_<address>` (the game's data in the image, as `tools/re` names it), `x<n>+0x<field>->+0x<offset>`
-(one pointer away: the object a pointer in the argument's first 16 KiB names, read as the port left it), else the host
-address. Under a page's first run it names the code that first wrote the page on each side (`the page first written by
-the game's body at the executable +0x2ec9016, by the port not at all`): `addr2line -f -e` the twin build's executable
-names the function (`hos_orig_<label>` is the game's body itself). The run prints both sides' bytes and, for an
-aligned word, both as `f32` with the distance in ulps: a difference of 1 or 2 ulps
-is the host compiler's rounding (fused multiply-adds, another order of additions), reported but marked `(rounding)`.
-
-## Nondeterminism
-
-- Threads: the child has none but the caller. A lock another thread held at the fork stays held: a function that waits
-  on it stops the child (the system call), reported as such.
-- Time: both run within microseconds of each other in the child; a function that reads the clock may still differ.
-- The game's random numbers: their state is guest memory, so both start from the same state and each advances its own
-  copy. libs' state of its own (a host static) is the same at the start of each too (each side runs in its own copy
-  of the process); a port that keeps state on the host is checked only for what it writes to the guest.
-- Memory the system zeroes (`nn::os::FreeMemoryPages` discards its pages) is no write: a page only so changed is not
-  compared.
-
-## Run it
-
-~~~sh
-ounce build oot --twin --exclusive
-ounce twin oot --name kokiri --only 'blocks_*,ubo_*' --exclusive
-~~~
-
-A replaced function no test reaches: call its label from libs for the run only (a `GUEST_CALL` of the label in a
-header, called where a test passes, e.g. in `tera::DrawNormalMap`), `ounce build oot` first (the label's row in
-`work/oot/boundary.tsv` comes from that build), then the twin build and run. Where the game's body makes a system call
-that the twin cannot run, compare what its calls leave with `ounce statecmp` ([below](#when-the-twin-cant-run-the-body)).
-
-`ounce twin` runs a smoke test's scene (overlay, saves, scenario) from the twin build with `debug.twin`, to three times
-the test's last present unless `--presents` says otherwise (a function's later sampled calls, the 500th or the 1000th,
-come only then), unpaced as the test is and without a limit in seconds unless `--seconds` gives one, then prints
-one line per function (samples, same, different, failed) and the differences, and writes them to the run folder's
-`twin.txt`. A sample that faults names the fault's code as an offset in the executable (`the fault's code: the
-executable +0x...`): `addr2line -f -e <the game's executable> <offset>` names the function, a lifted `f_<address>` or
-libs'. It exits 1 when a sample differs or fails. `ounce run oot --build work/oot-twin/game --set debug.twin=...`
-runs it as any run.
+- `vfx_system_swap`: the heaps' pages (`x0+0x600->+0x1b8`): they are libs' `DefaultMemoryPoolHeap`, whose C++ virtual table the game's
+  body cannot call, so only the port locks and swaps them. Open: whether game code that libs leaves to the game reaches
+  these virtual functions (the getters `f_81277610` and `f_81277620` have 11 more callers).
 
 ## When the twin can't run the body
 
-A function whose game body makes a system call the twin stops at (a memory pool's creation, a wait on a file's load) has
-no sample. `ounce statecmp` compares what its calls leave instead, in two whole runs of a test: one from a build where the
-label runs the game's body (the reference: the sources of a commit before the port), one from this checkout.
+A function whose game body makes a system call (a memory pool's creation, a wait on a file's load) has no sample.
+`ounce statecmp` compares what its calls leave in two whole runs of a test, one from a commit before the port:
 
-~~~sh
+```sh
 ounce statecmp oot --label agl_memory_pool_create --ref 72ad180f2^ --test kokiri \
-    --dump x0:0x40 --dump 'x0+0x10->:agl::MemoryPool' --follow 1:0x118 --exclusive
-~~~
+    --dump x0:0x40 --dump 'x0+0x10->:agl::MemoryPool' --follow 1:0x118
+```
 
-- Both are statecmp builds (`ounce build oot --statecmp <label>`): the lift makes `f_<label>` call
-  `hos_statecmp_enter`, then the function (the lifted body, or the tail call of libs' entry), then
-  `hos_statecmp_leave` (`libs/src/ounce/ounce_StateCompare.cpp`, ounce/lift part.rs). Every call that reaches `f_<label>` is seen: the
-  game's BLs and tail branches, code pointers, a `GUEST_CALL`'s body. A libs function that calls libs' port by its C++
-  name is not: when this build makes no call, wrap a caller the game keeps (`depth_picks_create` for
-  `DepthPicks::Create`).
-- This ounce builds both. This checkout's goes to `work/oot-statecmp/`, beside the normal build. The reference is a
-  detached worktree of the commit in the main checkout's `work/statecmp/<commit>/` with its own build, made once and
-  kept for every worktree (rebuilt when the label or this ounce changes); `<commit>.lock` beside it is held while it is
-  built and run. A commit older than the wrapper gets its last C copy (`runtime/statecmp.c` of 4ec07d5b3). Remove the folder and `git worktree
-  prune` to free it.
-- The test runs twice from the reference and once from this build (`ounce test --build`; their verdicts do not
-  matter), each with the spec in `--set debug.statecmp=...` (a reference older than the wrapper gets a copy that
-  reads it from the environment). At each call's end the runtime writes what the spec names, as the
-  call left it, to `work/oot-statecmp/statecmp/<label>-{ref1,ref2,this}.txt`.
-- `--dump <root>[+<off>->]...:<size>`: `<size>` bytes at a root, `x0`..`x7` (the register at the call) or `ret` (`x0`
-  after it), each `+<off>->` first the pointer at that offset of what the call left. The size is bytes or a class of
-  libs, by its `static_assert(sizeof(<class>) == <n>)` (`agl::MemoryPool` looks in `libs/include/agl` first). Default
-  `x0:0x100`. `--follow D:S` (default `1:0x100`): every word of a dumped object that points into the heap, the system
-  region, the VAMM region, an address region or a pool mapped from Vulkan is followed, `D` levels deep, `S` bytes
-  there. `--only N`: the first N calls. `--set` goes to the runs.
-- The calls pair by their number. Before comparing, a word that points into an object of the same call is
-  `@<path>+<off>`, one into a region `<kind>+<off>` (image, heap, sys, vamm, region, gpu), a host function pointer
-  the game holds `code <guest address>`: the two builds' addresses differ, these do not.
-- A word the two reference runs leave different (padding the game never writes, a host pointer, a time) is not a
-  difference: the report counts it as `differ in the reference itself too`. Nor are GPU addresses (NVN's, no CPU
-  pointer) that all lie the same distance from the reference's: an earlier GPU allocation's size differs, not the call.
-- The result is compared when the inventory, `work/oot/boundary.tsv`, gives the label one (or `--ret`), and the argument registers it
-  lists, made relative the same way, are named when they differ (`called otherwise`). `--no-run` compares the last
-  runs' dumps again, with nothing built or run.
-
-The report, `work/oot-statecmp/statecmp/<label>.txt`, has a line a call: `same`, or `different` with the first 8
-words that differ (`<object>+<off>: reference ..., this build ...`), and a summary. It exits 1 on a difference, a call
-without a partner, or no calls. Its unit tests: `cargo test --release -p ounce statecmp`.
-
-Which replaced functions the twin runs sampled, and which ports no test runs at all: [coverage](ports.md#coverage-the-ports-the-tests-run).
-
-`cargo test -p ounce-tests twin::` checks the harness without the game: a fixture forks, runs a "game" function and a
-"port" over a protected buffer, and must find the field a wrong port writes differently, a wrong result, a port that
-calls the OS, a page freed on one side only, a write to memory shared with the GPU that the game's body does not make,
-and no difference for a right one, for a range unmapped in part, for memory both free, and for a read-back of shared
-memory that the game's body clears (the port reads what the body read; the parent's bytes stay as they were).
+- `--dump <root>[+<off>->]...:<size or class>`: bytes at `x0`..`x7` or `ret`, as the call left them (default `x0:0x100`).
+  `--follow D:S`: every pointer in them followed, D levels deep, S bytes there. `--no-run` compares the last runs' dumps again.
+- Pointers are made relative before the compare. A word the two reference runs leave different is counted apart.
+- It sees every call that reaches `f_<label>`, not a libs function that calls the port by its C++ name: when this build
+  makes no call, wrap a caller the game keeps.
+- The reference stays in the main checkout's `work/statecmp/<commit>/`. Remove the folder and `git worktree prune` to free it.
+- The report is `work/oot-statecmp/statecmp/<label>.txt`, a line a call.

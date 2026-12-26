@@ -24,7 +24,7 @@ const SCENES: &[(&str, &str, &str)] = &[
     ("kokiri_outdoor", "kokiri_outdoor", "freeze early\nwait_until settled 60\nwait_until frozen 1200\nanchor\n"),
 ];
 
-/// The sources two runs of one build still differ by, not yet held (docs/dlist.md "Frozen early"): each a name, why,
+/// The sources two runs of one build still differ by, not yet held (docs/dlist.md "ounce check"): each a name, why,
 /// and the differences it covers. A difference all of whose parts one covers is that known exception, not new.
 const KNOWN: &[(&str, &str)] = &[(
     "end-view-point",

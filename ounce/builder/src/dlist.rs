@@ -2016,7 +2016,7 @@ fn rules_report() -> Option<String> {
     RULES_ON.with(|r| r.get()).then(|| format!("rules: {}", if e.is_empty() { "none applied".into() } else { e.iter().map(|(r, n)| format!("{r} {n} {}", match *r { "swap" => "commands", "order" => "draws", _ => "words" })).collect::<Vec<_>>().join(", ") }))
 }
 
-// ---- the canonical order: within a segment, commands that commute sorted by content (docs/dlist.md "Order") ----
+// ---- the canonical order: within a segment, commands that commute sorted by content (docs/dlist.md "diff") ----
 
 /// How a command touches a resource; two writes of one commuting kind commute
 #[derive(Clone, Copy, PartialEq, Debug)]

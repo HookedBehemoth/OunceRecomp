@@ -1,442 +1,113 @@
 # Display lists: debug.dlist and ounce dlist
 
-`debug.dlist=<present>[+<frames>]` records every NVN command of those frames as the game and libs recorded them, and
-writes each frame to `dlist/<present>.bin` in the run folder. `ounce dlist show|find|diff` reads the files: the
-frame as a tree, the commands that match a query, and two frames aligned to name the first command that differs.
-Agents are the main readers: every output line is self-contained and greppable.
-
-`debug.dlist=@<k>[+<frames>]` counts from an anchor instead: the scenario's `anchor` command where the shots count from
-it (`shots_from=scenario`; [testing.md](testing.md#run-the-smoke-test)), else the first present in play
-(`hos_first_in_play`, whatever `shots_from` says, so a test with `flicker_from` and no scenario anchor captures too).
-The frames are those from k presents after the renderer first sees the anchor, so that two runs whose loads took
-different times capture the same time after it. The log line `dlist: ... seen at present P` names the presents.
+`debug.dlist=<present>[+<frames>]` records every NVN command of those frames as the game and libs recorded them, with who
+issued it and what it reads, into `dlist/<present>.bin` in the run folder. `ounce dlist show|find|diff` reads the files (its options:
+`ounce dlist`). `@<k>[+<frames>]` counts from the shots' anchor or the first present in play instead, so that two runs whose
+loads took different times capture the same time after it.
 
 ```sh
-ounce run oot --headless --seconds 32 --exclusive --name hf --set fs.overlay=<field overlay> --set debug.dlist=1000+2
+ounce run oot --headless --seconds 32 --name hf --set fs.overlay=<field overlay> --set debug.dlist=1000+2
 ounce dlist show oot/hf --depth 3          # frame 1000: submissions, lists, passes
 ounce dlist find oot/hf@1001 --tex Water   # the commands that sample a texture named *Water*
-ounce dlist show oot/hf 665                 # command #665 whole: state, uniform blocks, storage buffers, vertices
+ounce dlist show oot/hf 665                # command #665 whole: state, uniform blocks, storage buffers, vertices
 ounce dlist diff oot/hf --ignore ubo,pc    # 1000 against 1001: what is drawn differently
 ounce dlist diff work/oot/runs/a work/oot/runs/b   # two runs' first frames
 ```
 
-## The capture (libs/src/vk/vk_dlist.cpp)
+## Find a wrong draw
 
-- **Where.** The renderer's typed command seam (`libs/include/vk/gpu_cmd_api.h`). A list begun in the window (from two
-  presents before the first frame, since a frame's lists are recorded while the one before is presented) gets a
-  `DlCap` (`List::dl`). Each command then keeps a record besides running: the same compact records as load-time
-  packets (`libs/src/vk/vk_packet.h`). A packet expanded into a captured list is kept whole (`k`). A job list it calls
-  is kept as a call (a nested `l`). Texture objects are copied when named, because the game's objects change later.
-- **Submissions.** Each submission while `present_count()` is in the window holds its lists (`dlist_submit`). The
-  uniform blocks they bind are copied at the present after the frame (`read_ubos`), once a frame each (kept once per
-  distinct content: `DlFrame::blobs`): a list is submitted while the game still runs later steps of the frame that can
-  write a block it binds (`ubo_view_camera_write`'s c3 m21, the light clusters, in layer step 1), as the GPU reads it
-  after them, and so are the handles of each deferred texture, sampler and image bind (the game's array
-  as it holds it at the submission, `DlFrame::handles`). At the present after the frame, a detached thread writes the
-  file and releases the lists.
-- **Other memory.** At the same time (`read_memory`), what the draws and dispatches read besides uniform blocks: a draw's
-  indices, of each vertex stream the vertices those indices reach (the attributes its vertex stage loads, the stride, the
-  base vertex, the divisor), the storage buffers its stages use (the first 64 KB of each), and indirect arguments. The
-  ranges are put together where they meet and kept by address, each content once. The CPU has no address of some
-  graphics memory (pool class `Vram`): such a range has a note and no bytes. At most 96 MB a frame. A frame in
-  Kokiri (782 draws, 96 dispatches) takes 10.0 MB, 2.3 MB without this, and the present after it 7.5 ms longer. What the GPU writes in
-  the frame is there as it is after it, not as each command read it.
-- **Programs' interfaces.** For each program bound, the file carries what each stage reads (`DlStageUse`, from the
-  translated shader's descriptors: `shader_uses` in vk_shader.cpp, `compute_uses` in vk_compute.cpp): texture,
-  sampler and image slots (images written apart), uniform slots with the bytes read (a 16-byte mask), storage slots
-  (written apart), push-constant words, vertex attributes, whether it reads texture handles from a uniform block or a
-  storage buffer instead of a slot (`texh=ubo`: those bytes name the texture), whether a handle is in a bank word no slot
-  has (`any`) and whether it reaches memory by address (bound to nothing: conflicts with everything).
-- **Issuers.** Each record is preceded by its issuer when that changes (`@ <id>`). An issuer is:
-  - the labels of the boundary entries on this thread (`guest::Issued`, which each patch entry generated by
-    `ounce/builder/src/boundary.rs` calls while the capture records; a twin build's replace entries do not), innermost
-    first;
-  - the guest's return addresses (`nvn_guest_frames`);
-  - and the host's return addresses (exe-relative, Linux `backtrace`).
+1. `find --region x,y` (or `--tex`, `--rt`, `--issuer`) names the candidates; `find --skipped` those the renderer did not run, with
+   its reason.
+2. `show <frame> <n>` gives one command from the file alone. `--matrix 0:3@0:3,0:0@0x30` applies the model's matrix, then the
+   view's projection, to each vertex: it is that product and nothing more, whatever the vertex stage does. In a gsys view
+   block (13568 bytes) the projection is at 0x30.
+3. In the [viewer](#the-viewer), step to it, mute or highlight it, or ask for a pixel's last writer.
+4. What a fragment stage computes is not in the file: `debug.spvdump=<folder>` writes its values as `<key>.ir`, and
+   `debug.fsprobe=<key>:<N>=<opcode>` makes it write up to three of them to colour target 0 (`show` gives the key:
+   `prog = ... 1:<key>`). An input that is wrong where the vertices are right is the rasterizer's.
 
-  `ounce dlist` names the host frames from the executable's symbols (its ELF symbol table, read in the process; `nm`
-  only for a file that is not ELF), skipping
-  libs' `nn::gfx` layer and the renderer. So most commands read as "libs ... in
-  gsys::DrawShapeItem<..." even where no boundary entry was crossed (libs calling libs).
-- **What the renderer did not run.** The capture records what the game asked for; where the renderer then did not run a
-  command, the record gets a note (`dlist_skip`) with the renderer's reason: a draw it skipped (`vk_draw.cpp`'s reasons:
-  a variant being translated, a buffer not in a region, ...), a dispatch with no variant to run (`vk_compute.cpp`), a
-  buffer copy or clear not in a region, a job list the caller did not execute (formats differ, not ended: `vk_pass.cpp`).
-  The note is keyed by the record's offset in the list (`DlCap::cur`: the record `dlist_put` or `dlist_call` appended
-  last, or a packet's record as `cmd_replay_packet` runs it, `dlist_replay_at`).
-- **Cost when off.** Nothing runs without the setting. Each command tests `l->dl` beside `l->packet`, and so does each
-  record of a packet replayed; a skip tests it on its own path only; each generated patch entry
-  tests `hos_issuer_armed` (a predicted-false branch). The setting is DEV.
+## What the capture holds
 
-## The file
+- An issuer is the labels of the boundary entries on the thread, the guest's return addresses and the host's. Most commands
+  read as "libs ... in gsys::DrawShapeItem<...", even where libs called libs.
+- Uniform blocks, vertices, indices and storage buffers (the first 64 KB of each) are copied at the present after the
+  frame, as the GPU reads them after the game's later steps. What the GPU writes in the frame is there as it is after it,
+  not as each command read it. Memory only the GPU reaches has a note and no bytes.
+- `! <why>` after a command: the renderer did not run it.
+- `texh=ubo`: the shader reads texture handles from a uniform block or a storage buffer (gsys' passes index the view's texture
+  table so): the block's bytes name the texture, no slot does.
 
-Binary (`libs/src/vk/vk_dlist.cpp` `Writer`, read by `ounce/builder/src/dlist_bin.rs`): the magic `HSDLIST\0`, a
-version (5; the reader takes 1 to 5), then records framed as the packets are (`PktHdr{u32 kind, u32 size}` and the payload padded to 8 bytes).
-Command records are the captured packet records as they are (kinds of `vk_lists.h`, pinned by `static_assert`s
-beside the Rust that reads them); the file's own kinds (`DLF_*`, 96 on) carry the frame, submissions, lists and their
-ends, the renderer's skips, a uniform block's bytes after each bind (`DLF_UBO`, an index into the blobs written once:
-`DLF_BLOB`), the other memory by address (`DLF_MEMORY`, from version 5 on: an index into the same blobs, or why there are
-none), deferred handles (`DLF_HANDLES`), texture objects (`DLF_TEXOBJ`), and the tables of issuers, objects,
-pool textures and programs with their interfaces (`DLF_PROG`). Writing is a copy: the capture costs no formatting. `ounce dlist` builds
-its frames from the binary records as it reads them (no text in between); the text below is what
-`ounce dlist text <frame>` prints from them; a `.txt` of an
-older capture still reads.
+### The file
 
-The text has one line per item. Indentation is not written: `l`/`k` open a level and `e` closes it.
+Binary: `HSDLIST\0`, a version, then the records (`Writer` in `libs/src/vk/vk_dlist.cpp`, read by
+`ounce/builder/src/dlist_bin.rs`). `ounce dlist text <frame>` prints it, a line an item: `s` a submission, `l`/`k` ... `e` a list or
+packet, `@` the issuer of the records after it, then state and work; the tables of issuers (`i`), texture objects (`x`), pool
+textures (`t`), programs (`p`) and what their stages read (`pu`) follow.
 
-| line | meaning |
-|---|---|
-| `dlist 1 present P` | header |
-| `mem <base>+<size> ...` | the guest memory's host ranges in the run: the static image, the heap, the address regions, the system region (`hos_memory_regions`) |
-| `m <addr>+<size> #<hash>\|!gpu\|!unreadable\|!limit` | memory the commands read besides uniform blocks (the bytes are in the binary file alone) |
-| `s <i> q<queue>` | a submission |
-| `l <serial> <kind>[/<load>] [key=<hex>]` ... `e` | a command list (kinds: packet load job layer gate compute head immediate); `- not captured` when it began before the window |
-| `k <serial> <kind>/<load>` ... `e` | a packet expanded into the list |
-| `@ <id>` | the issuer of the records after it |
-| `rt`, `vp`, `sc`, `prog`, `blend`, `ds`, `tex`, `smp`, `img`, `ubo`, `pc`, `va`/`vs`/`vb`, ... | state: render targets (`x<serial>` objects), viewports, scissor, program serial and stages, handles `id/sampler` (`~` deferred: read at write time), uniform blocks `addr+size#hash`, push constants `stage offset size #hash` |
-| `draw`, `drawx`, `drawind`, `mesh`, `disp`, `dispind`, `clr*`, `cp*`, `uub` | the work |
-| `! <why>` | the renderer did not run the command on the line before, or (after an `l` or `k` line) the list or packet: why |
-| `i <id> libs\|game <labels> <guest frames> <host frames>` | the issuers used |
-| `x <serial> WxH f<fmt> t<target> L<levels> s<samples> gpu=` | the texture objects named |
-| `t <id> <brief>` | the pool's textures: size, format, levels, asset name or no-image/target/copied |
-| `p <serial> <stage>:<key> ...` | the programs' shader keys |
-| `pu <serial> <stage> tex= smp= img= imgw= ubo=<slot>:<bytes> ssbo= ssbow= pc= va= [any=tex,img] [texh=ubo] [global=rw]` | what a program's stage reads and writes (`pu <serial> ?`: not known) |
+## diff
 
-## ounce dlist
+- **Order.** Each frame is first put in an order that does not depend on how the job workers took the items: within a
+  segment (cut at barriers, submissions, clears and changes of targets), commands that touch no common resource are
+  sorted by content. Opaque depth-tested colour draws keep their order, since draws at equal depth decide the picture by
+  order; `--loose` lets them commute. `ounce dlist order <frame> --at N` says why a command waits for another.
+- Only the state a program reads is compared. State another list left is not (`--leaked`).
+- `-` only in A, `+` only in B, `~` changed. A state difference is named at the first command it reaches only.
+- `--ignore ubo,pc` leaves out the uniform bytes, which change every frame for animated things.
+- Issuers align commands. A change that moves calls (a tail call, inlining) shows as many commands only in one frame as in
+  the other and none changed: `--no-issuers`.
+- Past 2048 edits it gives up and prints the first differing command: compare smaller parts with `find`.
 
-`<frame>` is a file, a run folder or its `dlist/` (the first frame; `<folder>@<present>` picks one), or
-`<game>/<run>` for `work/<game>/runs/<run>`.
+### From frame to frame
 
-- **show** `[--depth N] [--state]` prints the tree: frame, submissions (1), lists (2), passes (3, a render-target set),
-  issuer groups (4) and commands (5). Each node gives its draws, dispatches, other commands, `not-run=N` when the
-  renderer did not run some, and the `#first-#last` command numbers. `--state` lists state commands too.
-- **show** `<frame> <n>` prints command #n whole ([One command](#one-command)).
-- **find** `--prog --tex --issuer --rt --op` (substrings) and `--region x,y[,w,h]` (the first viewport within the
-  scissor) prints one line per command:
-  `#n s<sub> <list path> p<pass> <command> prog=... tex=<stage>:<slot>=<name>,... rt=... [!not run: <why>] | @<id> <issuer>`.
-  `--skipped` keeps the commands the renderer did not run (those of a list not run among them).
-- **diff** aligns two frames' commands with Myers. The key is the command, its primitive, its program and render
-  targets where it has them (a draw both, a dispatch the program, a clear the targets), and its issuer: its host
-  functions (a renamed one by its current name: dlist.rs' ISSUER_ALIASES, so that a stored capture's commands align
-  with the same code's under its new name), else its labels, else its first guest frame. Not the guest frames past the first, which change with the
-  worker thread that ran a job, and not the labels beside host functions: a boundary entry the game crosses in one
-  build is a call within libs in a build where its caller is libs' too (once the frame loop is libs', every command of
-  the main thread is under its entry `frame_global_step`, and `frame_proc_draw`'s commands under none).
-  - **Canonical order** (the default; `--ordered` keeps the recorded one). Each frame is first put in an order that
-    does not depend on how the job workers took the items (`Frame::order`). The frame is cut into segments at
-    barriers, waits and signals, submissions, clears and a change of render targets. Within a segment two commands keep
-    their order only when they touch the same resource (a target object's colour, depth or stencil; a texture; a byte
-    range of memory) and one of them writes it. Commands that commute are then sorted by their content hash (Kahn's
-    order, the lowest hash first). What commutes on a shared target: depth-only draws testing LESS/LEQUAL (or
-    GREATER/GEQUAL) with each other; blending ADD with ONE/ONE (the sum is the same up to float rounding in the last
-    bit, which the comparison accepts), MIN or MAX with the same; stencil INCR_WRAP/DECR_WRAP with the test ALWAYS. An
-    opaque colour draw with a depth test stays in order (draws at equal depth decide the picture by order), unless
-    `--loose`, which lets depth-tested opaque draws commute (the depth-EQUAL colour passes after a depth prepass among
-    them: equal depth ties then still differ). A program that reaches memory by address conflicts with everything.
-    `order <frame> [--at N] [--loose]` prints the segments, the order and, at `--at`, why a command waits for another.
-  - **Used state only.** Each aligned pair is then compared by its arguments (addresses left out) and the state its
-    program reads (the `pu` lines): the texture, sampler and image slots, the uniform blocks' read bytes (`+<size>
-    #<hash of the read bytes>`), the pushed words read, the vertex streams of the attributes it loads (none for a mesh
-    draw). A texture whose handle the shader reads from a uniform block or a storage buffer (`texh=ubo`: gsys' passes
-    index the view's texture table so) is no slot's: the block's read bytes stand for it, so `--ignore ubo` leaves it out.
-    Without an interface (`pu ?`) every slot of its stages is compared. State another list left (a sibling's,
-    not this list's or a caller's) is not compared (`--leaked` compares it).
-  - **Field diffs.** A uniform block or push constant that differs is named with its words:
-    `ubo:1:3 @0x70: 0.30>0.38, @0x84: 3>4` (a float where the word reads as one, else hex; at most 4 runs).
-  - **Placed apart.** The canonical order sorts a segment's commuting commands by their content, so a command whose
-    uniform bytes differ lands elsewhere in its segment and Myers leaves it and its like unaligned. Those of one key, in
-    segments the aligned commands pair, are then compared with each other in order (`moved_pairs`): a `~` line or none.
-  - Output: `-` only in A, `+` only in B, `~` changed with the fields `key a>b`. A state difference is named at the
-    first command it reaches only. A command one frame ran and the other did not is changed in `not-run`; the header
-    counts each frame's commands not run.
-  - `first:` and `first issuer:` name the first difference; `by issuer:` counts them.
-  - `--ignore ubo,pc` leaves state kinds out (uniform bytes change every frame for animated things).
-  - `diff --frames <run A> <run B>` pairs every frame of two runs (the offset whose pairs' command counts are nearest,
-    which finds the environment cube's cycle where particles make the counts differ by a few) and prints a line each and the frames the same.
-  - `diff --pairs N <run A> <run B>` diffs frame k of A with frame k of B for the first N frames, in one process,
-    each after a line `pair k: <A's frame> <B's frame>` (`ounce check`'s comparison).
-  - The alignment gives up past 2048 edits (its trace is at most 16.8 MB). It then prints the first differing command
-    and its pass. Compare smaller parts with `find`.
+These differ in the game itself: the environment cube (one face a frame, a cycle of 8), particles, `DrawEndViewImages`' point
+(0 to 2 a frame), occlusion while the camera turns, the water simulation's steps, and the views' and models' uniforms.
 
-### One command
+### From run to run
 
-`ounce dlist show <frame> <n>` gives a draw or dispatch from the file alone: the state it ran with, then what its stages
-read of the uniform blocks, the pushed constants and the storage buffers, as rows of four words (a float where the word
-reads as one, `27u` a small integer, else hex; 32 rows each, `--rows N`, 0: all), and a draw's vertices (`ounce/builder/src/dlist_draw.rs`):
-each attribute's format and stream, the least and greatest value over the draw, and the first 16 vertices in the order of
-the indices (`--vertices N`, 0: all). A storage buffer the GPU writes in the frame is named with its writers.
-
-`--matrix <stage>:<slot>@<offset>[:3]` applies a matrix of a uniform block (four rows, or three) to the position, several
-in turn, and gives each vertex's clip position and pixel. It is that product and nothing more: whether the vertex stage
-does just this is yours to know. In a gsys view block (13568 bytes) the view's projection is at 0x30; `--position K` names
-another attribute than the first.
-
-```sh
-ounce dlist show oot/tomb 665 --matrix 0:3@0:3,0:0@0x30     # the model's matrix, then the view's projection
-```
-
-### What a fragment stage receives
-
-The file holds what a draw reads, not what its stages compute. For that, `debug.spvdump=<folder>` writes a stage's
-values as `<key>.ir`, and `debug.fsprobe=<key>:<N>=<opcode>[,...]` makes that fragment stage write up to three of them to
-colour target 0 ([pass-manifest.md](graphics/pass-manifest.md)). `show <frame> <n>` gives the key (`prog = ... 1:<key>`). An input of
-the fragment stage that is wrong where the vertices are right is the rasterizer's: that is how the red tomb was found
-(a screen position read with `noperspective` on a triangle that reaches behind the camera).
-
-## Example: Hyrule Field, presents 1000 and 1001
-
-```
-A 1798 commands, B 1821: 73 only in A (-), 96 only in B (+), 6 changed (~)
-first: + B#22 s2 l195004 p0 disp 32,32,1 prog=5:48590e0b8589d6ca ... | @6833 libs - in gsys::WaterSim::Simulate<gsys::ColorCopyPass::DrawStartCompute ...
-by issuer: 31 libs - in gsys::DrawShapeItem<void gsys:: ...
-```
-
-The water simulation ran one more step in 1001. The other differences are shadow and foliage-pass draws that one frame
-draws and the other does not (`--ignore ubo,pc`; with the uniform blocks compared, 154 commands also changed their
-uniform data, the foliage culling's among them).
-
-What differs from frame to frame, found by an audit of hyrule_field, kokiri_outdoor and market (the table with its
-evidence is in the field notes): all of it is the game's own variation, none a port bug.
-
-- **The environment cube** (the 128x128x6 target): one face a frame, then its filter, a cycle of 8 frames
-  (`env_cube_frame_setup` clamps the end face to 7), so the scene listeners, deformable models and shape items drawn
-  into it go from about 200 to 16; the probe blend draws 2 faces a frame over its mips (`probe_cube_copy_ctor`).
-- **Particles**: `nn::vfx` mesh draws and instance counts follow the particles alive.
-- **`DrawEndViewImages`** (the game's own code): one point per request in the view's list, 0 to 2 a frame.
-- **Occlusion**: while the camera turns, `DrawUnoccludedSubmeshRuns` runs come and go with the depth grid, which is
-  one or two frames old in the game too (`report_reader_a`).
-- **The water simulation**: its step count carries a fraction between frames (the port's patch to the game's
-  whole-frame steps), so it runs 7 or 8 dispatches.
-- **Uniform data**: views, scene, models and particles every frame (the twins of the block writers agree).
-
-## From run to run
-
-Two runs of one build do not compare equal yet. kokiri, `--set debug.dlist=@600+16`, two runs, `diff --frames`
-(the 16 frames paired by the cube's cycle; 768 to 1011 commands a frame):
-
-| comparison | only in A / only in B a frame | changed a frame |
-|---|---|---|
-| `--ignore ubo,pc --ordered` (the recorded order; one pair of an earlier capture) | 107 | 48 |
-| `--ignore ubo,pc` (canonical) | 107 to 227 | 15 to 170 |
-| `--ignore ubo,pc --loose` | 23 to 32 | 16 to 203 |
-| `--loose` (uniforms compared) | 23 to 32 | 365 to 602 |
-| `--ignore ubo,pc --loose`, texture-table handles named by their bytes (`texh=ubo`), a generator per draw site and `debug.seed=1` (a trial, not kept) | 20 to 31 | 4 to 7 (159 to 161 in 3 of 16 frames: one blend state another draw left, counted at each command it reaches) |
-| the same, uniforms compared | 20 to 31 | 281 to 533 |
-| kokiri_outdoor, as the row above it | 20 to 29 | 11 to 14 |
-| hyrule_field (12 frames paired), so | 51 to 67 | 20 to 79 |
-| kokiri, `--ignore ubo,pc --loose`, `debug.seed=1`, one build (15 frames paired) | 36 to 49 | 14 to 23 (168 to 175 in 5) |
-| the same build and runs with `debug.rand=actor` (an actor's update draws from its own generator: `rand_streams.c`; 10 frames paired) | 21 to 31 | 1 to 2 (156 in 5: the blend state) |
-| the same, uniforms compared | 21 to 31 | 389 to 652 |
-
-The textures in slots 10 to 14 that differed were not read: gsys' programs take the view's system textures from its
-texture table (a uniform block of handles, `ubo=3:65536`) and only some by slot; the interface had such a handle as
-"any slot", so every slot of the stage was compared, and those slots held what earlier programs of the list bound,
-in the order the workers took the draws. ours (the capture's interface), fixed: `texh=ubo`.
-
-What is left with `--loose`: the `nn::vfx` dispatches and mesh draws (particles alive: other emitters' programs at a
-place), a few foliage mesh draws and the probe cube copy's faces and constants (the cube's and the copy's phases),
-`DrawEndViewImages`' instance count, a blend state, and uniform data (the game's state: below). A generator per
-draw site (below) alone changes none of the counts: the generator's busiest sites are each drawn from by all six actor
-executors (`BaseProcExecutor0..5`) or the module workers, in the order they take the actors. The earlier audit (before the canonical order and the
-programs' interfaces), kokiri at present 986, 970 commands:
-
-- **Uniform data** (about 370 commands differ in it alone, nearly every draw with `ubo` compared): the game's state is
-  not the same, not the capture. Navi flies off the global sead::Random, which the actor and module workers draw from
-  unsynchronized (its xorshift state leaves its orbit 16 to 41 times a run, even with `debug.seed`), and the camera,
-  Navi and the time since boot follow the load's length: a frame 8 presents on in the same run differs in 172 commands
-  with `ubo`, 7 without.
-- **Textures** (about 360 commands, `tex` only): every slot of a program's stages was compared, those left over from
-  other lists too. The programs' interfaces and leaked-state rule now leave these out.
-- **Order** (about 160 commands, Myers' `-`/`+` pairs of the same command): the gsys draws on the job workers
-  (`InstanceLoop::Draw`, `RunRecords`, `DrawMeshSubmeshRangeTris`, `DrawVisibleSubmeshRuns`) and the vfx
-  dispatches land in another job list, or in another order, as the workers take the items. The canonical order takes
-  these out where the draws commute (`--loose` for the depth-tested colour passes).
-- **Commands** (about 54 as a multiset, addresses and textures left out): particles (`nn::vfx` dispatches and draws
-  follow the particles alive, the random generators'), the probe cube copy's faces (`CubeProbeCopy::Draw`,
-  `DrawWhole`), the foliage's indirect dispatches, `DrawEndViewImages`.
-- **Phase**: the environment cube's cycle of 8 frames (kokiri's frames repeat their command counts every 8 presents:
-  1002, 970, 784, 769, 1010, 996, 896, 813) is at another point in each run, tied neither to the present (one pair of
-  runs met it at the same present, another 3 apart modulo 8) nor to the anchor; nor is the probe cube copy's.
-- `debug.seed=1` changes none of it: two seeded runs paired at the same point of the cube's cycle differ in 348 and
-  346 commands only in one, 362 changed (73 without `ubo`, `pc`, `tex`), 56 as a multiset.
-
-So no normalization of the file makes two runs alike: their game states differ. A comparison of a port by its
-commands needs runs that are deterministic first (the random generator, the load's length, the workers' order).
-
-`debug.rand=actor` sends the global generator's draws (every access the lift places: the 346 loads of its GOT slot and
-123 of the variable, a `PATCH_REDIRECT`) through a thread-local cell an actor's update points at the actor's own
-stream, seeded from the actor's id: its placement's Hash (`[actor+0x3d8]+0x88`), or for an actor made at run time (Hash
-~0) its name's hash and its rank among that name's actors by proc id. Not the address, which differs between runs, nor
-the proc id itself: the load makes procs on several threads, so the ids differ (kokiri: 110 and 114 for one actor),
-while the order of one name's actors did not. Kokiri, two runs: the same 370 ids updated after the anchor (331 placed),
-the log's hash of them equal. The counts did not move with it (`--ignore ubo,pc --loose` 45 to 57 only in one run,
-5 to 19 changed besides the blend state's 160 to 178; another pair 27 to 36 and 4 to 6): what is left there is not
-the actors' draws (below).
-
-Each call of an actor's update (`actor_calc_one`, `actor_calc_late_one`, `actor_baseproc_post_phys_job`) seeds its
-stream again from the id, the call and the game frame (the counter at `[[0x84ca40d0]]+0x1c4` the updates stamp
-actors with; it runs with the presents) counted from two frames after the first update that saw the anchor, so a
-draw no longer depends on how often the actor was updated before. Kokiri, two runs: 17 to 26 only in one run, 3 to 5
-changed (156 to 158 in 6 of 13 frames: the blend state); uniforms compared 415 to 593. The frames pair 3 apart
-from the anchor's (`B offset`): the environment cube's phase (`EnvBf8`, one of 8 frames since the scene was made)
-is not the anchor's, so no pairing meets both it and the game state.
-
-The executors reach more of an actor than those three calls: they run most actors' steps inline
-(actor_baseproc_executor) or in batches (actor_calc_one_b), each a virtual call of the actor at a slot of its vtable
-(+0xf0, +0x110, +0x190, +0x198 the step before the calc, +0x1a0 the calc, +0x1a8, +0x1b0, +0x1c0), and the player's and
-Navi's +0x198 runs their animation controllers, each drawing a float from the generator. A watch on the generator's
-words (`debug.watch=[84e9f788]:16`) named those draws, on the executors, beside the actors' making
-(f_83af21f0, f_83af2000 on BaseProcCreateAndDeleteThread). Each step's call (24 call sites) and each making now seeds the
-actor's stream (from the id, the frame and the slot; the making with no frame), a stream counts the frames from its
-first call until the anchor, and `freeze early` taken in Link's first update in play anchors there. What still draws
-from the game's generator (a kokiri run's first 400000 changes of its words, the watch's limit raised): the audio
-worker 383542, the module workers' jobs 5204 (f_8055f8b0 and others), the main thread 3237, the resource threads 2277,
-SceneLowPriority 1472, the pre-actor display set's composition 785, the executors 516 (jobs that are no actor's step,
-f_82bcfae0 among them), BaseProcCreateAndDeleteThread 192 (procs that are no actor); none of them reached the check's
-frames (below).
-
-A trial gave each of the global `sead::Random`'s 346 inlined draw sites a generator of its own (test-only): kokiri ran
-59 sites, 4 to 15732 draws in the 600 presents after the anchor, the busy ones each reached by six threads; it changed
-none of the counts, so it was not kept.
-
-### Frozen early
-
-Two runs frozen alike (the scenario's `freeze early`, [testing.md](testing.md); then `wait_until settled 60`, `wait 30`,
-`anchor`, `debug.dlist=@0+16`), kokiri, `diff --rules` (one pair; `--frames` counts a state difference at every
-command it reaches, so its "changed" is about twice this):
-
-| runs | only in A / only in B | changed |
-|---|---|---|
-| frozen at ~764 after `wait_until settled 60` | 45 / 40 | 315 (`--frames`) |
-| `freeze early 10` | 38 / 36 | 219 |
-| the same, rule `serial` | 38 / 36 | 117 |
-| `freeze early` with the clocks and the WorldMgr held until 4 frames before it | 61 / 59 | 121 |
-| the same, `debug.seed=1` | 55 / 53 | 98 |
-| the same, the exposure's averages read as 1 and the WorldMgr's last 4 updates reset to their targets | 70 / 68 | 31 |
-| the same, rule `rowid` and the commands placed apart compared with their like | 2 / 0 | 18 |
-| the same, rule `address`, the clocks' last 4 frames counted in frames, the WorldMgr's 4 updates given two minutes' frames (another pair: the palette's values differed again) | 3 / 0 | 128 (86 of them the palette's HumidityWetRatio and 2^-ExposureValue, env +0x374, +0x380, +0x388) |
-| the WorldMgr held to the freeze and updated once in its first frame as a reset, `mem.fixed`, rule `frames` (5 pairs) | 0 to 3 | 29 to 77 (the palette's in 4 of 5) |
-| that update in the freeze's 30th frame, once the shading analyzer's average C holds frozen frames (5 pairs) | 0 to 5 | 30 to 46 (the palette's in none) |
-| the same, rule `volume` (the same 5 pairs, address regions by thread) | 0 to 3 | 22 to 31 |
-| the same, address regions by thread and size (5 new pairs) | 0 to 3 | 25 to 44 |
-| the check's scenario (`wait_until frozen 600`), `debug.rand=actor` with the actors' steps and making, each run against one stored capture ([ounce check](#ounce-check), 5 checks of 4 frames) | 0 | 0 |
-
-Other scenes, as the last kokiri row (one pair each): kokiri_outdoor 5 / 13 only in one, 97 changed (the local
-shadow's light camera, 64 +0x0, the vfx 464 blocks, 128 +0x0..+0x28; in another pair the WorldMgr's time of day was
-8 against 10 seconds and the main camera block's +0x230..+0x244 differed); hyrule_field (warped to, then `freeze
-early`) 4 / 0, 659 changed, 471 of them the main camera block's +0x234 and the foliage's 1792 +0x234, +0x244: after a
-warp the camera still turns behind Link when the world stands still, and how far it has turned follows the frames
-since the load.
-
-What still differs between two kokiri runs (the last row): in every pair the player's local shadow (its light, 256
-+0x0..+0x8; the light view's camera block, 13568 +0xc..+0x9c, in its depth draws; its box, 512 +0x50..+0x8c and
-+0xb4..+0x118), by 1e-5 or less: the casters' bones, which the frames before the freeze leave a little apart; the
-vfx 464 blocks (+0x16c, the emitters' matrices) and the particle draws' instance counts (the particles alive); the
-fluid's 704 +0x250 (the last bit); the stars' time (256 +0xcc, `Stars` +0x540: 6.650032 against 6.633365, a frame of
-1/60 apart, about 399 frames since it started: a clock the holds before the freeze do not reach); in 2 or 3 of 5 the
-terrain's 5024 block +0x70 (0.5, 0.5, 0, 0 against 0.5166667, 0.5166667, 0.0166667, 0.0333334: also frames of 1/60)
-and its GridMesh 320 blocks, whose patch draws then pair crosswise; in 2 of 5 the main camera block's depth grid
-(13568 +0x1234, +0x12c0, +0x12ec); now and then two InstanceLoop::Draw or DrawShapeItem draws of one key in the
-other order, the foliage's 384 block, and DrawEndViewImages' point.
-
-Before the holds above, within one such run 12 commands changed from the first frame to the 16th (the drifts below). What differed
-between the runs then: the exposure (the environment block's +0x4c light intensities and +0x374..+0x38c, the 512 block's
-+0x40, +0x60): EV' is set in the WorldMgr's update (scene_env_wm_apply, exposure_env_set) from the shading analyzer's
-moving averages of the GPU's light sums, so it holds what the frames before the freeze had read; a word of the shape
-block's extra rows at +0xe0 (0x193 against 0x20d: an index, I); the terrain's GridMesh 320 block (+0xc, +0x5c, +0x6c);
-128 +0x60; the fluid's 704 block; and commands of one key (DrawRuns, RunRecords, InstanceLoop::Draw) that the
-canonical order places apart because their uniform bytes differ. Without `debug.seed`, also the wind's direction (the
-environment block's +0x264, the foliage block's +0x80) and the main camera block's +0x230.
+Two ordinary runs do not compare equal: the global `sead::Random` is shared by all workers without a lock, and the camera
+and Navi follow the load's length. `debug.seed` alone changes little of it. Compare frozen runs with `ounce check`, or the game's
+code and libs' ports within one run ([below](#game-code-and-ports-in-one-run)).
 
 ## ounce check
 
-`ounce check <game> [--scenes S[,S...]] [--ref <commit>] [--frames N] [--no-issuers] --exclusive` (ounce/builder/src/check.rs) brings
-the game into a known state and compares its frames with a known, stored capture of a reference build:
+`ounce check oot [--scenes S] [--ref <commit>]` freezes the world early (the scenario's `freeze early`, `debug.seed`,
+`debug.rand=actor`), captures 4 frames and compares them with the stored capture of a reference build, by default the
+branch's merge base with renderer-rewrite. The reference is built once in the main checkout's `work/statecmp/<commit>/` and
+kept for every worktree.
 
-1. **Build** this checkout (`ounce build`), unless the last build was of the same commit and files (`build current` in
-   the phases). A phase that waited for the PC, held by another build or run, says for how long.
-2. **The reference**: the sources of `<commit>` (default the merge base with renderer-rewrite, so every commit of a
-   branch reuses one reference; a commit whose libs/src/ounce/ounce_Scenario.h has no `wait_until frozen` is refused), checked out
-   and built once in statecmp's cache, the main checkout's `work/statecmp/<commit>/`, under its lock. Its run (below)
-   is kept there, in the run folder `check-<scene>` with a `check.txt` stamp, and reused by every worktree; its
-   issuers are named by its own build.
-3. **Run** each scene once from this build: the smoke test's overlay, saves and settings (`kokiri`: the kokiri test's),
-   with the check's scenario (`freeze early`, `wait_until settled 60`, `wait_until frozen 1200`, `anchor`),
-   `debug.seed=1`, `debug.rand=actor`, `debug.dlist=@0+N` (N = 4); the run ends itself after the capture (`ounce run
-   --stop`).
-4. **Compare** frame k with the reference's frame k (one `dlist diff --pairs N --rules --words` for all N pairs: the
-   symbols of both executables read once) and give each difference a verdict:
-   its command, the issuer's first function, the blocks and offsets, and `known <name>` or `NEW`. A known exception
-   (`KNOWN` in check.rs) is a source two runs of one build still differ by and no hold takes out; it is named and
-   matched narrowly (issuer, command, what differs), never by a whole issuer of ports. The report
-   (`work/<game>/check/check.txt`) ends with the known exceptions' reasons, the wall time of each phase and
-   `CHECK: PASS` (exit 0) or `CHECK: FAIL` (a new difference, or frames too different to align; exit 1).
+Each difference gets a verdict: `known <name>` (`KNOWN` in `ounce/builder/src/check.rs`, today only `DrawEndViewImages`' point) or
+`NEW`, with the command, the issuer and the block's offsets. The report is `work/oot/check/check.txt`; it ends with
+`CHECK: PASS` or `CHECK: FAIL`.
 
-**Issuers.** A command aligns with one of the same first two functions of libs. A change of how a call is made moves them
-without changing a command: a caller whose last call became a tail call has no frame any more. Such a change shows as
-as many commands only in one frame as in the other, and none changed; `--no-issuers` aligns commands whoever issued them.
+- A difference that comes back is the change's, or one of our own faults: look for its cause, rather than run the
+  check again until it passes.
+- **A change of what is allocated** moves whole material groups, since the engine orders them by address. Rule `order`
+  accepts that, but cannot see two opaque draws at one depth on one pixel: run the picture tests beside a check that names it.
+- The frames depend on how many frozen frames went before, so the check counts them (`wait_until frozen`).
+- `kokiri_outdoor` is not a default scene: two runs of one build still differ there. Open: the light clusters' depth range
+  (the camera block's +0x950..+0x968, an atomic min and max over lights several threads add), the foliage's 1792
+  +0x2b0/+0x330, `agl::OcclusionQuerySet::Draw`'s boxes.
 
-**A change of what is allocated.** The engine draws its opaque material groups in an order that follows where things lie in
-memory, so a change that only makes or drops an allocation at the start moves whole groups. Rule `order` (below) accepts
-that, and the report counts it (`order 7 draws`). Seen with 31fb6e11c itself: with two allocations added and nothing else,
-its groups came in another order. The rule cannot see two opaque draws at one depth on one pixel, which show their order.
-The picture tests cover that: run them (`ounce test`) beside a check that names the rule.
+### Ignore rules
 
-The known exceptions (kokiri):
+`diff --rules` lets named rules explain words that differ between two frames of one frozen world; the diff ends with the
+words each explained. A rule is for a difference the game itself makes, which no hold at its source can take out without
+changing what the game draws. A renaming rule's values must stay one bijection over the frame: a port that writes 0 for
+all is a difference.
 
-| name | covers | why |
-|---|---|---|
-| `end-view-point` | gsys::DrawEndViewImages' point draw | the game's own code (pass_end_view_images): 0 or 1 a frame within one frozen run |
+| rule | explains |
+|---|---|
+| `frames` | a frame counter larger in B by one amount at every command: the counters start with the load's length |
+| `address` | a host address at the same offset of the guest's memory |
+| `turf-stack` | stack bytes the game's turf block uploads unwritten, where libs writes 0 |
+| `serial`, `rowid`, `volume` (renamings) | numbers given in the order the loading threads made or registered things: models, placed instances, water volumes |
+| `bindless` (a renaming) | the GPU addresses in the foliage's bindless block |
+| `swap`, `order` (commands) | commuting draws that only traded places; both assume that no two opaque draws share a depth on a pixel |
 
-Kokiri, nothing changed, against a stored capture of the same commit (b6c5da780), 5 checks in a row: 5 passed, each
-frame of each 0 only in one and 0 changed (665 or 666 commands; the rules renamed 209 frame-counter words, 21 rowid,
-0 or 197 serial and 9 or 18 volume words, and re-paired 0 to 6 swapped commands; the end view's point did not come).
-Each run 22 s, the comparison of its 4 frames 18 s; the reference's build 77 s and run 25 s, once.
+## Game code and ports in one run
 
-**Under load.** `--stress N` gives the run N threads of its own that spin from its start (`debug.stress`), a load like
-another game run's in the other run slot (a build takes the whole PC, so never runs beside a check). The game's loads
-take the same presents either way (`debug.hold_loads`, [testing.md](testing.md)), so the freeze meets the world in the
-same state: f90db9eec against its own capture passed without load and at `--stress 8`, each frame with 0 commands only
-in one and 0 changed. Link is in play at the same presents in both, and the world freezes at the same one. A boot
-that takes one present more or less moves both by one.
-
-A difference in a check is thus the change's, or one of our own faults: look for its cause, rather than run the check
-again until it passes. Frames drawn after another number of frozen frames do differ (13 to 17 commands between 300, 1200
-and 2400: the depth grid in the camera block, 13568 +0x1024..+0x14a8, the bounds of Link's shadow casters, the end
-view's point), which is why the check counts the frozen frames.
-
-kokiri_outdoor (`--scenes kokiri_outdoor`, the same scenario; not a default scene yet). Two runs of one build
-before the loads were held (27f96493e), 16 frames paired: each pair failed, 62 to 92 changed a frame and 1 to 34 only in one. Gone since: the
-camera block's depth grid as the next frame reads it and what follows from it (+0x10b8, +0x1308, InstanceLoop's
-instance rows, Link's local shadow), since a frozen frame's end waits for its present and GPU work
-(agl::DisplayFrame::WaitFrameDone); gsys::SimulateFluid's 1600 blocks, since a frozen frame zeroes the pushes past
-the count (gsys::WriteFluidPushes). Still differing, not fixed: the light clusters' depth range (the camera block's
-+0x950..+0x968 in every pass that reads it, DispatchViewFrustumCluster's 256 +0x10..+0x28: an atomic min and max
-over the lights several threads add); the foliage's 1792 +0x2b0/+0x330 (a fairy's point light in the list or not);
-agl::OcclusionQuerySet::Draw's boxes (the AI's occl_query_job queries, a set and an order that follow the threads);
-a DrawShapeItem, DrawInstanced and DrawParticles in one run only; an emitter's matrix at (-83.8, 117.8, -17.7),
-turned by 0.01 (one way per run). Within one run the frames still differ at the camera block's +0x1140..+0x1400.
-
-Before (961ddbb10 against 28d2abfd6's capture, 5 checks): 1 passed, 4 failed with 16, 34, 50 and 34 new differences, from two
-sources that came out one of two ways each, independently: Link's pose at the freeze (his local shadow's light, 256
-+0x4, +0x8, about 1e-6; the light view's camera block in RunRecords<5u>, 13568 +0x30..+0x70; its box, 512
-+0x50..+0x8c; the two Ply_Walk_Smoke_00 sets at his feet, whose 464 blocks hold the matrix his feet had when the step
-made them, 0.2 apart and 7 degrees turned), and Navi's (her Npc_Navi_Wait_00 and Trail sets' Flare and Glow emitters,
-464 +0x0..+0x30). Both followed draws from the global generator outside the actors' streams: the actors' +0x198 step,
-which runs their animation controllers, each drawing a float (f_80833760), was made from actor_calc_one_c and inline
-in the executor, where the streams did not reach; the actors' making drew on BaseProcCreateAndDeleteThread among the
-module workers' draws; and the draws before the anchor were seeded with the game's frame counter, which follows the
-load's length (`debug.rand=actor`, above).
-
-## Game code and ports in one run (debug.orig, a twin build)
-
-A frozen world (the scenario's `freeze`, [testing.md](testing.md)) draws the same frame again and again, so frames of
-one run can be compared with the game's code and with libs' ports. In a twin build (`ounce build oot --twin`) every
-replaced function's entry is ounce::Twin (libs/src/ounce/ounce_Twin.cpp); `debug.orig=<label>[,<label>...]` (a trailing `*` a
-prefix, a leading `-` an exception: `*,-vfx_*`) names those whose game body (hos_orig_<label>) runs instead of the port
-in the frames the scenario's `code game` asks for, until `code ports`. The game's patches take the asked code at a
-frame's start (OoT: oot_probes.c, the global step), so no frame runs both; the log says
-"code: the game's bodies from the frame of present P". The body runs on a call stack of its own (hos_guest_call).
+In a twin build (`ounce build oot --twin`), `debug.orig=<label>[,...]` (a trailing `*` a prefix, a leading `-` an exception)
+names the replaced functions whose game body runs in the frames between the scenario's `code game` and `code ports`:
 
     wait_until settled 60
     freeze
@@ -447,144 +118,29 @@ frame's start (OoT: oot_probes.c, the global step), so no frame runs both; the l
     wait 24
     code ports
 
-with `debug.dlist=@0+72`: frames +0..+23 libs' ports, +25..+47 the game's bodies, +49.. ports again; compare
-`ounce dlist diff` across the switch and within one side. Not every function's game body can run with libs' objects:
-vfx_calc_job stops the game (nn::detail::UnexpectedDefaultImpl: libs' vfx keeps its own heaps), so `debug.orig=*` does
-not run; name the labels, or except vfx_.
+With `debug.dlist=@0+72`, frames +0..+23 are libs' ports, +25..+47 the game's bodies, +49.. ports again: diff across the switch
+and within one side. `debug.orig=*` does not run (libs' vfx keeps its own heaps): name the labels, or except `vfx_*`.
 
-### Ignore rules
+## The viewer
 
-`ounce dlist diff --rules` lets named rules explain words of a uniform block or push that differ between two frames
-of one frozen world; a key whose differing words the rules all explain counts as alike, and the diff ends with the
-words each rule explained (`rules: frames 217 words`). A rule is for a difference the game itself makes from frame
-to frame while frozen, or from run to run, which no hold at its source can take out without changing what the game
-draws or how its buffers turn over. `--words` prints every run of differing words, each float to its last bit. A renaming rule's word is left out of the
-hash that orders and aligns the commands, and the pair's values of it must stay one bijection over the frame: a value
-that breaks it (two of A's Serials drawn as one of B's, or a port that writes 0 for all) is a difference, named
-`serial @0x4c: a>b breaks the renaming (...)`.
+F9 in a window, or `debug.dlist_view=<present>[+<k>][x<n>]`, captures one frame and holds it: the game stands still while the
+frame is recorded again each present, under a panel with the tree, the selection's state, a filter, and a view of any
+texture as it is at the step. Keys: Left/Right a draw back or on (Shift: 10), Home the whole frame, H highlight, M mute, a
+double click steps, F9 closes. A click in the view asks for the pixel's last writer.
 
-| rule | explains | why not held at its source |
-|---|---|---|
-| `frames` | a frame counter word (`FRAMES` in dlist.rs: the camera block's m15 +0x428, agl's frame counter; the fog's +0x1c4 and the depth block's +0x338, gsys' scene and view frames; each below 2^24) larger in B by one amount at every command of the frame pair, an amount for each word | the counters pick the copies of double-buffered blocks and the textures' last use; held, they would turn those over wrongly. They count from starts that follow the load's length, and not all by the presents: two kokiri runs frozen alike, 63 presents apart, had m15 63 apart and the fog's and depth block's 62 (another pair: 4 and 6), so the amount is learned from the frame pair, not taken from the presents
-| `address` | an 8-byte word that holds, in A and in B, an address in one of the guest memory's host ranges (the file's `mem` line) at the same offset in it | the system maps the ranges elsewhere each run: the game's turf packer left such words in the foliage's 5120 block at +0x40 and +0x48, 0x7fb3a5348fb0 against 0x7f130d348fb0 (`turf-stack` below) |
-| `turf-stack` | the foliage turf block's (5120 bytes) 8-byte words at +0x40 and +0x48 when, in A, the first is an address in a host range of the guest memory and, in B, both are 0 | vegetation_turf_params uploads its first record's colours past its texture count from its stack without writing them (a heap address, then what the stack held: 0x555500000065 in kokiri); libs' `UpdateTurfParams` writes 0 there, so a reference from before that port differs from a later build there (`ubo:5:2` and `ubo:1:6 +5120`); no program reads a colour past the count |
-| `rowid` (a renaming) | the shape block's Id row (slot 1, 256 bytes, +0xe0: row 6 of the instance rows, which shape_block_lod_seed_write takes from its list entry's +0x18), compared as `serial` is | a number each placed instance is given as it is registered, in the order the loading threads register them: two kokiri runs whose Serials agree differ in it (0x21b against 0x200, 0x293 against 0x276), one run's frames do not, and the renaming held over a frame (21 words) |
-| `volume` (a renaming) | the water volume block's index (128 bytes, +0x60: `gsys::WaterVolumeBlock`'s index, a float, the volume's slot, +0x40 for a model's), at whatever slot its programs bind it (0 to 3), compared as `serial` is | the slot each water volume takes as its actor or model registers it, in the order the loading threads register them: two kokiri runs had 35 against 41 and 47 against 51 in 7 to 11 commands a pair, and the volume draws (`DrawStep`) of two volumes with other culling swapped places in the canonical order; with the rule both went (5 pairs: 30 to 41 changed before, 22 to 31 after) |
-| `bindless` (a renaming) | every word of the foliage's UboBindless (slot 1, 384 bytes: `gsys::FoliageBindlessData`, the GPU addresses of the scene's placement blocks and draw lists), compared as `serial` is | where those storage blocks were allocated, in the order the loading threads made them (two kokiri runs: 12 words a pair, 0x40 to 0x20000 apart); the commands' own bindings of the blocks are compared without their addresses already |
-| `swap` (commands) | aligned pairs of one key in one segment that differ, whose commands match crosswise (each pair alike as the comparison finds it, the rules applied) while each frame's commands of the run commute as `--loose` lets them: counted in commands re-paired | the job workers take the items in another order (two InstanceLoop::Draw of one program and target, Wood_Kokiri_CrossBeam and Plant_KokiriLampPlantSupport, in 2 of 3 pairs); the canonical order keeps opaque depth-tested draws in their recorded order, since draws at one depth on one pixel decide it by order, which the rule assumes they do not |
-| `order` (draws) | draws that differ from the draw they aligned with, or aligned with none, and have one that is alike, of the same key, in the segment theirs matches: they only traded places. Each must commute, as `--loose` lets it, with every command it changed places with, in both frames, or none of its segment's is taken. Counted in draws. A changed word, a draw in one frame only and a dispatch stay differences | the material groups' order follows the addresses of what the engine allocated, so it changes with a build that allocates less (4 to 7 draws of 665 commands a frame when the queues' memory went). It assumes, as `swap`, that no two opaque draws share a depth on a pixel: the picture tests cover it |
-| `serial` (a renaming) | the shape block's Serial (slot 1, 256 bytes, +0x4c: nn::g3d's shape member 6), compared up to one renaming of its values over the whole frame: each of A's values stands for one of B's and no other, at every command of the pair | each model unit and instance is numbered as it is made (`gsys::SceneList::instanceSerial`), in the order the loading threads make them, which differs from run to run (two of three kokiri pairs); ordering their making would order the loads |
-
-What the frozen world no longer varies in, by its holds (`deviations.tsv` world-freeze, `oot_probes.c`): the foliage's
-frame count (1792 +0x64), the pre-actor display set (its timer composes the instance records into the manager's other
-buffer every 301 presents, frozen or not, and the two buffers' instances carry the serials of their own making in their
-shape blocks: kokiri's instanced models' 256 +0x4c, 0x2cf8 apart, which ports against game showed in 124 to 153
-commands when the switch fell between the two sides), and the stack bytes three of the game's block writers upload without writing them
-(the camera block's m25 local lights from +0x31b0, the SSAO search block's +0x34 and +0x258..+0x280, the light
-clusters' type counters, 256 +0xc8: the game's stack, libs' ports 0). Kokiri, game code against game code (frames 8
-apart, `debug.orig=blocks_*,ubo_*`): 661 or 662 commands a frame, the same commands but `DrawEndViewImages`'
-points; with the rules, 13 to 24 changed a pair, all floats that move by 1e-5 or less. Ports only, frozen, 120
-frames (after the two holds above and the capture's reading of the blocks at the frame's end), 9 to 21 commands a pair,
-none held yet:
-
-- the player's local depth shadow: its light (256 +0x0, the 384 block's +0x0), the light view's camera block (13568
-  +0xc..+0x11c, the draws of its pass) and its box draw (512 +0x50..): the box is fitted to the casters' world spheres
-  (`light_caster_list_bounds`: `shape_sphere_world_update` from each caster's skeleton), which still move by about 1e-6
-  a frame while frozen (I: a bone sim that does not take the step; the skinned draws' palettes are storage buffers,
-  which the comparison does not read);
-- the main camera block's depth grid (13568 +0x1250, +0x125c, +0x11c8, +0x12d8 among others), now and then;
-- the fluid's block (704 +0x18, +0x250), for some 300 frames after the freeze;
-- `DrawEndViewImages`' point (0 or 1 a frame: the game's own code).
-
-## The viewer (libs/src/vk/vk_dlview.cpp)
-
-`debug.dlist_view=<present>[+<k>][x<n>]`, or F9 in a window (the frame three presents on), captures one frame as
-`debug.dlist` does, then holds it: the game's Presentation Thread stays in `present()` and records the frame again
-each present while the game's other threads wait on it. The frame's file is written as `debug.dlist` writes it, so
-`ounce dlist` numbers and the viewer's agree.
-
-- **Replay.** Each held list is recorded again into a new list (`gpu_list_begin` with the list's own info, then
-  `cmd_replay_packet` record by record). Texture objects are the copies taken at the capture. A captured callee becomes
-  a new list called in its place; a list not captured is submitted or called as it was. Everything goes on the queue of
-  the frame's last submission, then the window texture is presented with the frame's crop. 16.7 ms apart.
-- **What a frame carries over.** A frame writes buffers the next one reads (the eye adaptation's exposure, a fluid
-  step). Run again and again these drift: the exposure doubled within seconds. So once the frame has run, the bytes of
-  every buffer it may write (storage buffers, cleared and copied ranges) in memory the CPU reaches are kept (74 MB in
-  Kokiri) and put back before each replay. Ranges only the GPU holds are not (25 MB there); a replay can still drift
-  through them. Uniform blocks are read as the game left them: the log line at the hold counts the blocks it wrote
-  again since the submissions (0 so far, the game waits in `present()`).
-- **Step** (`debug.dlist_step`): no command after #n runs, and the screen shows #n's first colour target (the
-  window texture when it has none). Stepping through a pass draws it up draw by draw.
-- **Mute** (`debug.dlist_mute`): the draws and dispatches in the ranges do not run; everything else does.
-- **Highlight** (`debug.dlist_hl`): after the draw runs it is drawn again with its vertex (and geometry) stage and a
-  flat magenta fragment stage (`shaders/dlist_flat.frag`): no blend, depth or stencil test, colour target 0 only, no
-  culling (`draw_flat` in vk_draw.cpp). Mesh draws and integer targets are not highlighted. The screen and the thumbnails show
-  it; the view and the pixel it reads do not (a copy of the image from a replay without it).
-- **Picks.** A frame's numbers differ between runs (the game's loading timing), so the settings also take a pick:
-  `?<text>[+k|-k]` is the first draw whose row or state (program, textures by name, render targets, viewport,
-  issuer) holds the text, lowercased, k commands on or back. Mutes add `?<text>` (every such draw), `<pick>..<pick>`
-  (a range) and `^<pick>` (the list that command is in: a subtree), besides `#n`, `a-b`, `l<serial>` and `s<i>`.
-- **Scripted.** `+<k>` applies the settings (the step, mutes, highlight, and the view's) from the k-th present held on, so
-  one run shows the frame whole and then changed. `x<n>` closes the viewer at the n-th present held: the game goes on
-  from where it stood. Each change logs `dlist view: present P: ... N commands not run: #a-#b ...`.
-- **Queues.** A replay's compute lists run on the async-compute queue, and the panel reads the frame's images on the
-  graphics queue, so the viewer waits for each replay before its present, and for the present before the next replay.
-- **Off** costs one relaxed load a present (`dlview_armed`) and one in `present_run` (`dlview_frozen`); the capture
-  costs what `debug.dlist` does, for one frame. Closing the viewer frees the view's images and copies.
-
-### The panel (libs/src/vk/vk_overlay.cpp)
-
-While the viewer holds its frame, a Dear ImGui panel (`third_party/imgui`, 1.93.1) is drawn over the left of each
-present: into the swapchain image after the blit (the swapchain gets `COLOR_ATTACHMENT` usage where the surface allows
-it; the offscreen image only when `debug.dlist_view` is set), so headless shots show it too.
-
-- **The tree**: submissions, lists, packets (those with no command that does work left out), passes and commands, each
-  row the builder's: `#n`, the command, its program's stages, the issuer; containers with their counts and `#first-#last`.
-  Rows past the step or muted are dimmed; the highlighted draw is magenta.
-- **The selection's state** below it: program, the textures of the program's stages by asset name (or size and
-  format), render targets, viewport, scissor, issuer.
-- **Filter**: lowercase substring over each command's row and state; the matches as a flat list.
-- **Controls**: whole frame, a draw back or on, the step slider; "highlight the selected draw" (on: selecting a draw
-  highlights it); mute or unmute the selected node's range (a command, a pass, a list, a submission); unmute all.
-- **Keys** (when the filter does not take them): Left/Right a draw back or on (Shift: 10), Home the whole frame, H the
-  highlight, M mute. Double-click a command to step to it. F9 closes the viewer.
-- **Input**: `libs/src/host/media/host_Window.cpp` sends the window's mouse, keys and typed text (`renderer_overlay_event`,
-  in pixels) while the viewer is open, and does not capture the mouse then. The game stands still meanwhile.
-- The backend's texture uploads (the font) submit on the queue at once: under `dev.queue_mu`.
-
-### The view: any texture at the step
-
-Right of the tree the panel shows one texture the frame writes or reads, as it is at the step. When the hold starts the log
-names every target, `t<k>` in the order of their first write, with its size, format, first writer and writers' numbers.
-
-- **Picker** (`debug.dlist_target`): the list or the thumbnails along the foot pin a target; the thumbnails in the
-  selection's state pin what a command writes or its stages read. The setting takes `t<k>` or `<k>`, `@<pick>[:<k>]`
-  (the k-th image that command writes, colour targets first), or a text the target's name holds. Each mip level and
-  layer written is its own target. A tree checkbox leaves only the commands that write the view's image, and the arrows
-  beside it step from one to the next.
-- **Follow** (`debug.dlist_follow=1`): with nothing pinned, the view shows the first image the selected (else the step's)
-  command writes. The setting selects the highlighted command, else the step's.
-- **Before, after, diff** (`debug.dlist_diff=1|before`): the image as it was before the step's command (whole frame:
-  before the image's last writer), or the pixels that command changed tinted magenta, with their count and box (logged
-  too). The before image is a copy made after a replay cut just before the command. The highlight is off meanwhile.
-- **Scaling** (`debug.dlist_show`, a comma list, for the first image the view shows): a value range `<lo>:<hi>` to
-  black..white, `auto` (the image's own range, logged; negative values count as 0), `ev<n>` (exposure), the
-  channels (`rgba` letters; one alone shows as grey), `stencil`, `srgb` or `linear`, `zoom<n>@<x>:<y>`. In the panel, the
-  wheel zooms, a drag pans, `fit` shows it whole.
-- **Pixel history** (a click, or `debug.dlist_pixel=<x>,<y>`): the last command up to the step that changed that pixel.
-  The image's writers (and the lists not captured, which may write it) are tried from the last back, each by a replay
-  cut just before it, for up to 50 ms a present, until the pixel's bytes differ. It finds a change of the value: a draw
-  that wrote the same bytes is passed over. A hit is tried again, with the command and without it, since what a replay
-  cannot put back (above) drifts; such a pixel can still get a wrong answer.
-- Not shown: multisampled and 3D images. A block-compressed texture has no pixel history.
+For headless runs every control is a setting (`debug.dlist_*`, described in `--list-settings`). Numbers differ between runs, so
+they also take `?<text>[+k]`, the first draw whose row or state holds the text:
 
 ```sh
-ounce run oot --headless --seconds 32 --shots 60 --exclusive --name dv_step --set fs.overlay=<kokiri_outdoor overlay> \
-  --set debug.dlist_view=1200+120 --set debug.dlist_step=?teeth_child+40     # shots from 1320 on: the main pass to #n
-  --set debug.dlist_hl=?teeth_child-1                                         # Link's tunic in magenta
-  --set debug.dlist_mute=?teeth_child-7..?teeth_child+6                       # Link's main-pass draws: his depth only
-  --set debug.dlist_mute=^?teeth_child                                        # the list holding his draws
-  --set debug.dlist_follow=1 --set debug.dlist_diff=1                         # what #n changed in its target
-  --set debug.dlist_target=depth --set debug.dlist_show=0.9:1                 # the first depth target, scaled
-  --set debug.dlist_follow=1 --set debug.dlist_pixel=960,540                  # who last changed that pixel
+ounce run oot --headless --seconds 32 --shots 60 --name dv --set fs.overlay=<overlay> \
+  --set debug.dlist_view=1200+120 --set debug.dlist_step=?teeth_child+40     # shots from 1320 on: the pass up to #n
+  --set debug.dlist_hl=?teeth_child-1                                        # one draw in magenta
+  --set debug.dlist_mute=^?teeth_child                                       # the list holding the draw left out
+  --set debug.dlist_follow=1 --set debug.dlist_diff=1                        # what #n changed in its target
+  --set debug.dlist_follow=1 --set debug.dlist_pixel=960,540                 # who last changed that pixel
 ```
+
+- What a frame carries over (exposure, a fluid step) is put back before each replay, but not memory only the GPU
+  reaches: a replay can still drift through it, and a pixel's history can then be wrong.
+- The pixel history finds a change of the value: a draw that wrote the same bytes is passed over.
+- Not shown: multisampled and 3D images. Mesh draws are not highlighted.
