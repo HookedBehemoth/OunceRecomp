@@ -19,6 +19,7 @@
 #include "vk_internal.h"
 
 namespace vk {
+struct TileImage;   // (vk_Assets.h)
 
 // ---- formats (vk_formats.cpp) ----
 struct FormatInfo {
@@ -40,7 +41,7 @@ struct ImageKey {
 };
 struct Image {
     ImageKey key{};
-    vk::TileImage* tile = nullptr;   // (the terrain tile that holds it; images_mu held)
+    TileImage* tile = nullptr;   // (the terrain tile that holds it; images_mu held)
     std::vector<uint32_t> ids;    // (the texture ids registered with it; vk_pool.cpp's lock held)
     VkImage image = VK_NULL_HANDLE;
     Mem* mem = nullptr;
