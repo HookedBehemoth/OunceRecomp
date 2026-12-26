@@ -74,7 +74,9 @@ bool vma_init() {
     ci.instance = dev.instance;
     ci.vulkanApiVersion = VK_API_VERSION_1_3;
     ci.pVulkanFunctions = &f;
-    ci.preferredLargeHeapBlockSize = 128ull << 20;
+    // (one round of 32 areas left 1.3 GB of gaps between the images in blocks of 128 MB, 0.5 GB in these, which empty and
+    // go sooner. Blocks by the images' sizes left more in a replay of its loads: each size has half full blocks of its own)
+    ci.preferredLargeHeapBlockSize = 16ull << 20;
     return vmaCreateAllocator(&ci, &vma) == VK_SUCCESS;
 }
 
@@ -82,6 +84,7 @@ bool mem_image(const VkImageCreateInfo& ci, VkImage& image, Mem*& mem, MemOwner 
     VmaAllocationCreateInfo ai{};
     ai.usage = VMA_MEMORY_USAGE_AUTO_PREFER_DEVICE;
     ai.requiredFlags = VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT;
+    ai.flags = VMA_ALLOCATION_CREATE_STRATEGY_MIN_MEMORY_BIT;   // (the smallest gap it fits)
     ai.pUserData = (void*)(uintptr_t)(owner + 1);
     VkImageCreateInfo ii = ci;
     uint32_t fam[2];
