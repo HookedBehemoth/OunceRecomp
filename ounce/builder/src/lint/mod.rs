@@ -7,6 +7,9 @@
 //!   target or other NVN enum's value (a cast of a literal, a literal in an integer named for one);
 //! - the image's names (this file): one IMAGE_DATA an address in games/oot/patches/image_symbols.h;
 //! - the C++ virtual calls (virtuals.rs): each on a class whose objects libs alone makes, tools/lint/host-virtuals.tsv;
+//! - the host's memory in the folders that hold the game's objects (host_memory.rs): no plain new, delete or malloc
+//!   there, but for tools/lint/host-memory.tsv;
+//! - the functions of libs that nothing in the executable reaches (unreached.rs), but for tools/lint/unreached.tsv;
 //! - the untyped names (untyped.rs): per libs file, the unk-named identifiers, void * parameters and loose prefixed
 //!   constants may not grow past tools/lint/untyped.tsv (--write-counts raises a row only with --accept-untyped);
 //! - the deviations (deviations.rs): games/oot/deviations.tsv, the DEVIATION tags, and the stub bodies;
@@ -24,8 +27,10 @@
 
 pub(crate) mod census;
 mod deviations;
+mod host_memory;
 pub(crate) mod ports;
 mod slots;
+mod unreached;
 mod untyped;
 mod virtuals;
 mod vtables;

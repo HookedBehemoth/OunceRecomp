@@ -1,0 +1,122 @@
+# function	why nothing in the executable reaches it yet (ounce/builder/src/lint/unreached.rs); its row covers what only it calls
+agl::DispatchViewFrustumCluster	not settled yet: which function of the game it is and who calls it
+game::ActorJudge::GetLoadDistanceOwn	the models' makers and the actors' judge: being connected
+game::ActorJudge::JudgeDisplay	the models' makers and the actors' judge: being connected
+game::ActorJudge::JudgeLoadOwn	the models' makers and the actors' judge: being connected
+game::ActorJudge::JudgePresence	the models' makers and the actors' judge: being connected
+game::ActorJudgePoints::Set	the models' makers and the actors' judge: being connected
+game::BindPreActor	the models' makers and the actors' judge: being connected
+game::PrecomputedCulling::Update	its comparison with the game's function and its connection are the next piece of work
+game::PrecomputedCullingSet::Parse	its comparison with the game's function and its connection are the next piece of work
+gsys::AllocModelViewRunBuffer	the models' makers and the actors' judge: being connected
+gsys::ApplySceneRenderingMode	a whole function of a frame, not finished (docs/libs-cpp-plan.md)
+gsys::BakeRecordManager::Initialize	not settled yet: which function of the game it is and who calls it
+gsys::BakeStream::Update	a whole function of a frame, not finished (docs/libs-cpp-plan.md)
+gsys::CalcHeightMapWords	gsys::UpdateSceneEnv calls it once it is finished
+gsys::CalcShadowCascadeWords	parts of the sun shadow's cascade handler (f_80425950), which is ported whole next
+gsys::CalcUnitBoneMatrix	not settled yet: which function of the game it is and who calls it
+gsys::CreateModelInfo	the models' makers and the actors' judge: being connected
+gsys::CreateModelInstancing	the models' makers and the actors' judge: being connected
+gsys::CreateModelShapeItem	the models' makers and the actors' judge: being connected
+gsys::EnvBaseSource::Update	not settled yet: which function of the game it is and who calls it
+gsys::EvalSceneLodRule	the scene's LOD rule (f_831f48b0): it is connected once SceneLodSettings has the game's offsets
+gsys::LightProbePoints::Dispatch	not settled yet: which function of the game it is and who calls it
+gsys::LocalDepthShadowComponent::SetBoxPad	its comparison with the game's function and its connection are the next piece of work
+gsys::LocalDepthShadowComponent::SetDirection	its comparison with the game's function and its connection are the next piece of work
+gsys::LocalDepthShadowComponent::Setup	its comparison with the game's function and its connection are the next piece of work
+gsys::LocalShadowLight::UpdateBox	gsys::UpdateSceneEnv calls it once it is finished (gsys::LocalShadowManager::Update)
+gsys::LocalShadowLight::UpdateCamera	gsys::UpdateSceneEnv calls it once it is finished (gsys::LocalShadowManager::Update)
+gsys::LocalShadowLight::UpdateSources	gsys::UpdateSceneEnv calls it once it is finished (gsys::LocalShadowManager::Update)
+gsys::NoiseTextureSet::Create	not settled yet: which function of the game it is and who calls it
+gsys::PreUpdateModelUnit	the models' makers and the actors' judge: being connected
+gsys::RenderPipeline::NextJob	gsys::RenderPipelineManager::RunCalcJobs calls it once it is finished
+gsys::RenderPipeline::RunViewPhases	a whole function of a frame, not finished (docs/libs-cpp-plan.md)
+gsys::RenderPipeline::RunViewWork	gsys::RenderPipelineManager::RunCalcJobs calls it once it is finished
+gsys::RenderPipelineManager::BuildDrawQueues	a whole function of a frame, not finished (docs/libs-cpp-plan.md)
+gsys::RenderPipelineManager::RunCalcJobs	a whole function of a frame, not finished (docs/libs-cpp-plan.md)
+gsys::RunSceneFrameJob	a whole function of a frame, not finished (docs/libs-cpp-plan.md)
+gsys::RunSceneViewJob	its comparison with the game's function and its connection are the next piece of work
+gsys::SetupModelInstance	the models' makers and the actors' judge: being connected
+gsys::ShadowTextureSampler::Update	not settled yet: which function of the game it is and who calls it
+gsys::SunShadowModule::BindCascadeCameras	its comparison with the game's function and its connection are the next piece of work
+gsys::SunShadowModule::BindEnvObjects	its comparison with the game's function and its connection are the next piece of work
+gsys::SunShadowModule::CallCascadeJobs	its comparison with the game's function and its connection are the next piece of work
+gsys::SunShadowModule::Init	a whole function of a frame, not finished (docs/libs-cpp-plan.md)
+gsys::SunShadowModule::UpdateSunShadow	its comparison with the game's function and its connection are the next piece of work
+gsys::SunShadowQuality::UpdateSplits	its comparison with the game's function and its connection are the next piece of work
+gsys::UpdateSceneEnv	a whole function of a frame, not finished (docs/libs-cpp-plan.md)
+gsys::UpdateUnitFromScene	the models' makers and the actors' judge: being connected
+gsys::VfxManager::Init	its comparison with the game's function and its connection are the next piece of work
+gsys::VfxManager::InitBlendStates	its comparison with the game's function and its connection are the next piece of work
+gsys::WorldEnv::Apply	a whole function of a frame, not finished (docs/libs-cpp-plan.md)
+gsys::WorldEnv::Update	a whole function of a frame, not finished (docs/libs-cpp-plan.md)
+gsys::WorldMgr::SelectStageWorld	its comparison with the game's function and its connection are the next piece of work
+gsys::WriteViewProjectionTextures	parts of the sun shadow's cascade handler (f_80425950), which is ported whole next
+guest::CountCall	the code that ounce generates for the boundary calls it
+guest::FixedAddresses::GetKeyCount	only a libs test looks at it
+hsd::CacheFile::bytes	only a libs test looks at it
+hsd::CacheFile::records	only a libs test looks at it
+hsd::list_buffers	the renderer's: nobody calls it
+hsd::list_flatten	the renderer's: nobody calls it
+hsd::work::workers	only a libs test looks at it
+nn::audio::detail::Output::IsOpening	only a libs test looks at it
+nn::g3d::BoneVisibilityAnimObj::ApplyTo	not looked at yet: g3d, vfx and sead come after the terrain and the shadows
+nn::g3d::BoneVisibilityAnimObj::BindFast	not looked at yet: g3d, vfx and sead come after the terrain and the shadows
+nn::g3d::BoneVisibilityAnimObj::Calculate	not looked at yet: g3d, vfx and sead come after the terrain and the shadows
+nn::g3d::MaterialAnimObj::ApplyTo	not looked at yet: g3d, vfx and sead come after the terrain and the shadows
+nn::g3d::MaterialAnimObj::Bind	not looked at yet: g3d, vfx and sead come after the terrain and the shadows
+nn::g3d::MaterialAnimObj::BindFast	not looked at yet: g3d, vfx and sead come after the terrain and the shadows
+nn::g3d::MaterialAnimObj::Calculate	not looked at yet: g3d, vfx and sead come after the terrain and the shadows
+nn::g3d::MaterialAnimObj::ClearResult	not looked at yet: g3d, vfx and sead come after the terrain and the shadows
+nn::g3d::MaterialAnimObj::GetPatternTexture	not looked at yet: g3d, vfx and sead come after the terrain and the shadows
+nn::g3d::SkeletalAnimBlender::Add	not looked at yet: g3d, vfx and sead come after the terrain and the shadows
+nn::g3d::SkeletalAnimBlender::AddDifference	not looked at yet: g3d, vfx and sead come after the terrain and the shadows
+nn::g3d::SkeletalAnimBlender::ApplyTo	not looked at yet: g3d, vfx and sead come after the terrain and the shadows
+nn::g3d::SkeletalAnimBlender::Begin	not looked at yet: g3d, vfx and sead come after the terrain and the shadows
+nn::g3d::SkeletalAnimBlender::Clear	not looked at yet: g3d, vfx and sead come after the terrain and the shadows
+nn::g3d::SkeletalAnimBlender::End	not looked at yet: g3d, vfx and sead come after the terrain and the shadows
+nn::g3d::SkeletalAnimBlender::Initialize	not looked at yet: g3d, vfx and sead come after the terrain and the shadows
+nn::g3d::SkeletalAnimObj::ApplyTo	not looked at yet: g3d, vfx and sead come after the terrain and the shadows
+nn::g3d::SkeletalAnimObj::Bind	not looked at yet: g3d, vfx and sead come after the terrain and the shadows
+nn::g3d::SkeletalAnimObj::BindFast	not looked at yet: g3d, vfx and sead come after the terrain and the shadows
+nn::g3d::SkeletalAnimObj::ClearResult	not looked at yet: g3d, vfx and sead come after the terrain and the shadows
+nn::os::detail::GetSleeperCount	only a libs test looks at it
+nn::os::detail::GetState	only a libs test looks at it
+nn::os::detail::GetWaiterCount	only a libs test looks at it
+nn::vfx::(anonymous namespace)::GetParticleInt	not looked at yet: g3d, vfx and sead come after the terrain and the shadows
+nn::vfx::(anonymous namespace)::TransformVec3	not looked at yet: g3d, vfx and sead come after the terrain and the shadows
+nn::vfx::EmissionTimeBasedModule::Reset	not looked at yet: g3d, vfx and sead come after the terrain and the shadows
+nn::vfx::Emitter::FindRendererBool	not looked at yet: g3d, vfx and sead come after the terrain and the shadows
+nn::vfx::Emitter::FindRendererInt	not looked at yet: g3d, vfx and sead come after the terrain and the shadows
+nn::vfx::EmitterBlock::BindComputeSlot	not looked at yet: g3d, vfx and sead come after the terrain and the shadows
+nn::vfx::EmitterSet::WriteGpuData	not looked at yet: g3d, vfx and sead come after the terrain and the shadows
+nn::vfx::MeshResource::IsSetUp	not looked at yet: g3d, vfx and sead come after the terrain and the shadows
+nn::vfx::Module::FindFloat3Channel	not looked at yet: g3d, vfx and sead come after the terrain and the shadows
+nn::vfx::ModuleResource::FindWritableFloat	not looked at yet: g3d, vfx and sead come after the terrain and the shadows
+nn::vfx::ParticleAttributeBuffer::FindFloat	not looked at yet: g3d, vfx and sead come after the terrain and the shadows
+nn::vfx::RuntimeManager::Finalize	not looked at yet: g3d, vfx and sead come after the terrain and the shadows
+nn::vfx::ShaderResourceBase::InitBlendState	not looked at yet: g3d, vfx and sead come after the terrain and the shadows
+nn::vfx::System::Finalize	not looked at yet: g3d, vfx and sead come after the terrain and the shadows
+nn::vfx::System::FinishAllEmitterSets	not looked at yet: g3d, vfx and sead come after the terrain and the shadows
+ounce::Controls::GetPadInput	only a libs test looks at it
+ounce::Controls::Reset	only a libs test looks at it
+ounce::Controls::SetKey	only a libs test looks at it
+ounce::Controls::SetPadInput	only a libs test looks at it
+ounce::InputScript::IsEmpty	only a libs test looks at it
+ounce::Scenario::GetFailed	only a libs test looks at it
+ounce::Scenario::GetHeld	only a libs test looks at it
+ounce::Twin	the code that ounce generates for the boundary calls it
+sead::CameraVolume::TestAabb	not looked at yet: g3d, vfx and sead come after the terrain and the shadows
+sead::DirectProjection::SetDirectMatrix	not looked at yet: g3d, vfx and sead come after the terrain and the shadows
+sead::Frustum::TestAabb	not looked at yet: g3d, vfx and sead come after the terrain and the shadows
+sead::Frustum::TestAabb5	not looked at yet: g3d, vfx and sead come after the terrain and the shadows
+tera::BuildGroundDraws	not settled yet: which function of the game it is and who calls it
+tera::GameSceneSetup::Apply	its comparison with the game's function and its connection are the next piece of work
+tera::ReadSceneFile	its comparison with the game's function and its connection are the next piece of work
+tera::Scene::FinishLoad	not settled yet: which function of the game it is and who calls it
+tera::Scene::SetUpFolders	its comparison with the game's function and its connection are the next piece of work
+tera::Scene::UpdateView	not settled yet: which function of the game it is and who calls it
+tera::SceneList::Add	not settled yet: which function of the game it is and who calls it
+vk::GetContiguousSize	only a libs test looks at it
+vk::ListAddressRanges	only a libs test looks at it
+vk::ReadTexels	the renderer's: nobody calls it

@@ -268,10 +268,27 @@ struct VirtualCalls : RecursiveASTVisitor<VirtualCalls> {
     std::string caller() const { return within.empty() ? std::string() : within.back(); }
 
     // what the function the traversal is in reaches: a call, a reference (a callback), a construction, a deletion.
-    // Only functions declared under the root; "" for the caller: an initializer, reached
+    // Only functions declared under the root, and the library's templates as instantiated (std::make_unique's
+    // constructor call is in one); "" for the caller: an initializer, reached
     void reach(const FunctionDecl *to) {
-        if (!to || !under(to->getCanonicalDecl()->getLocation())) return;
+        if (!to || !(to->isTemplateInstantiation() || under(to->getCanonicalDecl()->getLocation()))) return;
         emit("edge\t" + caller() + "\t" + key(to) + "\n");
+    }
+
+    // what the end of an object of the type runs: its class's destructor, and its members' and bases' (no call in the
+    // tree says so); `from` reaches them
+    void ends(const std::string &from, QualType t, std::set<const CXXRecordDecl *> &done) {
+        const CXXRecordDecl *cls = t.isNull() || t->isDependentType() ? nullptr : t->getBaseElementTypeUnsafe()->getAsCXXRecordDecl();
+        if (!cls || !cls->hasDefinition() || cls->isDependentContext()) return;
+        cls = cls->getDefinition();
+        if (cls->hasTrivialDestructor() || !done.insert(cls).second) return;
+        if (const CXXDestructorDecl *d = cls->getDestructor()) emit("edge\t" + from + "\t" + key(d) + "\n");
+        for (const FieldDecl *f : cls->fields()) ends(from, f->getType(), done);
+        for (const CXXBaseSpecifier &b : cls->bases()) ends(from, b.getType(), done);
+    }
+    void ends(const std::string &from, QualType t) {
+        std::set<const CXXRecordDecl *> done;
+        ends(from, t, done);
     }
 
     bool TraverseDecl(Decl *d) {
@@ -303,6 +320,18 @@ struct VirtualCalls : RecursiveASTVisitor<VirtualCalls> {
     bool VisitFunctionDecl(FunctionDecl *d) {
         if (d->isDependentContext()) return true;
         if (d->doesThisDeclarationHaveABody() && under(d->getLocation(), "games/")) emit("root\t" + key(d) + "\n");
+        // (a function a source of libs defines: tools/lint/unreached.tsv is about these. No lambda, whose body is part
+        // of what makes it, and nothing the compiler writes)
+        if (d->doesThisDeclarationHaveABody() && !d->isImplicit() && !d->isDefaulted() && under(d->getLocation(), "libs/src/")) {
+            const auto *md = dyn_cast<CXXMethodDecl>(d);
+            // (what C calls: the C runtime, the lifted code, the loader)
+            if (d->isExternC() || d->isMain() || d->hasAttr<ConstructorAttr>() || d->hasAttr<UsedAttr>()) emit("root\t" + key(d) + "\n");
+            // (NN_UTIL_ENUM_FLAGS writes all its operators)
+            if ((!md || !md->getParent()->isLambda()) && !d->getLocation().isMacroID()) {
+                PresumedLoc at = ctx.getSourceManager().getPresumedLoc(d->getLocation());
+                emit("def\t" + std::string(at.getFilename()).substr(root.size()) + "\t" + name(d) + "\t" + key(d) + "\n");
+            }
+        }
         for (const AnnotateAttr *a : d->specific_attrs<AnnotateAttr>()) {
             llvm::StringRef s = a->getAnnotation();
             if (s.starts_with("hookshot.replace:") || s.starts_with("hookshot.hook:") || s.starts_with("hookshot.wrap:") ||
@@ -318,9 +347,15 @@ struct VirtualCalls : RecursiveASTVisitor<VirtualCalls> {
             }
         }
         if (const auto *md = dyn_cast<CXXMethodDecl>(d))
-            for (const CXXMethodDecl *base : md->overridden_methods()) emit("edge\t" + key(base) + "\t" + key(md) + "\n");
+            for (const CXXMethodDecl *base : md->overridden_methods()) {
+                emit("edge\t" + key(base) + "\t" + key(md) + "\n");
+                // (an interface from outside libs: its callers are not read)
+                if (!under(base->getCanonicalDecl()->getLocation(), "libs/") && md->doesThisDeclarationHaveABody()) emit("root\t" + key(md) + "\n");
+            }
         // (a constructor runs the default member initializers)
         if (const auto *c = dyn_cast<CXXConstructorDecl>(d)) emit("edge\t" + key(c) + "\tfields " + name(c->getParent()) + "\n");
+        if (const auto *e = dyn_cast<CXXDestructorDecl>(d); e && e->doesThisDeclarationHaveABody())
+            ends(key(e), ctx.getCanonicalTagType(e->getParent()));
         return true;
     }
 
@@ -335,8 +370,37 @@ struct VirtualCalls : RecursiveASTVisitor<VirtualCalls> {
              "\t" + caller() + "\n");
     }
 
+    // the host's memory taken or given back in a file under the root: a plain new or delete, the C library's functions
+    // (lint/host_memory.rs)
+    void hostMemory(SourceLocation loc, const std::string &what) {
+        PresumedLoc at = ctx.getSourceManager().getPresumedLoc(ctx.getSourceManager().getFileLoc(loc));
+        if (!at.isValid() || std::string(at.getFilename()).rfind(root, 0) != 0) return;
+        emit("hostmem\t" + std::string(at.getFilename()).substr(root.size()) + "\t" + std::to_string(at.getLine()) + "\t" +
+             what + "\t" + caller() + "\n");
+    }
+    static bool isHostsNew(const FunctionDecl *f) {
+        if (!f || isa<CXXMethodDecl>(f)) return false;
+        // (a size, and an alignment or std::nothrow; the game's take a heap, placement takes a place)
+        for (unsigned i = 1; i < f->getNumParams(); i++) {
+            const std::string t = f->getParamDecl(i)->getType().getNonReferenceType().getUnqualifiedType().getAsString();
+            if (t.find("nothrow_t") == std::string::npos && t.find("align_val_t") == std::string::npos) return false;
+        }
+        return true;
+    }
+    bool VisitCXXNewExpr(CXXNewExpr *e) {
+        if (!e->isTypeDependent() && isHostsNew(e->getOperatorNew())) hostMemory(e->getBeginLoc(), "new " + e->getAllocatedType().getAsString());
+        return true;
+    }
+
     bool VisitDeclRefExpr(DeclRefExpr *e) {
         if (e->isTypeDependent() || e->isValueDependent()) return true;
+        if (const auto *f = dyn_cast<FunctionDecl>(e->getDecl()); f && !isa<CXXMethodDecl>(f)) {
+            const std::string n = f->getNameAsString();
+            const auto op = f->getOverloadedOperator();
+            if (op == OO_Delete || op == OO_Array_Delete || ((op == OO_New || op == OO_Array_New) && isHostsNew(f)) ||
+                (f->isExternC() && (n == "malloc" || n == "calloc" || n == "realloc" || n == "aligned_alloc" || n == "free")))
+                hostMemory(e->getBeginLoc(), n);
+        }
         reach(dyn_cast<FunctionDecl>(e->getDecl()));
         // (a global's initializer: reached from what refers to the variable)
         if (auto *vd = dyn_cast<VarDecl>(e->getDecl()); vd && vd->hasGlobalStorage() && !vd->isStaticLocal())
@@ -346,6 +410,32 @@ struct VirtualCalls : RecursiveASTVisitor<VirtualCalls> {
 
     bool VisitMemberExpr(MemberExpr *e) {
         if (!e->isTypeDependent() && !e->isValueDependent()) reach(dyn_cast<FunctionDecl>(e->getMemberDecl()));
+        return true;
+    }
+
+    // (a lambda: its body is reached where it is written; a generic one's bodies are its call operator's instances, which
+    // no traversal of the expression visits)
+    bool VisitLambdaExpr(LambdaExpr *e) {
+        const CXXMethodDecl *call = e->getCallOperator();
+        if (!call || e->getLambdaClass()->isDependentContext()) return true;
+        if (FunctionTemplateDecl *t = e->getLambdaClass()->getDependentLambdaCallOperator()) {
+            for (FunctionDecl *instance : t->specializations()) {
+                emit("edge\t" + caller() + "\t" + key(instance) + "\n");
+                TraverseDecl(instance);
+            }
+        } else {
+            emit("edge\t" + caller() + "\t" + key(call) + "\n");
+        }
+        return true;
+    }
+
+    // (an object's end, where it is made: a variable, a temporary)
+    bool VisitVarDecl(VarDecl *d) {
+        if (!d->isInvalidDecl() && !d->getType()->isReferenceType()) ends(caller(), d->getType());
+        return true;
+    }
+    bool VisitCXXBindTemporaryExpr(CXXBindTemporaryExpr *e) {
+        if (!e->isTypeDependent()) ends(caller(), e->getType());
         return true;
     }
 
@@ -366,6 +456,7 @@ struct VirtualCalls : RecursiveASTVisitor<VirtualCalls> {
         if (e->isTypeDependent() || e->isValueDependent()) return true;
         const CXXConstructorDecl *c = e->getConstructor();
         reach(c);
+        ends(caller(), e->getType());
         const CXXRecordDecl *cls = c ? c->getParent() : nullptr;
         if (!cls || !cls->hasDefinition() || !cls->getDefinition()->isDynamicClass()) return true;
         if (!under(cls->getDefinition()->getLocation())) return true;
@@ -383,6 +474,7 @@ struct VirtualCalls : RecursiveASTVisitor<VirtualCalls> {
 
     bool VisitCXXDeleteExpr(CXXDeleteExpr *e) {
         if (e->isTypeDependent() || e->isValueDependent()) return true;
+        if (const FunctionDecl *f = e->getOperatorDelete(); f && !isa<CXXMethodDecl>(f)) hostMemory(e->getBeginLoc(), "delete");
         const QualType t = e->getDestroyedType();
         if (t.isNull() || t->isDependentType()) return true;
         const CXXRecordDecl *cls = t->getAsCXXRecordDecl();

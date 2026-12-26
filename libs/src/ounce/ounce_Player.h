@@ -12,8 +12,6 @@ public:
     void OnUpdate(bool isLoading, bool hasEvent);
     /// He was updated within the last presents, with neither
     bool IsInPlay(int64_t present) const { return present - m_LastInPlay.load(std::memory_order_relaxed) <= 3; }
-    /// The first such update; -1: none yet
-    int64_t GetFirstInPlay() const { return m_FirstInPlay.load(std::memory_order_relaxed); }
 
 private:
     enum State { State_InPlay, State_Event, State_Loading, State_None };

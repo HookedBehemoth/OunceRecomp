@@ -22,7 +22,6 @@ enum class Control : int32_t {
     A, B, X, Y, LeftStick, RightStick, L, R, ZL, ZR, Plus, Minus, Left, Up, Right, Down,
     MoveUp, MoveDown, MoveLeft, MoveRight, CameraUp, CameraDown, CameraLeft, CameraRight,
 };
-constexpr Control ToControl(Button button) { return static_cast<Control>(button); }
 
 /// Whether the key, or mouse button, is down in the focused window
 bool IsHeld(host::media::Key key);

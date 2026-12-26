@@ -24,7 +24,7 @@ const COMPDB: &str = "work/renderer/compile_commands.json";
 const FOLDERS: [&str; 2] = ["libs/src", "games"];
 
 /// A file's rows (# comments), split at tabs
-fn rows_of(repo: &Path, file: &str) -> Vec<Vec<String>> {
+pub(crate) fn rows_of(repo: &Path, file: &str) -> Vec<Vec<String>> {
     let text = std::fs::read_to_string(repo.join(file)).unwrap_or_default();
     text.lines().filter(|l| !l.trim().is_empty() && !l.starts_with('#')).map(|l| l.split('\t').map(|f| f.trim().to_string()).collect()).collect()
 }
@@ -67,7 +67,7 @@ pub(crate) fn calls(_repo: &Path) -> Result<Vec<String>, NoCalls> {
 /// functions; a global's initializer that runs code at start; "", what is in no function) and what each reaches (a
 /// call, a reference, a construction, an override, a GUEST_VIRTUAL_DEFAULT's port, a global's initializer from what
 /// refers to it, the default member initializers from a constructor), transitively
-fn reached(rows: &[String]) -> std::collections::HashSet<&str> {
+pub(crate) fn reached(rows: &[String]) -> std::collections::HashSet<&str> {
     let mut edges: std::collections::HashMap<&str, Vec<&str>> = Default::default();
     let mut todo: Vec<&str> = vec![""];
     for r in rows {
@@ -138,7 +138,9 @@ pub fn check(repo: &Path) -> (Vec<String>, Option<String>) {
             if let Ok(path) = std::env::var("OUNCE_VIRTUALS_DUMP") {
                 let _ = std::fs::write(path, rows.join("\n"));
             }
-            let (errors, dormant) = check_rows(&rows, &host_classes(repo), &todo_classes(repo));
+            let (mut errors, dormant) = check_rows(&rows, &host_classes(repo), &todo_classes(repo));
+            errors.extend(super::unreached::check(repo, &rows));
+            errors.extend(super::host_memory::check(repo, &rows));
             let note = (dormant > 0).then(|| format!("virtual calls: {dormant} more on classes libs makes no object of, in functions no GUEST_REPLACE reaches yet (an error once one does)"));
             (errors, note)
         }

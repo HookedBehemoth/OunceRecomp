@@ -162,7 +162,6 @@ libs/include/host/host_Fault.h	0	2	0
 libs/include/host/host_Fiber.h	0	2	0
 libs/include/host/host_Memory.h	0	5	0
 libs/include/host/host_Module.h	0	2	0
-libs/include/host/host_PageWatch.h	0	3	0
 libs/include/host/host_Thread.h	0	7	0
 libs/include/host/media/host_Rumble.h	2	0	0
 libs/include/host/media/host_Sound.h	0	2	0
@@ -305,7 +304,7 @@ libs/src/g3d/g3d_AnimObj.cpp	3	6	0
 libs/src/g3d/g3d_MaterialObj.cpp	0	2	0
 libs/src/g3d/g3d_ModelObj.cpp	0	3	0
 libs/src/g3d/g3d_ResShaderParam.cpp	0	16	0
-libs/src/g3d/g3d_ShapeObj.cpp	6	4	0
+libs/src/g3d/g3d_ShapeObj.cpp	0	4	0
 libs/src/g3d/g3d_SkeletalAnimBlender.cpp	0	1	0
 libs/src/g3d/g3d_SkeletonObj.cpp	1	1	0
 libs/src/game/game_ActorJobs.cpp	1	0	0
@@ -393,7 +392,6 @@ libs/src/gsys/gsys_LocalShadowComponent.cpp	3	0	0
 libs/src/gsys/gsys_LocalShadowDraw.cpp	5	0	0
 libs/src/gsys/gsys_LocalShadowLightCreate.cpp	0	2	0
 libs/src/gsys/gsys_LocalShadowMap.cpp	6	1	0
-libs/src/gsys/gsys_LocalShadowPass.cpp	1	0	0
 libs/src/gsys/gsys_LocalShadowResolve.cpp	6	3	13
 libs/src/gsys/gsys_MapFrame.cpp	0	1	6
 libs/src/gsys/gsys_MaterialBind.cpp	1	2	0
@@ -512,14 +510,10 @@ libs/src/host/host_Memory.windows.cpp	0	8	0
 libs/src/host/host_Module.linux.cpp	0	2	0
 libs/src/host/host_Module.windows.cpp	0	2	0
 libs/src/host/host_OsApi.cpp	0	9	0
-libs/src/host/host_PageWatch.h	0	1	0
-libs/src/host/host_PageWatch.linux.cpp	0	8	0
-libs/src/host/host_PageWatch.windows.cpp	0	4	0
 libs/src/host/host_SignalStack.h	0	1	0
 libs/src/host/host_Thread.cpp	0	2	0
 libs/src/host/host_Thread.linux.cpp	0	4	0
 libs/src/host/host_Thread.windows.cpp	0	4	0
-libs/src/host/host_WatchCallbacks.h	0	1	0
 libs/src/host/media/host_Gamepads.cpp	1	0	0
 libs/src/host/media/host_Sound.cpp	0	2	0
 libs/src/mem/mem_StandardAllocator.cpp	0	2	0

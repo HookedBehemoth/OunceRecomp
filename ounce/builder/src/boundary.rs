@@ -1502,6 +1502,11 @@ fn entry_args(e: &serde_json::Value, want: &Path) -> Vec<String> {
                 let p = it.next().unwrap_or_default();
                 out.extend([a.clone(), abs(&p)]);
             }
+            // (a file of the build's, or a header on the search path)
+            "-include" => {
+                let p = it.next().unwrap_or_default();
+                out.extend([a.clone(), if dir.join(&p).is_file() { abs(&p) } else { p }]);
+            }
             a if a.starts_with("-fdiagnostics-color") => {}
             a if a.starts_with("-I") => out.push(format!("-I{}", abs(&a[2..]))),
             a if a.starts_with("-isystem") => out.push(format!("-isystem{}", abs(&a["-isystem".len()..]))),
@@ -1523,12 +1528,10 @@ pub fn virtual_calls(compdb: &Path, root: &Path, folders: &[&str], resource_dir:
     let v: serde_json::Value = serde_json::from_str(&text).map_err(|e| format!("{}: {e}", compdb.display()))?;
     let root = root.canonicalize().map_err(|e| format!("{}: {e}", root.display()))?;
     let dirs: Vec<PathBuf> = folders.iter().map(|f| root.join(f)).collect();
-    // (the renderer makes and calls no object of the game's)
-    let renderer = root.join("libs/src/vk");
     let mut units: Vec<(PathBuf, Vec<String>)> = Vec::new();
     for e in v.as_array().into_iter().flatten() {
         let Ok(f) = entry_file(e).canonicalize() else { continue };
-        if f.extension().is_none_or(|x| x != "cpp") || !dirs.iter().any(|d| f.starts_with(d)) || f.starts_with(&renderer) || units.iter().any(|u| u.0 == f) {
+        if f.extension().is_none_or(|x| x != "cpp") || !dirs.iter().any(|d| f.starts_with(d)) || units.iter().any(|u| u.0 == f) {
             continue;
         }
         let args = entry_args(e, &f);

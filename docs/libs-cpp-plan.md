@@ -81,7 +81,7 @@ All of them, with their addresses: the `guest_call` rows of `work/oot/boundary.t
 | Area | Calls | In a frame (how often: kokiri; hyrule_field) | Seldom or loading | Not seen there | Instructions | What stands in the way |
 |---|---|---|---|---|---|---|
 | The actors' step | 12 | 7 | 1 | 4 | 5,019 | `game::CalcActorPost` (3,051 instructions) is the actor's own step: nothing. The part lists, the components, the bodies' velocities and the shadow's ray casts reach the physics and the sound, which libs does not hold |
-| The placements' models | 7 | 2 | 5 | 0 | 1,833 | The queue and the effect links need the resources |
+| The placements' models | 6 | 1 | 5 | 0 | 1,833 | The queue and the effect links need the resources |
 | The frame's passes | 58 | 0 (0; 0) | 10 | 48 | 5,870 | Nothing for those that draw. The emission's ray cast rests on the physics' queries |
 | The pipeline's making | 44 | 1 (1; 9) | 30 | 13 | 6,197 | Nothing: they allocate, which libs can (below) |
 | The frame loop and the system | 21 | 6 (6; 6) | 12 | 3 | 1,813 | `agl::HandleAppMessages` and the task manager start the game's own tasks |
@@ -94,7 +94,7 @@ All of them, with their addresses: the `guest_call` rows of `work/oot/boundary.t
 | The C++ library | 7 | 1 (5; 47) | 4 | 2 | 241 | The statics' guards and the atomics' waits are shared with the game's code |
 | The SDK | 11 | 0 (0; 0) | 9 | 2 | 44 | They are the SDK's entry points, not the game's functions |
 | The options' menu | 1 | 0 (0; 0) | 0 | 1 | 28 | The game's layout objects |
-| **All** | **244** | **23** | **123** | **98** | | |
+| **All** | **243** | **22** | **123** | **98** | | |
 
 Those of a frame, the most frequent first:
 
@@ -106,6 +106,24 @@ Those of a frame, the most frequent first:
 - The C++ library: `engine::AtomicNotifyAll`.
 
 The run's log counts them (`frame spine: call back`, `libs/src/guest/guest_CallCounts.cpp`).
+
+### Whole functions that are written but not connected
+
+The game runs its own; libs' waits for the functions it calls. In the order they are finished, the smallest gap first. Each
+also has C++ virtual calls on objects of the game to convert (`ounce lint` counts them).
+
+| Function | Address | Instructions | Missing | Of these |
+|---|---|---|---|---|
+| `gsys::WorldEnv::Update` | `803ce120` | 4,120 | 9 | the value sources (`CreateEnvValueSource`, `UpdateEnvValueSources`), `DemoPaletteSource::Load`, the default parameters |
+| `gsys::RenderPipelineManager::BuildDrawQueues` | `800738e0` | 1,169 | 11 | `EnvObject`'s update and views, the frame job's listeners |
+| `gsys::ApplySceneRenderingMode` | `80ea2840` | 237 | 11 | `RmParamSet`, `RmShadowBoxList`, the stage's parameters |
+| `gsys::RenderPipeline::RunViewPhases` | `800766e0` | 281 | 16 | the view's update (`UpdateViewFlags`, `UpdateViewSlot`), `SunShadowModule::UpdateViewShadow`, the view items |
+| `gsys::SunShadowModule::Init` | `809ccbc0` | 534 | 18 | the parts it makes (`ShadowMask`, `ScreenSpaceOcclusion`, the cascades), with the game's vtables |
+| `gsys::WorldEnv::Apply` | `803da7d0` | 5,272 | 19 | the sky's model parts, the scene's exposure and ambient, `DofSettings` |
+| `gsys::BakeStream::Update` | `8083fba0` | 1,771 | 24 | the bake files' queue, `ProbeStreamState`, `ProbeManager::LoadScene` |
+| `gsys::UpdateSceneEnv` | `80494700` | 5,131 | 28 | `LocalShadowManager::Update`, the water, the fluid and the volume fog, the cube views |
+| `gsys::RunSceneFrameJob` | `831f25a0` | 386 | 32 | the actors' attachments, the cube units, the physics' shapes |
+| `gsys::RenderPipelineManager::RunCalcJobs` | `800998a0` | 1,969 | 72 | the models' cull and calculation (`ModelUnit`), the animations, the pipeline's effects |
 
 ### The heaps
 

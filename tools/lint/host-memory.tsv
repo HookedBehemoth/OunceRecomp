@@ -1,0 +1,12 @@
+# function	what of libs' own it makes or ends with the host's new and delete, which the game never frees (ounce/builder/src/lint/host_memory.rs)
+nn::vfx::Resource::ContainerSlot	libs' own: a resource's container, made and ended with it
+nn::vfx::System::Finalize	libs' own: the wrappers of the game's heaps
+nn::vfx::System::InitializeOverEngineHeaps	libs' own: the wrappers of the game's heaps
+tera::(anonymous namespace)::CreateNeighbourGrid	libs' own: the ground selection's work
+tera::(anonymous namespace)::DestroyNeighbourGrid	libs' own: the ground selection's work
+tera::(anonymous namespace)::ListCreate	libs' own: the ground selection's work
+tera::(anonymous namespace)::ListDestroy	libs' own: the ground selection's work
+tera::GroundWorkCreate	libs' own: the ground selection's work
+tera::GroundWorkDestroy	libs' own: the ground selection's work
+ui2d::GlyphTexture::BeginPlots	libs' own: the glyphs' texels until their upload
+ui2d::GlyphTexture::End	libs' own: the glyphs' texels until their upload

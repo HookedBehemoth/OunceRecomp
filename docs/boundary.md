@@ -67,6 +67,13 @@ context belongs: a crash, or worse, only when it runs. `ounce lint` finds those 
 class whose objects libs alone makes where the scan does not see it goes in `tools/lint/host-virtuals.tsv` with why;
 `tools/lint/game-virtuals-todo.tsv` may only fall.
 
+From the same scan `ounce lint` also finds:
+
+- **a function of libs that nothing in the executable reaches** (`unreached.rs`): connect it, or delete it. One that waits is a
+  row of `tools/lint/unreached.tsv` with why;
+- **the host's `new`, `delete` or `malloc` in a folder of the game's objects** (`host_memory.rs`): take the game's heap
+  (`sead/sead_Heap.h`). Memory that is libs' own from its making to its end is a row of `tools/lint/host-memory.tsv`.
+
 ### Banned
 
 `CallVirtual<`, `CallCode<`, `GetVirtual(` and `RunCode(` (outside `guest_BoundaryCode.h`) are errors of `ounce lint`: declare a
