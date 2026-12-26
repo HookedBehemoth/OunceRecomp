@@ -15,10 +15,12 @@ profiles, backtraces and debuggers show it. A label costs no rebuild. Add one wh
 
 - A label is our description, not the game's or the SDK's name, and never C++ mangling. Use lower case, digits and
   underscores, with a subsystem prefix first; the file's header lists the prefixes. Each label is unique.
-- A label says what the note says and no more. When a role is all you know, say the role (`report_reader_b`,
+- A label says what is known and no more. When a role is all you know, say the role (`report_reader_b`,
   `_caller`). Mark a doubt, or notes that disagree, with `# ?`.
 - The address must be a function's entry in this lift. A mid-function site names the function that contains it, with
   the site in the note.
-- End each entry with `# <file>[ section]: what`, naming the place that documents it.
+- A note is optional and a few words: what the label cannot say (arguments, a side effect, "never runs"). No file, no
+  offsets, no name of ours. Porting a function ends its note.
+- A label that turns out wrong is renamed at once, in the code that uses it too.
 
 Check the list with `python -I tools/re/labels.py --game games/oot check`.
