@@ -73,7 +73,7 @@ code and libs' ports within one run ([below](#game-code-and-ports-in-one-run)).
 `ounce check oot [--scenes S] [--ref <commit>]` freezes the world early (the scenario's `freeze early`, `debug.seed`,
 `debug.rand=actor`), captures 4 frames and compares them with the stored capture of a reference build, by default the
 branch's merge base with renderer-rewrite. The reference is built once in the main checkout's `work/statecmp/<commit>/` and
-kept for every worktree.
+kept for every worktree. It is built and linked with the calling worktree's `ounce`, so the check does not test the lifter or the builder.
 
 Each difference gets a verdict: `known <name>` (`KNOWN` in `ounce/builder/src/check.rs`, today none) or
 `NEW`, with the command, the issuer and the block's offsets. The report is `work/oot/check/check.txt`; it ends with

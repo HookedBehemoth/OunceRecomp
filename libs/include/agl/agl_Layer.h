@@ -531,7 +531,7 @@ enum class Layer3DFlag : u8 {
     None = 0,
     LowestPriority = 1u << 0,   // the view sorts below every priority (a model scene's layer; the env's walks stop at it)
     OptionalStep2 = 1u << 1,    // step 2 is left out of the recording while the pipeline has not asked for it
-    Suspended = 1u << 3,        // (layer_suspend_apply) only step 2 is drawn; the view's frame work (clusters, foliage
+    Suspended = 1u << 3,        // (gsys::SceneLayers::ApplyRequests) only step 2 is drawn; the view's frame work (clusters, foliage
                                 // compute, the sun shadow's resizing) is not done
     Unk4 = 1u << 4,             // into the view record's Flag_Unk3
 };

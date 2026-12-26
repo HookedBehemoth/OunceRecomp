@@ -628,7 +628,7 @@
 80366e00 gsys::EnvLightScene::Gather
 80369d90 gsys::WriteInstanceWorldMatrix
 8036c550 actor_judge_point_get  # false on NaN
-8036c5c0 actor_preactor_traverse_update  # updates the point's cells and moves
+8036c5c0 game::PlacementGrid::Update
 8036cb20 actor_grid_slots_gather
 8036d850 actor_point_distance_test  # distance <= radius, by the DisplayRadius distance type
 8036d9b0 actor_display_radius_scale  # by the slot's scale and ApplyScaleType
@@ -693,7 +693,7 @@
 803f2d60 model_group_walk_list_add  # once per group, when it has units and is visible
 804029e0 game_data_expression_evaluate
 80424760 gamedata_struct_get_enum_b  # (mgr, &out hash, &handle, member hash) refuses member 0
-80425950 ubo_shadow_cascade_write  # the camera block's sun shadow members
+80425950 gsys::SunShadowModule::WriteViewBlock
 80426710 ubo_projection_tex_write  # the camera block's two projection matrices
 8042cd20 agl::DisplayFrame::EndWaitAndGate
 80430d00 gsys::BakeFileList::IsBindOutdated
@@ -887,6 +887,10 @@
 80522910 agl::AllocGPUMemBlockOfKind
 805229c0 actor_model_param_fade_frames
 80523890 draw_instance_k34  # instanced draw of the shape's list 34
+80523cc0 tera::StreamManager::PostDelayedLoads
+80524130 tera::System::Step  # virtual
+805242e0 tera::GraphicsConfig::CalcShownScenes
+80524580 tera::StreamManager::UpdateCompaction
 80524c50 sead::FileDeviceMgr::GetPathWithoutDrive
 80527e70 frame_submit_delegate_invoke  # never runs
 80527e90 submit_waiting_and_handle  # never runs; the waiting lists, then the frame's
@@ -894,8 +898,9 @@
 805283d0 gsys::SunShadowModule::UpdateFrame
 80528860 proj_shadow_bias_animate  # scroll, rotation and swing, then proj_shadow_bias_rows
 80528a00 proj_shadow_bias_rows  # from BiasScale / BiasTrans / BiasRotate and the animation
-80528c10 system_task_frame_step_set  # gsys SystemTask's frame step, for job_scheduler; virtual
-80528d80 layer_suspend_apply
+80528bd0 gsys::TellConsoleMode
+80528c10 gsys::RmRoot::Step  # virtual
+80528d80 gsys::SceneLayers::ApplyRequests
 805378b0 thread_play_reporter_calc
 80547f20 agl::DisplayFrame::Present
 80547fc0 agl::BlitWindow::RecreateIfDirty
@@ -1116,6 +1121,7 @@
 80711570 probe_resident_load  # "resident.bkprcb": every cell's block at a coarse level
 80711820 gsys::LightProbeStorage::WriteCell
 80711ce0 slot_presence_notify  # marks the slot present for listeners and groups
+80715150 game::PreActorRenderer::GetTypesState
 80715430 game::PreActorRenderInfo::IsLoadFinished  # its model and dependencies are read, or failed
 80715ae0 phys_phive_static_compound
 80717dd0 engine::res::Handle::IsFailed
@@ -1818,6 +1824,7 @@
 80dd77e0 vfx_default_textures_bind
 80dd8180 star_field_storage_block_create  # (, info, block) count x 0x20 bytes
 80dd8280 agl::NewTextureBlock
+80dd8b90 gsys::SceneLayers::AttachPipeline
 80dd9020 ubo_env_user_data_set  # (pipeline, index, data, size)
 80dd9060 ubo_env_user_data_set_all  # every pipeline
 80dd9190 scene_render_objects_create_listener  # the game's or the UI's, by its kind; also the clock periods
@@ -3346,6 +3353,7 @@
 83ac8550 tera::StreamManager::DestroyTexture
 83ac87d0 tera_stream_free  # (manager, address) 0 when no heap holds it
 83ac90d0 draw_delegate_gate_slot30  # only for some views and flags
+83ac9e70 tera::System::UnloadAll
 83ac9fd0 tera_system_has_file
 83acb680 agl::record::EnablePrimitiveRestart
 83acb6a0 agl::record::DisablePrimitiveRestart

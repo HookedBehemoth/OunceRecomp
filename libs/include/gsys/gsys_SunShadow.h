@@ -838,7 +838,9 @@ struct DepthShadowParam {
     f32 offsetFar0 = 0.0f;                         // +0x1e78
     u8 reserved1E7C[0xbc] = {};                    // +0x1e7c
     s32 projectionShadowNum = 0;                   // +0x1f38
-    u8 reserved1F3C[0x3c] = {};                    // +0x1f3c
+    u8 reserved1F3C[0x1c] = {};                    // +0x1f3c
+    u8 projectionViewCoordinate = 0;               // +0x1f58: 1: the projection shadows' matrices times the inverse view
+    u8 reserved1F59[0x1f] = {};                    // +0x1f59
     u8 ssaoIsDepthFull = 0;                        // +0x1f78: 0: the occlusion is made from the reduced depth
     u8 reserved1F79[0x1f] = {};                    // +0x1f79
     u8 shadowPrePassUseRawDepth = 0;               // +0x1f98: bit 0: never the linear depth
@@ -1110,7 +1112,8 @@ struct ProjectionShadow : agl::utl::IParameterIO {
     nn::util::Float4 uvRows[3] = {};                       // +0x548: worldToTexture's rows x, y, w
     nn::util::MatrixRowMajor4x4f worldToTexture = {};      // +0x578: the bias matrix by the projector's
     nn::util::Float3 direction = {};                       // +0x5b8: the projector's, unit length
-    u8 reserved5C4[8] = {};
+    f32 weight = 0.0f;                                     // +0x5c4: times the density
+    u8 reserved5C8[4] = {};
     f32 animationRate = 0.0f;                              // +0x5cc
     u8 enabled = 0;                                        // +0x5d0: it has a projector and a texture
     u8 animated = 0;                                       // +0x5d1
@@ -1145,6 +1148,30 @@ static_assert(NN_OFFSETOF(ProjectionShadow, animated) == 0x5d1);
 /// The view block's members of the projection shadows
 constexpr s32 ViewBlockProjectionTextureMember = 5;   // two 3x4 matrices: world to texture
 constexpr s32 ViewBlockProjectionWeightMember = 6;    // a vec4: the two shadows' weights
+constexpr s32 ViewBlockCascadeMatrixMember = 7;       // four 4x4 matrices: world (or view) to the cascades' maps
+constexpr s32 ViewBlockCascadeSplitMember = 8;        // a vec4: where the cascades start
+constexpr s32 ViewBlockCascadeOffsetMember = 9;       // a vec2: a texel's part
+constexpr s32 ViewBlockStaticShadowMember = 10;       // a vec2: the exponent, the bias
+constexpr s32 ViewBlockStaticMatrixMember = 11;       // a 4x4 matrix
+constexpr s32 ViewBlockMaskedMatrixMember = 17;       // 4x4 matrices, by texture slot
+constexpr s32 ViewBlockShadowMember = 25;             // SunShadowViewValues
+
+/// All of it but the projection shadows again, in one member
+struct SunShadowViewValues {
+    static constexpr s32 CascadeCount = 4;
+    static constexpr s32 MaskedCount = 13;
+
+    nn::util::MatrixRowMajor4x4f cascades[CascadeCount] = {};   // +0x000
+    nn::util::Float4 mapSize = {};                              // +0x100: width, height and their inverses
+    f32 splits[CascadeCount] = {};                              // +0x110
+    f32 texelOffset[2] = {};                                    // +0x120
+    f32 staticValues[2] = {};                                   // +0x128: the exponent, the bias
+    nn::util::MatrixRowMajor4x4f staticMatrix = {};             // +0x130
+    nn::util::MatrixRowMajor4x4f masked[MaskedCount] = {};      // +0x170
+};
+static_assert(NN_OFFSETOF(SunShadowViewValues, splits) == 0x110);
+static_assert(NN_OFFSETOF(SunShadowViewValues, staticMatrix) == 0x130);
+static_assert(sizeof(SunShadowViewValues) == 0x4b0);
 
 /// Writes the two projection shadows' matrices and weights into a view's block.
 void WriteViewProjectionTextures(const agl::UniformBlock& block, const nn::util::MatrixRowMajor4x3f& texture0,
@@ -1481,6 +1508,9 @@ struct SunShadowModule {
     /// target, the override, the light's fit state and direction, the splits, the LiSPSM offsets, the cascades' set
     /// up (SunShadow::SetupCascades), the clip planes and the refits.
     void UpdateSunShadow(const RmViewRecord& element);
+    /// The shadows' values into the block of the view's first camera (the work item's RunView): the static depth shadow's, the masked
+    /// lights', the cascades' and the projection shadows'. What no shadow gives is 0 (the game leaves bytes of its stack there)
+    GUEST_REPLACE() void WriteViewBlock(RmViewRecord& view);
     /// The sun shadow pass of a view (the module's per-view pass): with maskedLight the other shadow entries
     /// drawn into the view first (each at a map size from the view's rectangle, its cascades and its depth map bound
     /// into the table at slot 0x1e + its slot); then, when the parameters and viewEnable have the sun shadow on, the

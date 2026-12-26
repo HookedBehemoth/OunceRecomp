@@ -29,6 +29,8 @@ struct SetupAllocContext;
 
 /// The world's unit scale (1, the system task's +0x610 at its prepare): sizes in the world are multiplied by it
 extern f32 s_UnitScale;
+/// The frame's time in 60 Hz frames (RmRoot::Step)
+extern f32 s_FrameTime60;
 
 /// The system's settings (0x518 bytes, the system task's +0xd0; what the "Perf" item reads of it: GpuTimesItemOwner's)
 /// The system settings' flags (+0x8)
@@ -203,7 +205,9 @@ struct GUEST_CLASS(vt_gsys_system_task) SystemTask : sead::TaskBase {
     DisplayConfig displayConfig;        // +0x708
     u8 reserveda18[0xa48 - 0xa18];
     SystemTaskHold heldBy;              // +0xa48: as the game's module says each frame
-    u8 reserveda4c[0xa70 - 0xa4c];
+    u8 reserveda4c[0xa68 - 0xa4c];
+    f32 step;                           // +0xa68: the frame's, for the scene's clocks (RmRoot::Step)
+    u8 reserveda6c[4];
     void* pArenaMemory;                 // +0xa70: the arenas' memory (0x40 aligned)
     u8 reservedA78[0xaa8 - 0xa78];
     u8 secondDisplayBuffer;             // +0xaa8: the layer renderer's second display's frame buffer (an object; its size
@@ -215,6 +219,7 @@ struct GUEST_CLASS(vt_gsys_system_task) SystemTask : sead::TaskBase {
 };
 static_assert(NN_OFFSETOF(SystemTask, primaryHeap) == 0xa4);
 static_assert(NN_OFFSETOF(SystemTask, heldBy) == 0xa48);
+static_assert(NN_OFFSETOF(SystemTask, step) == 0xa68);
 static_assert(NN_OFFSETOF(SystemTask, pSettings) == 0xd0);
 static_assert(NN_OFFSETOF(SystemTask, pSetupHeap) == 0x590);
 static_assert(NN_OFFSETOF(SystemTask, workHeapSize) == 0x5a8);

@@ -17,6 +17,8 @@ MatrixColumnMajor4x4f MatrixMultiply(const MatrixColumnMajor4x4f& a, const Matri
 
 void MatrixLookAtRightHanded(MatrixRowMajor4x3f* pOutValue, const Float3& eye, const Float3& at, const Float3& up);
 void MatrixLookAtRightHanded(MatrixRowMajor4x3f* pOutValue, const Double3& eye, const Double3& at, const Float3& up);
+/// The same by the unit vector from the target to the eye
+void MatrixLookAlongRightHanded(MatrixRowMajor4x3f* pOutValue, const Double3& eye, const Float3& back, const Float3& up);
 
 // ---- Products and vector transforms (identity, conversions and transposes are the matrix types' members) --------------------------------------------------------------------
 // The 4x3 matrices are affine: rows (row major) or columns (column major) 0..2 of the linear part, the translation in

@@ -11,6 +11,7 @@
 #include "gsys/gsys_FluidArea.h"
 #include "gsys/gsys_FluidPushQueue.h"
 #include "gsys/gsys_FogRecord.h"
+#include "gsys/gsys_GameState.h"
 #include "agl/agl_Layer.h"
 #include "gsys/gsys_Occluder.h"
 #include "gsys/gsys_ModelViews.h"
@@ -50,6 +51,7 @@ namespace sead {
 class Camera;
 class LookAtCamera;
 class PerspectiveProjection;
+class Thread;
 }  // namespace sead
 
 namespace agl {
@@ -1775,13 +1777,71 @@ static_assert(NN_OFFSETOF(RmModelScene, pRecords3280) == 0x3280);
 static_assert(NN_OFFSETOF(RmModelScene, objects) == 0x3310);
 static_assert(NN_OFFSETOF(RmModelScene, deltaTime) == 0x3b40);
 
-struct RmRoot {
-    u8 reserved00[0x50] = {};
-    s32 pipelineCount = 0;                       // +0x50: the records at ppMainScene (0x60 bytes each)
-    u8 reserved54[4] = {};
-    RmModelScene* const* ppMainScene = nullptr;  // +0x58
+/// The 3D layers, by the names a pipeline's record asks for (RmRoot +0x38)
+struct PipelineOwner;   // (its +0x68 is an index; meaning of the object unknown)
+struct SceneLayers {
+    /// The layers of that name get the pipeline
+    GUEST_CALL() void AttachPipeline(RmModelScene* pPipeline, u32 layerName);
+    /// The layers turned on, off or suspended as was asked since the last time
+    GUEST_CALL() void ApplyRequests();
 };
+
+/// The game's scenes' pipelines and their layers (a singleton)
+struct RmRoot {
+    enum class RecordFlag : u32 {
+        AsksForLayer = 1u << 0,
+        HasLayer = 1u << 1,
+    };
+    struct Record {
+        RmModelScene* pPipeline = nullptr;       // +0x00
+        const PipelineOwner* pOwner = nullptr;   // +0x08
+        u8 reserved10[0x30] = {};
+        u32 layerName = 0;                       // +0x40: a hash
+        u8 reserved44[0x18] = {};
+        RecordFlag flags{};                      // +0x5c
+    };
+    /// What a frame tells the engine's systems
+    struct StepArg {
+        u8 reserved0[4] = {};
+        f32 step = 0.0f;                         // +0x4: 1 in a 60 Hz frame
+    };
+
+    u8 reserved00[0x38] = {};
+    SceneLayers* pLayers = nullptr;              // +0x38
+    u8 reserved40[0x10] = {};
+    s32 pipelineCount = 0;                       // +0x50: the records at ppMainScene
+    u8 reserved54[4] = {};
+    RmModelScene* const* ppMainScene = nullptr;  // +0x58: the first record's (Record)
+    u8 reserved60[0x2d0 - 0x60] = {};
+    sead::Thread* pThread = nullptr;             // +0x2d0
+    u8 reserved2d8[0x10] = {};
+    u32 handledCount = 0;                        // +0x2e8: the thread is woken while this is not askedCount
+    u8 reserved2ec[4] = {};
+    u32 askedCount = 0;                          // +0x2f0
+    u8 reserved2f4[0x10] = {};
+    ConsoleKind consoleMode{};                   // +0x304
+    u32 modeValues[2] = {};                      // +0x308: by the mode
+
+    sead::Buffer<Record> GetRecords() const { return {pipelineCount, 0, reinterpret_cast<Record*>(const_cast<RmModelScene**>(ppMainScene))}; }
+
+    /// Each frame: the step of the scene's clocks (the model scene's, the environment's wind, fog and caustics; none in a world that
+    /// stands still: DEVIATION(world-freeze)), the console's mode told to the pipelines when it changed, and the layers
+    GUEST_REPLACE() void Step(const StepArg& arg);
+};
+NN_UTIL_ENUM_FLAGS(RmRoot::RecordFlag)
+static_assert(sizeof(RmRoot::Record) == 0x60);
+static_assert(NN_OFFSETOF(RmRoot::Record, layerName) == 0x40);
+static_assert(NN_OFFSETOF(RmRoot::Record, flags) == 0x5c);
+static_assert(NN_OFFSETOF(RmRoot, pLayers) == 0x38);
 static_assert(NN_OFFSETOF(RmRoot, ppMainScene) == 0x58);
+static_assert(NN_OFFSETOF(RmRoot, pThread) == 0x2d0);
+static_assert(NN_OFFSETOF(RmRoot, handledCount) == 0x2e8);
+static_assert(NN_OFFSETOF(RmRoot, askedCount) == 0x2f0);
+static_assert(NN_OFFSETOF(RmRoot, consoleMode) == 0x304);
+static_assert(sizeof(RmRoot) == 0x310);
+
+/// A pipeline's listeners told of the console's mode and the root's value for it
+GUEST_CALL() void TellConsoleMode(const PipelineOwner* pOwner, RmModelScene* pPipeline, const u32* pValue, ConsoleKind mode);
 
 struct RmGsys {
     u8 reserved00[0x30c] = {};

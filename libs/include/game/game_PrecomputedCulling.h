@@ -190,19 +190,7 @@ static_assert(sizeof(PrecomputedCullingCandidate) == 0x10);
 
 struct PrecomputedCulling;
 
-/// The placements' grid, its word the culling writes
-struct PlacementGrid {
-    /// What is asked of the grid (set atomically)
-    enum Request : u32 {
-        Request_UpdateDisplay = 1u << 11,
-    };
-
-    u8 reserved00[0xfc] = {};
-    u32 requests = 0;   // +0xfc: Request
-
-    void RequestDisplayUpdate() { nn::os::AtomicRef<u32>(requests).fetch_or(Request_UpdateDisplay); }
-};
-static_assert(NN_OFFSETOF(PlacementGrid, requests) == 0xfc);
+struct PlacementGrid;   // game_PlacementGrid.h
 
 /// The stage's box file
 struct PrecomputedCullingBoxFile {

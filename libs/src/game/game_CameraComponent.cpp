@@ -15,6 +15,7 @@
 #include "nn/os/os_Mutex.h"
 #include "nn/util/util_Arithmetic.h"
 #include "nn/util/util_Math.h"
+#include "nn/util/util_Matrix.h"
 #include "ounce/ounce_Picture.h"
 #include "ounce/ounce_WorldFreeze.h"
 #include "sead/sead_Camera.h"
@@ -59,23 +60,11 @@ Float3 Normalize(Float3 v) {
     return {inverse * v.x, inverse * v.y, inverse * v.z};
 }
 
-Float3 Cross(const Float3& a, const Float3& b) {
-    return {fma(a.y, b.z, -(a.z * b.y)), fma(a.z, b.x, -(a.x * b.z)), fma(a.x, b.y, -(a.y * b.x))};
-}
-
-/// The view, kept when the eye is the target. Each product but the first is rounded with its sum, as the game inlines it: a view of other
-/// roundings moves every vertex of the picture
+/// The view, kept when the eye is the target. The game inlines it here with the back vector's length summed from z, where its look-at
+/// function sums from x: a view of other roundings moves every vertex of the picture
 void LookAt(MatrixRowMajor4x3f* pView, const Double3& eye, const Double3& at, const Float3& up) {
     if (eye.x == at.x && eye.y == at.y && eye.z == at.z) return;
-    const Float3 z = Normalize(ToFloat({eye.x - at.x, eye.y - at.y, eye.z - at.z}));
-    const Float3 side = Cross(up, z);
-    const Float3 reversed = Normalize({side.z, side.y, side.x});   // (its length is summed from x)
-    const Float3 x = {reversed.z, reversed.y, reversed.x};
-    const Float3 y = Cross(z, x);
-    const f64 right = fma(eye.x, f64{x.x}, fma(eye.y, f64{x.y}, eye.z * f64{x.z}));
-    const f64 top = fma(eye.z, f64{y.z}, fma(eye.y, f64{y.y}, eye.x * f64{y.x}));
-    const f64 back = fma(eye.x, f64{z.x}, fma(eye.y, f64{z.y}, eye.z * f64{z.z}));
-    *pView = {{{x.x, x.y, x.z, -static_cast<f32>(right)}, {y.x, y.y, y.z, -static_cast<f32>(top)}, {z.x, z.y, z.z, -static_cast<f32>(back)}}};
+    nn::util::MatrixLookAlongRightHanded(pView, eye, Normalize(ToFloat({eye.x - at.x, eye.y - at.y, eye.z - at.z})), up);
 }
 
 void UpdateMatrix(sead::LookAtCameraRoot& camera) {

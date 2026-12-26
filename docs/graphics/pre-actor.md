@@ -7,7 +7,7 @@ code around them that is not. G is the placement grid object `[0x84eb1930]`, J t
 
 ## When the display set updates
 
-Not every frame. `actor_preactor_traverse_update` 0x8036c5c0 marks a change when a reference point enters another grid cell,
+Not every frame. `game::PlacementGrid::Update` marks a change when a reference point enters another grid cell,
 or moves more than G+0xc8 from its snapshot. Changes during the cool-down (G+0xd8, set to 6.0) are ignored; without one the
 timer G+0xd0 forces an update after G+0xd4. It then sends 'trav' to `actor_preactor_job` 0x80b1a950, which runs the display
 update, but not while a type's model is loading (`actor_preactor_types_pending`). 'uprd' runs `PreActorRenderer`. So with the

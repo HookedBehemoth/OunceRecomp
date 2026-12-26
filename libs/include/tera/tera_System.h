@@ -596,6 +596,10 @@ struct StreamManager {
     /// Made ready: its heap, the memory files are unpacked in, the jobs and names, its thread, the
     /// present textures' queue, the owners' map and the compactions' movers and work areas
     GUEST_REPLACE() void Initialize(const StreamManagerArg& arg);
+    /// The loads that were put off posted again; whether there were any
+    GUEST_CALL() bool PostDelayedLoads();
+    /// The heaps' compaction asked for, and its textures given back when it is done; whether there is room again
+    GUEST_CALL() bool UpdateCompaction();
 
     sead::Heap* heap;                        // +0x00
     u64 reserved_08;
@@ -806,13 +810,40 @@ enum class SystemFlag : u32 {
     None = 0,
     Polishing = 1u << 0,   // the terrain is being edited (a normal map that is not compressed keeps its first level only)
     KeepBlank = 1u << 1,   // textures whose file is bad are kept, with zeros
-    Unk2 = 1u << 2,
+    Runs = 1u << 2,
+    TimeStands = 1u << 4,      // System::time does not run
     Unk5 = 1u << 5,
+    LayersDrawn = 1u << 10,    // the layer renderer's Draw
+    CountsFrames = 1u << 15,   // System::cascade_time counts the frames
     Draw = 3u << 2,   // both bits: the patches are selected
     UpdateViews = 3u << 5,   // both bits: the views are updated every frame
-    FilesRenamed = 1u << 28,   // a scene's descriptors name other files
+    FilesRenamed = 1u << 28,   // a scene's descriptors name other files: all that is loaded goes at the next step
 };
 NN_UTIL_ENUM_FLAGS(SystemFlag)
+
+/// Two buffers in GPU memory that are given back some frames after they were last needed (System +0x918; what they hold is unknown: the
+/// game asks for them nowhere)
+struct DelayedBuffers {
+    struct Buffer {
+        agl::GPUMemBlockBase block;     // +0x00
+        u64 fields40[5];                // +0x40
+        s32 item_count;                 // +0x68
+        void* items;                    // +0x70: on a heap
+        u64 fields78[2];                // +0x78
+        u8 reserved_88[0x2f0 - 0x88];
+
+        /// Its memory and its items given back
+        void Release();
+    };
+    Buffer buffers[2];                  // +0x000
+    u8 reserved_5e0[0x871 - 0x5e0];
+    u8 frames_left;                     // +0x871: 0: not asked for
+    u8 reserved_872[6];
+};
+static_assert(NN_OFFSETOF(DelayedBuffers::Buffer, item_count) == 0x68);
+static_assert(sizeof(DelayedBuffers::Buffer) == 0x2f0);
+static_assert(NN_OFFSETOF(DelayedBuffers, frames_left) == 0x871);
+static_assert(sizeof(DelayedBuffers) == 0x878);
 
 // The engine's graphics system (a singleton).
 struct System {
@@ -851,8 +882,9 @@ struct System {
     u8 scene_listener[0x8];         // +0x438: a SceneListener
     u8 unk_440[0x4d0 - 0x440];
     InlineString<char, 0x100> cache_root;  // +0x4d0: the folder of the cache
-    u8 unk_5e0[0x920 - 0x5e0];
-    f64 unk_920;                    // +0x920: the cascade blocks' time
+    u8 unk_5e0[0x918 - 0x5e0];
+    DelayedBuffers* delayed_buffers;   // +0x918
+    f64 cascade_time;                    // +0x920: the cascade blocks' time
     f64 time;                       // +0x928
     u8 unk_930[0xa40 - 0x930];
     const DrawOverride* draw_override;   // +0xa40
@@ -869,6 +901,11 @@ struct System {
     SceneListener& GetSceneListener() { return *reinterpret_cast<SceneListener*>(scene_listener); }
 
     bool IsTerrainDrawn() const;
+    /// Each frame: the time by the step (unless isStopped, or in a world that waits for its freeze: DEVIATION(world-freeze)), the
+    /// loads put off, the textures that go, and the shown scenes
+    GUEST_REPLACE() void Step(bool isStopped, f32 step);
+    /// Every scene's textures given back, for the files' new names
+    GUEST_CALL() void UnloadAll();
     /// The worker's targets end: the holder's target popped, the textures drawn into waited for, the stand-ins
     /// compressed into their textures and given back, the slots emptied
     GUEST_REPLACE() void EndTargets(agl::DrawHolder& holder);
@@ -897,6 +934,8 @@ static_assert(NN_OFFSETOF(System, material_default) == 0x94);
 static_assert(NN_OFFSETOF(System, draw_off) == 0x200);
 static_assert(NN_OFFSETOF(System, draw_override) == 0xa40);
 static_assert(NN_OFFSETOF(System, flags) == 0xaa8);
+static_assert(NN_OFFSETOF(System, delayed_buffers) == 0x918);
+static_assert(NN_OFFSETOF(System, time) == 0x928);
 static_assert(NN_OFFSETOF(System, scene_listener) == 0x438);
 
 }  // namespace tera

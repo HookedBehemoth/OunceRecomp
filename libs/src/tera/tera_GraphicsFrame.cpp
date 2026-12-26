@@ -89,8 +89,8 @@ void GraphicsConfig::WriteFrameBlocks(const CascadeSystem* pCascades, const gsys
         WriteRows(block, CascadeMember::MatrixC, values.matrix_c, 4);
         WriteRows(block, CascadeMember::MatrixD, values.matrix_d, 3);
         WriteFloat(block, CascadeMember::Unk7, values.unk_100);
-        WriteFloat(block, CascadeMember::Time, static_cast<f32>(system.unk_920));
-        WriteWord(block, CascadeMember::Seconds, static_cast<u32>(static_cast<s32>(system.unk_920)));
+        WriteFloat(block, CascadeMember::Time, static_cast<f32>(system.cascade_time));
+        WriteWord(block, CascadeMember::Seconds, static_cast<u32>(static_cast<s32>(system.cascade_time)));
     }
 
     WriteFrameBlock(system);

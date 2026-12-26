@@ -5,6 +5,7 @@
 #include "nn/os/os_Tick.h"
 #include "nn/util/util_Math.h"
 #include "nn/vfx/vfx_EmitterCalc.h"
+#include "ounce/ounce_WorldFreeze.h"
 
 namespace nn::vfx {
 namespace {
@@ -260,6 +261,7 @@ bool EmitterSet::TakePendingFinish(bool* pOutIsFinish) {
 }
 
 void System::CalcEmitterSet(f32 step, EmitterSet* pEmitterSet, u64 groupMask, s32 core) {
+    if (ounce::GetWorldFreeze().HoldsClocks()) step = 0.0f;   // DEVIATION(world-freeze)
     CoreCalcResult& result = m_pCoreCalcResults[core];
     result.pCurveFunctions = m_pCalcResource->pCurveFunctions;
 

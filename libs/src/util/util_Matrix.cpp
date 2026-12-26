@@ -225,12 +225,15 @@ Float3 NormalizeFused(Float3 v) {
 void MatrixLookAtRightHanded(MatrixRowMajor4x3f* pOutValue, const Double3& eye, const Double3& at, const Float3& up) {
     if (eye.x == at.x && eye.y == at.y && eye.z == at.z) return;
 
-    Float3 z = {
+    const Float3 back = {
         static_cast<f32>(eye.x - at.x),
         static_cast<f32>(eye.y - at.y),
         static_cast<f32>(eye.z - at.z),
     };
-    z = NormalizeFused(z);
+    MatrixLookAlongRightHanded(pOutValue, eye, NormalizeFused(back), up);
+}
+
+void MatrixLookAlongRightHanded(MatrixRowMajor4x3f* pOutValue, const Double3& eye, const Float3& z, const Float3& up) {
     const Float3 x = NormalizeFused(CrossFused(up, z));
     const Float3 y = CrossFused(z, x);
 

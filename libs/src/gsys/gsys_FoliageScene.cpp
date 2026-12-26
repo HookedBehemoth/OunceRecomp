@@ -10,6 +10,7 @@
 #include "nn/util/util_Math.h"
 #include "nn/util/util_Memory.h"
 #include "nn/util/util_MinMax.h"
+#include "ounce/ounce_WorldFreeze.h"
 
 namespace gsys {
 namespace {
@@ -207,6 +208,21 @@ void FoliageScene::BeginFrame(const FoliageSystem& system, sead::Random& random)
     if (gather.cutItemCounts[gather.cutItemBuffer < 2 ? gather.cutItemBuffer : 0u] != 0) pCutReceiver->hasCutItems = 1;
 }
 
+// Test-only, while the world is frozen (DEVIATION(world-freeze)): the plants sway by the count of frames, so each frozen frame counts from
+// the first one's
+static void HoldFrameCount(u32& count) {
+    static constinit bool s_IsHeld = false;
+    static constinit u32 s_Count = 0;
+    if (!ounce::GetWorldFreeze().IsFrozen()) {
+        s_IsHeld = false;
+    } else if (!s_IsHeld) {
+        s_Count = count;
+        s_IsHeld = true;
+    } else {
+        count = s_Count;
+    }
+}
+
 void FoliageCullContext::BeginFrame(const ModelView* pCullViews, s32 cullViewCount) {
     BeginFrame(*s_pFoliageSystem, *gsys::s_pFrameTimer, *engine::s_pRandom,
                pCullViews, cullViewCount);
@@ -224,6 +240,7 @@ void FoliageCullContext::BeginFrame(const FoliageSystem& system, const FrameTime
         flags = flags | FoliageCullFlag::OcclusionOffNow;
     }
     stepRate = timer.stepRatio;
+    HoldFrameCount(frameCount);
     frameCount++;
     if (frameCount == 0xffffffffu) frameCount = 0;
 

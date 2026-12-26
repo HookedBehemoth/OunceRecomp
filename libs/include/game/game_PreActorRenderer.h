@@ -231,6 +231,15 @@ public:
     /// list is taken, the other one filled from them. False when no list was filled (or there is no manager).
     GUEST_REPLACE() bool Update(const sead::Buffer<ActorSlot*>& frameSlots);
 
+    enum class TypesState : u32 {
+        Loaded = 0,
+        Locked = 1,
+        Loading = 2,
+        HasNew = 3,   // one was loaded that is not in the lists yet
+    };
+    /// The types' models
+    GUEST_CALL() TypesState GetTypesState();
+
     u8 reserved000[8] = {};
     nn::os::MutexType listMutex;               // +0x008: of the two list indices
     PreActorList lists[2];                     // +0x028

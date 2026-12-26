@@ -6,6 +6,7 @@
 #include <string_view>
 
 #include "game/game_ActorJudge.h"
+#include "game/game_PlacementGrid.h"
 #include "game/game_PrecomputedCulling.h"
 #include "gsys/gsys_Env.h"
 #include "nn/os/os_Atomic.h"

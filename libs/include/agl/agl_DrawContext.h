@@ -333,8 +333,8 @@ public:
     void WriteMember(s32 member, const nn::util::Float4& value) const {
         nn::util::CopyMemory(GetMemberData(member), &value, sizeof(value));
     }
-    void WriteMemberVectors(s32 member, const nn::util::Float4* pValues, s32 count) const {
-        u8* pData = GetMemberData(member);
+    void WriteMemberVectors(s32 member, const nn::util::Float4* pValues, s32 count, s32 first = 0) const {
+        u8* pData = GetMemberData(member) + static_cast<usize>(first) * GetMemberStride(member) * sizeof(u32);
         for (s32 i = 0; i < count; i++) {
             nn::util::CopyMemory(pData, &pValues[i], sizeof(nn::util::Float4));
             pData += GetMemberStride(member) * sizeof(u32);

@@ -1,5 +1,6 @@
 // The precomputed culling: the lists of hidden placements of the boxes the camera and the player are in
 #include "game/game_PrecomputedCulling.h"
+#include "game/game_PlacementGrid.h"
 #include "engine/engine_Calls.h"
 #include "game/game_SceneComponents.h"
 #include "nn/os/os_Atomic.h"

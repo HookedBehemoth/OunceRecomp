@@ -335,6 +335,8 @@ struct GraphicsConfig {
     /// +0x2a8). Nothing unless the cascades are the config's and the system draws
     GUEST_REPLACE() void WriteFrameBlocks(const CascadeSystem* pCascades,
                                                                    const gsys::ModelView* pViews, u32 viewCount);
+    /// Each frame: the scenes' nodes that changed since the last
+    GUEST_CALL() void CalcShownScenes();
 
 private:
     void WriteFrameBlock(const System& system);
