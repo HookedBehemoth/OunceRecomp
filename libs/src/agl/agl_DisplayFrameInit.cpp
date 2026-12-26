@@ -14,6 +14,7 @@
 #include "nn/vi/vi_Display.h"
 #include "nn/nv/nv_Graphics.h"
 #include "sead/sead_SafeString.h"
+#include "vk/vk_Device.h"
 
 // sead's GameFrameworkNx::initializeGraphicsSystem as the game has it (sead_framework_graphics_init)
 
@@ -24,6 +25,9 @@ namespace {
 constexpr s32 kAlignment = 8;
 /// NVN's device object, the game's room for it
 constexpr u64 kNvnDeviceSize = 0x3000;
+/// The NVN API version the game was made for: its major exactly, its minor at least
+constexpr s32 kApiMajorVersion = 0xe7;
+constexpr s32 kApiMinorVersion = 0x28;
 constexpr u32 kPrimaryQueueRingCount = 2;
 constexpr const char* kFrameworkName = "sead::GameFrameworkOunce";
 /// A frame's longest time at a present interval: the interval's 60ths of a second and a third of a millisecond
@@ -75,9 +79,16 @@ void DisplayFrame::InitializeGraphicsSystem(sead::Heap* pHeap, sead::Heap* pDevt
     displaySize[1] = static_cast<f32>(height);
 
     // NVN's device, the game's room for it: the renderer keeps nothing there, and has no debug layer whose flags the
-    // builder would take. (The game leaves here when a proc or the API's version is not NVN's 231.40; vk_Device.cpp answers it)
+    // builder would take. (The game also leaves when nvnDeviceInitialize fails: the renderer makes its own device before the
+    // game runs, and ends the run without one)
+    constexpr engine::GuestCode kNoCode{};
+    if (engine::GetNvnProc("nvnDeviceInitialize") == kNoCode || engine::GetNvnProc("nvnDeviceGetProcAddress") == kNoCode) return;
     nn::gfx::LoadGameProcs();
     auto* pNvnDevice = static_cast<NvnDeviceObject*>(detail::AllocHeapMemory(pHeap, kNvnDeviceSize, kAlignment));
+    if (vk::GetDeviceInteger(nn::gfx::DeviceInfo::ApiMajorVersion) != kApiMajorVersion ||
+        vk::GetDeviceInteger(nn::gfx::DeviceInfo::ApiMinorVersion) < kApiMinorVersion) {
+        return;
+    }
 
     // the graphics device over it
     GraphicsDeviceArg deviceArg;
