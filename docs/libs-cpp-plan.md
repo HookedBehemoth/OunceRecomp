@@ -83,14 +83,14 @@ All of them, with their addresses: the `guest_call` rows of `work/oot/boundary.t
 | Area | Calls | In a frame (how often: kokiri; hyrule_field) | Seldom or loading | Not seen there | Instructions | What stands in the way |
 |---|---|---|---|---|---|---|
 | The actors' step | 15 | 10 (287; 155) | 2 | 3 | 12,011 | `game::UpdateActorModelState` (6,482 instructions) writes models and materials: nothing. `game::CalcActorPost` (3,051) is the actor's own step. The part lists, the components and the bodies' velocities reach the physics, the sound and the game data, which libs does not hold |
-| The placements' models | 9 | 4 (24; 134) | 5 | 0 | 2,348 | The queue and the effect links need the memory and the resources |
+| The placements' models | 9 | 4 (24; 134) | 5 | 0 | 2,348 | The queue and the effect links need the resources |
 | The frame's passes | 60 | 0 (0; 0) | 10 | 50 | 5,923 | Nothing for those that draw. The emission's ray cast rests on the physics' queries |
-| The pipeline's making | 44 | 1 (1; 9) | 30 | 13 | 6,197 | The memory: nearly all of them allocate |
+| The pipeline's making | 44 | 1 (1; 9) | 30 | 13 | 6,197 | Nothing: they allocate, which libs can (below) |
 | The frame loop and the system | 21 | 6 (6; 6) | 12 | 3 | 1,813 | `agl::HandleAppMessages` and the task manager start the game's own tasks |
-| The memory | 19 | 1 (0; 3) | 15 | 3 | 3,025 | Its state is the game's: both sides allocate from the same heaps, so a port replaces the heap classes (`GUEST_REPLACE`), not only the calls |
-| The resources | 30 | 5 (1; 12) | 16 | 9 | 7,904 | The memory (also `engine::res::Handle::GetResource`, which the bake lights' and other areas' ports call). The loading threads' jobs run the game's own readers |
-| The foliage's making | 15 | 0 (0; 0) | 11 | 4 | 1,768 | The memory and the resources |
-| The terrain's streaming | 13 | 0 (0; 0) | 5 | 8 | 1,650 | The memory. The three polish passes draw: nothing |
+| The memory | 19 | 1 (0; 3) | 15 | 3 | 3,025 | Nothing, but it comes after the groups that load ([below](#the-heaps)) |
+| The resources | 30 | 5 (1; 12) | 16 | 9 | 7,904 | The loading threads' jobs run the game's own readers. `engine::res::Handle::GetResource` is called by other areas' ports too |
+| The foliage's making | 15 | 0 (0; 0) | 11 | 4 | 1,768 | The resources |
+| The terrain's streaming | 13 | 0 (0; 0) | 5 | 8 | 1,650 | Nothing was read yet; the three polish passes draw |
 | Byml and parameters | 6 | 0 (0; 0) | 5 | 1 | 654 | Nothing: `agl_Parameter.h` reads byml already |
 | Shader compiling | 2 | 0 (0; 0) | 0 | 2 | 62 | Nothing (the compiler library's entry points and a string) |
 | The C++ library | 7 | 1 (5; 47) | 4 | 2 | 241 | The statics' guards and the atomics' waits are shared with the game's code |
@@ -109,6 +109,20 @@ Those of a frame, the most frequent first:
 - The C++ library: `engine::AtomicNotifyAll`.
 
 The run's log counts them (`frame spine: call back`, `libs/src/guest/guest_CallCounts.cpp`).
+
+### The heaps
+
+libs allocates on the game's heaps by `sead::Heap`'s virtual functions, so a function that allocates can be ported now. The
+heap classes come after the groups that load.
+
+- **The code becomes libs', the memory and the layout stay.** The game has `isInside` inlined in its frees and its searches for
+  a block's heap, which read the heap's start, size and direction, and links heaps and disposers into each other's lists by
+  itself. So each method is replaced in place, and another allocator behind the same interface is not possible.
+- **Order:** the base class (the lists, the disposers, the current heap, the search for a block's heap); the frame heap; the exp
+  heap; `new` and `delete`; the create functions, the manager's start and the heap over `nn::mem::StandardAllocator`; then
+  the rarer classes, if a run makes them.
+- **Proof:** the emulator with random sequences of allocate, free, shrink and destroy, the memory compared after each. The
+  twin cannot: other threads use the same heaps meanwhile.
 
 ## Order
 
