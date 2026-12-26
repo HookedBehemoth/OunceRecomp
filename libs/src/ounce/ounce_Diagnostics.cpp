@@ -46,6 +46,22 @@ void CountVfx(s32 count, s64 amount, const char* pEffect) {
 
 bool WorldFrozen() { return game_frozen_frames() >= 0; }
 void FinishGpu() { gpu_finish(); }
+
+namespace {
+// (the marks made, and the last one reached)
+constinit std::atomic<u64> s_GpuMark{0}, s_GpuMarkReached{0};
+}  // namespace
+
+void MarkGpuAnswers() {
+    gpu_mark();
+    s_GpuMark.fetch_add(1, std::memory_order_release);
+}
+void WaitGpuAnswers() {
+    const u64 mark = s_GpuMark.load(std::memory_order_acquire);
+    if (s_GpuMarkReached.load(std::memory_order_acquire) == mark) return;
+    gpu_mark_wait();
+    s_GpuMarkReached.store(mark, std::memory_order_release);
+}
 void CountSceneMessage() { GetScene().OnMessage(); }
 
 // Once an id (OUNCE_DEVIATION): a run's log says which of the known deviations from the game it went through

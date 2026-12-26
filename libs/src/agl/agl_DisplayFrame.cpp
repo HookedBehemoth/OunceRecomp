@@ -244,10 +244,11 @@ void DisplayFrame::EndWaitAndGate() {
 }
 
 // Test-only, while the world is frozen and in a run whose loads are held (DEVIATION(world-freeze), load-hold): the frame's present submitted (SubmitPresent sets
-// isPresented under the queue's lock and holds it to its present) and all its GPU work done, its reports in memory,
-// before the next frame starts, so that what the CPU reads of the GPU's answers (the depth grid, the occlusion queries'
-// reports) is the last frame's in every frame of every run, not the frame's before as the GPU's pace gives it. A
-// scenario counts its waits in presents, which are then the game's frames
+// isPresented under the queue's lock and holds it to its present) before the next frame starts: a scenario counts its waits
+// in presents, which are then the game's frames. And all its GPU work done, its reports in memory, before the CPU reads one
+// of the GPU's answers (the depth grid, the light sums, the foliage's counts), so that it is the last frame's in every
+// frame of every run, not the frame's before as the GPU's pace gives it: frozen here, else at the next frame's first read
+// (UniformBlock::AskCpuRead), which leaves the GPU the time of the game's logic
 void DisplayFrame::WaitFrameDone() {
     OUNCE_DEVIATION(world-freeze);
     const ounce::FrameWait wait;
@@ -261,7 +262,8 @@ void DisplayFrame::WaitFrameDone() {
     }
     nn::os::LockMutex(&device.queueMutex);
     nn::os::UnlockMutex(&device.queueMutex);
-    ounce::FinishGpu();
+    if (ounce::WorldFrozen()) ounce::FinishGpu();
+    else ounce::MarkGpuAnswers();
 }
 
 void DisplayFrame::WaitPresentAcquire() {

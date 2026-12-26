@@ -21,5 +21,10 @@ void StableVfxModuleSeed(const void* pSet, u32* pSeed);
 // (game_frozen_frames), and the GPU's work submitted so far done, its reports copied into memory (nn::gfx::Queue::Finish's)
 bool WorldFrozen();
 void FinishGpu();
+/// Test-only (DEVIATION(load-hold)), the main thread at the end of a frame whose loads are held, its present submitted: what
+/// the CPU reads of the GPU's answers from now on is this frame's
+void MarkGpuAnswers();
+/// Any thread, before it reads one: the marked frame's GPU work is waited for. In another run nothing is marked
+void WaitGpuAnswers();
 
 }  // namespace ounce

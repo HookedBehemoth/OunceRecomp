@@ -361,9 +361,7 @@ public:
     GUEST_VIRTUAL_IS(0x28, ubo_alignment_get) bool HasUniformAlignment() const;
     GUEST_VIRTUAL_IS(0x50, uniform_block_bind) bool HasUniformBind() const;
     /// BeginCpuRead, for a block the game made too (its two kinds' do nothing: ssb_invalidate_none)
-    void AskCpuRead(u32 size) const {
-        if (!engine::IsEngineObject(this)) BeginCpuRead(size);
-    }
+    void AskCpuRead(u32 size) const;
 
     /// One element's size in memory (the alignment asked twice, as the engine's inlined code asks it)
     u32 GetAlignedSize() const {

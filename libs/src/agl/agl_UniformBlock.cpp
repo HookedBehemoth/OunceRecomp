@@ -3,8 +3,14 @@
 #include "engine/engine_Calls.h"
 #include "sead/sead_Delegate1.h"
 #include "nn/util/util_BitUtil.h"
+#include "ounce/ounce_Diagnostics.h"
 
 namespace agl {
+
+void UniformBlock::AskCpuRead(u32 size) const {
+    ounce::WaitGpuAnswers();   // (test-only: DEVIATION(load-hold))
+    if (!engine::IsEngineObject(this)) BeginCpuRead(size);
+}
 
 namespace {
 

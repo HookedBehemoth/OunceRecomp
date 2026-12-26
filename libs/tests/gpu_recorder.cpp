@@ -105,6 +105,8 @@ int gpu_fence_wait(uint64_t fence, uint64_t) {
     Keep("fence_wait", nullptr, fence);
     return 1;
 }
+void gpu_mark(void) {}
+void gpu_mark_wait(void) {}
 void gpu_finish(void) {
     using nn::test::gpu::s_TexelCopy;
     Keep("finish", nullptr);

@@ -42,6 +42,10 @@ uint64_t gpu_queue_fence(gpu_queue *queue);
 int gpu_fence_wait(uint64_t fence, uint64_t timeout_ns);
 /* everything submitted so far to every queue done, its reports in memory */
 void gpu_finish(void);
+/* everything submitted so far, to every queue, noted; and waited for, with its reports in the game's memory. What is
+   submitted between the two is not waited for */
+void gpu_mark(void);
+void gpu_mark_wait(void);
 
 /* An event: a value that a list or the CPU sets and a list waits for (gpu_cmd_api.h's SignalEvent, WaitEvent). It
    lies in the engine's object, zero when made, and outlives the lists that name it */

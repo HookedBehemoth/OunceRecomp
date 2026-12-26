@@ -101,6 +101,7 @@ std::mutex mu;   // (the queues, their submissions, the event and report writes;
 std::atomic<int64_t> st_finish_held{0};   // (finishes that waited for a held submission, since the start)
 std::condition_variable sent_cv;   // (a submission sent: CPU waits for a fence not sent yet)
 std::vector<Queue*> queues;   // (by index; never freed)
+std::vector<uint64_t> marked;   // (a fence of each: gpu_mark)
 /// An event set (mu held; its value is read without it: gpu_event_value)
 void event_set(gpu_event& e, uint32_t value, uint32_t by, uint64_t timeline_value) {
     e.by = by, e.timeline = timeline_value;
@@ -837,6 +838,20 @@ uint64_t gpu_queue_fence(gpu_queue* q) {
 }
 int gpu_fence_wait(uint64_t fence, uint64_t timeout_ns) { return hsd::fence_wait(fence, timeout_ns); }
 void gpu_finish(void) { hsd::finish(); }
+void gpu_mark(void) {
+    std::lock_guard lk(mu);
+    marked.clear();
+    for (const Queue* q : queues) marked.push_back(fence_of(q, q->seq));
+}
+void gpu_mark_wait(void) {
+    std::vector<uint64_t> fences;
+    {
+        std::lock_guard lk(mu);
+        fences = marked;
+    }
+    for (const uint64_t fence : fences)
+        if (!hsd::fence_wait(fence, UINT64_MAX)) hos_fatal(nullptr, "direct: a frame's submission did not reach the GPU's end in an hour");
+}
 void gpu_event_signal(gpu_event* e, uint32_t value) { hsd::event_signal(*e, value); }
 uint32_t gpu_event_value(const gpu_event* e) { return __atomic_load_n(&e->value, __ATOMIC_ACQUIRE); }
 }
