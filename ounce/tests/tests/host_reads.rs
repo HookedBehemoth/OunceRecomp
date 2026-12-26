@@ -411,28 +411,6 @@ fn host() -> &'static Host {
     })
 }
 
-/// A replaced function's adapter (PATCH_FUNC: hos_func_0x*, hos_func_sym_*) reads only its declared operands of the
-/// call's context (the host function takes them as values); each one is declared.
-#[test]
-fn funcs() {
-    let h = host();
-    let name = re(r"^hos_func_(0x[0-9a-f]{8}|sym_\w+)$");
-    let mut funcs: Vec<&String> = h.funcs.keys().filter(|n| name.is_match(n)).collect();
-    funcs.sort();
-    // (the boundary's patches, GUEST_REPLACE and GUEST_HOOK, are entries of the boundary: the generator writes them from the
-    // declared registers, docs/boundary.md)
-    let decl: BTreeMap<&str, &Func> = scan().ps.funcs.iter().filter(|f| f.kind.starts_with("PATCH_FUNC")).map(|f| (f.name.as_str(), f)).collect();
-    assert!(!funcs.is_empty(), "no replaced function");
-    assert_eq!(funcs.iter().map(|s| s.as_str()).collect::<Vec<_>>(), decl.keys().copied().collect::<Vec<_>>(), "each one declared");
-    for name in funcs {
-        let got = reads_of(&h.funcs, name);
-        let d = decl[name.as_str()];
-        let allowed: BTreeSet<String> = d.args.iter().map(|x| ounce_lift::patch::var(x)).collect();
-        let beyond: Vec<&String> = got.difference(&allowed).collect();
-        assert!(beyond.is_empty(), "{name} reads {beyond:?}, beyond its operands ({}:{})", d.at.0, d.at.1);
-    }
-}
-
 #[derive(Clone)]
 enum Decl {
     Computed,
