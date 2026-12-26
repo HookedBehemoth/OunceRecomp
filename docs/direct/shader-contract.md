@@ -17,7 +17,9 @@ What a translated program may rely on, and what decides a translation. The defin
 - A texture's type is its instruction's. A bound integer, rectangle or buffer texture, or another type at a size query, is
   an error: logged once, counted, and it fails the test.
 - A geometry stage is translated for triangle input only. Tessellation is not translated.
-- Variants are only added and shader objects are never destroyed, so a draw reads them without a lock.
+- A code's variants are only added while a program has the code, so a draw, whose list holds its program, reads them without
+  a lock. They go with the last of its programs, with their shader objects and constants: the game releases a program only when
+  nothing draws with it. The caches keep the translation and the driver's binary. Compute programs' stay.
 
 ## Compute programs
 

@@ -21,6 +21,7 @@
 #include <filesystem>
 #include <functional>
 #include <memory>
+#include <map>
 #include <mutex>
 #include <string>
 #include <thread>
@@ -423,17 +424,18 @@ struct Variant {
 void drop_spirv(Variant& v) {
     for (VStage& st : v.stages) std::vector<uint32_t>().swap(st.spirv);
 }
-void count_code(const Variant& v) {
+void count_code(const Variant& v, int sign = 1) {
     int64_t b = sizeof(Variant);
     for (const VStage& st : v.stages) b += (int64_t)(sizeof(VStage) + st.spirv.capacity() * 4 + st.c1.capacity());
-    mem_account_main(MO_M_SHADERS, b);
+    mem_account_main(MO_M_SHADERS, sign * b);
 }
 struct StageScan {
     uint64_t key = 0;
     uint8_t sph[sizeof(Shader::ProgramHeader)]{};
 };
 /// The variants of one pair of stage codes, shared by every program slot with that code (the game sets the same code in
-/// thousands of program objects: 12,528 set in Kokiri for 149 variants drawn). Made once, never freed
+/// thousands of program objects: 12,528 set in Kokiri for 149 variants drawn). Freed with the last program of the code: the game
+/// releases a program when no draw of it is left, and lists and jobs hold those they name
 struct Family {
     std::atomic<Variant*> variants{nullptr};
     std::atomic<bool> loaded{false};   // (its variants kept in the cache file are made)
@@ -441,6 +443,8 @@ struct Family {
     std::unordered_map<uint64_t, work::TicketRef> pending;   // (translations queued or running, by key)
     std::unordered_set<uint64_t> failed;    // (translations that failed)
     std::vector<ProgramRef> waiting;  // (other programs of the code, made drawable when its kept variants are)
+    uint64_t pair = 0;                // (its key in families)
+    int32_t slots = 0;                // (families_mu: the programs of the code)
 };
 std::mutex families_mu;
 std::unordered_map<uint64_t, Family*> families;   // (by pair_key of the stages' code keys)
@@ -705,15 +709,18 @@ bool disk_read(const CacheFile::Rec& d, Variant& v) {
 // ---- c1: the programs' own constants, in device memory made at load ----
 // A block is put once per distinct content: the draw variants of a program (other colour target types, other state) and
 // programs that share their constants ask for the same bytes, and each had its own copy (312 MB of 4 MB chunks in 214 s of
-// play, never freed). Blocks are keyed by their size and two independent 64-bit hashes of their bytes up to the last
+// play). Blocks are keyed by their size and two independent 64-bit hashes of their bytes up to the last
 // non-zero one (the rest is zero in the block either way).
 std::mutex c1_mu;
 struct C1Chunk {
+    VkBuffer buffer = VK_NULL_HANDLE;
+    VkDeviceMemory memory = VK_NULL_HANDLE;
     uint8_t* map = nullptr;
     VkDeviceAddress address = 0;
-    uint64_t used = 0, size = 0;
+    uint64_t size = 0;
+    std::map<uint64_t, uint64_t> free;   // (its gaps: offset, bytes)
 };
-C1Chunk c1_chunk;
+std::map<VkDeviceAddress, C1Chunk> c1_chunks;
 struct C1Key {
     uint64_t n, h1, h2;
     bool operator==(const C1Key& o) const { return n == o.n && h1 == o.h1 && h2 == o.h2; }
@@ -721,7 +728,12 @@ struct C1Key {
 struct C1KeyHash {
     size_t operator()(const C1Key& k) const { return (size_t)(k.h1 ^ k.n * 0x9e3779b97f4a7c15ull); }
 };
-std::unordered_map<C1Key, VkDeviceAddress, C1KeyHash> c1_blocks;
+struct C1Block {
+    VkDeviceAddress address = 0;
+    int holders = 0;   // (variants)
+};
+std::unordered_map<C1Key, C1Block, C1KeyHash> c1_blocks;
+std::unordered_map<VkDeviceAddress, C1Key> c1_keys;
 std::atomic<int64_t> st_c1_asked{0}, st_c1_shared_bytes{0};
 C1Key c1_key(const std::vector<uint8_t>& bytes, uint64_t n) {
     size_t len = bytes.size();
@@ -741,23 +753,49 @@ VkDeviceAddress c1_put(const std::vector<uint8_t>& bytes, uint32_t used) {
     st_c1_asked.fetch_add(1, std::memory_order_relaxed);
     if (auto it = c1_blocks.find(key); it != c1_blocks.end()) {
         st_c1_shared_bytes.fetch_add((int64_t)n, std::memory_order_relaxed);
-        return it->second;
+        it->second.holders++;
+        return it->second.address;
     }
-    if (c1_chunk.used + n > c1_chunk.size) {
-        const uint64_t size = std::max<uint64_t>(n, 4ull << 20);
-        VkBuffer b;
-        VkDeviceMemory m;
+    // (the smallest gap it fits)
+    C1Chunk* chunk = nullptr;
+    uint64_t at = 0, len = UINT64_MAX;
+    for (auto& [address, c] : c1_chunks)
+        for (const auto& [o, bytes_free] : c.free)
+            if (bytes_free >= n && bytes_free < len) chunk = &c, at = o, len = bytes_free;
+    if (!chunk) {
         C1Chunk c;
-        if (!mapped_buffer(size, VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT, b, m, c.map, c.address, MO_CONST)) return 0;
-        c.size = size;
-        c1_chunk = c;
+        c.size = len = std::max<uint64_t>(n, 4ull << 20);
+        if (!mapped_buffer(c.size, VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT, c.buffer, c.memory, c.map, c.address, MO_CONST)) return 0;
+        chunk = &c1_chunks.emplace(c.address, c).first->second;
     }
-    std::memset(c1_chunk.map + c1_chunk.used, 0, n);
-    std::memcpy(c1_chunk.map + c1_chunk.used, bytes.data(), bytes.size());
-    const VkDeviceAddress a = c1_chunk.address + c1_chunk.used;
-    c1_chunk.used += n;
-    c1_blocks.emplace(key, a);
+    chunk->free.erase(at);
+    if (len > n) chunk->free[at + n] = len - n;
+    std::memset(chunk->map + at, 0, n);
+    std::memcpy(chunk->map + at, bytes.data(), bytes.size());
+    const VkDeviceAddress a = chunk->address + at;
+    c1_keys.emplace(a, key);
+    c1_blocks.emplace(key, C1Block{a, 1});
     return a;
+}
+/// One holder less; with the last its room is free, and an empty chunk goes (nothing for 0)
+void c1_give(VkDeviceAddress a) {
+    if (!a) return;
+    std::lock_guard lk(c1_mu);
+    const auto k = c1_keys.find(a);
+    if (k == c1_keys.end()) host::Fatal("a program's constants are given back that no key names");
+    const C1Key key = k->second;
+    const auto b = c1_blocks.find(key);
+    if (--b->second.holders) return;
+    c1_blocks.erase(b), c1_keys.erase(k);
+    const auto c = std::prev(c1_chunks.upper_bound(a));
+    auto& gaps = c->second.free;
+    auto it = gaps.emplace(a - c->first, key.n).first;
+    if (const auto n = std::next(it); n != gaps.end() && it->first + it->second == n->first) it->second += n->second, gaps.erase(n);
+    if (it != gaps.begin())
+        if (const auto p = std::prev(it); p->first + p->second == it->first) p->second += it->second, gaps.erase(it), it = p;
+    if (it->second != c->second.size) return;
+    mapped_buffer_free(c->second.buffer, c->second.memory, MO_CONST);
+    c1_chunks.erase(c);
 }
 
 // ---- the shader objects' binaries, graphics and compute: ounce_renderer_shader_objects.bin (vk_cache_file.h) ----
@@ -838,6 +876,7 @@ namespace objects {
 struct Entry {
     VkShaderEXT object = VK_NULL_HANDLE;   // (null: the first to ask is making it)
     int holders = 1;
+    int64_t bytes = 0;   // (its driver binary's, once counted)
 };
 std::mutex mu;
 std::condition_variable made;
@@ -860,10 +899,10 @@ VkShaderEXT take(uint64_t key) {
     }
 }
 /// What take's caller made. Null: it could not be made, and the next to ask tries itself
-void put(uint64_t key, VkShaderEXT object) {
+void put(uint64_t key, VkShaderEXT object, int64_t bytes) {
     {
         std::lock_guard lk(mu);
-        if (object) by_key.at(key).object = object, keys.emplace(object, key);
+        if (object) by_key[key] = {object, 1, bytes}, keys.emplace(object, key);
         else by_key.erase(key);
     }
     made.notify_all();
@@ -876,10 +915,17 @@ void give_back(VkShaderEXT object) {
     if (k == keys.end()) host::Fatal("a shader object is given back that no key names");
     const auto e = by_key.find(k->second);
     if (--e->second.holders) return;
+    if (e->second.bytes) memlog::gauges.shaderObjects.fetch_sub(1, std::memory_order_relaxed), memlog::gauges.shaderBytes.fetch_sub(e->second.bytes, std::memory_order_relaxed);
     by_key.erase(e), keys.erase(k);
     vkDestroyShaderEXT(dev.device, object, nullptr);
 }
 }  // namespace objects
+
+/// The shader objects and constants that finish made, given back
+void give_made(DrawProg& d) {
+    for (VkShaderEXT* o : {&d.vs, &d.fs, &d.gs, &d.ms, &d.ts}) objects::give_back(*o), *o = VK_NULL_HANDLE;
+    for (VkDeviceAddress& a : d.c1) c1_give(a), a = 0;
+}
 
 /// The variant's push layout and draw-side tables (v.d), then its shader objects (none for a variant no draw can draw)
 bool finish(Variant& v) {
@@ -1024,24 +1070,25 @@ bool finish(Variant& v) {
         const auto t0 = clk::now();
         VkResult r = VK_ERROR_UNKNOWN;
         bool from_binary = false;
+        int64_t counted = 0;
         if (std::vector<uint8_t> bin = sobin::find(st.object); !bin.empty()) {   // (made before by this driver: no compile)
             VkShaderCreateInfoEXT bi = ci;
             bi.codeType = VK_SHADER_CODE_TYPE_BINARY_EXT, bi.codeSize = bin.size(), bi.pCode = bin.data();
             r = vkCreateShadersEXT(dev.device, 1, &bi, nullptr, &obj);
             from_binary = r == VK_SUCCESS;
-            if (from_binary) memlog::gauges.shaderObjects.fetch_add(1, std::memory_order_relaxed), memlog::gauges.shaderBytes.fetch_add((int64_t)bin.size(), std::memory_order_relaxed);
+            if (from_binary) counted = (int64_t)bin.size(), memlog::gauges.shaderObjects.fetch_add(1, std::memory_order_relaxed), memlog::gauges.shaderBytes.fetch_add(counted, std::memory_order_relaxed);
             if (from_binary) sobin::st_hits.fetch_add(1, std::memory_order_relaxed);
             else obj = VK_NULL_HANDLE, sobin::st_refused.fetch_add(1, std::memory_order_relaxed);
         }
         if (!from_binary && st.spirv.empty()) {   // (refused, and no SPIR-V to compile: translated again)
-            if (making) objects::put(st.object, VK_NULL_HANDLE);
-            for (VkShaderEXT* o : {&d.vs, &d.fs, &d.gs, &d.ms, &d.ts}) objects::give_back(*o), *o = VK_NULL_HANDLE;
+            if (making) objects::put(st.object, VK_NULL_HANDLE, 0);
+            give_made(d);
             return v.no_binary = true, false;
         }
         if (!from_binary) r = vkCreateShadersEXT(dev.device, 1, &ci, nullptr, &obj);
         if (r == VK_SUCCESS && !from_binary) sobin::save(st.object, obj);
         st_object_ns.fetch_add(std::chrono::duration_cast<std::chrono::nanoseconds>(clk::now() - t0).count(), std::memory_order_relaxed);
-        if (making) objects::put(st.object, r == VK_SUCCESS ? obj : VK_NULL_HANDLE);
+        if (making) objects::put(st.object, r == VK_SUCCESS ? obj : VK_NULL_HANDLE, counted);
         if (r != VK_SUCCESS) {
             st_object_failed.fetch_add(1, std::memory_order_relaxed);
             static std::atomic<int> told{0};
@@ -1049,7 +1096,7 @@ bool finish(Variant& v) {
                                   st.vk_stage == VK_SHADER_STAGE_VERTEX_BIT ? "vertex" : st.vk_stage == VK_SHADER_STAGE_MESH_BIT_EXT ? "mesh"
                                   : st.vk_stage == VK_SHADER_STAGE_COMPUTE_BIT ? "task (compute)"
                                   : st.vk_stage == VK_SHADER_STAGE_GEOMETRY_BIT ? "geometry" : "fragment", (int)r);
-            for (VkShaderEXT* o : {&d.vs, &d.fs, &d.gs, &d.ms, &d.ts}) objects::give_back(*o), *o = VK_NULL_HANDLE;
+            give_made(d);
             return false;
         }
         object_made(1, "a shader object");
@@ -1502,8 +1549,9 @@ void scan_slot(const ProgramRef& program) {
     {
         std::lock_guard lk(families_mu);
         auto [it, made] = families.try_emplace(pair, nullptr);
-        if (made) it->second = new Family, st_families.fetch_add(1, std::memory_order_relaxed);
+        if (made) it->second = new Family, it->second->pair = pair, st_families.fetch_add(1, std::memory_order_relaxed);
         s->fam = it->second, fresh = made;
+        s->fam->slots++;
     }
     if (fresh)
         for (const uint64_t k : {s->vs.key, s->has_fs ? s->fs.key : 0, s->has_gs ? s->gs.key : 0, s->task ? s->task_key : 0})
@@ -1601,7 +1649,25 @@ void graphics_program_prepare(vk::Program* p, const uint8_t attr_types[16]) {
     }
     prepare(ProgramRef(p), attr_types);
 }
-void graphics_slot_free(GraphicsSlot* s) { delete s; }
+void graphics_slot_free(GraphicsSlot* s) {
+    if (!s) return;
+    Family* const f = s->fam;
+    delete s;
+    if (!f) return;
+    {
+        std::lock_guard lk(families_mu);
+        if (--f->slots) return;
+        families.erase(f->pair);
+    }
+    for (Variant* v = f->variants.load(std::memory_order_acquire); v;) {
+        Variant* const next = v->next;
+        count_code(*v, -1);
+        give_made(v->d);
+        delete v;
+        v = next;
+    }
+    delete f;
+}
 
 void shader_describe(const DState& s, char* out, size_t cap) {
     const Slot* slot = s.has_prog ? s.prog->graphics.load(std::memory_order_acquire) : nullptr;
@@ -1813,7 +1879,7 @@ PreResult shader_precompile(const PreStage* st, int n) {
     v->d.codes[0] = first.key, v->d.codes[1] = fsc ? fsc->key : 0, v->d.codes[2] = pc ? pc->key : gsc ? gsc->key : 0;
     v->d.task_code = task >= 0 ? codes[task].key : 0;
     const bool ok = finish(*v);   // (its objects: compiled from SPIR-V once per driver, their binaries kept)
-    for (VkShaderEXT o : {v->d.vs, v->d.fs, v->d.gs, v->d.ms, v->d.ts}) objects::give_back(o);
+    give_made(v->d);
     if (!ok) return PRE_FAILED;
     disk_save(*v, pair);
     return PRE_MADE;
@@ -1858,7 +1924,7 @@ uint64_t object_key(const VkShaderCreateInfoEXT& ci, bool size32) {
 std::vector<uint8_t> object_binary(uint64_t key) { return sobin::find(key); }
 void object_keep(uint64_t key, VkShaderEXT obj) { sobin::save(key, obj); }
 VkShaderEXT object_take(uint64_t key) { return objects::take(key); }
-void object_put(uint64_t key, VkShaderEXT object) { objects::put(key, object); }
+void object_put(uint64_t key, VkShaderEXT object) { objects::put(key, object, 0); }
 void object_give_back(VkShaderEXT object) { objects::give_back(object); }
 bool object_has(uint64_t key) { return sobin::has(key); }
 std::string program_dir() { return exe_dir(); }

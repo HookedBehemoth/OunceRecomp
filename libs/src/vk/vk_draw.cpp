@@ -157,7 +157,7 @@ struct ListDraw {
     // (the list's: in its slot's arena, good while the list lives)
     BankCopy bank[kBankStages][3];   // (c0, c2, the root table)
     uint32_t area_w = 0, area_h = 0, area_gen = 0;   // (the render area, for the root tables of stages without push constants)
-    const DrawProg* table_prog = nullptr;
+    uint64_t table_prog = 0;   // (its variant's key: a variant freed since may leave its address to another)
     uint32_t table_ubo_gen = ~0u, table_area_gen = ~0u, table_bank_gen[kBankStages]{~0u, ~0u, ~0u, ~0u, ~0u, ~0u, ~0u, ~0u};
     VkDeviceAddress table_addr = 0;
     std::vector<VkDeviceAddress> table_entries;
@@ -684,7 +684,7 @@ bool ptr_word(const ListDraw& x, const DrawProg::PtrWord& w, uint64_t& a, uint32
 }
 /// The address table, and each stage's part's address pushed (from kTablePush)
 void bind_data(List* l, ListDraw& x, const DrawProg& p, uint8_t push[256]) {
-    bool same = x.table_prog == &p && x.table_ubo_gen == x.s.ubo_gen &&
+    bool same = x.table_prog == p.key && x.table_ubo_gen == x.s.ubo_gen &&
                 !std::memcmp(x.table_bank_gen, x.s.bank_gen, sizeof x.table_bank_gen);
     if (same && x.table_area_gen != x.area_gen)   // (a root table holding the blit block is made again for another render area)
         for (const DrawProg::Ubo& u : p.ubos)
@@ -709,7 +709,7 @@ void bind_data(List* l, ListDraw& x, const DrawProg& p, uint8_t push[256]) {
         VkDeviceAddress a;
         arena_alloc(l->slot, std::max<uint32_t>(8, 8 * (uint32_t)p.ubos.size()), map, a);
         std::memcpy(map, x.table_entries.data(), 8 * p.ubos.size());
-        x.table_addr = a, x.table_prog = &p, x.table_ubo_gen = x.s.ubo_gen, x.table_area_gen = x.area_gen;
+        x.table_addr = a, x.table_prog = p.key, x.table_ubo_gen = x.s.ubo_gen, x.table_area_gen = x.area_gen;
         std::memcpy(x.table_bank_gen, x.s.bank_gen, sizeof x.table_bank_gen);
         bump(me().tables);
     }
