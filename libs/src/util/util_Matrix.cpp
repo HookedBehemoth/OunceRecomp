@@ -197,6 +197,31 @@ MatrixColumnMajor4x4f MatrixMultiply(const MatrixColumnMajor4x4f& a, const Matri
     return out;
 }
 
+namespace {
+
+// (as the game's look-at camera sums them: each product but the first rounded with its sum)
+f32 GetLengthFused(const Float3& v) { return math::sqrt(Fma(v.z, v.z, Fma(v.y, v.y, v.x * v.x))); }
+
+Float3 CrossFused(const Float3& a, const Float3& b) {
+    return {Cross(a.y, b.z, a.z, b.y), Cross(a.z, b.x, a.x, b.z), Cross(a.x, b.y, a.y, b.x)};
+}
+
+/// The unit vector, 0 for one too short; a length past the largest number is taken of the vector made smaller
+Float3 NormalizeFused(Float3 v) {
+    constexpr f32 ShortestLength = __builtin_bit_cast(f32, 0x29cccccdu);
+    constexpr f32 Shrink = __builtin_bit_cast(f32, 0x1f13cd3bu);
+    f32 length = GetLengthFused(v);
+    if (length <= ShortestLength) return {0.0f, 0.0f, 0.0f};
+    if (length == __builtin_inff()) {
+        v = {v.x * Shrink, v.y * Shrink, v.z * Shrink};
+        length = GetLengthFused(v);
+    }
+    const f32 inverse = 1.0f / length;
+    return {inverse * v.x, inverse * v.y, inverse * v.z};
+}
+
+}  // namespace
+
 void MatrixLookAtRightHanded(MatrixRowMajor4x3f* pOutValue, const Double3& eye, const Double3& at, const Float3& up) {
     if (eye.x == at.x && eye.y == at.y && eye.z == at.z) return;
 
@@ -205,18 +230,13 @@ void MatrixLookAtRightHanded(MatrixRowMajor4x3f* pOutValue, const Double3& eye, 
         static_cast<f32>(eye.y - at.y),
         static_cast<f32>(eye.z - at.z),
     };
-    VectorNormalize(&z, z);
+    z = NormalizeFused(z);
+    const Float3 x = NormalizeFused(CrossFused(up, z));
+    const Float3 y = CrossFused(z, x);
 
-    Float3 x = {};
-    x = VectorCross(up, z);
-    VectorNormalize(&x, x);
-
-    Float3 y = {};
-    y = VectorCross(z, x);
-
-    const f64 tx = eye.x * static_cast<f64>(x.x) + eye.y * static_cast<f64>(x.y) + eye.z * static_cast<f64>(x.z);
-    const f64 ty = eye.x * static_cast<f64>(y.x) + eye.y * static_cast<f64>(y.y) + eye.z * static_cast<f64>(y.z);
-    const f64 tz = eye.x * static_cast<f64>(z.x) + eye.y * static_cast<f64>(z.y) + eye.z * static_cast<f64>(z.z);
+    const f64 tx = __builtin_fma(eye.x, f64{x.x}, __builtin_fma(eye.y, f64{x.y}, eye.z * f64{x.z}));
+    const f64 ty = __builtin_fma(eye.z, f64{y.z}, __builtin_fma(eye.y, f64{y.y}, eye.x * f64{y.x}));
+    const f64 tz = __builtin_fma(eye.x, f64{z.x}, __builtin_fma(eye.y, f64{z.y}, eye.z * f64{z.z}));
 
     pOutValue->m[0][0] = x.x;
     pOutValue->m[0][1] = x.y;

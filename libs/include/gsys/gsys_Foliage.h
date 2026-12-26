@@ -455,7 +455,6 @@ struct FoliageSystem {
     FoliageSystemFlag flags = FoliageSystemFlag::None;  // +0x2b0
     FoliageSystemLodFlag lodFlags = FoliageSystemLodFlag::None;  // +0x2b8
 
-    static FoliageSystem* s_pInstance;
 
     // Loads a stage's scene: keeps its area's name and which kinds of plants it has, and gives the culling context a
     // copy of the argument, with a reference to the stage object of its own and the foliage's heap
@@ -1178,7 +1177,7 @@ struct FoliageGatherQuery {
         return pBlocks[currentIndex < blockCount ? currentIndex : 0u];
     }
     // Queues the query for the next draw list
-    FoliageGatherSubmit Submit();
+    GUEST_REPLACE() FoliageGatherSubmit Submit();
     // Takes the number of results the GPU wrote
     void ReadBack();
     // Makes a done query free again and its blocks empty

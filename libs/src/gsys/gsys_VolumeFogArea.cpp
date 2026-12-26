@@ -1,11 +1,12 @@
 #include "gsys/gsys_VolumeFogArea.h"
+#include "nn/util/util_Math.h"
 
 namespace gsys {
 
 namespace {
 
 f32 ToDensity(f32 exponent) {
-    return exponent * -8.0f + 7.0f;
+    return nn::util::math::fma(exponent, -8.0f, 7.0f);
 }
 
 }  // namespace

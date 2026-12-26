@@ -3,7 +3,9 @@
 #include "gsys/gsys_SunShadow.h"
 #include "nn/util/util_Math.h"
 
+#include <bit>
 #include <cfloat>
+#include <limits>
 
 #include "nn/util/util_Matrix.h"
 #include "nn/util/util_Vector.h"
@@ -47,29 +49,42 @@ constexpr nn::util::MatrixRowMajor4x3f kIdentity = {{
     {0.0f, 0.0f, 1.0f, 0.0f},
 }};
 
+using nn::util::math::fma;
+
+f32 GetLength(const nn::util::Float3& v) { return nn::util::math::sqrt(fma(v.z, v.z, fma(v.x, v.x, v.y * v.y))); }
+
+/// The unit vector, 0 for one too short; a length past the largest number is taken of the vector made smaller
+nn::util::Float3 Normalize(nn::util::Float3 v) {
+    constexpr f32 ShortestLength = std::bit_cast<f32>(0x29cccccdu);
+    constexpr f32 Shrink = std::bit_cast<f32>(0x1f13cd3bu);
+    f32 length = GetLength(v);
+    if (length <= ShortestLength) return {0.0f, 0.0f, 0.0f};
+    if (length == std::numeric_limits<f32>::infinity()) {
+        v = {v.x * Shrink, v.y * Shrink, v.z * Shrink};
+        length = GetLength(v);
+    }
+    const f32 inverse = 1.0f / length;
+    return {v.x * inverse, v.y * inverse, v.z * inverse};
+}
+
 /// The unit vector opposite to a view's z row (its forward)
 nn::util::Float3 ViewForward(const nn::util::MatrixRowMajor4x3f& view) {
-    nn::util::Float3 forward = {-view.m[2][0], -view.m[2][1], -view.m[2][2]};
-    nn::util::VectorNormalize(&forward, forward);
-    return forward;
+    return Normalize({-view.m[2][0], -view.m[2][1], -view.m[2][2]});
 }
 
 /// The eye of a view: -(R^T t)
 nn::util::Float3 ViewEye(const nn::util::MatrixRowMajor4x3f& view) {
     const auto& m = view.m;
-    return {
-        -(m[0][0] * m[0][3] + m[1][0] * m[1][3] + m[2][0] * m[2][3]),
-        -(m[0][1] * m[0][3] + m[1][1] * m[1][3] + m[2][1] * m[2][3]),
-        -(m[0][2] * m[0][3] + m[1][2] * m[1][3] + m[2][2] * m[2][3]),
-    };
+    const auto calc = [&m](s32 k) { return fma(-m[2][k], m[2][3], fma(-m[0][k], m[0][3], -(m[1][3] * m[1][k]))); };
+    return {calc(0), calc(1), calc(2)};
 }
 
 /// up, or a world axis when it is parallel to dir: y for a mostly horizontal dir, else z
 nn::util::Float3 ChooseUp(const nn::util::Float3& dir, const nn::util::Float3& up) {
-    nn::util::Float3 side = {};
-    side = nn::util::VectorCross(dir, up);
-    if (nn::util::math::sqrt(nn::util::VectorDot(side, side)) < FLT_EPSILON) {
-        if (nn::util::math::sqrt(dir.x * dir.x + dir.z * dir.z) > nn::util::math::fabs(dir.y)) return {0.0f, 1.0f, 0.0f};
+    const nn::util::Float3 side = {fma(dir.y, up.z, -(up.y * dir.z)), fma(dir.z, up.x, -(up.z * dir.x)),
+                                   fma(dir.x, up.y, -(up.x * dir.y))};
+    if (GetLength(side) < FLT_EPSILON) {
+        if (nn::util::math::sqrt(fma(dir.x, dir.x, dir.z * dir.z)) > nn::util::math::fabs(dir.y)) return {0.0f, 1.0f, 0.0f};
         return {0.0f, 0.0f, 1.0f};
     }
     return up;
@@ -80,10 +95,8 @@ void LookAt(nn::util::MatrixRowMajor4x3f* pOutView,
             const nn::util::Float3& eye,
             const nn::util::Float3& at,
             const nn::util::Float3& up) {
-    nn::util::Float3 unitUp = {};
-    nn::util::VectorNormalize(&unitUp, up);
     nn::util::MatrixRowMajor4x3f view = kIdentity;
-    nn::util::MatrixLookAtRightHanded(&view, eye, at, unitUp);
+    nn::util::MatrixLookAtRightHanded(&view, eye, at, Normalize(up));
     *pOutView = view;
 }
 

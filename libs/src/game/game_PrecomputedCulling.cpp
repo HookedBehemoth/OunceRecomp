@@ -226,7 +226,7 @@ bool PrecomputedCullingBox::Contains(const nn::util::Float3& position, f32 margi
            position.y - marginY <= max.y && min.z <= position.z + marginXZ && position.z - marginXZ <= max.z;
 }
 
-void PrecomputedCulling::AddBasePosition(const nn::util::Float3& position) {
+void PrecomputedCulling::AddBasePosition(u64, const nn::util::Float3& position) {
     if (!NN_UTIL_HAS_ANY(flags, PrecomputedCullingFlag::Loaded) || (listFlags & ListFlag_Off) != 0) return;
 
     nn::os::LockMutex(&basePositionMutex);
@@ -236,7 +236,7 @@ void PrecomputedCulling::AddBasePosition(const nn::util::Float3& position) {
         const f32 x = other.x - position.x;
         const f32 y = other.y - position.y;
         const f32 z = other.z - position.z;
-        isNear = nn::util::math::sqrt(x * x + y * y + z * z) < kMinBasePositionDistance;
+        isNear = nn::util::math::sqrt(nn::util::math::fma(z, z, nn::util::math::fma(y, y, x * x))) < kMinBasePositionDistance;
     }
     if (!isNear) basePositions.PushBack(position);
     nn::os::UnlockMutex(&basePositionMutex);

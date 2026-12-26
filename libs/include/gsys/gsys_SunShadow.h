@@ -655,7 +655,7 @@ void CalcShadowSliceBody(ShadowBody& body,
 
 /// The view of a light looking from eye along dir: at = eye + dir, up made a unit vector; the identity when the
 /// direction is zero.
-void CalcLightViewLookAt(nn::util::MatrixRowMajor4x3f* pOutView,
+GUEST_REPLACE() void CalcLightViewLookAt(nn::util::MatrixRowMajor4x3f* pOutView,
                          const nn::util::Float3& eye,
                          const nn::util::Float3& dir,
                          const nn::util::Float3& up);
@@ -663,13 +663,13 @@ void CalcLightViewLookAt(nn::util::MatrixRowMajor4x3f* pOutView,
 /// The cascade's light basis (ShadowMatrixCalcType 0 and 1): with ShadowFitFlag::Lit, the view of the light at the
 /// fit state view's eye, looking along its -z, its up the camera's forward (-z); otherwise the fit state's view. The
 /// projection is the fit state's. Either output may be null.
-void CalcCascadeLightBasis(const ShadowCascadeFitState& state,
+GUEST_REPLACE() void CalcCascadeLightBasis(const ShadowCascadeFitState& state,
                            nn::util::MatrixRowMajor4x3f* pOutLightView,
                            nn::util::MatrixRowMajor4x4f* pOutLightProj,
                            const nn::util::MatrixRowMajor4x3f& cameraView);
 
 /// The same for ShadowMatrixCalcType 2: the up is the given vector.
-void CalcCascadeLightBasisFixedUp(const ShadowCascadeFitState& state,
+GUEST_REPLACE() void CalcCascadeLightBasisFixedUp(const ShadowCascadeFitState& state,
                                   nn::util::MatrixRowMajor4x3f* pOutLightView,
                                   nn::util::MatrixRowMajor4x4f* pOutLightProj,
                                   const nn::util::Float3& up);

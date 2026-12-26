@@ -5,8 +5,6 @@
 
 namespace gsys {
 
-FoliageSystem* FoliageSystem::s_pInstance = nullptr;
-
 FoliageGatherSubmit FoliageSystem::PostGatherQuery(FoliageGatherQuery* pQuery) {
     for (FoliageCullContext* pContext : contexts) {
         return pContext->gatherQueries.PushBack(pQuery) ? FoliageGatherSubmit::Queued : FoliageGatherSubmit::Full;
@@ -23,8 +21,7 @@ FoliageGatherSubmit FoliageGatherQuery::Submit() {
     u32 seen = State_Free;
     if (!current.compare_exchange_strong(seen, State_Queued)) return busy(seen);
 
-    FoliageSystem* pSystem = FoliageSystem::s_pInstance;
-    const FoliageGatherSubmit result = pSystem != nullptr ? pSystem->PostGatherQuery(this) : FoliageGatherSubmit::NoContext;
+    const FoliageGatherSubmit result = s_pFoliageSystem != nullptr ? s_pFoliageSystem->PostGatherQuery(this) : FoliageGatherSubmit::NoContext;
     if (result == FoliageGatherSubmit::Queued) return result;
 
     seen = State_Queued;

@@ -161,7 +161,7 @@ struct PrecomputedCullingBoxTable {
     static constexpr u32 FileVersion = 2;
 
     /// Reads the scene's box file. False when it is not one, when a box does not fit or when there is no memory.
-    bool Parse(const u8* pData, u32 dataSize, sead::Heap* pBoxHeap);
+    GUEST_REPLACE() bool Parse(const u8* pData, u32 dataSize, sead::Heap* pBoxHeap);
 
     u8 reserved00[0x28] = {};
     u32 version = 0;                                // +0x28
@@ -353,7 +353,8 @@ struct PrecomputedCulling {
     bool IsHidden(u64 hash);
 
     /// Adds a base position unless one is nearer than 0.5.
-    void AddBasePosition(const nn::util::Float3& position);
+    /// (the game passes the judge's number too, which nothing reads)
+    GUEST_REPLACE() void AddBasePosition(u64 judgeNumber, const nn::util::Float3& position);
 
     /// Each frame
     void Update();

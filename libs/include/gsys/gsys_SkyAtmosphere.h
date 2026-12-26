@@ -73,8 +73,8 @@ static_assert(sizeof(SkyAtmosphereBlock) == 0xf0);
 GUEST_REPLACE() void WriteSkyDimsBlock(RmSkyGround& sky);
 /// cameraHeight the camera's y
 GUEST_REPLACE() void WriteSkyAtmosphereBlock(RmSkyGround& sky, u32 viewIndex, f32 cameraHeight, f32 nearZ, f32 farZ);
-/// sky_atmosphere_update
-void UpdateSkyAtmosphere(RmSkyGround& sky, u32 viewIndex, const nn::util::MatrixRowMajor4x3f& viewMatrix, f32 nearZ,
+/// Both blocks of a view: the dimensions' when they changed, and the atmosphere's
+GUEST_REPLACE() void UpdateSkyAtmosphere(RmSkyGround& sky, u32 viewIndex, const nn::util::MatrixRowMajor4x3f& viewMatrix, f32 nearZ,
                          f32 farZ);
 
 }  // namespace gsys

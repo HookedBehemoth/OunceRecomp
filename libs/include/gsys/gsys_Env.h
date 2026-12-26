@@ -2834,35 +2834,10 @@ void CalcHeightMapParams(f32 y, nn::util::Float4* pParam0, nn::util::Float4* pPa
                          u32 layer);
 /// scene_env_height_map_params_b: the same words without the layer
 void CalcHeightMapParamsB(f32 y, nn::util::Float4* pParam0, nn::util::Float4* pParam1, const void* pHeightMapParam);
-
 void ResetSunShadowQuality(RmShadowQuality* pQuality, ShadowQualityClass qualityClass);
 void CalcEulerRotation(nn::util::MatrixRowMajor4x3f& out, const nn::util::Float3& angles);
 void SetExposureEnv(RmScene* pScene, f32 ev, f32 exposureScale, f32 baseExposureScale);
 void ApplySceneBancShadowSetting(RmScene* pScene);
 void ApplySceneRenderingMode(RmScene* pScene);
-
-// ---- Shadow cascade light basis --------------
-
-struct CascadeFitState {
-    f32 view[12] = {};  // +0x00
-    f32 proj[16] = {};  // +0x30
-    u8 fitType = 0;     // +0x70
-    u8 pad71[3] = {};
-};
-static_assert(NN_OFFSETOF(CascadeFitState, proj) == 0x30);
-static_assert(NN_OFFSETOF(CascadeFitState, fitType) == 0x70);
-
-struct LookAtInput {
-    f32 up[3] = {};
-    f64 eye[3] = {};
-    f64 at[3] = {};
-};
-
-void UpdateLookAtCamera(const LookAtInput& cam, f32 outView[12]);
-void BuildLightViewLookAt(f32 out[12], const f32 eye[3], const f32 dir[3], const f32 up[3]);
-void CalcCascadeLightBasis(const CascadeFitState& state, f32 lightView[12], f32 lightProj[16],
-                           const f32 cameraView[12]);
-void CalcCascadeLightBasisType2(const CascadeFitState& state, f32 lightView[12], f32 lightProj[16],
-                                const f32 upVec[3]);
 
 }  // namespace gsys

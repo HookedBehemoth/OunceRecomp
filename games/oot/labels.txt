@@ -786,7 +786,7 @@
 80499af0 gfx_msep_static_shadow_end_dist
 80499b50 gfx_msep_bake_shadow_start_dist
 80499dd0 gsys::EnvC10::Update
-80499fc0 sky_atmosphere_update
+80499fc0 gsys::UpdateSkyAtmosphere
 8049a0c0 gsys::WriteSkyAtmosphereBlock
 8049a790 env_static_shadow_update  # switches cascade 0's bias
 8049bac0 gsys::WaterPushes::Write
@@ -1120,7 +1120,7 @@
 80722da0 res_gsys_package_lists_load  # gsys.gapkginfo and gsys.gapkglist: registers the packages' shader and bfres entries
 80723ef0 gfx_param_nodes_ctor  # holds the cascade bias defaults
 80730cc0 sun_light_fit_set  # looks from the origin along the light
-80730ec0 sun_shadow_light_look_at  # (out, eye, dir, up)
+80730ec0 gsys::CalcLightViewLookAt
 80731040 sun_shadow_view_update  # light basis, splits, cascade ranges and target, per view
 807318b0 sun_shadow_record_refit  # for some records only: fits again and rebuilds the cull planes
 807319e0 shadow_target_sync  # the target's texture descriptors and view id
@@ -1129,7 +1129,7 @@
 807329e0 cascade_record_fit  # box, clips, LiSPSM fit and the shadow texture matrix
 80732f40 sun_shadow_cascade_ranges  # near / far from splits and margins, then sun_shadow_cascade_setup
 80733120 sun_shadow_cascade_setup  # one cascade: range, light basis, frustum slice, fit, planes
-80733620 sun_shadow_cascade_light_basis  # light view and projection, optionally turned to the camera
+80733620 gsys::CalcCascadeLightBasis
 807339c0 sead_look_at_camera_update  # the matrix from double eye / at and float up
 80733be0 sun_shadow_lispsm_fit  # LiSPSM warp or a plain box fit, by type
 80734f60 sun_shadow_body_nearest  # averages the body's nearest view-space vertices; -FLT_MAX when empty
@@ -1562,7 +1562,8 @@
 80adbd60 stream_allocate  # a texture's memory; retires the oldest released textures when full
 80adc110 stream_allocate_from  # what is still missing, from one group of heaps
 80af5250 agl::BindStorageBuffer
-80b021e0 gfx_volume_flags_read
+80b021e0 gsys::GraphicsVolume::ReadParams
+80b02db0 gsys::Directivity::ReadBase
 80b0c4e0 terrain_scene_load  # (module, args) builds the scene, loads its tscb, calls the setup functor
 80b0ce10 terrain_actor_scene_load  # (component, actor) terrain_scene_load with the actor's parameters, then the views
 80b13af0 res_factories_register  # by file extension
@@ -1614,7 +1615,7 @@
 80bd1d00 texdata_serialize_jpg  # agl::utl::TextureDataSerializerJPG
 80bd22b0 agl::utl::CopyTextureToBuffer
 80bd2690 agl::DrawHolder::EndImmediate
-80bfedf0 pcc_bbox_parse  # Boxes.bbox; widens one box in x, a hard-coded fix
+80bfedf0 game::PrecomputedCullingBoxTable::Parse
 80c17040 tera::StreamManager::LoadTile
 80c176ac terrain_tile_upload  # makes the tile's GPU texture and writes its texels
 80c17c20 gsys::CreateEnvFiles  # (, &setup, &set, heap)
@@ -1830,7 +1831,7 @@
 80df5690 thread_adopt_main  # the nn main thread becomes sead::MainThread
 80df5760 thread_sead_main
 80df8100 volume_fog_area_component_update
-80df8aa0 volume_fog_area_set_fill
+80df8aa0 gsys::VolumeFogArea::FillRecord
 80e0ed90 gsys::UnregisterFluidArea
 80e0ee90 fluid_area_texture_release  # (fluid, area, texture index) under a mutex
 80e31310 volume_fog_area_param_ctor
@@ -2509,7 +2510,7 @@
 82bcb9e0 gsys::WorldTimeListeners::OnTimePassed
 82bcf340 actor_after_calcs_job_b
 82bde830 cull_precomputed  # per frame: base positions, their boxes, loads the PreComputedCulling .bcul files
-82be02d0 pcc_base_pos_add  # registers a base position unless one within 0.5 exists
+82be02d0 game::PrecomputedCulling::AddBasePosition
 82be0e10 pcc_bcul_parse  # drops 35 hard-coded hashes
 82be7a40 vfx_emission_settings_res_init
 82be7d00 vfx_particle_set_world_pos
@@ -2555,7 +2556,7 @@
 82c1c8f0 vegetation_turf_list_items  # its own array or the parent's
 82c1d340 actor_records_read_b
 82c1d750 actor_records_read_a  # foliage gather lists: reads the counts back, zeroes them, builds the actor records
-82c1ef30 cull_gather_query_submit  # returns 4 when done, 2 while busy
+82c1ef30 gsys::FoliageGatherQuery::Submit
 82c1efd0 cull_gather_query_readback  # the gathered count, at most 0x400; the query is done
 82c201c0 vegetation_mesh_placement_dump  # debug, never runs: no code sets its flag
 82c20a40 foliage_mgr_update  # vtable only; loads the resource lists, packs the parameter blocks
@@ -3033,7 +3034,7 @@
 83568010 pass_shadow_reduce_depth
 835688b0 sun_shadow_vsm_pass  # the cascades' depth into the RG32F "vsm" target, blurred
 835698a0 gsys::DrawShadowTargetDebug
-8356a8f0 sun_shadow_cascade_light_basis_type2  # up is (0, 0, 1)
+8356a8f0 gsys::CalcCascadeLightBasisFixedUp
 8356aa20 math_view_forward_dir  # -unit(row 2) of a 3x4 view
 8356aad0 math_up_choose  # up, or another axis when it is parallel to the direction
 8356ab60 gsys::DrawShadowFrustumDebug

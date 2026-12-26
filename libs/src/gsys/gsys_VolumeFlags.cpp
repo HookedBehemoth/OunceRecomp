@@ -1,4 +1,5 @@
 #include "gsys/gsys_VolumeFlags.h"
+#include "nn/os/os_Atomic.h"
 
 namespace gsys {
 
@@ -61,16 +62,16 @@ void GraphicsVolume::ReadDirectivity() {
     }
 }
 
-void GraphicsVolume::ReadParams(ResourceReleaseQueue* pReleaseQueue) {
+void GraphicsVolume::ReadParams() {
     GameBancParamResource* pNew = nullptr;
     if (pSource != nullptr && pSource->pParam != nullptr &&
         agl::utl::CastParameterObject(pSource->pParam, BgmLostWoodParam::GetType()) != nullptr) {
         pNew = pSource;
-        ++pNew->refCount;
+        nn::os::AtomicRef<u32>(pNew->refCount).fetch_add(1);
     }
     GameBancParamResource* pOld = pResource;
     pResource = pNew;
-    if (pOld != nullptr) ReleaseStageResource(pOld, pReleaseQueue);
+    if (pOld != nullptr) ReleaseStageResource(pOld, s_pReleaseQueue);
 
     for (s32 i = 0; i < FlagCount; ++i) {
         flags[i] = pFlagMap != nullptr ? pFlagMap->Find(FlagNameHashes[i]) : NoFlag;

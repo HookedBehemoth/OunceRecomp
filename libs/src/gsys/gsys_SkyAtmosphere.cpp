@@ -10,6 +10,7 @@ namespace gsys {
 namespace {
 
 constexpr f32 kMetersPerKm = 1000.0f;
+constexpr f32 kKmPerMeter = 0.001f;
 constexpr f32 kMinLength = 9.094947e-14f;
 
 /// The camera is kept this far (in km) off the ground and the atmosphere's top
@@ -33,7 +34,7 @@ nn::util::Float3 CalcOpposite(nn::util::Float3 v) {
     if (length == std::numeric_limits<f32>::infinity()) {
         constexpr f32 Scale = 3.1298223e-20f;
         v = {v.x * Scale, v.y * Scale, v.z * Scale};
-        length = nn::util::math::sqrt(v.x * v.x + v.y * v.y + v.z * v.z);
+        length = nn::util::math::sqrt(nn::util::math::fma(v.z, v.z, nn::util::math::fma(v.x, v.x, v.y * v.y)));
     }
     const f32 inverse = 1.0f / length;
     return {inverse * -v.x, inverse * -v.y, inverse * -v.z};
@@ -103,7 +104,7 @@ void WriteSkyAtmosphereBlock(RmSkyGround& sky, u32 viewIndex, f32 cameraHeight, 
     block.nearZ = nearZ;
     block.farZ = farZ;
     block.depthRange = farZ - nearZ;
-    block.inverseDepthRangeKm = 1.0f / (block.depthRange / kMetersPerKm);
+    block.inverseDepthRangeKm = 1.0f / (block.depthRange * kKmPerMeter);
     block.groundColor = {sky.groundColor.x, sky.groundColor.y, sky.groundColor.z};
     block.groundTransparency = sky.groundColor.w < 0.0f ? 1.0f : 1.0f - (sky.groundColor.w > 1.0f ? 1.0f : sky.groundColor.w);
     block.fade = sky.colorKeys[6].sunMoonSwitch;
@@ -112,11 +113,30 @@ void WriteSkyAtmosphereBlock(RmSkyGround& sky, u32 viewIndex, f32 cameraHeight, 
     for (s32 i = 0; i < 7; ++i) block.colorKeys[i] = sky.colorKeys[i].color;
 }
 
+namespace {
+
+/// The height of a view's camera: row 1 of the inverse's translation (for a matrix without an inverse the game's register
+/// still holds m[1][2])
+f32 CalcCameraHeight(const nn::util::MatrixRowMajor4x3f& view) {
+    using nn::util::math::fma;
+    const auto& m = view.m;
+    const f32 c00 = fma(m[1][1], m[2][2], -(m[1][2] * m[2][1]));
+    const f32 c01 = fma(m[1][2], m[2][0], -(m[2][2] * m[1][0]));
+    const f32 c02 = fma(m[1][0], m[2][1], -(m[1][1] * m[2][0]));
+    const f32 determinant = fma(m[0][2], c02, fma(m[0][0], c00, m[0][1] * c01));
+    if (determinant == 0.0f) return m[1][2];
+    const f32 inverse = 1.0f / determinant;
+    const f32 x = fma(m[1][0], m[2][2], m[2][0] * -m[1][2]) * inverse;
+    const f32 y = fma(m[0][0], m[2][2], -(m[0][2] * m[2][0])) * inverse;
+    const f32 z = fma(m[0][0], m[1][2], -(m[0][2] * m[1][0])) * inverse;
+    return fma(z, m[2][3], fma(x, m[0][3], -(m[1][3] * y)));
+}
+
+}  // namespace
+
 void UpdateSkyAtmosphere(RmSkyGround& sky, u32 viewIndex, const nn::util::MatrixRowMajor4x3f& viewMatrix, f32 nearZ,
                          f32 farZ) {
-    // (the engine leaves the height unset for a matrix without an inverse)
-    nn::util::MatrixRowMajor4x3f cameraMatrix;
-    const f32 cameraHeight = nn::util::MatrixInverse(&cameraMatrix, viewMatrix) ? cameraMatrix.m[1][3] : 0.0f;
+    const f32 cameraHeight = CalcCameraHeight(viewMatrix);
     if (NN_UTIL_HAS_ANY(sky.flags, RmSkyGroundFlag::WriteDims)) {
         WriteSkyDimsBlock(sky);
         sky.flags = sky.flags & ~RmSkyGroundFlag::WriteDims;

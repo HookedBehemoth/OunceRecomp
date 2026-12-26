@@ -51,9 +51,9 @@ struct Directivity {
     f32 innerSphereRadius = 0.0f;   // +0x40
     f32 outerSphereRadius = 0.0f;   // +0x44
 
-    /// The values without the spheres (f_80b02db0). Angles in the wrong order and a compression out of range change
+    /// The values without the spheres. Angles in the wrong order and a compression out of range change
     /// nothing.
-    void ReadBase(const DirectivityParam& param);
+    GUEST_REPLACE() void ReadBase(const DirectivityParam& param);
     void ReadWithSpheres(const DirectivityWithBackLobeParam& param);
     void ReadWithoutSpheres(const DirectivityParam& param);
 };
@@ -80,8 +80,8 @@ struct GraphicsVolume {
     u8 reserved1f0[8] = {};
     u8 flags[FlagCount] = {};                        // +0x1f8: numbers from the map, 0xff: none
 
-    /// Reads everything again (gfx_volume_flags_read).
-    void ReadParams(ResourceReleaseQueue* pReleaseQueue);
+    /// Reads everything again
+    GUEST_REPLACE() void ReadParams();
 
 private:
     void ReadDirectivity();
