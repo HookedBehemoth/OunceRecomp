@@ -28,7 +28,6 @@
 #include <map>
 #include <memory>
 #include <mutex>
-#include <unordered_map>
 #include <utility>
 #include <vector>
 
@@ -232,8 +231,8 @@ uint64_t guest_bytes = 0;
 
 Arena arena_vram, arena_host_cached, arena_bar;
 std::unique_ptr<std::atomic<uintptr_t>[]> granule_region;
-std::unordered_map<uint64_t, std::unique_ptr<Split>> splits;
-uint32_t splits_used = 0;
+std::vector<std::unique_ptr<Split>> splits_made;     // never freed (lock-free readers hold Split*)
+std::vector<Split*> splits_free;
 std::vector<std::unique_ptr<Region>> regions_made;   // never freed (lock-free readers hold Region*)
 std::vector<Retired> retired;
 std::map<uint64_t, PoolRec> pools;                   // by gpu base
@@ -337,6 +336,18 @@ void region_lose(Region* from, uint64_t pages) {   // (mu held)
     retire_if_unused(from);
 }
 
+Split* split_take() {   // (mu held)
+    if (!splits_free.empty()) {
+        Split* const s = splits_free.back();
+        splits_free.pop_back();
+        return s;
+    }
+    if (splits_made.size() == kSplits) fatal_mem("%u granules of the address table are split at once", kSplits);
+    splits_made.push_back(std::make_unique<Split>());
+    splits_made.back()->index = kSplitFirst + 16 * (uint32_t)(splits_made.size() - 1);
+    return splits_made.back().get();
+}
+
 void region_assign(Region* r, uint64_t lo, uint64_t hi) {   // (mu held)
     assign_gen.fetch_add(1, std::memory_order_acq_rel);
     const uint64_t gsize = 1ull << kGranuleShift;
@@ -349,6 +360,7 @@ void region_assign(Region* r, uint64_t lo, uint64_t hi) {   // (mu held)
                 Split* s = (Split*)(v & ~(uintptr_t)1);
                 for (auto& p : s->page)
                     if (Region* o = p.load(std::memory_order_relaxed); o != r) region_lose(o, 1);
+                splits_free.push_back(s);
             } else if ((Region*)v != r) {
                 region_lose((Region*)v, kGranulePages);
             }
@@ -356,17 +368,7 @@ void region_assign(Region* r, uint64_t lo, uint64_t hi) {   // (mu held)
             granule_region[k].store((uintptr_t)r, std::memory_order_release);
             continue;
         }
-        Split* s = nullptr;
-        if (auto it = splits.find(k); it != splits.end()) {
-            s = it->second.get();
-        } else {
-            if (splits_used >= kSplits) fatal_mem("exhausted %u split granules in the address table", kSplits);
-            auto made = std::make_unique<Split>();
-            made->index = kSplitFirst + 16 * splits_used++;
-            for (auto& p : made->page) p.store(nullptr, std::memory_order_relaxed);
-            s = made.get();
-            splits.emplace(k, std::move(made));
-        }
+        Split* const s = v & 1 ? (Split*)(v & ~(uintptr_t)1) : split_take();
         if (!(v & 1)) {
             Region* w = (Region*)v;
             for (uint32_t i = 0; i < kGranulePages; i++) {
@@ -380,6 +382,13 @@ void region_assign(Region* r, uint64_t lo, uint64_t hi) {   // (mu held)
             if (old != r) region_lose(old, 1);
             draw_table_set(s->index + i, distance);
             s->page[i].store(r, std::memory_order_release);
+        }
+        if (!r && std::all_of(std::begin(s->page), std::end(s->page), [](const auto& p) { return !p.load(std::memory_order_relaxed); })) {
+            // (the pool's end: no other one is in its last granule)
+            draw_table_set((uint32_t)k, distance);
+            granule_region[k].store(0, std::memory_order_release);
+            splits_free.push_back(s);
+            continue;
         }
         draw_table_set((uint32_t)k, (uint64_t)s->index << 1 | 1);
         granule_region[k].store((uintptr_t)s | 1, std::memory_order_release);
