@@ -153,6 +153,7 @@ nn_sources = files(
     'src/sead/sead_FileDevice.cpp',
     'src/sead/sead_Decompressor.cpp',
     'src/sead/sead_SzsDecompressor.cpp',
+    'src/sead/sead_Zstd.cpp',
     'src/sead/sead_ZstdDecompressor.cpp',
     'src/vfx/vfx_EmitterCalc.cpp',
     'src/vfx/vfx_EmitterGpuData.cpp',
@@ -554,6 +555,7 @@ endif
 nn_lib = static_library('nn', nn_sources,
   cpp_args: nn_cpp_args,
   include_directories: [nn_inc, renderer_api_inc] + codec_inc,
+  dependencies: zstd_dep,
   implicit_include_directories: false,
   pic: true,
   build_by_default: false)
@@ -567,6 +569,7 @@ coverage_args = ['-fprofile-instr-generate', '-mllvm', '-enable-single-byte-cove
 nn_cov_lib = static_library('nn_cov', nn_sources,
   cpp_args: nn_cpp_args + coverage_args,
   include_directories: [nn_inc, renderer_api_inc] + codec_inc,
+  dependencies: zstd_dep,
   implicit_include_directories: false,
   pic: true,
   build_by_default: false)
@@ -628,7 +631,7 @@ ounce_lib = static_library('ounce', files(
   build_by_default: false)
 
 nn_dep = declare_dependency(
-  link_with: [nn_lib, ounce_lib, guest_lib, host_lib],
+  link_with: [nn_lib, ounce_lib, guest_lib, host_lib, zstd_lib],
   sources: settings_headers,
   include_directories: nn_inc)
 
@@ -650,7 +653,7 @@ if is_variable('ounce_prog')
               '--root', meson.current_source_dir() / '..'])
 endif
 
-foreach t : ['util', 'gfx', 'g3d', 'vfx', 'sead', 'agl', 'gsys', 'tera', 'water', 'cull', 'foliage', 'foundation', 'texres', 'resource', 'job', 'decomp', 'os', 'fs', 'save', 'hid', 'audio', 'effects', 'system', 'run', 'frames']
+foreach t : ['util', 'gfx', 'g3d', 'vfx', 'sead', 'agl', 'gsys', 'tera', 'water', 'cull', 'foliage', 'foundation', 'texres', 'resource', 'job', 'decomp', 'zstd', 'os', 'fs', 'save', 'hid', 'audio', 'effects', 'system', 'run', 'frames']
   test('test_' + t,
     executable('libs_test_' + t, ['tests/test_' + t + '.cpp', 'tests/engine_stubs.cpp', 'tests/gpu_recorder.cpp', 'src/vk/vk_Buffer.cpp', 'src/vk/vk_Device.cpp', 'src/vk/vk_Texture.cpp', 'src/vk/vk_TextureView.cpp',
        'src/vk/vk_TextureLayout.cpp', libs_boundary_stubs],

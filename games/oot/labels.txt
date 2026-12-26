@@ -238,7 +238,7 @@
 80112880 zstd_helper_c
 80113880 zstd_decompress_continue
 801156e0 zstd_helper_d  # entropy decoding or sequence headers
-80115bf0 zstd_decomp_thread_step
+80115bf0 sead::ZstdDecompJob::Step
 80115c80 zstd_decomp_stream_chunk  # ParallelDecompThread's step through a larger file
 80116490 zstd_decompress_block  # ZSTD_decompressBlock_internal
 8011f8d0 elink_asset_get_mtx_set_type
@@ -2780,10 +2780,10 @@
 834a7d10 pass_viewport_block_init
 834a7dd0 agl::record::SetViewportAlone
 834ab2b0 zstd_load_status  # a decoder result as a load status, 0 good; same map as sead_szs_load_status
-834ab420 zstd_free_ddict
+834ab420 sead::FreeZstdDictionary
 834ab4a0 zstd_exec_sequence_end
 834ab610 zstd_begin_using_ddict
-834ab740 zstd_create_ddict
+834ab740 sead::CreateZstdDictionary
 834ab850 zstd_init_ddict
 834abae0 zstd_load_dentropy
 834abd50 zstd_malloc  # ZSTD_customMem
@@ -2791,6 +2791,8 @@
 834ac0b0 zstd_xxh64_reset
 834ac110 zstd_xxh64_update
 834ac2a0 zstd_xxh64_digest
+834ac440 sead::ZstdDecompressor::AddDictionary
+834ac490 sead::InsertZstdDictionary
 834ac540 sead::FindZstdDictionary
 834bb6b0 agl::FinishHolder
 834bb770 agl::DrawHolder::SetRecordingMode

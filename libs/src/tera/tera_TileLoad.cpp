@@ -56,7 +56,6 @@ const TileContent* StreamManager::Unpack(const TileFile& file) {
     const u8* content = reinterpret_cast<const u8*>(&file) + file.content_offset;
     u8* out = static_cast<u8*>(unpack_memory.GetMemoryPool()->GetCpuAddress()) + unpack_memory.GetMemoryPoolOffset();
     if ((reinterpret_cast<u64>(unpack_workspace) & kPointerMask) == 0) {
-        sead::InitZstdDCtx(unpack_workspace);
         sead::DecompressZstdFrames(unpack_workspace, out, unpack_size, content, file.packed_size, nullptr, 0, nullptr);
     }
     return reinterpret_cast<const TileContent*>(out);

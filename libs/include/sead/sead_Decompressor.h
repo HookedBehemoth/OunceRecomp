@@ -10,8 +10,8 @@
 
 // The decompressors the resource manager loads files with (its loading threads, "ARes Loading"): the file read a chunk
 // at a time into a workspace and decoded, a file of one chunk at once, a larger one by the decompressor's decoding thread
-// ("ParallelDecompThread") while the next chunk is read. The zstd one loads ".zs" files (zstd itself is the game's:
-// nn_zstd.c's host decoder at its two entry points); the SZS one Yaz0 files (its thread's stream decoder is the game's).
+// ("ParallelDecompThread") while the next chunk is read. The zstd one loads ".zs" files (decoded by the
+// build's zstd library, sead_Zstd.cpp); the SZS one Yaz0 files (its thread's stream decoder is the game's).
 
 namespace engine::res {
 struct Resource;
@@ -114,22 +114,37 @@ static_assert(NN_OFFSETOF(ZstdFrameHeader, frameType) == 0x14);
 static_assert(NN_OFFSETOF(ZstdFrameHeader, dictID) == 0x1c);
 static_assert(sizeof(ZstdFrameHeader) == 0x28);
 
+/// The memory of a zstd context, which starts each workspace
+constexpr u32 kZstdDCtxSize = 0x271f8;
+
+/// A dictionary made ready for the decoder: the library's ZSTD_DDict, which the game only passes on
+struct ZstdDictionary;
+/// ZSTD_customMem: the functions that a dictionary's memory comes from and goes to
+struct ZstdAllocator;
+
 /// The decompressor's job for its decoding thread: one frame decoded chunk by chunk into the buffer
 struct ZstdDecompJob {
-    static constexpr u8 State_Start = 1;
-    static constexpr u8 State_Decoding = 2;   // (when the file has ended: it ended inside the frame)
-    static constexpr u8 State_Done = 4;
+    /// The thread's step: the next chunk decoded, the events signalled
+    GUEST_REPLACE() void Step();
+
+    enum State : u8 {
+        State_Start = 1,
+        State_Decoding = 2,   // (when the file has ended: it ended inside the frame)
+        State_Failed = 3,
+        State_Done = 4,
+    };
 
     u8 reserved00[0x10];
-    u8 state;                          // +0x10: the decoder's (also 3: failed)
+    State state;                       // +0x10
     u8 reserved11[7];
     u8* pOutput;                       // +0x18: where the decoded bytes go next
     s32 outputRoom;                    // +0x20
-    u32 unk24;
+    u32 contentLeft;                   // +0x24: of the frame, still to decode
     u8* pWorkspace;                    // +0x28: the decompressor's (zstd's context)
     u8* pStreamBuffer;                 // +0x30: after the context
-    u64 streamBufferSize;              // +0x38
-    void* pDCtx;                       // +0x40: made by the decoder
+    u32 streamBufferSize;              // +0x38
+    u32 streamBufferUsed;              // +0x3c: the bytes of a piece of the frame that the last chunk's end cut
+    void* pDCtx;                       // +0x40: zstd's context, in the workspace
     u8 reserved48[0x68 - 0x48];
     nn::os::LightEventType idleEvent;  // +0x68: signalled while the job is free
     u8 reserved74[0x98 - 0x74];
@@ -137,10 +152,14 @@ struct ZstdDecompJob {
     u8 reserveda4[4];
     const u8* pInput;                  // +0xa8
     u32 chunkSize;                     // +0xb0
-    u32 unkb4;
+    u32 step;                          // +0xb4: odd: the chunk is in the second half of the input
     u32 inputSize;                     // +0xb8: the chunk to decode
     s32 result;                        // +0xbc: negative: failed (-1 failed, -2 the output too small, -3 already done)
-    const void* pDDict;                // +0xc0: the frame's dictionary
+    const ZstdDictionary* pDDict;      // +0xc0: the frame's dictionary
+
+private:
+    /// The chunk decoded: the content still to come, or a negative result
+    s32 Decode(const u8* pChunk, s32 size);
 };
 static_assert(NN_OFFSETOF(ZstdDecompJob, state) == 0x10);
 static_assert(NN_OFFSETOF(ZstdDecompJob, pDCtx) == 0x40);
@@ -156,6 +175,8 @@ struct ZstdDecompressor : DecompressorStatus {
     /// (with the resource's alignment); null when it fails, the status in the argument's
     GUEST_REPLACE() u8* TryDecompFromDevice(const ResourceLoadArg& arg, engine::res::Resource* pResource, u32* pOutSize, u32* pOutAllocSize,
                             bool* pOutAllocated);
+    /// The dictionary known by its ID from now on
+    GUEST_REPLACE() void AddDictionary(const ZstdDictionary* pDictionary);
 
     u8 reserved000[0x70];
     u8 dictionaries[0x590 - 0x70];   // +0x70: the dictionaries by their ID (a tree)
@@ -246,17 +267,23 @@ static_assert(NN_OFFSETOF(SzsDecompressor, chunkSize) == 0x70);
 static_assert(NN_OFFSETOF(SzsDecompressor, job) == 0x80);
 static_assert(NN_OFFSETOF(SzsDecompressor, jobSender) == 0x128);
 
-// ---- engine calls (zstd and the decoding threads are the game's) ----
+// ---- zstd (its headers' reader and the decoding threads are the game's) ----
 
 /// ZSTD_getFrameHeader_advanced: 0, else the bytes it needs or an error code
 GUEST_CALL() usize GetZstdFrameHeader(ZstdFrameHeader* pHeader, const void* pSource, usize size, s32 format);
 /// The decompressor's dictionary of the ID (sead::FindZstdDictionary; the ID must be there)
-GUEST_CALL() const void* FindZstdDictionary(ZstdDecompressor* pDecompressor, u32 dictID);
-/// ZSTD_decompressMultiFrame: the decoded size or an error code
-GUEST_CALL() usize DecompressZstdFrames(void* pDCtx, void* pDestination, usize capacity, const void* pSource, usize size,
-                           const void* pDict, usize dictSize, const void* pDDict);
-/// zstd's context made in the workspace (ZSTD_initStaticDCtx, inlined in the game)
-void InitZstdDCtx(void* pWorkspace);
+GUEST_CALL() const ZstdDictionary* FindZstdDictionary(ZstdDecompressor* pDecompressor, u32 dictID);
+/// A whole file decoded with a context in the workspace (kZstdDCtxSize bytes, 8-byte aligned): the decoded size or
+/// zstd's error code
+GUEST_REPLACE() usize DecompressZstdFrames(u8* pWorkspace, u8* pDestination, usize capacity, const u8* pSource, usize size,
+                                           const u8* pDict, usize dictSize, const ZstdDictionary* pDDict);
+/// A dictionary of the content (ZSTD_createDDict_advanced; loadMethod 1: the content is kept by reference), null when it
+/// fails. DEVIATION(zstd-dictionary-memory): not from the allocator
+GUEST_REPLACE() ZstdDictionary* CreateZstdDictionary(const u8* pContent, usize size, s32 loadMethod, s32 contentType,
+                                                     const ZstdAllocator& allocator);
+GUEST_REPLACE() usize FreeZstdDictionary(ZstdDictionary* pDictionary);
+/// The dictionary put in the tree (its node: the ID +0x18, the dictionary +0x20), in place of an earlier one of the ID
+GUEST_CALL() void InsertZstdDictionary(u8* pTree, const u32& id, const ZstdDictionary* const& pDictionary);
 /// ZSTD_getErrorCode
 GUEST_CALL() s32 GetZstdErrorCode(usize result);
 

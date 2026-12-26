@@ -41,7 +41,7 @@ libs/include/engine/engine_Calls.h	1	12	0
 libs/include/engine/engine_FunctionObject.h	0	5	0
 libs/include/engine/engine_Job.h	1	4	0
 libs/include/engine/engine_Resource.h	23	6	0
-libs/include/engine/engine_System.h	0	11	0
+libs/include/engine/engine_System.h	0	8	0
 libs/include/game/game_ActorJudge.h	17	0	0
 libs/include/game/game_ActorModelCalc.h	2	0	0
 libs/include/game/game_ActorModelFade.h	5	0	0
@@ -204,11 +204,10 @@ libs/include/ounce/ounce_Diagnostics.h	0	2	0
 libs/include/ounce/ounce_FrameWhole.h	0	1	0
 libs/include/ounce/ounce_Passes.h	0	2	0
 libs/include/ounce/ounce_Texels.h	0	1	0
-libs/include/ounce/ounce_TexturePlaces.h	0	6	0
 libs/include/ounce/ounce_TextureStore.h	1	1	0
 libs/include/ounce/ounce_Upscale.h	0	2	0
 libs/include/sead/sead_Camera.h	0	1	0
-libs/include/sead/sead_Decompressor.h	5	8	15
+libs/include/sead/sead_Decompressor.h	3	2	12
 libs/include/sead/sead_FileDevice.h	0	1	0
 libs/include/sead/sead_Framework.h	0	3	0
 libs/include/sead/sead_FreeList.h	0	2	0
@@ -528,14 +527,13 @@ libs/src/ounce/ounce_Mods.h	0	2	0
 libs/src/ounce/ounce_NvnTexels.cpp	0	1	0
 libs/src/ounce/ounce_Passes.cpp	0	2	0
 libs/src/ounce/ounce_TextureEvents.cpp	3	1	0
-libs/src/ounce/ounce_TexturePlaces.cpp	0	6	0
 libs/src/ounce/ounce_TextureStore.cpp	1	3	0
 libs/src/ounce/ounce_TwinCore.cpp	0	2	0
 libs/src/ounce/ounce_Upscale.cpp	3	2	0
 libs/src/ounce/ounce_WriteWatch.cpp	0	1	0
 libs/src/sead/sead_Heap.cpp	1	0	0
 libs/src/sead/sead_SzsDecompressor.cpp	3	0	2
-libs/src/sead/sead_ZstdDecompressor.cpp	5	1	1
+libs/src/sead/sead_ZstdDecompressor.cpp	3	0	1
 libs/src/tera/tera_DescriptorCopy.cpp	6	0	0
 libs/src/tera/tera_GraphicsFrame.cpp	6	0	0
 libs/src/tera/tera_GridMesh.cpp	1	0	0

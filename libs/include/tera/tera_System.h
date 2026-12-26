@@ -677,7 +677,7 @@ struct StreamManager {
     u8 layout_version[2];                    // +0x7a30: the files' GPU texels must have the same
     u8 reserved_7a32[0x6];
     sead::Heap* sharc_heap;                  // +0x7a38: "resource sharc deploy work"
-    void* unpack_workspace;                  // +0x7a40
+    u8* unpack_workspace;                    // +0x7a40
     u32 failed_allocations;                  // +0x7a48: since a texture was retired
     u8 unk_7a4c[0x4];
     u64 asked_cpu;                           // +0x7a50: the memory asked for so far, with the alignments

@@ -50,7 +50,7 @@ struct Mock {
     // the job
     std::vector<u32> jobInputs;
     s32 jobFailAt = -1;   // the step whose result is negative
-    u8 jobEndState = sead::ZstdDecompJob::State_Done;
+    sead::ZstdDecompJob::State jobEndState = sead::ZstdDecompJob::State_Done;
     // heaps
     s32 allocs = 0;
     s32 alignedAllocs = 0;
@@ -167,21 +167,18 @@ usize GetZstdFrameHeader(ZstdFrameHeader* pHeader, const void*, usize, s32 forma
     pHeader->dictID = g.dictID;
     return g.headerResult;
 }
-const void* FindZstdDictionary(ZstdDecompressor* pDecompressor, u32 dictID) {
+const ZstdDictionary* FindZstdDictionary(ZstdDecompressor* pDecompressor, u32 dictID) {
     ++g.lookups;
     NN_TEST_CHECK(pDecompressor == g_pDecompressor);
-    return reinterpret_cast<const void*>(static_cast<uintptr_t>(0x1000 + dictID));
+    return reinterpret_cast<const ZstdDictionary*>(static_cast<uintptr_t>(0x1000 + dictID));
 }
-usize DecompressZstdFrames(void* pDCtx, void* pDestination, usize capacity, const void* pSource, usize size, const void* pDict,
-                           usize dictSize, const void* pDDict) {
+usize DecompressZstdFrames(u8* pWorkspace, u8* pDestination, usize capacity, const u8* pSource, usize size, const u8* pDict,
+                           usize dictSize, const ZstdDictionary* pDDict) {
     ++g.decodes;
     g.pDecodeDDict = pDDict;
     g.decodeCapacity = capacity;
     NN_TEST_CHECK(pDict == nullptr && dictSize == 0);
-    const u8* pWorkspace = static_cast<const u8*>(pDCtx);
-    u64 inBuffer = 0;
-    std::memcpy(&inBuffer, pWorkspace + 0x7178, sizeof inBuffer);
-    NN_TEST_CHECK(inBuffer == reinterpret_cast<uintptr_t>(pWorkspace + 0x271f8));
+    NN_TEST_CHECK(g_pDecompressor->pWorkspace == nullptr || pWorkspace == g_pDecompressor->pWorkspace);
     std::memcpy(pDestination, pSource, size < capacity ? size : capacity);
     return g.decodeResult;
 }

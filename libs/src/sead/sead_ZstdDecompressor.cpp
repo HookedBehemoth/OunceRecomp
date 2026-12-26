@@ -1,5 +1,4 @@
 // The zstd decompressor's load: the file read into the workspace a chunk at a time and decoded with zstd
-#include <cstring>
 #include <new>
 
 #include "engine/engine_Resource.h"
@@ -14,12 +13,10 @@ namespace sead {
 namespace {
 
 // The workspace: zstd's context, its stream buffer, then two chunks at a 32-byte boundary
-constexpr u32 kDCtxSize = 0x271f8;
 constexpr u32 kStreamBufferSize = 0x20000;
 constexpr u32 kReadAlignment = 0x20;
-constexpr u32 kWorkspaceFixedSize = kDCtxSize + kStreamBufferSize + kReadAlignment - 1;
+constexpr u32 kWorkspaceFixedSize = kZstdDCtxSize + kStreamBufferSize + kReadAlignment - 1;
 constexpr s32 kWorkspaceAlignment = -8;
-constexpr u64 kMaxWindowSize = (1u << 27) + 1;
 constexpr s32 kLoadDataAlignment = 0x20;
 
 constexpr u64 kContentSizeUnknown = ~u64{0};
@@ -28,11 +25,6 @@ constexpr usize kZstdErrorLowest = ~usize{0} - 0x76;   // ZSTD_isError: at or ab
 constexpr s32 kZstdError_DstSizeTooSmall = 0x46;
 constexpr s32 kDecodeFailed = -1;
 constexpr s32 kDecodeOutputTooSmall = -2;
-
-template <typename T>
-void Put(u8* pBase, usize offset, T value) {
-    std::memcpy(pBase + offset, &value, sizeof value);
-}
 
 /// The buffer's alignment: the resource's (at least 32) unless the argument gives one; negative: from the heap's end
 s32 GetLoadDataAlignment(const ResourceLoadArg& arg, engine::res::Resource* pResource) {
@@ -51,25 +43,6 @@ s32 GetLoadDataAlignment(const ResourceLoadArg& arg, engine::res::Resource* pRes
 }
 
 }  // namespace
-
-// (zstd 1.4: the fields the engine sets)
-void InitZstdDCtx(void* pMemory) {
-    auto* pWorkspace = static_cast<u8*>(pMemory);
-    Put<u64>(pWorkspace, 0x7148, kDCtxSize);   // its static size
-    Put<u64>(pWorkspace, 0x7060, 0);
-    Put<u64>(pWorkspace, 0x71a0, 0);
-    Put<u32>(pWorkspace, 0x7110, 0);
-    Put<u64>(pWorkspace, 0x71c0, 0);
-    Put<u32>(pWorkspace, 0x71c8, 0);
-    Put<u32>(pWorkspace, 0x71d4, 0);
-    Put<u32>(pWorkspace, 0x7150, 0);
-    Put<u64>(pWorkspace, 0x7158, 0);
-    Put<u64>(pWorkspace, 0x7160, 0);
-    Put<u64>(pWorkspace, 0x7180, 0);
-    Put<u64>(pWorkspace, 0x7190, kMaxWindowSize);
-    Put<u8*>(pWorkspace, 0x7178, pWorkspace + kDCtxSize);   // its stream buffer
-    Put<u64>(pWorkspace, 0x716c, 0);
-}
 
 u8* ZstdDecompressor::TryDecompFromDevice(const ResourceLoadArg& arg, engine::res::Resource* pResource, u32* pOutSize,
                                           u32* pOutAllocSize, bool* pOutAllocated) {
@@ -108,7 +81,7 @@ u8* ZstdDecompressor::TryDecompIntoWorkspace(const ResourceLoadArg& arg, engine:
     const uintptr_t workspace = reinterpret_cast<uintptr_t>(pLoadWorkspace);
     const uintptr_t readStart = (workspace + kWorkspaceFixedSize) & ~uintptr_t{kReadAlignment - 1};
     const s64 readRoom = static_cast<s64>(((workspace + workspaceSize) & ~uintptr_t{kReadAlignment - 1}) - readStart);
-    if (workspaceSize < kDCtxSize + kStreamBufferSize + 1 || (workspace & 7) != 0 || readRoom < 1 ||
+    if (workspaceSize < kZstdDCtxSize + kStreamBufferSize + 1 || (workspace & 7) != 0 || readRoom < 1 ||
         (static_cast<u64>(readRoom) & 0xffffffe0u) == 0) {
         arg.SetStatus(Status_NoMemory);
         return nullptr;
@@ -134,7 +107,7 @@ u8* ZstdDecompressor::TryDecompIntoWorkspace(const ResourceLoadArg& arg, engine:
         arg.SetDecodeStatus(Status_UnknownSize);
         return nullptr;
     }
-    const void* pDDict = nullptr;
+    const ZstdDictionary* pDDict = nullptr;
     if (GetZstdFrameHeader(&header, pRead, readSize, 0) < kZstdErrorLowest && header.dictID != 0) {
         pDDict = FindZstdDictionary(this, header.dictID);
     }
@@ -172,7 +145,6 @@ u8* ZstdDecompressor::TryDecompIntoWorkspace(const ResourceLoadArg& arg, engine:
     const u32 loadChunkSize = chunkSize;
     if (readSize < loadChunkSize) {
         // the whole file in the first chunk: decoded at once
-        InitZstdDCtx(pLoadWorkspace);
         const usize result = DecompressZstdFrames(pLoadWorkspace, pBuffer, allocSize, pRead, readSize, nullptr, 0, pDDict);
         if (result >= kZstdErrorLowest) {
             failure = GetZstdErrorCode(result) == kZstdError_DstSizeTooSmall ? kDecodeOutputTooSmall : kDecodeFailed;
@@ -188,16 +160,17 @@ u8* ZstdDecompressor::TryDecompIntoWorkspace(const ResourceLoadArg& arg, engine:
         job.chunkSize = loadChunkSize;
         job.pOutput = pBuffer;
         job.outputRoom = static_cast<s32>(size);
-        job.unk24 = 0;
+        job.contentLeft = 0;
         job.pWorkspace = pLoadWorkspace;
         job.pDCtx = nullptr;
         job.pInput = pRead;
         job.result = 0;
         job.pDDict = pDDict;
         job.state = ZstdDecompJob::State_Start;
-        job.pStreamBuffer = pLoadWorkspace + kDCtxSize;
+        job.pStreamBuffer = pLoadWorkspace + kZstdDCtxSize;
         job.streamBufferSize = kStreamBufferSize;
-        job.unkb4 = 0;
+        job.streamBufferUsed = 0;
+        job.step = 0;
         job.inputSize = 0;
 
         u32 chunkBytes = readSize;

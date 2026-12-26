@@ -7,6 +7,7 @@
 #include "nn/os/os_Atomic.h"
 #include "nn/util/util_BitUtil.h"
 #include "nn/util/util_MinMax.h"
+#include "sead/sead_Decompressor.h"
 #include "sead/sead_Heap.h"
 #include "sead/sead_SafeString.h"
 #include "sead/sead_Thread.h"
@@ -24,7 +25,6 @@ constexpr u64 kHeapExtra = 0x800000;
 constexpr u64 kSharcHeapSize = 0x1000;
 
 constexpr s32 kUnpackAlignment = 0x2000;
-constexpr u64 kUnpackWorkspaceSize = 0x271f8;
 /// Names beside two for each texture
 constexpr u32 kExtraNames = 0x10;
 
@@ -151,7 +151,7 @@ void StreamManager::Initialize(const StreamManagerArg& arg) {
     unpackDesc.kind = nn::util::ToUnderlying(agl::detail::MemoryAttribute::CpuCached);
     unpackDesc.pName = "Unknown";
     agl::AllocGPUMemBlockOfKind(unpack_memory, unpackDesc, 1);
-    unpack_workspace = heap->TryAlloc(kUnpackWorkspaceSize, kAlignment);
+    unpack_workspace = static_cast<u8*>(heap->TryAlloc(sead::kZstdDCtxSize, kAlignment));
 
     if (arg.job_count != 0) AllocateJobs(arg);
     if (free_jobs != nullptr) StartThread(arg);
