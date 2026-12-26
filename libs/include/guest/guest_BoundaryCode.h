@@ -14,7 +14,6 @@
 #include <type_traits>
 #include <utility>
 
-#include "guest/guest_CallCounts.h"
 #include "guest/hos_guest.h"
 
 namespace guest {
@@ -113,14 +112,12 @@ public:
         }
     }
 
-    /// runs the function; each call is counted (guest_CallCounts.h)
+    /// runs the function
     void Run(void (*pCode)(GuestContext*)) {
-        CountCall(CallKind::Function, m_pLabel, 0);
         hos_guest_call(m_pLabel, reinterpret_cast<uint64_t>(pCode), &m_Args, StackSize ? m_Stack : nullptr, StackSize, &m_Ret);
     }
-    /// runs the code a virtual function's slot holds (VirtualCode), counted with it
+    /// runs the code a virtual function's slot holds (VirtualCode)
     void RunCode(uint64_t code) {
-        CountCall(CallKind::Virtual, m_pLabel, code);
         hos_guest_call(m_pLabel, code, &m_Args, StackSize ? m_Stack : nullptr, StackSize, &m_Ret);
     }
 

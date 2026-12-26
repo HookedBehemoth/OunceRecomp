@@ -39,7 +39,6 @@ gsys::UpdateSceneEnv	a whole function of a frame, not finished (docs/libs-cpp-pl
 gsys::UpdateUnitFromScene	the models' makers and the actors' judge: being connected
 gsys::WorldEnv::Apply	a whole function of a frame, not finished (docs/libs-cpp-plan.md)
 gsys::WorldEnv::Update	a whole function of a frame, not finished (docs/libs-cpp-plan.md)
-guest::CountCall	the code that ounce generates for the boundary calls it
 guest::FixedAddresses::GetKeyCount	only a libs test looks at it
 guest::Memory::GetFigures	only a libs test looks at it; the monitor reads the memory accounts
 guest::Thread::GetCounts	only a libs test looks at it; the monitor reads the thread counts

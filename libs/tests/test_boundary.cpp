@@ -6,7 +6,6 @@
 
 #include "boundary_fixture.h"
 #include "guest/hos_guest.h"
-#include "guest/guest_CallCounts.h"
 #include "test_harness.h"
 
 using namespace boundary_test;
@@ -50,10 +49,6 @@ T At(u32 offset) {
 void SetS(int reg, f32 f) { std::memcpy(g_Ret.v[reg], &f, sizeof f); }
 void SetD(int reg, f64 d) { std::memcpy(g_Ret.v[reg], &d, sizeof d); }
 }  // namespace
-
-namespace guest {
-void CountCall(CallKind, const char*, uint64_t) {}
-}  // namespace guest
 
 extern "C" {
 // (debug.dlist's issuers, libs/src/guest/guest_Call.cpp: the generated patch entries' guest::Issued; never armed here)

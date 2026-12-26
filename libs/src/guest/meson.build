@@ -4,7 +4,6 @@
 guest_sources = files(
   'guest_Api.cpp',
   'guest_Call.cpp',
-  'guest_CallCounts.cpp',
   'guest_Clock.cpp',
   'guest_CodePointers.cpp',
   'guest_Context.cpp',

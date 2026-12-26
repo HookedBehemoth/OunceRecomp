@@ -105,8 +105,6 @@ Those of a frame, the most frequent first:
 - The resources: `engine::res::GetPackExtension`, `sead::GetZstdFrameHeader`, `engine::res::ResourceMgr::Update`, `sead::FileDevice::TryClose`, `sead::DecompressZstdFrames`.
 - The C++ library: `engine::AtomicNotifyAll`.
 
-The run's log counts them (`frame spine: call back`, `libs/src/guest/guest_CallCounts.cpp`).
-
 ### Whole functions that are written but not connected
 
 The game runs its own; libs' waits for the functions it calls. In the order they are finished, the smallest gap first. Each

@@ -4,7 +4,6 @@
 #include <atomic>
 
 #include "agl/agl_DynamicTexturePlaces.h"
-#include "guest/guest_CallCounts.h"
 #include "hos.h"
 #include "host/host_Clock.h"
 #include "host/host_Log.h"
@@ -118,7 +117,6 @@ void WaitForWindowTexture(int active) {
 void SetPresentInterval(int vsyncs) { s_Interval.store(Bench::IsOn() ? std::clamp(vsyncs, 1, 4) : 1, std::memory_order_relaxed); }
 
 void FinishPresent() {
-    guest::CountCallsAtPresent(hos_present_count);
     agl::GetDynamicTexturePlaces().BeginPresent();
     UpdateWriteWatch();
     __atomic_add_fetch(&hos_present_count, 1, __ATOMIC_SEQ_CST);
