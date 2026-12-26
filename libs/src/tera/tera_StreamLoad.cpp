@@ -241,6 +241,7 @@ u32 StreamManager::LoadTexture(StreamJobInfo& info) {
         if (allocation.heaps != nullptr) {
             nn::os::LockMutex(&heap_mutex);
             if (texture != nullptr) {
+                if (texture->gpu.pAddress != nullptr) vk::ReleaseTile(vk::GetGpuAddress(texture->gpu.GetAddress()));
                 ReleaseName(texture->name, texture->name_hash);
                 if (texture->file != nullptr) ReleaseName(texture->file, nn::util::CalculateCrc32(texture->file));
             }
