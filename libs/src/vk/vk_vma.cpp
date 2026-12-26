@@ -7,6 +7,7 @@
 #include "vk_internal.h"
 #include "vk_needs.h"
 #include "vk_fault.h"
+#include "vk_memlog.h"
 #include "os.h"
 #include "vk_TransientPool.h"
 #include <vk_mem_alloc.h>
@@ -37,10 +38,13 @@ int heap_class(uint32_t type) {
     return type < dev.memory.memoryTypeCount &&
            (dev.memory.memoryHeaps[dev.memory.memoryTypes[type].heapIndex].flags & VK_MEMORY_HEAP_DEVICE_LOCAL_BIT) ? 0 : 1;
 }
-void account_vma(VmaAllocation a, int sign) {
+void account_vma(VmaAllocation a, int sign, uint64_t alignment = 0) {
     VmaAllocationInfo info{};
     vmaGetAllocationInfo(vma, a, &info);
-    if (info.pUserData) mem_account((MemOwner)((uintptr_t)info.pUserData - 1), info.memoryType, sign * (int64_t)info.size);
+    if (!info.pUserData) return;
+    const MemOwner owner = (MemOwner)((uintptr_t)info.pUserData - 1);
+    mem_account(owner, info.memoryType, sign * (int64_t)info.size);
+    memlog::NoteBlockPiece(a, owner, info.memoryType, sign * (int64_t)info.size, alignment);
 }
 }  // namespace
 
@@ -85,7 +89,9 @@ bool mem_image(const VkImageCreateInfo& ci, VkImage& image, Mem*& mem, MemOwner 
     VmaAllocation a = nullptr;
     if (vmaCreateImage(vma, &ii, &ai, &image, &a, nullptr) != VK_SUCCESS) return false;
     mem = (Mem*)a;
-    account_vma(a, 1);
+    VkMemoryRequirements needs;
+    vkGetImageMemoryRequirements(dev.device, image, &needs);
+    account_vma(a, 1, needs.alignment);
     object_made(1, "an image");
     return true;
 }
@@ -160,7 +166,7 @@ bool mem_buffer(uint64_t size, VkBufferUsageFlags usage, bool host_visible, VkBu
     if (vmaCreateBuffer(vma, &bi, &ai, &buffer, &a, &info) != VK_SUCCESS) return false;
     mem = (Mem*)a;
     if (mapped) *mapped = info.pMappedData;
-    mem_account(owner, info.memoryType, (int64_t)info.size);
+    account_vma(a, 1);
     object_made(1, "a buffer");
     return true;
 }

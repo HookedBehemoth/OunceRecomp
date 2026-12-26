@@ -1,6 +1,7 @@
 #include "vk_memlog.h"
 
 #include <cstdio>
+#include <mutex>
 
 #include "host/host_Log.h"
 #include "vk_account.h"
@@ -17,6 +18,11 @@ constexpr uint64_t kInterval = 300;
 constexpr const char* kOwners[MO_N] = {"arenas", "task_pools", "queries", "constants", "tables", "uploads", "transient", "pool_buffers",
                                        "store_images", "other_images", "other", "lists", "scratch", "shader_code"};
 
+bool IsOn() {
+    static const bool s_IsOn = dbg(SET_DBG_MEMLOG);
+    return s_IsOn;
+}
+
 double Mb(int64_t bytes) { return static_cast<double>(bytes) / (1 << 20); }
 
 }  // namespace
@@ -26,9 +32,23 @@ void NoteUse(std::atomic<int64_t>& most, std::atomic<int64_t>& used, int64_t byt
     for (int64_t m = most.load(std::memory_order_relaxed); bytes > m && !most.compare_exchange_weak(m, bytes, std::memory_order_relaxed);) {}
 }
 
+void NoteBlockPiece(const void* piece, int owner, uint32_t type, int64_t bytes, uint64_t alignment) {
+    if (!IsOn()) return;
+    static std::mutex s_Mutex;
+    const std::lock_guard lock(s_Mutex);
+    static std::FILE* const s_pFile = [] {
+        std::FILE* const pFile = std::fopen("gpu_blocks.tsv", "w");
+        if (pFile == nullptr) host::Fatal("debug.memlog: gpu_blocks.tsv cannot be written");
+        std::setvbuf(pFile, nullptr, _IOLBF, 0);   // (a run is often killed)
+        std::fprintf(pFile, "present\tpiece\towner\ttype\tbytes\talignment\n");
+        return pFile;
+    }();
+    std::fprintf(s_pFile, "%llu\t%p\t%s\t%u\t%lld\t%llu\n", static_cast<unsigned long long>(present_count()), piece, kOwners[owner], type,
+                 static_cast<long long>(bytes), static_cast<unsigned long long>(alignment));
+}
+
 void Present(uint64_t number) {
-    static const bool s_IsOn = dbg(SET_DBG_MEMLOG);
-    if (!s_IsOn || number % kInterval != 0) return;
+    if (!IsOn() || number % kInterval != 0) return;
     static std::FILE* const s_pFile = [] {
         std::FILE* const pFile = std::fopen("gpu_memory.tsv", "w");
         if (pFile == nullptr) host::Fatal("debug.memlog: gpu_memory.tsv cannot be written");

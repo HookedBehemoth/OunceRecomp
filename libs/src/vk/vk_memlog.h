@@ -1,4 +1,5 @@
-// debug.memlog: what the renderer holds, a line each 300 presents in gpu_memory.tsv in the run's folder.
+// debug.memlog: what the renderer holds, a line each 300 presents in gpu_memory.tsv in the run's folder, and
+// each allocation in gpu_blocks.tsv.
 #pragma once
 
 #include <atomic>
@@ -17,6 +18,9 @@ extern Gauges gauges;
 
 /// A slot's use of its arena, or a frame's of its task pool, when it is empty again
 void NoteUse(std::atomic<int64_t>& most, std::atomic<int64_t>& used, int64_t bytes);
+/// An allocation in the allocator's blocks made (bytes > 0) or freed (< 0): a line in gpu_blocks.tsv, from which other ways to
+/// place them can be tried without the game
+void NoteBlockPiece(const void* piece, int owner, uint32_t type, int64_t bytes, uint64_t alignment);
 /// Once a present
 void Present(uint64_t number);
 
