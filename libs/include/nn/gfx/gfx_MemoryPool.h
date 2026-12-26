@@ -36,7 +36,7 @@ public:
     void Init(const Device* pDevice, const MemoryPoolInfoData& info, const PoolMaker& maker);
     /// The game's own calls: in-place files' GPU sections, which the CPU loads and then only reads
     GUEST_REPLACE() void Init(const Device* pDevice, const MemoryPoolInfoData& info) {
-        Init(pDevice, info, {PoolRole::GpuInput, "gfx_memory_pool_init"});
+        Init(pDevice, info, {PoolRole::GpuInput, "nn::gfx::MemoryPool::Init"});
     }
     /// The pool's CPU mapping
     GUEST_REPLACE() void* Map() const;

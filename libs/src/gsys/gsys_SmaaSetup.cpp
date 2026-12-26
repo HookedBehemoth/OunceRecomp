@@ -127,7 +127,7 @@ SmaaNetwork* SmaaNetwork::Setup(void* pMemory, u64 unused, const SmaaNetworkSour
 
     // the pool of the pack's memory (0x64, 0.5 MB): the programs and the weights the CPU writes here; the network program
     // binds the weights as a written storage buffer, so the pool is shared
-    network.pool.Initialize(static_cast<u8*>(source.pMemory), source.size, kPoolFlags, {nn::gfx::PoolRole::Shared, "ndsr_network_setup"});
+    network.pool.Initialize(static_cast<u8*>(source.pMemory), source.size, kPoolFlags, {nn::gfx::PoolRole::Shared, "gsys::SmaaNetwork::Setup"});
     const auto& header = *reinterpret_cast<const PackHeader*>(network.pool.GetCpuAddress());
     const u8 kind = header.kind;
 

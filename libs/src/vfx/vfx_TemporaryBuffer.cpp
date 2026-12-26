@@ -82,7 +82,7 @@ void CoreMemoryPool::Init(const nn::gfx::Device* pDevice, u32 poolProperty, u8* 
     info.size = static_cast<u32>(size);
     info.pMemory = pMemory;
     info.largeSize = size;
-    pool.Init(pDevice, info, {nn::gfx::PoolRole::Shared, "vfx_memory_pool_init"});
+    pool.Init(pDevice, info, {nn::gfx::PoolRole::Shared, "nn::vfx::CoreMemoryPool::Init"});
     pool.SetDebugLabel(pDevice, pName);
 }
 

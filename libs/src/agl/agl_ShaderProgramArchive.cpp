@@ -247,7 +247,7 @@ bool ResBinaryShaderArchive::SetUp(bool resolvePointers) {
         NvnDeviceObject* pNvnDevice = GetGraphicsDevice().pNvnDevice;
         // (the host reads the code)
         pFile->nativePool.Initialize(reinterpret_cast<u8*>(pFile) + codeOffset, u64{nn::util::AlignUp<u32>(pData->codeSize, 0x1000)}, CodePoolFlags,
-                                        {nn::gfx::PoolRole::Host, "shader_sharcb_load"});
+                                        {nn::gfx::PoolRole::Host, "agl::ResBinaryShaderArchive::SetUp"});
         pData->nativeBuffer.Initialize(&pFile->nativePool, 0, u64{nn::util::AlignUp<u32>(pData->codeSize, 0x1000)});
     }
     const ShaderArchiveFlag flags = pData->flags;

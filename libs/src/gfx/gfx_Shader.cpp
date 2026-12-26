@@ -159,7 +159,7 @@ void ResShaderContainer::Initialize(const Device* pDevice, MemoryPool* pMemoryPo
     u64 poolAddress;
     if (pMemoryPool == nullptr) {
         MemoryPool* pOwnPool = pData->pMemoryPool;
-        pOwnPool->Init(pDevice, local.info, {PoolRole::Host, "gfx_shader_binary_pool_init"});   // (the host reads the code)
+        pOwnPool->Init(pDevice, local.info, {PoolRole::Host, "nn::gfx::ResShaderContainer::Initialize"});   // (the host reads the code)
         pData->pCurrentMemoryPool = pOwnPool;
         poolAddress = MemoryPool::GetGpuAddress(pOwnPool->GetHandle());
     } else {
@@ -468,7 +468,7 @@ struct ShaderBuilder {
         }
         // (the host reads the code)
         pCompiled->nativePool.Initialize(pAligned, size, static_cast<nvn::MemoryPoolFlags>(ShaderCodePoolFlags),
-                                            {PoolRole::Host, "gfx_shader_initialize"});
+                                            {PoolRole::Host, "nn::gfx::InitializeShader"});
         const u64 address = pCompiled->nativePool.GetGpuAddress();
         u64 offset = 0;
         for (s64 i = 0; i < pCompiled->stageCount; ++i) {

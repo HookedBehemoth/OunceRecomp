@@ -20,7 +20,7 @@ void MemoryPoolAllocatorMgr::Initialize(const nn::gfx::Device* pDevice, sead::He
         info.pMemory = pMemory;
         info.largeSize = poolSize;
         // (the CPU writes it at any time: it stays mapped)
-        m_Pool.Init(pDevice, info, {nn::gfx::PoolRole::Dynamic, "memory_pool_allocator_heap_init"});
+        m_Pool.Init(pDevice, info, {nn::gfx::PoolRole::Dynamic, "agl::MemoryPoolAllocatorMgr::Initialize"});
     }
     m_pMemory = pMemory;
     m_Size = size;

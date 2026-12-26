@@ -463,7 +463,7 @@ public:
     /// The game's own calls: agl's pools are both the CPU's and the GPU's
     GUEST_REPLACE() void CreateOwnPool(u64 size, void* pMemory, void* pPoolPlace, u32 attributes) {
         CreateOwnPool(size, static_cast<u8*>(pMemory), static_cast<u8*>(pPoolPlace), attributes,
-                      {nn::gfx::PoolRole::Shared, "agl_memory_pool_create"});
+                      {nn::gfx::PoolRole::Shared, "agl::GPUMemBlockBase::CreateOwnPool"});
     }
 
 private:

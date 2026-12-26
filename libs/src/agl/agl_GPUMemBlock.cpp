@@ -69,7 +69,7 @@ void MemoryPool::Initialize(void* pStorage, u64 size, const MemoryPoolRequest& r
 void MemoryPool::MakeVirtual(u64 size, u32 flags) {
     constexpr u32 kKeptFlags = 0x1f8;            // the GPU's, compressible, physical
     m_NativePool.InitializeVirtual(size, static_cast<nn::gfx::NvnMemoryPoolFlags>(flags & kKeptFlags) | nn::gfx::NvnMemoryPoolFlags::CpuNoAccess,
-                                      {nn::gfx::PoolRole::Images, "dta_virtual_pool_create"});
+                                      {nn::gfx::PoolRole::Images, "agl::GPUMemBlockBase::CreateVirtualPool"});
     m_Flags = flags | nn::util::ToUnderlying(Flag::Initialized);
     m_Serial = __atomic_fetch_add(&s_pMemoryPoolHeapMgr->poolSerial, 1u, __ATOMIC_RELAXED);
 }
@@ -116,7 +116,7 @@ bool MemoryPoolHeapMgr::AllocBlock(GPUMemBlockBase& block, sead::Heap* pHeap, u6
     if (pMemory == nullptr) return false;
     auto* pPool = reinterpret_cast<MemoryPool*>(static_cast<u8*>(pMemory) + poolSize);
     pPool->Reset();
-    pPool->Initialize(pMemory, poolSize, request, {nn::gfx::PoolRole::Heap, "ubo_heap_block_alloc block"});
+    pPool->Initialize(pMemory, poolSize, request, {nn::gfx::PoolRole::Heap, "agl::detail::MemoryPoolHeapMgr::AllocBlock block"});
     block.SetUp(pMemory, size, pPool);
     return true;
 }
@@ -138,7 +138,7 @@ void MemoryPoolHeap::Make(MemoryPoolHeapGroup* pGroup, void* pStorage, u64 size,
     m_Size = size;
     m_Flags = blockSize == 0 ? kSizedFlags | Flag::NoBlockSize : kSizedFlags;
     // (the game's empty name, which the caller's replaces before anything reads it, is not stored)
-    m_MemoryPool.Initialize(pStorage, size, request, {nn::gfx::PoolRole::Heap, "gpu_pool_create"});
+    m_MemoryPool.Initialize(pStorage, size, request, {nn::gfx::PoolRole::Heap, "agl::detail::MemoryPoolHeapGroup::CreateBlock"});
     // (Flag::SkipStorageCalls is set: gpu_pool_storage_attach, an empty function, is not called)
 }
 
@@ -446,7 +446,7 @@ void ResourceHeapMemory::CreatePool() {
     if (NN_UTIL_HAS_ANY(flags, Flag::PoolMade)) return;
     std::memset(poolPlace, 0, sizeof(poolPlace));
     // (never bound: the host reads it alone)
-    block.CreateOwnPool(size, reinterpret_cast<u8*>(start), poolPlace, kPoolAttributes, {nn::gfx::PoolRole::Host, "agl_res_memory_pool_create"});
+    block.CreateOwnPool(size, reinterpret_cast<u8*>(start), poolPlace, kPoolAttributes, {nn::gfx::PoolRole::Host, "agl::ResourceHeapMemory::CreatePool"});
     block.AttachPoolTo(gfxPool);
     // (bit 1 of the flags: the block's Flag::HasPool, inverted)
     flags = static_cast<Flag>((((nn::util::ToUnderlying(block.GetFlags()) >> 2) & nn::util::ToUnderlying(Flag::NoPool)) | (nn::util::ToUnderlying(flags) & ~nn::util::ToUnderlying(Flag::NoPool))) ^ nn::util::ToUnderlying(Flag::NoPool));

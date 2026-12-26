@@ -1850,7 +1850,7 @@ pub const RENAMES: &[(&str, usize, usize, usize, usize, &str)] = &[(
     256,
     0xe0,
     0,
-    "the shape block's Id row (row 6 of its instance rows: shape_block_lod_seed_write, from its list entry's +0x18): a \
+    "the shape block's Id row (row 6 of its instance rows: gsys::WriteShapeBlockLodSeed, from its list entry's +0x18): a \
      number each placed instance gets as it is registered, in the order the loading threads register them",
 ), (
     "index",

@@ -111,7 +111,7 @@ bool MayTakeCopyList(const TextureData& texture) {
 void ReadThroughBuffer(u8* pOut, const TextureData& texture, const vk::TextureView& view, const nn::gfx::CopyRegion& region) {
     const u64 size = static_cast<u64>(CalcTexelBytes(region.width, region.height, region.depth, static_cast<u32>(texture.format)));
     StagingBuffer staging;
-    staging.Make(size, "terrain_read_texels");
+    staging.Make(size, "agl::ReadTexels");
     {
         DrawHolder holder;
         const lyr::CommandList* pCopyList = BeginCopyList(holder, MayTakeCopyList(texture));
@@ -159,7 +159,7 @@ void WriteTexels(const TextureData& texture, const TexelRegion& region, const vo
 
     const s64 size = CalcTexelBytes(region.width, region.height, region.depth, static_cast<u32>(texture.format));
     StagingBuffer staging;
-    staging.Make(static_cast<u64>(size), "terrain_write_texels");
+    staging.Make(static_cast<u64>(size), "agl::WriteTexels");
     const u64 address = nn::gfx::Buffer::GetAddress(&staging.buffer);
     std::memcpy(nn::gfx::Buffer::Map(&staging.buffer), pTexels, static_cast<usize>(size));
     {

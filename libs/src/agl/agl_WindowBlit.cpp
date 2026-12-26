@@ -282,14 +282,14 @@ void BlitWindow::InitBuffers(sead::Heap* pHeap) {
     pMemoryPool = static_cast<vk::MemoryPool*>(engine::heap_alloc(sizeof(vk::MemoryPool), pHeap, 8));
     const u64 total = largest * numTextures;
     const nn::mem::AlignedAllocation storage = engine::AlignedAllocate(pHeap, total, kPage);
-    pMemoryPool->Initialize(static_cast<u8*>(storage.pMemory), storage.size, kPoolFlags, {nn::gfx::PoolRole::Images, "display_buffers_pool_init"});
+    pMemoryPool->Initialize(static_cast<u8*>(storage.pMemory), storage.size, kPoolFlags, {nn::gfx::PoolRole::Images, "agl::BlitWindow::InitBuffers"});
 
     u64 offset = 0;
     for (u32 i = 0; i < madeCount; ++i) {
         auto* pTexture = new (engine::heap_alloc(sizeof(vk::Texture), pHeap, 8)) vk::Texture();
         const u32 slot = i < TextureCount ? i : 0u;
         pTextures[slot] = pTexture;
-        pTexture->Initialize(desc, pMemoryPool, static_cast<s64>(offset), "display_buffers_pool_init");
+        pTexture->Initialize(desc, pMemoryPool, static_cast<s64>(offset), "agl::BlitWindow::InitBuffers");
         offset += GetAlignedStorageSize(desc);
     }
 
@@ -361,7 +361,7 @@ WindowFrameBuffer* CreateWindowFrameBuffer(sead::Heap* pHeap, const f32* pVirtua
     const u64 colorBytes = nn::util::AlignUpToMultipleSaturated(vk::MeasureTexture(colorDesc).size, ToEngineAlignment(depthStorage.alignment));
     const u64 total = depthStorage.size + colorBytes;
     const nn::mem::AlignedAllocation storage = engine::AlignedAllocate(pHeap, total, kPage);
-    pPool->Initialize(static_cast<u8*>(storage.pMemory), storage.size, kPoolFlags, {nn::gfx::PoolRole::Images, "window_frame_buffer_create"});
+    pPool->Initialize(static_cast<u8*>(storage.pMemory), storage.size, kPoolFlags, {nn::gfx::PoolRole::Images, "agl::CreateWindowFrameBuffer"});
 
     auto registerTexture = [&](const vk::Texture* pTexture) {
         GraphicsDevice& device = GetGraphicsDevice();
@@ -370,9 +370,9 @@ WindowFrameBuffer* CreateWindowFrameBuffer(sead::Heap* pHeap, const f32* pVirtua
         nn::gfx::RegisterTexture(id, pTexture, nullptr);
         nn::os::UnlockMutex(&device.texturePoolMutex);
     };
-    pColorTexture->Initialize(colorDesc, pPool, 0, "window_frame_buffer_create");
+    pColorTexture->Initialize(colorDesc, pPool, 0, "agl::CreateWindowFrameBuffer");
     registerTexture(pColorTexture);
-    pDepthTexture->Initialize(depthDesc, pPool, static_cast<s64>(colorBytes), "window_frame_buffer_create");
+    pDepthTexture->Initialize(depthDesc, pPool, static_cast<s64>(colorBytes), "agl::CreateWindowFrameBuffer");
     registerTexture(pDepthTexture);
 
     auto* pBuffer = static_cast<WindowFrameBuffer*>(engine::heap_alloc(sizeof(WindowFrameBuffer), pHeap, 8));

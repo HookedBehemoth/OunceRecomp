@@ -84,7 +84,7 @@ void PrimaryQueue::Create(NvnDeviceObject* pDevice, const DescriptorPool*, const
     pImmediateCommands = AllocStorage<NvnCommandBufferObject>(pHeap, kCommandBufferRoom);
     nn::gfx::CommandBuffer(pImmediateCommands).InitializeNative();
     pCounterPool = MakePool(kHostPoolFlags, nn::util::AlignUp<u64>(kCounterSize * ringCount, kPage), pHeap,
-                            {nn::gfx::PoolRole::Host, "sead_device_queue_pools counters"});
+                            {nn::gfx::PoolRole::Host, "agl::PrimaryQueue::Create counters"});
     for (u32 i = 0; i < ringCount; ++i) {
         const u32 slot = i < RingCount ? i : 0;   // (the game's: past the ring's two, the first's again)
         pCounterBuffers[slot] = AllocStorage<vk::Buffer>(pHeap);
@@ -102,7 +102,7 @@ void PrimaryQueue::Create(NvnDeviceObject* pDevice, const DescriptorPool*, const
             nn::util::AlignUpToMultipleSaturated<u32>(factor * arg.scratchMemoryScale, alignment), granularity),
         kPage);
     pScratchPool = MakePool(kScratchPoolFlags, scratchSize, pHeap,
-                            {nn::gfx::PoolRole::Shared, "sead_device_queue_pools scratch"});
+                            {nn::gfx::PoolRole::Shared, "agl::PrimaryQueue::Create scratch"});
 
     // the ring's fences
     for (u32 i = 0; i < ringCount; ++i) {
