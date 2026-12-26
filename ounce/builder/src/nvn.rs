@@ -39,7 +39,7 @@ const COLUMNS: [&str; 11] = [
     "address", "name", "nvn procs (without nvn)", "instructions", "caller count", "callers (* = replaced by libs)",
     "pointers to it", "owner", "section", "tests where it called NVN", "libs evidence",
 ];
-/// The sections of docs/graphics/seam/nvn-ownership.md: the letter, the table's section column, what it covers
+/// The sections: the letter, the table's section column, what it covers
 const SECTIONS: [(char, &str, &str); 25] = [
     ('A', "submit", "submit, waits, command memory"),
     ('B', "present", "present, window, display buffers"),
