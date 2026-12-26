@@ -1184,7 +1184,6 @@ void overlay_close() {
 
 }  // namespace vk
 
-void vk::ToggleViewer() { vk::dlview_toggle(); }
 bool vk::IsViewerOpen() { return vk::dlview_armed.load(std::memory_order_relaxed); }
 void vk::SendViewerEvent(const host::media::PanelEvent& event) {
     if (!IsViewerOpen()) return;

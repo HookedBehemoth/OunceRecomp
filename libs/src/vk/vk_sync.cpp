@@ -34,6 +34,7 @@
 #include "vk_fault.h"
 #include "vk_dump.h"
 #include "vk_internal.h"
+#include "vk_Queue.h"
 #include "vk_needs.h"
 #include "vk_lists.h"
 #include "vk_dlist.h"
@@ -642,7 +643,9 @@ void progress() {
     sent_cv.notify_all();
 }
 
-bool fence_wait(uint64_t fence, uint64_t timeout_ns) {
+}  // namespace
+
+bool WaitFence(uint64_t fence, uint64_t timeout_ns) {
     const auto t0 = clk::now();
     uint64_t gfx_v = 0, cmp_v = 0;
     {
@@ -673,7 +676,7 @@ bool fence_wait(uint64_t fence, uint64_t timeout_ns) {
 }
 /// Everything submitted so far done. A submission held at a wait (for another queue or the CPU) is sent
 /// first: the finish waits for the queues to drain, then for the GPU. Nothing held: one look under mu
-void finish() {
+void Finish() {
     {
         std::unique_lock lk(mu);
         auto drained = [] {
@@ -696,7 +699,7 @@ void finish() {
     if (cv) sync_wait_value(cv, UINT64_MAX, true);
     readback_drain();
 }
-void event_signal(vk::EventState& e, uint32_t value) {   // (the queues held at waits for it may go on)
+void SetEvent(vk::EventState& e, uint32_t value) {   // (the queues held at waits for it may go on)
     st_cpu_signals.fetch_add(1, std::memory_order_relaxed);
     auto lk = lock_mu();
     event_set(e, value, vk::EventSetter::Cpu, 0);
@@ -704,8 +707,6 @@ void event_signal(vk::EventState& e, uint32_t value) {   // (the queues held at 
     progress();
     in_cpu_signal = false;
 }
-
-}  // namespace
 
 // for vk_present.cpp
 bool gputime_on() { return gt.on; }
@@ -793,8 +794,6 @@ u64 vk::GetFence(NativeQueue* q) {
     std::lock_guard lk(mu);
     return fence_of(q, q->seq);
 }
-bool vk::WaitFence(u64 fence, u64 timeoutNs) { return fence_wait(fence, timeoutNs); }
-void vk::Finish() { finish(); }
 void vk::MarkWork() {
     std::lock_guard lk(mu);
     marked.clear();
@@ -807,9 +806,9 @@ void vk::WaitMarkedWork() {
         fences = marked;
     }
     for (const uint64_t fence : fences)
-        if (!fence_wait(fence, UINT64_MAX)) host::Fatal("direct: a frame's submission did not reach the GPU's end in an hour");
+        if (!WaitFence(fence, UINT64_MAX)) host::Fatal("direct: a frame's submission did not reach the GPU's end in an hour");
 }
-void vk::SetEvent(EventState& event, u32 value) { event_signal(event, value); }
+
 u32 vk::GetEventValue(const EventState& event) { return __atomic_load_n(&event.value, __ATOMIC_ACQUIRE); }
 
 void vk::Submit(NativeQueue* q, s32 count, NativeCommandList* const* ppLists) {

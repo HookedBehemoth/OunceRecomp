@@ -3,6 +3,7 @@
 // image before the diff's command, and the pixel history, each from replays cut short.
 #include "guest/guest_Memory.h"
 #include "vk_dlview.h"
+#include "vk_Viewer.h"
 
 #include <algorithm>
 #include <chrono>
@@ -1353,14 +1354,13 @@ void dlview_set(const DlCtl& c) {
     std::lock_guard lk(mu);
     ctl = c;
 }
-bool dlview_toggle() {
+void ToggleViewer() {
     if (state.load() == Idle) {
         close_asked.store(false);
         dlview_armed.store(true);
-        return true;
+        return;
     }
     close_asked.store(true);
-    return false;
 }
 
 }  // namespace vk

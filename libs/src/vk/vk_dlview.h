@@ -119,7 +119,6 @@ std::shared_ptr<const DlModel> dlview_model();
 DlCtl dlview_ctl();
 void dlview_set(const DlCtl& c);
 DlReport dlview_report();
-/// The viewer opened (it holds the next whole frame) or closed (the game goes on); its state after
-bool dlview_toggle();
+
 
 }  // namespace vk
