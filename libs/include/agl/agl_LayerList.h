@@ -164,7 +164,7 @@ struct ListRecorder {
         bool isSubmitted = false;   // CommandListFlag::Submitted
         bool isCompute = false;   // a queue's own list (DriverQueues::BeginList): submitted too
         u32 queue = 0;            // isCompute: of DriverQueues::queues
-        bool isHead = false;      // a head list of the queues (GPU_LIST_HEAD)
+        bool isHead = false;      // a head list of the queues (CommandListKind::Head)
     };
     /// The frame's next list, recorded by the holder; its index
     s32 Begin(DrawHolder& holder, const BeginInfo& info);

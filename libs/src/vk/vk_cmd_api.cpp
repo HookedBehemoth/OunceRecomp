@@ -1,6 +1,6 @@
 /* Direct, typed Vulkan command recording: libs/include/vk/gpu_cmd_api.h's functions.
    A command of a per-frame list records its Vulkan commands on the calling thread. A load-time list (l->packet) keeps
-   typed packets instead, expanded into its callers at gpu_list_call. */
+   typed packets instead, expanded into its callers at vk::CallLists. */
 #include "gpu_cmd_api.h"
 
 #include <algorithm>
@@ -26,14 +26,14 @@ namespace {
 
 // ---- Direct execution helpers (called directly on per-frame lists, and on packet replay) ----
 
-void exec_signal_event(List* l, gpu_event* event, uint32_t value) {
+void exec_signal_event(List* l, vk::EventState* event, uint32_t value) {
     pass_cut(l);
     FrameOp o;
     o.kind = FrameOpKind::SignalEvent, o.event = event, o.value = value, o.seg = (uint32_t)l->segs.size();
     l->ops.push_back(o);
 }
 
-void exec_wait_event(List* l, gpu_event* event, uint32_t value) {
+void exec_wait_event(List* l, vk::EventState* event, uint32_t value) {
     pass_cut(l);
     FrameOp o;
     o.kind = FrameOpKind::WaitEvent, o.event = event, o.value = value, o.seg = (uint32_t)l->segs.size();
@@ -215,12 +215,12 @@ struct CmdScope {
     }
     ~CmdScope() {
         l->last_op2 = l->last_op, l->last_op = kind;
-        if (timed) list_cmd_ticks(l->info.kind, __builtin_ia32_rdtsc() - t0);
+        if (timed) list_cmd_ticks(l->kind(), __builtin_ia32_rdtsc() - t0);
     }
 };
 
 #define CMD_ENTER(list_ptr, KIND)                     \
-    List* l = open_list(list_ptr);                    \
+    List* l = (list_ptr);                             \
     const CmdScope cmd_scope_(l, (KIND))
 
 /// The handles as the packets and the shaders' banks keep them
@@ -262,13 +262,13 @@ const vk::Texture* kept(const vk::Texture* t) {
 namespace vk {
 using namespace hsd;
 
-void SignalEvent(NativeCommandList* list, gpu_event* event, u32 value) {
+void SignalEvent(NativeCommandList* list, vk::EventState* event, u32 value) {
     CMD_ENTER(list, CMD_SIGNAL_EVENT);
     if (l->packet || l->dl) { pkt_put(l, CMD_SIGNAL_EVENT, PEvent{(uint64_t)(uintptr_t)event, 0, value}); if (l->packet) return; }
     exec_signal_event(l, event, value);
 }
 
-void WaitEvent(NativeCommandList* list, gpu_event* event, u32 value) {
+void WaitEvent(NativeCommandList* list, vk::EventState* event, u32 value) {
     CMD_ENTER(list, CMD_WAIT_EVENT);
     if (l->packet || l->dl) { pkt_put(l, CMD_WAIT_EVENT, PEvent{(uint64_t)(uintptr_t)event, 0, value}); if (l->packet) return; }
     exec_wait_event(l, event, value);
@@ -688,8 +688,8 @@ void cmd_replay_packet(List* l, const uint8_t* data, size_t size) {
         at += step;
         if (l->dl) dlist_replay_at(l, k);   // (debug.dlist: the record a skip is noted at)
         switch ((CmdKind)h.kind) {
-        case CMD_SIGNAL_EVENT: { const auto r = pkt_get<PEvent>(p); exec_signal_event(l, (gpu_event*)(uintptr_t)r.event, r.value); break; }
-        case CMD_WAIT_EVENT: { const auto r = pkt_get<PEvent>(p); exec_wait_event(l, (gpu_event*)(uintptr_t)r.event, r.value); break; }
+        case CMD_SIGNAL_EVENT: { const auto r = pkt_get<PEvent>(p); exec_signal_event(l, reinterpret_cast<vk::EventState*>(r.event), r.value); break; }
+        case CMD_WAIT_EVENT: { const auto r = pkt_get<PEvent>(p); exec_wait_event(l, reinterpret_cast<vk::EventState*>(r.event), r.value); break; }
         case CMD_BARRIER: exec_barrier(l, pkt_get<uint32_t>(p)); break;
         case CMD_REPORT_COUNTER: { const auto r = pkt_get<PCounter>(p); exec_report_counter(l, r.type, r.addr); break; }
         case CMD_RESET_COUNTER: exec_reset_counter(l, pkt_get<uint64_t>(p)); break;

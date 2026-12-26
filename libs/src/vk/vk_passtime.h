@@ -1,4 +1,4 @@
-// The GPU's time by pass over a window of presents, for `ounce profile` (gpu_measure: bench asks for it when its
+// The GPU's time by pass over a window of presents, for `ounce profile` (vk::MeasurePasses: bench asks for it when its
 // measured frames begin; measurement only).
 //
 // While the window is open, every primary command buffer gets a timestamp at its start (top of pipe) and every unit of
@@ -23,7 +23,7 @@ inline bool passtime_on() { return passtime_rec.load(std::memory_order_relaxed);
 enum PassWhat : uint8_t { PT_RENDER, PT_DISPATCH, PT_TASK, PT_COPY, PT_CLEAR, PT_PRESENT, PT_KINDS };
 struct PassLabel {
     PassWhat what = PT_RENDER;
-    uint32_t kind = 0;          // (the list's kind, GPU_LIST_*)
+    uint32_t kind = 0;          // (the list's kind)
     uint32_t rt = 0;            // (its SetRenderTargets number in the list)
     uint32_t w = 0, h = 0;      // (the pass's size; a dispatch: grid x, y)
     uint32_t targets = 0;       // (colour targets; a dispatch: grid z)

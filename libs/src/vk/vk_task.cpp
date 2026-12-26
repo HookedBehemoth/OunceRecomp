@@ -203,19 +203,19 @@ bool task_step(List* l, const DrawProg& p, bool indirect, uint64_t rec, uint32_t
              threads, pw};
         vkCmdBindShadersEXT(pre, 1, &cs, &prep);
         pool_push(pre, &pp, sizeof pp);
-        const uint32_t mk = marks_on() ? mark_before(pre, "task prep step", p.key, l->info.kind, 0, 0) : 0;   // 
+        const uint32_t mk = marks_on() ? mark_before(pre, "task prep step", p.key, l->kind(), 0, 0) : 0;   // 
         pDispatch(pre, 1, 1, 1);
         if (marks_on()) mark_after(pre, mk);
     }
     if (!job) task_barrier(pre, false);
     vkCmdBindShadersEXT(task, 1, &cs, &p.ts);
     pool_push(task, push, p.push_bytes);
-    const uint32_t mk = marks_on() ? mark_before(task, indirect ? "task step indirect" : "task step", p.key, l->info.kind, tasks, threads) : 0;
+    const uint32_t mk = marks_on() ? mark_before(task, indirect ? "task step indirect" : "task step", p.key, l->kind(), tasks, threads) : 0;
     uint32_t ps = ~0u;
     if (pstats_on()) {   // (debug.pstats)
         PstatWhat w;
         w.what = indirect ? "task step indirect" : "task step", w.key = p.key, w.codes[0] = p.codes[0], w.codes[1] = p.codes[1];
-        w.codes[2] = p.task_code, w.kind = l->info.kind, w.count = tasks, w.instances = threads;
+        w.codes[2] = p.task_code, w.kind = l->kind(), w.count = tasks, w.instances = threads;
         ps = pstat_before(task, w);
     }
     if (indirect) pDispatchIndirect(task, hb, ho + 40);
@@ -226,7 +226,7 @@ bool task_step(List* l, const DrawProg& p, bool indirect, uint64_t rec, uint32_t
         task_barrier(task, true);
         if (passtime_on()) {
             PassLabel pl;
-            pl.what = PT_TASK, pl.kind = l->info.kind, pl.rt = (uint32_t)l->pass.set_rt_at, pl.prog = p.key;
+            pl.what = PT_TASK, pl.kind = l->kind(), pl.rt = (uint32_t)l->pass.set_rt_at, pl.prog = p.key;
             passtime_end(task, pl);
         }
         pass_resume(l);

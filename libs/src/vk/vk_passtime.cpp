@@ -4,6 +4,7 @@
 #include <unordered_map>
 #include <vector>
 
+#include "vk_CommandList.h"
 #include "vk_internal.h"
 #include "vk_passtime.h"
 #include "vk_pstats.h"
@@ -134,7 +135,7 @@ void passtime_present(uint64_t present) {
 
 /// The next `presents` presents measured by pass (the host's bench, at its measured frames' start); debug.pstats=bench
 /// measures the next present's draws
-extern "C" void gpu_measure(uint32_t presents) {
+void vk::MeasurePasses(s32 presents) {
     using namespace hsd;
     pstats_arm(present_count() + 2);
     if (!presents || start_at.load() || !pStamp || !pReset || !pResults) return;
@@ -146,8 +147,8 @@ extern "C" void gpu_measure(uint32_t presents) {
     labels.resize(kStamps);
     what_of.resize(kStamps);
     const uint64_t at = present_count();
-    frames.store(presents);
+    frames.store((uint64_t)presents);
     start_at.store(at, std::memory_order_release);
     passtime_rec.store(true, std::memory_order_release);   // (the lists recorded from now on: the next presents')
-    logf("direct: passtime: presents %llu-%llu measured by pass", (unsigned long long)at + 1, (unsigned long long)(at + presents));
+    logf("direct: passtime: presents %llu-%llu measured by pass", (unsigned long long)at + 1, (unsigned long long)at + presents);
 }

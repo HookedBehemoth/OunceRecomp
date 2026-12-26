@@ -1,6 +1,6 @@
-// Command lists lifecycle and stats (vk_list_api.h). Commands are recorded directly via vk_cmd_api.cpp's
+// Command lists lifecycle and stats (vk_CommandList.h). Commands are recorded directly via vk_cmd_api.cpp's
 // functions with zero NOP_* serialization/decoding for per-frame lists. Load-time pre-recorded lists (l->packet) keep a
-// compact typed command stream expanded into each caller at gpu_list_call.
+// compact typed command stream expanded into each caller at vk::CallLists.
 #include <algorithm>
 #include <chrono>
 #include <cstdio>
@@ -50,13 +50,13 @@ const char* const kCmdNames[CMD_COUNT_] = {
     "DRAW_ARRAYS", "DRAW_ELEMENTS", "DRAW_INDIRECT", "DRAW_MESH",
     "DISPATCH", "DISPATCH_INDIRECT",
 };
-const char* const kKindNames[GPU_LIST_KINDS] = {"unclassified", "load", "job", "layer", "gate", "compute", "head", "immediate"};
 
+constexpr int kLoadKinds = (int)nn::gfx::LoadListKind::BindingCache + 1;
 constexpr uint32_t kEmitEvery = 16;
 struct EmitTicks;
-ThreadCounters<EmitTicks, 2 * GPU_LIST_KINDS> st_ticks;   // (direct cmd recording by kind, then gpu_list_call's)
+ThreadCounters<EmitTicks, 2 * kListKinds> st_ticks;   // (direct cmd recording by kind, then vk::CallLists's)
 thread_local uint32_t my_pick = 0x9E3779B9u;
-void call_ticks(uint32_t kind, uint64_t t) { st_ticks.add(GPU_LIST_KINDS + (int)kind, (int64_t)t); }
+void call_ticks(uint32_t kind, uint64_t t) { st_ticks.add(kListKinds + (int)kind, (int64_t)t); }
 double tsc_per_ns() {
     static const double r = [] {
         const auto a = std::chrono::steady_clock::now();
@@ -71,26 +71,25 @@ std::atomic<int64_t> st_pkt_bytes{0}, st_pkt_lists{0};
 enum { PK_CALLS, PK_OPS, PK_NESTED, PK_COUNT };
 struct PacketStats;
 ThreadCounters<PacketStats, PK_COUNT> st_pkt;   // (packets expanded at their calls)
-std::atomic<int64_t> st_ops[CMD_COUNT_], st_kinds[GPU_LIST_KINDS], st_calls{0}, st_live{0}, st_dropped{0}, st_uncalled{0};
+std::atomic<int64_t> st_ops[CMD_COUNT_], st_kinds[kListKinds], st_calls{0}, st_live{0}, st_dropped{0}, st_uncalled{0};
 std::mutex jobs_mu;
 std::vector<List*> jobs_new, jobs_old;   // (job lists with draws, ended since the last present and the one before: lists_present)
 
-const char* const kLoadKindNames[GPU_LOAD_LIST_KINDS] = {"", " (vertex list)", " (draw list)", " (binding cache)", " (?)"};
+const char* const kLoadKindNames[kLoadKinds] = {"", " (vertex list)", " (draw list)", " (binding cache)"};
 
 /// The lists by kind and load kind, since the start
 struct Site {
     std::atomic<int64_t> n{0}, submitted{0}, self_submitted{0};
     int64_t last_n = 0;
 };
-constexpr int kSites = GPU_LIST_KINDS * GPU_LOAD_LIST_KINDS;
+constexpr int kSites = kListKinds * kLoadKinds;
 Site sites[kSites];
 struct SiteCalls;
-ThreadCounters<SiteCalls, kSites * GPU_LIST_KINDS> site_calls;
-int32_t site_note(const gpu_list_info& i) {
-    const int32_t k = (int32_t)(i.kind * GPU_LOAD_LIST_KINDS + std::min<uint32_t>(i.load_kind, GPU_LOAD_LIST_KINDS - 1));
+ThreadCounters<SiteCalls, kSites * kListKinds> site_calls;
+int32_t site_note(const nn::gfx::CommandListInfo& i) {
+    const int32_t k = (int32_t)i.kind * kLoadKinds + (int32_t)i.loadKind;
     if (sites[k].n.fetch_add(1, std::memory_order_relaxed) == 0)
-        logf("direct: a list of kind %s%s begun%s", kKindNames[i.kind], kLoadKindNames[k % GPU_LOAD_LIST_KINDS],
-             i.kind == GPU_LIST_PACKET ? ": not classified" : "");
+        logf("direct: a list of kind %s%s begun", kListKindNames[(int)i.kind], kLoadKindNames[(int)i.loadKind]);
     return k;
 }
 }  // namespace
@@ -136,21 +135,20 @@ List* list_for_submit(List* l) {
     if (List* d = l->submitted.load(std::memory_order_acquire)) return d;
     if (sites[l->site].self_submitted.fetch_add(1, std::memory_order_relaxed) == 0) {
         char b[400];
-        int k = std::snprintf(b, sizeof b, "kind %s%s, %u ops:", kKindNames[l->info.kind],
-                              kLoadKindNames[l->site % GPU_LOAD_LIST_KINDS], l->pkt_ops);
+        int k = std::snprintf(b, sizeof b, "kind %s%s, %u ops:", kListKindNames[l->kind()],
+                              kLoadKindNames[l->site % kLoadKinds], l->pkt_ops);
         for (int i = 0; i < CMD_COUNT_ && k < 360; i++)
             if (l->counts[i]) k += std::snprintf(b + k, sizeof b - k, " %s %u", kCmdNames[i], l->counts[i]);
         logf("direct: a packet submitted by itself, drawn as an immediate list: %s", b);
     }
-    gpu_list_info info = l->info;
-    info.kind = GPU_LIST_IMMEDIATE;
+    nn::gfx::CommandListInfo info = l->info;
+    info.kind = ListKind::Immediate;
     List* d = new List;
     d->info = info, d->rec = true, d->serial = list_serial(), d->site = site_note(info);
     dlist_begin(d);
     st_live.fetch_add(1, std::memory_order_relaxed);
-    void* const self = l;
-    gpu_list_call(d, &self, 1);
-    gpu_list_end(d);
+    vk::CallLists(d, 1, &l);
+    vk::EndList(d);
     List* none = nullptr;
     if (l->submitted.compare_exchange_strong(none, d, std::memory_order_acq_rel)) return d;
     list_unref(d);
@@ -210,19 +208,19 @@ void list_buffers(const List* l, std::vector<VkCommandBuffer>& out, std::vector<
 
 void lists_stats(char* out, size_t cap, double frames) {
     int k = std::snprintf(out, cap, "lists a frame:");
-    for (int i = 0; i < GPU_LIST_KINDS; i++)
-        k += std::snprintf(out + k, k < (int)cap ? cap - k : 0, " %s %.1f", kKindNames[i], st_kinds[i].exchange(0) / frames);
-    double all = 0, by[GPU_LIST_KINDS], calls[GPU_LIST_KINDS];
-    for (int i = 0; i < GPU_LIST_KINDS; i++) {
-        by[i] = st_ticks.take(i) / tsc_per_ns() / 1e6 / frames, calls[i] = st_ticks.take(GPU_LIST_KINDS + i) / tsc_per_ns() / 1e6 / frames;
+    for (int i = 1; i < kListKinds; i++)
+        k += std::snprintf(out + k, k < (int)cap ? cap - k : 0, " %s %.1f", kListKindNames[i], st_kinds[i].exchange(0) / frames);
+    double all = 0, by[kListKinds], calls[kListKinds];
+    for (int i = 0; i < kListKinds; i++) {
+        by[i] = st_ticks.take(i) / tsc_per_ns() / 1e6 / frames, calls[i] = st_ticks.take(kListKinds + i) / tsc_per_ns() / 1e6 / frames;
         all += by[i];
     }
     k += std::snprintf(out + k, k < (int)cap ? cap - k : 0, ", %.3f ms a frame in cmd_api (all recording threads, one op in %u timed; by kind:", all, kEmitEvery);
-    for (int i = 0; i < GPU_LIST_KINDS; i++)
-        if (by[i] > 0) k += std::snprintf(out + k, k < (int)cap ? cap - k : 0, " %s %.3f", kKindNames[i], by[i]);
-    k += std::snprintf(out + k, k < (int)cap ? cap - k : 0, "; in gpu_list_call by the caller's kind:");
-    for (int i = 0; i < GPU_LIST_KINDS; i++)
-        if (calls[i] > 0) k += std::snprintf(out + k, k < (int)cap ? cap - k : 0, " %s %.3f", kKindNames[i], calls[i]);
+    for (int i = 0; i < kListKinds; i++)
+        if (by[i] > 0) k += std::snprintf(out + k, k < (int)cap ? cap - k : 0, " %s %.3f", kListKindNames[i], by[i]);
+    k += std::snprintf(out + k, k < (int)cap ? cap - k : 0, "; in vk::CallLists by the caller's kind:");
+    for (int i = 0; i < kListKinds; i++)
+        if (calls[i] > 0) k += std::snprintf(out + k, k < (int)cap ? cap - k : 0, " %s %.3f", kListKindNames[i], calls[i]);
     k += std::snprintf(out + k, k < (int)cap ? cap - k : 0, "); packets: %lld live (%.1f MB), %.1f calls a frame expanding %.1f ops, "
                        "%.1f called by packets (in place)", (long long)st_pkt_lists.load(),
                        st_pkt_bytes.load() / 1048576.0, st_pkt.take(PK_CALLS) / frames, st_pkt.take(PK_OPS) / frames,
@@ -242,12 +240,12 @@ void sites_stats(char* out, size_t cap, double frames) {
         Site& s = sites[i];
         const int64_t n = s.n.load(std::memory_order_relaxed);
         if (!n) continue;
-        k += std::snprintf(out + k, k < (int)cap ? cap - k : 0, " %s%s %.2f (%lld;", kKindNames[i / GPU_LOAD_LIST_KINDS],
-                           kLoadKindNames[i % GPU_LOAD_LIST_KINDS], (n - s.last_n) / frames, (long long)n);
+        k += std::snprintf(out + k, k < (int)cap ? cap - k : 0, " %s%s %.2f (%lld;", kListKindNames[i / kLoadKinds],
+                           kLoadKindNames[i % kLoadKinds], (n - s.last_n) / frames, (long long)n);
         s.last_n = n;
-        for (int c = 0; c < GPU_LIST_KINDS; c++)
-            if (const int64_t b = site_calls.total(i * GPU_LIST_KINDS + c))
-                k += std::snprintf(out + k, k < (int)cap ? cap - k : 0, " by %s %lld", kKindNames[c], (long long)b);
+        for (int c = 0; c < kListKinds; c++)
+            if (const int64_t b = site_calls.total(i * kListKinds + c))
+                k += std::snprintf(out + k, k < (int)cap ? cap - k : 0, " by %s %lld", kListKindNames[c], (long long)b);
         k += std::snprintf(out + k, k < (int)cap ? cap - k : 0, " submitted %lld);", (long long)s.submitted.load());
     }
 }
@@ -256,38 +254,34 @@ void sites_stats(char* out, size_t cap, double frames) {
 
 using namespace hsd;
 
-extern "C" void* gpu_list_begin(const gpu_list_info* info) {
+nn::gfx::NativeCommandList* vk::BeginList(const nn::gfx::CommandListInfo& info) {
     List* l = new List;
-    l->info = *info;
+    l->info = info;
     l->serial = list_serial();
-    if (l->info.kind >= GPU_LIST_KINDS) l->info.kind = GPU_LIST_PACKET;
-    l->site = site_note(l->info);
-    const uint32_t k = l->info.kind;
-    l->rec = k == GPU_LIST_LAYER || k == GPU_LIST_GATE || k == GPU_LIST_COMPUTE || k == GPU_LIST_HEAD || k == GPU_LIST_IMMEDIATE;
-    l->on_compute = k == GPU_LIST_COMPUTE;
+    l->site = site_note(info);
+    l->packet = info.kind == ListKind::Load;
+    l->rec = !l->packet && info.kind != ListKind::Job;
+    l->on_compute = info.kind == ListKind::Compute;
     l->dirty = l->on_compute ? (List::DIRTY_COMPUTE | List::DIRTY_XFER) : List::DIRTY_ALL;
-    l->packet = k == GPU_LIST_LOAD || k == GPU_LIST_PACKET;
-    if (k == GPU_LIST_JOB) pass_job_begin(l);
+    if (info.kind == ListKind::Job) pass_job_begin(l);
     dlist_begin(l);
     st_live.fetch_add(1, std::memory_order_relaxed);
     return l;
 }
 
-extern "C" void gpu_list_call(void* list, void* const* callees, uint32_t n) {
-    List* l = (List*)list;
+void vk::CallLists(NativeCommandList* l, s32 count, NativeCommandList* const* ppLists) {
     const uint64_t t0 = __builtin_ia32_rdtsc();
     struct Timed {
         uint32_t kind;
         uint64_t t0;
         ~Timed() { call_ticks(kind, __builtin_ia32_rdtsc() - t0); }
-    } timed{l->info.kind, t0};
-    for (uint32_t i = 0; i < n; i++) {
-        List* c = (List*)callees[i];
-        if (!c) continue;
+    } timed{l->kind(), t0};
+    for (s32 i = 0; i < count; i++) {
+        List* c = ppLists[i];
         if (c->packet) {
             l->counts[CMD_CALL]++;
-            site_calls.add(c->site * GPU_LIST_KINDS + (int)l->info.kind);
-            if (!c->ended) hos_fatal(nullptr, "a list of kind %s is called before it is ended", kKindNames[c->info.kind]);
+            site_calls.add(c->site * kListKinds + (int)l->kind());
+            if (!c->ended) hos_fatal(nullptr, "a list of kind %s is called before it is ended", kListKindNames[c->kind()]);
             if (l->packet) {
                 l->pkt.insert(l->pkt.end(), c->pkt.begin(), c->pkt.end());
                 l->programs.insert(l->programs.end(), c->programs.begin(), c->programs.end());
@@ -305,7 +299,7 @@ extern "C" void gpu_list_call(void* list, void* const* callees, uint32_t n) {
         pass_call(l, c);
         c->called.store(true, std::memory_order_release);
         list_ref(c);
-        site_calls.add(c->site * GPU_LIST_KINDS + (int)l->info.kind);
+        site_calls.add(c->site * kListKinds + (int)l->kind());
         FrameOp o;
         o.kind = FrameOpKind::Call, o.callee = c, o.seg = (uint32_t)l->segs.size();
         l->ops.push_back(o);
@@ -313,8 +307,7 @@ extern "C" void gpu_list_call(void* list, void* const* callees, uint32_t n) {
     }
 }
 
-extern "C" void gpu_list_end(void* list) {
-    List* l = (List*)list;
+void vk::EndList(NativeCommandList* l) {
     pass_list_end(l);
     if (!l->counted) {
         l->counted = sizeof(List) + l->pkt.capacity() + l->ops.capacity() * sizeof(FrameOp) + l->segs.capacity() * sizeof(Seg) +
@@ -334,14 +327,14 @@ extern "C" void gpu_list_end(void* list) {
         static std::atomic<int> told{0};
         if (told++ < 12) {
             char b[600];
-            int k = std::snprintf(b, sizeof b, "direct: list of kind %s has command buffers but records:", kKindNames[l->info.kind]);
+            int k = std::snprintf(b, sizeof b, "direct: list of kind %s has command buffers but records:", kListKindNames[l->kind()]);
             for (int i = 0; i < CMD_COUNT_ && k < 560; i++)
                 if (l->counts[i]) k += std::snprintf(b + k, sizeof b - k, " %s %u", kCmdNames[i], l->counts[i]);
             logf("%s", b);
         }
     }
-    st_kinds[l->info.kind].fetch_add(1, std::memory_order_relaxed);
-    if (l->info.kind == GPU_LIST_JOB) {
+    st_kinds[l->kind()].fetch_add(1, std::memory_order_relaxed);
+    if (l->info.kind == ListKind::Job) {
         assets_job_list();
         if (l->counts[CMD_DRAW_ARRAYS] || l->counts[CMD_DRAW_ELEMENTS]) {   // (lists_present checks that some list calls it)
             l->made_at = present_count();
@@ -369,8 +362,8 @@ void hsd::lists_present(uint64_t n) {
     for (List* l : check) {
         if (!l->called.load(std::memory_order_acquire)) {
             const uint32_t d = l->counts[CMD_DRAW_ARRAYS] + l->counts[CMD_DRAW_ELEMENTS];
-            auto it = std::find_if(keys.begin(), keys.end(), [&](const Key& k) { return k.key == l->info.pass_key; });
-            if (it == keys.end()) keys.push_back({l->info.pass_key, 1, d, l->made_at});
+            auto it = std::find_if(keys.begin(), keys.end(), [&](const Key& k) { return k.key == l->pass_key(); });
+            if (it == keys.end()) keys.push_back({l->pass_key(), 1, d, l->made_at});
             else it->lists++, it->draws += d;
             st_uncalled.fetch_add(1, std::memory_order_relaxed);
         }
@@ -385,17 +378,16 @@ void hsd::lists_present(uint64_t n) {
     logf("%s", b);
 }
 
-extern "C" void gpu_list_hold(void* list) { list_ref((List*)list); }
+void vk::HoldList(NativeCommandList* pList) { list_ref(pList); }
 
-extern "C" void gpu_list_counts(int64_t* begun, int64_t* called) {
-    *begun = 0;
-    for (const Site& s : sites) *begun += s.n.load(std::memory_order_relaxed);
-    *called = 0;
-    for (int i = 0; i < kSites * GPU_LIST_KINDS; i++) *called += site_calls.total(i);
+vk::ListCounts vk::GetListCounts() {
+    ListCounts counts{};
+    for (const Site& s : sites) counts.begun += s.n.load(std::memory_order_relaxed);
+    for (int i = 0; i < kSites * kListKinds; i++) counts.called += site_calls.total(i);
+    return counts;
 }
 
-extern "C" void gpu_list_released(void* list) {
-    List* l = (List*)list;
-    if (!l->ended) st_dropped.fetch_add(1, std::memory_order_relaxed);
-    list_unref(l);
+void vk::ReleaseList(NativeCommandList* pList) {
+    if (!pList->ended) st_dropped.fetch_add(1, std::memory_order_relaxed);
+    list_unref(pList);
 }

@@ -5,17 +5,27 @@
 
 #include <cstring>
 
+#include "nn/gfx/gfx_CommandList.h"
 #include "nn/types.h"
 #include "vk/vk_Buffer.h"
 #include "vk/vk_MemoryPool.h"
+#include "vk/vk_Queue.h"
 #include "vk/vk_Texture.h"
 #include "vk/vk_TextureView.h"
+
+/// The renderer's list and queue here: how many hold the list, how many submissions the queue had (its fence too)
+struct nn::gfx::NativeCommandList {
+    s32 holders = 0;
+};
+struct nn::gfx::NativeQueue {
+    u64 submissions = 0;
+};
 
 namespace nn::test::gpu {
 
 struct Call {
     static constexpr s32 MaxArgs = 10;
-    const char* pName;       // the function's: "BindProgram"; without gpu_ of the lists' and queues': "list_begin"
+    const char* pName;       // the function's: "BindProgram"; the lists' and queues' as "list_begin"
     const void* pList;       // the open list it was recorded into
     u64 args[MaxArgs];       // after the list: an integer sign-extended, a pointer's address, a float's bits
     f32 Float(s32 i) const {
@@ -39,7 +49,7 @@ struct BufferOver {
 
 /// Forgets every call
 void Reset();
-/// What the next copy of a texture into a buffer leaves there once the GPU is waited for (gpu_finish), not before
+/// What the next copy of a texture into a buffer leaves there once the GPU is waited for (vk::Finish), not before
 void SetTexelsToCopy(const void* pTexels, u64 size);
 /// What vk::Texture told the renderer, since the start (Reset keeps it)
 struct TextureCounts {

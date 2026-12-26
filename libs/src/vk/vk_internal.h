@@ -11,7 +11,8 @@
 
 #include <vulkan/vulkan.h>
 
-#include "vk_list_api.h"   // (gpu_queue, gpu_event)
+#include "vk_list_api.h"
+#include "vk_Queue.h"
 #include "vk_api.h"   // (the back end's functions the host calls)
 #include "host.h"     // (the host's functions the back end calls)
 #include "ounce/ounce_Settings.h"   // (the settings, the host's)
@@ -177,7 +178,7 @@ void sync_send_handed();
 void sync_stats(char* out, size_t cap, double frames);
 void sync_age_stats(char* out, size_t cap);   // (the transient pool: how late lists reach the queue)
 /// The host's present, run in its queue's order (present_run)
-void sync_present(gpu_queue* queue, const vk::Texture& t, const int crop[4]);
+void sync_present(vk::NativeQueue* queue, const vk::Texture& t, const int crop[4]);
 
 // ---- vk_lists.cpp ----
 void lists_stats(char* out, size_t cap, double frames);
@@ -192,7 +193,7 @@ void regs_stats(char* out, size_t cap);
 int present_start(bool window);
 void shots_init();   // (vk_Options.h ShotOptions; before the swapchain is made)
 void present_resize(int width, int height);
-void present(gpu_queue* queue, const vk::Texture& t, const int crop[4]);   // (vk::Present: noted, run in the queue's order)
+void present(vk::NativeQueue* queue, const vk::Texture& t, const int crop[4]);   // (vk::Present: noted, run in the queue's order)
 /// The present's GPU work, when every submission handed to its queue before it has been sent (vk_sync.cpp's mu held)
 void present_run(const vk::Texture& t, const int crop[4]);
 bool shots_anchor_seen();   // (the shots' anchor was reached: gpu_shots_anchor)
@@ -204,7 +205,7 @@ enum MemUse : uint8_t {
     MU_UNIFORM, MU_VERTEX, MU_INDEX, MU_INDIRECT, MU_STORAGE, MU_STORAGE_WRITTEN, MU_COPY_SRC, MU_COPY_DST, MU_FILL, MU_TEXELS, MU_CONDITION,
     MU_TASK_RECORD, MU_KINDS
 };
-struct List;
+using List = nn::gfx::NativeCommandList;
 bool memory_init();
 bool memory_in_region(uint64_t gpu);   // (diagnosis: a region holds gpu now)
 /// [gpu, gpu + size) is in one pool the GPU can use (made now if it was not yet): for candidates a program picks among at

@@ -1,8 +1,4 @@
-/* The direct back end's lists, queues, events and present, which libs' nn::gfx classes call directly (the renderer is
-   linked into the executable). The object layer is libs/include/vk/rx_nvn.h's rx_nvn_*.
-
-   A list is begun, filled and ended on one recording thread at a time (game workers, concurrently with other lists),
-   held and released from any thread, and submitted from any thread. */
+/* The direct back end's assets, transient pool, upscale and shots, which libs calls directly */
 #ifndef OUNCE_DIRECT_API_H
 #define OUNCE_DIRECT_API_H
 #include <stdint.h>
@@ -11,53 +7,6 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
-
-enum { GPU_LIST_PACKET, GPU_LIST_LOAD, GPU_LIST_JOB, GPU_LIST_LAYER, GPU_LIST_GATE, GPU_LIST_COMPUTE, GPU_LIST_HEAD,
-       GPU_LIST_IMMEDIATE, GPU_LIST_KINDS };   /* IMMEDIATE: a one-shot list the game submits itself and waits for */
-enum { GPU_LOAD_LIST_KINDS = 5 };              /* (load_kind is less) */
-typedef struct gpu_list_info {
-    uint32_t kind;        /* GPU_LIST_* (nn::gfx::CommandListKind); PACKET = not classified (counted, logged once) */
-    uint32_t load_kind;   /* GPU_LIST_LOAD: what it holds (nn::gfx::LoadListKind) */
-    uint64_t pass_key;    /* GPU_LIST_JOB: the recorder's pass key pointer (docs/direct/jobs.md) */
-} gpu_list_info;
-
-/* Command recording goes through libs/include/vk/gpu_cmd_api.h's typed entry points directly. */
-void *gpu_list_begin(const gpu_list_info *info);                         /* recording thread */
-void  gpu_list_call(void *list, void *const *callees, uint32_t n);       /* CallCommands / CopyCommands, in order */
-void  gpu_list_end(void *list);                                           /* complete; valid until released */
-/* A list's holders are counted: who began it is the first; each lets go of it once (any thread). A list called by another
-   and a submission hold it themselves */
-void  gpu_list_hold(void *list);
-void  gpu_list_released(void *list);
-/* the lists begun and the calls of lists since the start (a benchmark's rows) */
-void  gpu_list_counts(int64_t *begun, int64_t *called);
-
-/* The engine's queues: what is submitted to one runs in the order submitted, what is on two only as events order it. A
-   queue lives until the process ends. Any thread, each call */
-typedef struct gpu_queue gpu_queue;
-gpu_queue *gpu_queue_create(void);
-void gpu_queue_submit(gpu_queue *queue, void *const *lists, uint32_t n);   /* in the lists' order */
-/* A fence: everything submitted to the queue so far (never 0). Waited for: 1 reached, 0 timed out */
-uint64_t gpu_queue_fence(gpu_queue *queue);
-int gpu_fence_wait(uint64_t fence, uint64_t timeout_ns);
-/* everything submitted so far to every queue done, its reports in memory */
-void gpu_finish(void);
-/* everything submitted so far, to every queue, noted; and waited for, with its reports in the game's memory. What is
-   submitted between the two is not waited for */
-void gpu_mark(void);
-void gpu_mark_wait(void);
-
-/* An event: a value that a list or the CPU sets and a list waits for (gpu_cmd_api.h's SignalEvent, WaitEvent). It
-   lies in the engine's object, zero when made, and outlives the lists that name it */
-enum { GPU_EVENT_UNSIGNALLED, GPU_EVENT_BY_CPU, GPU_EVENT_BY_GRAPHICS, GPU_EVENT_BY_COMPUTE };
-typedef struct gpu_event {
-    uint32_t value;
-    uint32_t by;            /* GPU_EVENT_*: who set it last */
-    uint64_t timeline;      /* BY_GRAPHICS, BY_COMPUTE: that queue's timeline value the setter's work ends at */
-} gpu_event;
-/* set by the CPU, in order with the submits */
-void gpu_event_signal(gpu_event *event, uint32_t value);
-uint32_t gpu_event_value(const gpu_event *event);
 
 /* Prepared assets. The host's loader hooks name each texture load's BNTX texture;
    the back end makes that texture's image from the prepared store (ounce tool textures) when it is initialized,
@@ -87,16 +36,6 @@ void gpu_asset_pool(uint64_t lo, uint64_t hi);      /* the asset heap's pool (po
 enum { GPU_TEXELS_TERRAIN = 1, GPU_TEXELS_GLYPH = 2, GPU_TEXELS_FILE = 3, GPU_TEXELS_TERRAIN_KEPT = 4, GPU_TEXELS_CPU = 5 };
 /* (FILE: a prepared file's linear texels. CPU: texels the game's code writes, handed over at the writer.
    TERRAIN_KEPT: a tile's bytes the storage still holds, for a texture initialized there again: taken only into an image nothing has written) */
-
-/* The format table by pass key. The job recorder's entry asks whether a key's formats
-   are known: 1, the job records one rendering secondary with them; 0, the recorder takes the game's own early return and the
-   layer list draws the pass through the game's inline path, which gpu_pass_inline names (the list's targets set then give the
-   key its formats). A layer list's call of a job notes them too */
-int  gpu_pass_known(uint64_t key);
-/* the GPU's time by pass over the next presents
-   (libs/src/vk/vk_passtime.h, ounce profile) */
-void gpu_measure(uint32_t presents);
-void gpu_pass_inline(void *list, uint64_t key);
 
 /* The transient pool (docs/direct/transient-pool.md). The game's transient render targets (agl's
    DynamicTextureAllocator) live in one range of storage addresses that the host names once, before the first texture is

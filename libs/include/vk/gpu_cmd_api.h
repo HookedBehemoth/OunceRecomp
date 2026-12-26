@@ -1,5 +1,5 @@
 // The commands that a list records (libs/src/gfx/gfx_CommandBuffer.cpp -> libs/src/vk/vk_cmd_api.cpp): one function a command,
-// on the calling thread, into the open list it is given (vk_list_api.h; null is counted as a bad call). What a command
+// on the calling thread, into the open list it is given (vk_CommandList.h; null is counted as a bad call). What a command
 // points at is read during the call: a texture object may change or go afterwards. A count or a mode that no list has stops
 // the game.
 #pragma once
@@ -10,9 +10,8 @@
 #include "nn/gfx/gfx_FixedState.h"
 #include "nn/types.h"
 #include "rx_nvn.h"
+#include "vk_Queue.h"
 #include "vk_TextureView.h"
-
-struct gpu_event;   // (vk_list_api.h)
 
 namespace vk {
 
@@ -20,8 +19,8 @@ using nn::gfx::NativeCommandList;
 
 // Events and barriers
 /// The event set to the value once the work before it is done; the work after it waits until the event has the value
-void SignalEvent(NativeCommandList* pList, gpu_event* pEvent, u32 value);
-void WaitEvent(NativeCommandList* pList, gpu_event* pEvent, u32 value);
+void SignalEvent(NativeCommandList* pList, EventState* pEvent, u32 value);
+void WaitEvent(NativeCommandList* pList, EventState* pEvent, u32 value);
 void Barrier(NativeCommandList* pList, u32 bits);
 
 // Counters and conditional rendering

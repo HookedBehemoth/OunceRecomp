@@ -26,7 +26,6 @@ void Log(const char*, ...) {}
 namespace vk {
 /// (each texture an image of its own: an address that is only compared)
 hsd::Image* TextureMade(const Texture& texture, const char*) { return reinterpret_cast<hsd::Image*>(texture.GetSerial() * 16); }
-void TextureMoved(const Texture&, const Texture&) {}
 void TextureEnded(const Texture&) {}
 }  // namespace vk
 
@@ -39,7 +38,6 @@ static int g_last_prim, g_last_count;
 static uint64_t g_last_ibuf, g_last_ub_dst;
 static uint32_t g_last_ub_word;
 
-bool dbg_log(setting_id) { return false; }
 bool list_cmd_timed() { return false; }
 void list_cmd_ticks(uint32_t, uint64_t) {}
 // (debug.dlist's records, vk_dlist.cpp: no list here is captured)
@@ -52,8 +50,6 @@ void draw_update_uniform_buffer(List*, uint64_t dst, uint64_t size, const void* 
     g_last_ub_dst = dst;
     if (size >= 4 && data) std::memcpy(&g_last_ub_word, data, 4);
 }
-void draw_log_dispatch(const List*, bool, int, int, int, uint64_t) {}
-void draw_log_buffer_op(const List*, bool, uint64_t, uint64_t, uint64_t) {}
 
 void state_set_viewports(DState& s, int first, int n, const float (*rects)[4]) {
     if (first == 0 && n > 0 && rects) std::memcpy(s.viewport, rects[0], 16);
@@ -121,7 +117,6 @@ void pass_set_viewports(List*, int, int, const float (*)[4]) {}
 /* (the host's: a fatal error ends the call, as an exception here) */
 struct Fatal {};
 extern "C" void hos_fatal(struct GuestContext*, const char*, ...) { throw Fatal{}; }
-extern "C" uint32_t gpu_event_value(const gpu_event* e) { return e->value; }
 template <class F>
 static bool stops(F&& call) {
     try {
@@ -133,21 +128,20 @@ static bool stops(F&& call) {
 }
 
 using namespace nn::gfx;
-static NativeCommandList* name(hsd::List& list) { return reinterpret_cast<NativeCommandList*>(&list); }
 
 int main() {
     /* Direct per-frame list: executes immediately with zero packet buffering */
     hsd::List direct{};
     direct.rec = true;
     direct.packet = false;
-    vk::SetRenderTargets(name(direct), 0, nullptr, nullptr, nullptr, nullptr);
-    vk::SetScissor(name(direct), 10, 20, 300, 400);
-    vk::BindUniformBuffer(name(direct), ProgramStage::Vertex, 2, 0x50000000ull, 256);
-    vk::DrawElements(name(direct), DrawPrimitive::Triangles, IndexType::UnsignedShort, 36, 0, 0, 1, 0x60000000ull);
-    gpu_event event{};
-    vk::SignalEvent(name(direct), &event, 42);
-    vk::DispatchCompute(name(direct), 8, 4, 1);
-    vk::Barrier(name(direct), 0xff);
+    vk::SetRenderTargets(&direct, 0, nullptr, nullptr, nullptr, nullptr);
+    vk::SetScissor(&direct, 10, 20, 300, 400);
+    vk::BindUniformBuffer(&direct, ProgramStage::Vertex, 2, 0x50000000ull, 256);
+    vk::DrawElements(&direct, DrawPrimitive::Triangles, IndexType::UnsignedShort, 36, 0, 0, 1, 0x60000000ull);
+    vk::EventState event{};
+    vk::SignalEvent(&direct, &event, 42);
+    vk::DispatchCompute(&direct, 8, 4, 1);
+    vk::Barrier(&direct, 0xff);
     assert(direct.pkt.empty());
     assert(hsd::g_rt_sets == 1);
     assert(hsd::g_draws == 1 && hsd::g_last_prim == 4 && hsd::g_last_count == 36 && hsd::g_last_ibuf == 0x60000000ull);
@@ -161,9 +155,9 @@ int main() {
     hsd::List pkt{};
     pkt.packet = true;
     const uint32_t ub_word = 0xdeadbeefu;
-    vk::UpdateUniformBuffer(name(pkt), 0x80000000ull, 4, &ub_word);
-    vk::ClearBuffer(name(pkt), 0x90000000ull, 16, 7);
-    vk::DrawElements(name(pkt), DrawPrimitive::TriangleStrip, IndexType::UnsignedInt, 12, 3, 1, 2, 0xa0000000ull);
+    vk::UpdateUniformBuffer(&pkt, 0x80000000ull, 4, &ub_word);
+    vk::ClearBuffer(&pkt, 0x90000000ull, 16, 7);
+    vk::DrawElements(&pkt, DrawPrimitive::TriangleStrip, IndexType::UnsignedInt, 12, 3, 1, 2, 0xa0000000ull);
     assert(pkt.pkt_ops == 3 && !pkt.pkt.empty());
     assert(hsd::g_draws == 1 && hsd::g_ub_updates == 0 && hsd::g_buf_clears == 0);
 
@@ -175,10 +169,10 @@ int main() {
     /* The arguments no list has a place for stop the game */
     const float rects[17][4] = {};
     const DescriptorHandle handles[33] = {};
-    assert(!stops([&] { vk::SetViewports(name(direct), 0, 16, rects); }) && stops([&] { vk::SetViewports(name(direct), 1, 16, rects); }));
-    assert(!stops([&] { vk::BindTextures(name(direct), ProgramStage::Vertex, 0, 32, nullptr, handles); }) && stops([&] { vk::BindTextures(name(direct), ProgramStage::Vertex, 0, 33, nullptr, handles); }));
-    assert(stops([&] { vk::SetRenderTargets(name(direct), 9, nullptr, nullptr, nullptr, nullptr); }));
-    assert(stops([&] { vk::SetRenderEnableConditional(name(direct), static_cast<ConditionalRenderMode>(2), 0); }));
+    assert(!stops([&] { vk::SetViewports(&direct, 0, 16, rects); }) && stops([&] { vk::SetViewports(&direct, 1, 16, rects); }));
+    assert(!stops([&] { vk::BindTextures(&direct, ProgramStage::Vertex, 0, 32, nullptr, handles); }) && stops([&] { vk::BindTextures(&direct, ProgramStage::Vertex, 0, 33, nullptr, handles); }));
+    assert(stops([&] { vk::SetRenderTargets(&direct, 9, nullptr, nullptr, nullptr, nullptr); }));
+    assert(stops([&] { vk::SetRenderEnableConditional(&direct, static_cast<ConditionalRenderMode>(2), 0); }));
 
     /* A list names a texture by a copy of its own: one for the same content under another serial */
     nn::gfx::TextureDesc desc;
@@ -187,15 +181,15 @@ int main() {
     vk::Texture a{}, b{};
     a.Initialize(desc, nullptr, 0, "test"), b.Initialize(desc, nullptr, 0, "test");
     assert(a.GetSerial() != b.GetSerial());
-    vk::CopyTextureToTexture(name(direct), &a, nullptr, nullptr, &b, nullptr, nullptr, 0);
+    vk::CopyTextureToTexture(&direct, &a, nullptr, nullptr, &b, nullptr, nullptr, 0);
     assert(hsd::g_copy_src && hsd::g_copy_src != &a && hsd::g_copy_src == hsd::g_copy_dst && hsd::g_copy_src->GetWidth() == 64);
     assert(a.GetImage() != b.GetImage() && hsd::g_copy_src->IsKeptCopy() && !hsd::g_copy_src->GetImage() && !a.IsKeptCopy());
     desc.width = 32;
     b.Initialize(desc, nullptr, 0, "test");
-    vk::CopyTextureToTexture(name(direct), &a, nullptr, nullptr, &b, nullptr, nullptr, 0);
+    vk::CopyTextureToTexture(&direct, &a, nullptr, nullptr, &b, nullptr, nullptr, 0);
     assert(hsd::g_copy_src != hsd::g_copy_dst && hsd::g_copy_src->GetWidth() == 64 && hsd::g_copy_dst->GetWidth() == 32);
     const vk::Texture none{};
-    assert(stops([&] { vk::CopyTextureToTexture(name(direct), &none, nullptr, nullptr, &a, nullptr, nullptr, 0); }));
+    assert(stops([&] { vk::CopyTextureToTexture(&direct, &none, nullptr, nullptr, &a, nullptr, nullptr, 0); }));
 
     puts("PASS: direct recording and load-time packet replay");
     return 0;

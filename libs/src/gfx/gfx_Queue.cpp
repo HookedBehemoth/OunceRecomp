@@ -1,24 +1,18 @@
 #include "nn/gfx/gfx_Queue.h"
 
 #include "engine/engine_System.h"
-#include "vk/gpu_object_api.h"
-#include "vk_list_api.h"
 
 namespace nn::gfx {
 
 namespace {
 
-static_assert(sizeof(Event) == sizeof(gpu_event));
-
 void BeforeSubmission() {
     if (__builtin_expect(g_pBeforeSubmission != nullptr, 0)) g_pBeforeSubmission();
 }
 
-gpu_queue* ToRenderer(NativeQueue* pQueue) { return reinterpret_cast<gpu_queue*>(pQueue); }
-
-gpu_queue* CreateQueue() {
+NativeQueue* CreateQueue() {
     BeforeSubmission();
-    return gpu_queue_create();
+    return vk::CreateQueue();
 }
 
 }  // namespace
@@ -27,38 +21,38 @@ void (*g_pBeforeSubmission)() = nullptr;
 
 void Sync::Wait() const {
     BeforeSubmission();
-    if (m_Fence != 0) gpu_fence_wait(m_Fence, ~0ull);
+    if (m_Fence != 0 && !vk::WaitFence(m_Fence, ~0ull)) engine::Fatal("gfx: a queue's work did not reach the GPU's end in an hour");
 }
 
 void Event::Signal(u32 value) {
     BeforeSubmission();
-    gpu_event_signal(reinterpret_cast<gpu_event*>(this), value);
+    vk::SetEvent(m_State, value);
 }
-u32 Event::GetValue() const { return gpu_event_value(reinterpret_cast<const gpu_event*>(this)); }
+u32 Event::GetValue() const { return vk::GetEventValue(m_State); }
 
-Queue::Queue() : m_pNative(reinterpret_cast<NativeQueue*>(CreateQueue())) {}
+Queue::Queue() : m_pNative(CreateQueue()) {}
 
 void Queue::Submit(s32 count, NativeCommandList* const* ppLists) {
     BeforeSubmission();
     for (s32 i = 0; i < count; ++i) {
         if (ppLists[i] == nullptr) engine::Fatal("gfx: a submission of no list");
     }
-    gpu_queue_submit(ToRenderer(m_pNative), reinterpret_cast<void* const*>(ppLists), static_cast<u32>(count));
+    vk::Submit(m_pNative, count, ppLists);
 }
 
 void Queue::Fence(Sync& sync) {
     BeforeSubmission();
-    sync.m_Fence = gpu_queue_fence(ToRenderer(m_pNative));
+    sync.m_Fence = vk::GetFence(m_pNative);
 }
 
 void Queue::Finish() {
     BeforeSubmission();
-    gpu_finish();
+    vk::Finish();
 }
 
 void Queue::Present(const vk::Texture* pTexture, const s32 (&crop)[4]) {
     BeforeSubmission();
-    vk::Present(ToRenderer(m_pNative), *pTexture, crop);
+    vk::Present(m_pNative, *pTexture, crop);
 }
 
 }  // namespace nn::gfx

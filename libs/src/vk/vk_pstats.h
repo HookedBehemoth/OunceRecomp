@@ -38,7 +38,7 @@ struct PstatWhat {
 uint32_t pstat_before(VkCommandBuffer cb, const PstatWhat& w);
 /// After it
 void pstat_after(VkCommandBuffer cb, uint32_t index);
-/// debug.pstats=bench: the present measured, named now (gpu_measure)
+/// debug.pstats=bench: the present measured, named now (vk::MeasurePasses)
 void pstats_arm(uint64_t present);
 /// At each present: the results written ten presents after the measured one
 void pstats_present(uint64_t present);

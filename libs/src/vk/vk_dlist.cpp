@@ -406,7 +406,7 @@ struct Writer {
     }
     void list(const List* l, int depth, const char* why = nullptr) {
         lists++;
-        const DlList r{l->serial, l->info.kind, l->info.load_kind, l->dl != nullptr, l->info.kind == GPU_LIST_JOB ? l->info.pass_key : 0};
+        const DlList r{l->serial, l->kind(), (uint32_t)l->info.loadKind, l->dl != nullptr, l->info.kind == ListKind::Job ? l->pass_key() : 0};
         put(DLF_LIST, &r, sizeof r);
         if (why) not_run++;
         skip(why);
@@ -538,7 +538,7 @@ void dlist_packet(List* l, const List* packet) {
     DlCap* c = l->dl;
     if (!c) return;
     note_issuer(*c);
-    const DlPacket r{packet->serial, packet->info.kind, packet->info.load_kind};
+    const DlPacket r{packet->serial, packet->kind(), (uint32_t)packet->info.loadKind};
     c->cur = (uint32_t)c->buf.size();
     c->pkt_at.clear();
     append(*c, DL_PACKET, &r, sizeof r);
@@ -854,7 +854,7 @@ void read_memory(Frame& f) {
 
 }  // namespace
 
-void dlist_submit(gpu_queue* queue, const std::vector<List*>& lists) {
+void dlist_submit(vk::NativeQueue* queue, const std::vector<List*>& lists) {
     const uint64_t n = present_count();
     if (!submitting(n)) return;
     std::lock_guard lk(frame_mu);

@@ -206,9 +206,9 @@ void TestCommandBuffer() {
     NN_TEST_CHECK(Last("BindTextures").args[3] == reinterpret_cast<u64>(handles));   // (read at the submission)
     cmd.Barrier(nn::gfx::BarrierBit_OrderFragments | nn::gfx::BarrierBit_InvalidateTexture);
     NN_TEST_CHECK(Last("Barrier").args[0] == (nn::gfx::BarrierBit_OrderFragments | nn::gfx::BarrierBit_InvalidateTexture));
-    int holders[2] = {1, 1};
-    nn::gfx::NativeCommandList* const lists[2] = {reinterpret_cast<nn::gfx::NativeCommandList*>(&holders[0]),
-                                                  reinterpret_cast<nn::gfx::NativeCommandList*>(&holders[1])};
+    nn::gfx::NativeCommandList holders[2] = {{1}, {1}};
+    nn::gfx::NativeCommandList* const lists[2] = {&holders[0],
+                                                  &holders[1]};
     cmd.CallCommands(2, lists);
     NN_TEST_CHECK(Count("list_call") == 1 && Last("list_call").args[0] == 2);
 
@@ -235,20 +235,20 @@ void TestCommandBuffer() {
 
 // A recorded list is let go of once by each that holds it
 void TestCommandListRef() {
-    int holders[2] = {1, 1};   // (who recorded each)
+    nn::gfx::NativeCommandList holders[2] = {{1}, {1}};   // (who recorded each)
     {
-        nn::gfx::CommandListRef first(reinterpret_cast<nn::gfx::NativeCommandList*>(&holders[0]));
+        nn::gfx::CommandListRef first(&holders[0]);
         nn::gfx::CommandListRef copy = first;
-        NN_TEST_CHECK(holders[0] == 2 && copy.Get() == first.Get());
+        NN_TEST_CHECK(holders[0].holders == 2 && copy.Get() == first.Get());
         const nn::gfx::CommandListRef moved = std::move(first);
-        NN_TEST_CHECK(holders[0] == 2 && first.Get() == nullptr);
-        copy = nn::gfx::CommandListRef(reinterpret_cast<nn::gfx::NativeCommandList*>(&holders[1]));   // (recorded again)
-        NN_TEST_CHECK(holders[0] == 1 && holders[1] == 1);
+        NN_TEST_CHECK(holders[0].holders == 2 && first.Get() == nullptr);
+        copy = nn::gfx::CommandListRef(&holders[1]);   // (recorded again)
+        NN_TEST_CHECK(holders[0].holders == 1 && holders[1].holders == 1);
         copy.Reset();
         copy.Reset();
-        NN_TEST_CHECK(holders[1] == 0);
+        NN_TEST_CHECK(holders[1].holders == 0);
     }
-    NN_TEST_CHECK(holders[0] == 0);
+    NN_TEST_CHECK(holders[0].holders == 0);
 }
 
 void TestTextures() {
@@ -357,8 +357,8 @@ void TestQueue() {
 
     nn::test::gpu::Reset();
     nn::gfx::Queue queue;
-    int holders = 1;
-    const nn::gfx::CommandListRef list(reinterpret_cast<nn::gfx::NativeCommandList*>(&holders));
+    nn::gfx::NativeCommandList holders = {1};
+    const nn::gfx::CommandListRef list(&holders);
     queue.Submit(list);
     NN_TEST_CHECK(nn::test::gpu::Count("queue_submit") == 1 && nn::test::gpu::Last("queue_submit").args[0] == 1);
     nn::gfx::Sync sync;

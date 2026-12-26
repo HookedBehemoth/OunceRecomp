@@ -487,7 +487,7 @@ void present_resize(int width, int height) {   // (the window's thread: noted; t
 
 uint64_t present_count() { return asked.load(std::memory_order_acquire); }
 
-void present(gpu_queue* queue, const vk::Texture& t, const int* crop) {   // (the engine's Presentation Thread)
+void present(vk::NativeQueue* queue, const vk::Texture& t, const int* crop) {   // (the engine's Presentation Thread)
     const auto now = clk::now();
     if (presents) intervals_ms.push_back(std::chrono::duration<float, std::milli>(now - last_present).count());
     last_present = now;

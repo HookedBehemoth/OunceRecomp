@@ -7,12 +7,12 @@
 //
 // Sending is handed over: a timeline value is given in order (order_mu), and the work that signals it is queued for the
 // sender thread, which makes the vkQueueSubmit2 calls in that order (queue_mu), so the guest's threads (the game's main
-// thread at gpu_event_signal) do not wait in the kernel's submit. Whoever submits on the queue otherwise (the present) sends
+// thread at vk::SetEvent) do not wait in the kernel's submit. Whoever submits on the queue otherwise (the present) sends
 // what is handed over first. A CPU wait for a value given and not yet submitted is a timeline wait like any other.
 //
 // A queue's submissions run in order. A submission's frame-level ops (vk_lists.cpp) are applied when it runs: an event
 // signal sets the event's value, and a wait whose event does not hold the value yet stops that queue there (held on the
-// host, as the console's GPU would stall the queue) until another queue's signal or the CPU's (gpu_event_signal) meets it.
+// host, as the console's GPU would stall the queue) until another queue's signal or the CPU's (vk::SetEvent) meets it.
 // A fence names its queue and the submission (its sequence number on that queue); a CPU wait for it waits until that
 // submission is sent and then for its timeline value on the GPU.
 #include <array>
@@ -84,8 +84,8 @@ struct QueueVal {
 };
 }  // namespace hsd
 
-/// One of the engine's queues (vk_list_api.h; vk_sync.cpp's mu held)
-struct gpu_queue {
+/// One of the engine's queues, which nn::gfx::Queue names by pointer (mu held)
+struct nn::gfx::NativeQueue {
     uint32_t index = 0;
     uint64_t seq = 0;        // (submissions handed in)
     uint64_t seq_sent = 0;   // (submissions run and sent)
@@ -96,15 +96,15 @@ struct gpu_queue {
 
 namespace hsd {
 namespace {
-using Queue = gpu_queue;
+using Queue = vk::NativeQueue;
 std::mutex mu;   // (the queues, their submissions, the event and report writes; queue_mu is taken inside it)
 std::atomic<int64_t> st_finish_held{0};   // (finishes that waited for a held submission, since the start)
 std::condition_variable sent_cv;   // (a submission sent: CPU waits for a fence not sent yet)
 std::vector<Queue*> queues;   // (by index; never freed)
-std::vector<uint64_t> marked;   // (a fence of each: gpu_mark)
-/// An event set (mu held; its value is read without it: gpu_event_value)
-void event_set(gpu_event& e, uint32_t value, uint32_t by, uint64_t timeline_value) {
-    e.by = by, e.timeline = timeline_value;
+std::vector<uint64_t> marked;   // (a fence of each: vk::MarkWork)
+/// An event set (mu held; its value is read without it: vk::GetEventValue)
+void event_set(vk::EventState& e, uint32_t value, vk::EventSetter setter, uint64_t timeline_value) {
+    e.setter = setter, e.timeline = timeline_value;
     std::atomic_ref(e.value).store(value, std::memory_order_release);
 }
 
@@ -116,7 +116,7 @@ bool in_cpu_signal = false;   // (progress() runs for the CPU's signal; mu held)
 int64_t st_sig_flush_ns = 0, st_sig_flush_n = 0;   // (the batch sends made for the CPU's signals, on the game's thread; mu held)
 std::atomic<int64_t> st_submit_ns{0}, st_submit_max_ns{0}, st_cpu_waits{0}, st_cpu_wait_ns{0}, st_cpu_signals{0};
 // (the transient pool's rule, kReuseAfter in libs/src/agl/agl_DynamicTexturePlaces.cpp: how late a list reaches the queue. Presents between a list's
-// first command buffer and its gpu_queue_submit, and between that and its chunks' vkQueueSubmit2: 0, 1, 2, more)
+// first command buffer and its vk::Submit, and between that and its chunks' vkQueueSubmit2: 0, 1, 2, more)
 std::atomic<int64_t> st_age_submit[4], st_age_sent[4];
 
 uint64_t fence_of(const Queue* q, uint64_t seq) { return (uint64_t)(q->index + 1) << kFenceQueueShift | seq; }
@@ -526,12 +526,12 @@ bool run(Queue& q, Sub& s, bool& moved) {
             const bool sig_cmp = s.cur_compute;
             const uint64_t sv = sig_cmp ? (s.last_cmp ? s.last_cmp : (q.last_cmp ? q.last_cmp : cmp_sent.load(std::memory_order_relaxed)))
                                         : (s.last_gfx ? s.last_gfx : (q.last_gfx ? q.last_gfx : sent.load(std::memory_order_relaxed)));
-            event_set(*o.event, o.value, sig_cmp ? GPU_EVENT_BY_COMPUTE : GPU_EVENT_BY_GRAPHICS, sv);
+            event_set(*o.event, o.value, sig_cmp ? vk::EventSetter::Compute : vk::EventSetter::Graphics, sv);
             st_signals++;
             break;
         }
         case FrameOpKind::WaitEvent: {
-            const gpu_event& e = *o.event;
+            const vk::EventState& e = *o.event;
             if (e.value != o.value) {
                 send_chunk(q, s, false);   // (what came before it may run meanwhile)
                 s.wait_held = true;
@@ -542,7 +542,7 @@ bool run(Queue& q, Sub& s, bool& moved) {
             bool next_cmp = s.cur_compute;
             for (size_t j = s.at + 1; j < s.items.size(); j++)
                 if (s.items[j].cb) { next_cmp = s.items[j].on_compute; break; }
-            if (e.by == GPU_EVENT_BY_CPU) break;
+            if (e.setter == vk::EventSetter::Cpu) break;
             send_chunk(q, s, false);
             if (next_cmp != s.cur_compute) {
                 if (next_cmp && s.last_gfx) s.wait_gfx = std::max(s.wait_gfx, s.last_gfx);
@@ -550,8 +550,8 @@ bool run(Queue& q, Sub& s, bool& moved) {
                 s.wait_next = false;
                 s.cur_compute = next_cmp;
             }
-            const bool by_compute = e.by == GPU_EVENT_BY_COMPUTE;
-            if (e.by != GPU_EVENT_UNSIGNALLED && by_compute != s.cur_compute) {
+            const bool by_compute = e.setter == vk::EventSetter::Compute;
+            if (e.setter != vk::EventSetter::None && by_compute != s.cur_compute) {
                 // Cross-queue wait: synchronize via the other queue's timeline semaphore (no full barrier on this queue).
                 if (by_compute) s.wait_cmp = std::max(s.wait_cmp, e.timeline);
                 else s.wait_gfx = std::max(s.wait_gfx, e.timeline);
@@ -617,21 +617,21 @@ void progress() {
     sent_cv.notify_all();
 }
 
-int fence_wait(uint64_t fence, uint64_t timeout_ns) {
+bool fence_wait(uint64_t fence, uint64_t timeout_ns) {
     const auto t0 = clk::now();
     uint64_t gfx_v = 0, cmp_v = 0;
     {
         std::unique_lock lk(mu);
         if (!fence_value(fence, gfx_v, cmp_v)) {
-            if (!timeout_ns) return 0;
+            if (!timeout_ns) return false;
             const auto until = t0 + std::chrono::nanoseconds(std::min<uint64_t>(timeout_ns, 3600ull * 1000000000ull));
-            if (!sent_cv.wait_until(lk, until, [&] { return fence_value(fence, gfx_v, cmp_v); })) return 0;
+            if (!sent_cv.wait_until(lk, until, [&] { return fence_value(fence, gfx_v, cmp_v); })) return false;
         }
     }
     const bool gfx_done = !gfx_v || sync_completed(false) >= gfx_v;
     const bool cmp_done = !cmp_v || sync_completed(true) >= cmp_v;
-    if (gfx_done && cmp_done) return readback_drain(), 1;
-    if (!timeout_ns) return 0;
+    if (gfx_done && cmp_done) return readback_drain(), true;
+    if (!timeout_ns) return false;
     bool ok = true;
     if (!gfx_done) {
         const uint64_t spent = (uint64_t)std::chrono::duration_cast<std::chrono::nanoseconds>(clk::now() - t0).count();
@@ -644,7 +644,7 @@ int fence_wait(uint64_t fence, uint64_t timeout_ns) {
     if (ok) readback_drain();
     st_cpu_waits.fetch_add(1, std::memory_order_relaxed);
     st_cpu_wait_ns.fetch_add(std::chrono::duration_cast<std::chrono::nanoseconds>(clk::now() - t0).count(), std::memory_order_relaxed);
-    return ok ? 1 : 0;
+    return ok;
 }
 /// Everything submitted so far done. A submission held at a wait (for another queue or the CPU) is sent
 /// first: the finish waits for the queues to drain, then for the GPU. Nothing held: one look under mu
@@ -671,10 +671,10 @@ void finish() {
     if (cv) sync_wait_value(cv, UINT64_MAX, true);
     readback_drain();
 }
-void event_signal(gpu_event& e, uint32_t value) {   // (the queues held at waits for it may go on)
+void event_signal(vk::EventState& e, uint32_t value) {   // (the queues held at waits for it may go on)
     st_cpu_signals.fetch_add(1, std::memory_order_relaxed);
     auto lk = lock_mu();
-    event_set(e, value, GPU_EVENT_BY_CPU, 0);
+    event_set(e, value, vk::EventSetter::Cpu, 0);
     in_cpu_signal = true;
     progress();
     in_cpu_signal = false;
@@ -769,7 +769,7 @@ void sync_stats(char* out, size_t cap, double frames) {
     size_t held_now = 0;
     for (const Queue* q : queues) held_now += q->subs.size();
     const int64_t ns = st_submit_ns.exchange(0), mx = st_submit_max_ns.exchange(0);
-    std::snprintf(out, cap, "submits %.1f a frame (%.1f chunks, %.1f of them after an event wait; %.1f command buffers; %.3f ms a frame in gpu_queue_submit on the submitting threads, longest %.3f ms); "
+    std::snprintf(out, cap, "submits %.1f a frame (%.1f chunks, %.1f of them after an event wait; %.1f command buffers; %.3f ms a frame in vk::Submit on the submitting threads, longest %.3f ms); "
                   "event signals %.1f, waits met %.1f, held at a wait %.1f (longest %.2f ms, %.2f ms a frame in all; ended by the CPU's signal %.1f, by another queue's %.1f; %zu held now), "
                   "reports written by the CPU %.1f, resets on the CPU %.1f, CPU signals %.1f; CPU fence waits %.1f (%.3f ms a frame); submissions waiting for uploads %lld; "
                   "timeline %llu sent, %llu done; vkQueueSubmit2 %.1f a frame, %.3f ms a frame (all threads); waits for the submit lock %.1f a frame (%.3f ms a frame); "
@@ -788,47 +788,43 @@ void sync_stats(char* out, size_t cap, double frames) {
 
 using namespace hsd;
 
-// ---- the queues, fences and events as libs calls them (libs/include/vk/vk_list_api.h)
-extern "C" {
-gpu_queue* gpu_queue_create(void) {
-    auto* q = new gpu_queue;
+vk::NativeQueue* vk::CreateQueue() {
+    auto* q = new NativeQueue;
     std::lock_guard lk(mu);
     q->index = (uint32_t)queues.size();
     queues.push_back(q);
     return q;
 }
-uint64_t gpu_queue_fence(gpu_queue* q) {
+u64 vk::GetFence(NativeQueue* q) {
     std::lock_guard lk(mu);
     return fence_of(q, q->seq);
 }
-int gpu_fence_wait(uint64_t fence, uint64_t timeout_ns) { return hsd::fence_wait(fence, timeout_ns); }
-void gpu_finish(void) { hsd::finish(); }
-void gpu_mark(void) {
+bool vk::WaitFence(u64 fence, u64 timeoutNs) { return fence_wait(fence, timeoutNs); }
+void vk::Finish() { finish(); }
+void vk::MarkWork() {
     std::lock_guard lk(mu);
     marked.clear();
     for (const Queue* q : queues) marked.push_back(fence_of(q, q->seq));
 }
-void gpu_mark_wait(void) {
+void vk::WaitMarkedWork() {
     std::vector<uint64_t> fences;
     {
         std::lock_guard lk(mu);
         fences = marked;
     }
     for (const uint64_t fence : fences)
-        if (!hsd::fence_wait(fence, UINT64_MAX)) hos_fatal(nullptr, "direct: a frame's submission did not reach the GPU's end in an hour");
+        if (!fence_wait(fence, UINT64_MAX)) hos_fatal(nullptr, "direct: a frame's submission did not reach the GPU's end in an hour");
 }
-void gpu_event_signal(gpu_event* e, uint32_t value) { hsd::event_signal(*e, value); }
-uint32_t gpu_event_value(const gpu_event* e) { return __atomic_load_n(&e->value, __ATOMIC_ACQUIRE); }
-}
+void vk::SetEvent(EventState& event, u32 value) { event_signal(event, value); }
+u32 vk::GetEventValue(const EventState& event) { return __atomic_load_n(&event.value, __ATOMIC_ACQUIRE); }
 
-extern "C" void gpu_queue_submit(gpu_queue* q, void* const* lists, uint32_t n) {
+void vk::Submit(NativeQueue* q, s32 count, NativeCommandList* const* ppLists) {
     const auto t0 = clk::now();
     Sub s;
-    s.lists.reserve(n);
-    for (uint32_t i = 0; i < n; i++) {
-        if (!lists[i]) continue;
-        list_submitted((List*)lists[i]);
-        List* l = list_for_submit((List*)lists[i]);
+    s.lists.reserve((size_t)count);
+    for (s32 i = 0; i < count; i++) {
+        list_submitted(ppLists[i]);
+        List* l = list_for_submit(ppLists[i]);
         list_ref(l);
         if (l->slot && l->slot->frame != UINT64_MAX)
             st_age_submit[std::min<uint64_t>(present_count() - std::min(present_count(), l->slot->frame), 3)].fetch_add(1, std::memory_order_relaxed);
@@ -855,7 +851,7 @@ extern "C" void gpu_queue_submit(gpu_queue* q, void* const* lists, uint32_t n) {
 
 namespace hsd {
 /// A present in its queue's order
-void sync_present(gpu_queue* q, const vk::Texture& t, const int crop[4]) {
+void sync_present(vk::NativeQueue* q, const vk::Texture& t, const int crop[4]) {
     Sub s;
     s.present = true;
     s.tex = t;

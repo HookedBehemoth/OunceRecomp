@@ -195,7 +195,7 @@ fn strict_every_skip_is_an_event() {
     for k in ["J_NO_FORMATS", "J_MISMATCH", "J_NOT_SECONDARY"] {
         assert!(jc.contains(k), "{k}");
     }
-    assert!(block(passes, "extern \"C\" int gpu_pass_known(").contains("strict_event(kJobNames[J_MISSED]"));
+    assert!(block(passes, "bool vk::KnowsPassFormats(").contains("strict_event(kJobNames[J_MISSED]"));
     let qc = block(&s.sources["vk_query.cpp"], "void count(int k, int64_t n = 1) {");
     for k in ["Q_JOB_PENDING_LEFT", "Q_CLOBBERED", "Q_COND_PENDING"] {
         assert!(qc.contains(k), "{k}");

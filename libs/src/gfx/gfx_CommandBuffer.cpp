@@ -4,7 +4,7 @@
 
 #include "engine/engine_System.h"
 #include "gpu_cmd_api.h"
-#include "vk_list_api.h"
+#include "vk_CommandList.h"
 #include "nn/gfx/gfx_Texture.h"
 #include "nn/util/util_BitUtil.h"
 #include "ounce/ounce_DrawTime.h"
@@ -24,7 +24,7 @@ static_assert(sizeof(CopyRegion) == sizeof(NVNcopyRegion));
 /// What a command buffer is, in the room of the engine's NVN object
 struct Recording {
     NativeCommandList* pList = nullptr;   // the renderer's list being recorded, or none
-    gpu_list_info info = {};              // what it is, or the last one was
+    CommandListInfo info;                 // what it is, or the last one was
 };
 static_assert(sizeof(Recording) <= sizeof(NvnCommandBufferObject));
 
@@ -38,7 +38,6 @@ NativeCommandList* Record(NvnCommandBufferObject* pCmd) {
 
 // The renderer's names of the objects
 const NVNcopyRegion* ToRenderer(const CopyRegion* p) { return reinterpret_cast<const NVNcopyRegion*>(p); }
-gpu_event* ToRenderer(Event& event) { return reinterpret_cast<gpu_event*>(&event); }
 
 }  // namespace
 
@@ -50,16 +49,12 @@ void CommandBuffer::InitializeNative() const { new (m_pNativeCommandBuffer) Reco
 
 void CommandBuffer::FinalizeNative() const {
     Recording& recording = GetRecording(m_pNativeCommandBuffer);
-    if (recording.pList != nullptr) gpu_list_released(recording.pList);   // (begun and not ended)
+    if (recording.pList != nullptr) vk::ReleaseList(recording.pList);   // (begun and not ended)
     recording.pList = nullptr;
 }
 
 void CommandBuffer::BeginRecording(const CommandListInfo& info) const {
-    GetRecording(m_pNativeCommandBuffer).info = {
-        .kind = nn::util::ToUnderlying(info.kind),
-        .load_kind = nn::util::ToUnderlying(info.loadKind),
-        .pass_key = reinterpret_cast<u64>(info.pPassKey),
-    };
+    GetRecording(m_pNativeCommandBuffer).info = info;
     ContinueRecording();
 }
 
@@ -67,14 +62,14 @@ void CommandBuffer::ContinueRecording() const {
     Recording& recording = GetRecording(m_pNativeCommandBuffer);
     if (recording.pList != nullptr) engine::Fatal("nn::gfx::CommandBuffer: a list begun while one is recorded");
     ounce::BeginDrawTime();
-    recording.pList = static_cast<NativeCommandList*>(gpu_list_begin(&recording.info));
+    recording.pList = vk::BeginList(recording.info);
 }
 
 CommandListRef CommandBuffer::EndRecording() const {
     Recording& recording = GetRecording(m_pNativeCommandBuffer);
     NativeCommandList* pList = recording.pList;
     recording.pList = nullptr;
-    if (pList != nullptr) gpu_list_end(pList);
+    if (pList != nullptr) vk::EndList(pList);
     ounce::EndDrawTime();
     return CommandListRef(pList);
 }
@@ -401,7 +396,7 @@ void CommandBuffer::CallCommands(s32 count, NativeCommandList* const* ppLists) c
     for (s32 i = 0; i < count; ++i) {
         if (ppLists[i] == nullptr) engine::Fatal("nn::gfx::CommandBuffer: a call of no list");
     }
-    gpu_list_call(Record(m_pNativeCommandBuffer), reinterpret_cast<void* const*>(ppLists), static_cast<u32>(count));
+    vk::CallLists(Record(m_pNativeCommandBuffer), count, ppLists);
 }
 
 // ---- Copies and clears
@@ -454,11 +449,11 @@ void CommandBuffer::UpdateUniformBuffer(u64 address, u64, s64 offset, u64 dataSi
 void CommandBuffer::Barrier(u32 bits) const { vk::Barrier(Record(m_pNativeCommandBuffer), bits); }
 
 void CommandBuffer::SignalEvent(Event& event, u32 value) const {
-    vk::SignalEvent(Record(m_pNativeCommandBuffer), ToRenderer(event), value);
+    vk::SignalEvent(Record(m_pNativeCommandBuffer), &event.m_State, value);
 }
 
 void CommandBuffer::WaitEvent(Event& event, u32 value) const {
-    vk::WaitEvent(Record(m_pNativeCommandBuffer), ToRenderer(event), value);
+    vk::WaitEvent(Record(m_pNativeCommandBuffer), &event.m_State, value);
 }
 
 void CommandBuffer::ResetCounter() const { ResetCounter(CounterType::SamplesPassed); }

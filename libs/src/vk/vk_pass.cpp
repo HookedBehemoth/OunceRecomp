@@ -7,7 +7,7 @@
 // VK_IMAGE_LAYOUT_GENERAL.
 //
 // Lists of the layer, gate, compute and queue-head kinds record into command buffers of their thread's slot (vk_cmd.h),
-// jobs into secondaries, load-time and unclassified lists into packets. A call of a list that has command buffers cuts
+// jobs into secondaries, load-time lists into packets. A call of a list that has command buffers cuts
 // the caller's: the rendering is ended, the caller's buffer too, and the callee's buffers run between (vk_lists.cpp
 // list_buffers).
 
@@ -240,7 +240,7 @@ VkCommandBuffer cmd_raw(List* l) {
 /// (passtime) a copy, a texture clear or a task step recorded in the list's command buffer: its stamp
 void work_done(List* l, PassWhat what, uint32_t w, uint32_t h, uint64_t pass_key = 0) {
     PassLabel pl;
-    pl.what = what, pl.kind = l->info.kind, pl.rt = (uint32_t)l->pass.set_rt_at, pl.w = w, pl.h = h, pl.pass_key = pass_key;
+    pl.what = what, pl.kind = l->kind(), pl.rt = (uint32_t)l->pass.set_rt_at, pl.w = w, pl.h = h, pl.pass_key = pass_key;
     passtime_end(l->cur, pl);
 }
 
@@ -304,7 +304,7 @@ void suspend(List* l) {
     p.begun = false;
     if (passtime_on()) {
         PassLabel pl;
-        pl.what = PT_RENDER, pl.kind = l->info.kind, pl.rt = (uint32_t)p.set_rt_at, pl.w = p.w, pl.h = p.h;
+        pl.what = PT_RENDER, pl.kind = l->kind(), pl.rt = (uint32_t)p.set_rt_at, pl.w = p.w, pl.h = p.h;
         pl.targets = (uint32_t)p.n, pl.format = p.n ? (int32_t)p.color[0].format : -1, pl.depth = p.depth.view ? (int32_t)p.depth.format : -1;
         pl.pass_key = p.job_key, pl.prog = p.last_prog, pl.draws = l->n_drawn - p.drawn_at + p.job_draws, pl.jobs = p.jobs;
         passtime_end(l->cur, pl);
@@ -389,7 +389,7 @@ void clear(List* l, uint32_t bit_mask, VkImageAspectFlags aspect, uint32_t colou
         char b[600];
         int k = std::snprintf(b, sizeof b, "direct: drawlog clear mask %#x idx %u value %.4g,%.4g,%.4g,%.4g rt %llu %ux%u list kind %u", bit_mask,
                               colour_index, v.color.float32[0], v.color.float32[1], v.color.float32[2], v.color.float32[3],
-                              (unsigned long long)p.set_rt_at, p.w, p.h, l->info.kind);
+                              (unsigned long long)p.set_rt_at, p.w, p.h, l->kind());
         for (int i = 0; i < 8 && i < p.n; i++)
             if (p.color[i].im) k += std::snprintf(b + k, sizeof b - k, " tg c%d #%u", i, p.color[i].im->id);
         if (p.depth.im) k += std::snprintf(b + k, sizeof b - k, " tg d #%u", p.depth.im->id);
@@ -636,7 +636,7 @@ void clear_tex(List* l, const vk::Texture* tex, const vk::TextureView* view, NVN
 
 /// Before what cannot be inside a rendering: a job is one part of its caller's
 void outside_op(const List* l, const char* what) {
-    if (l->info.kind == GPU_LIST_JOB) hos_fatal(nullptr, "%s in a job's list (pass key %#llx), which is executed inside its caller's rendering", what, (unsigned long long)l->info.pass_key);
+    if (l->info.kind == ListKind::Job) hos_fatal(nullptr, "%s in a job's list (pass key %#llx), which is executed inside its caller's rendering", what, (unsigned long long)l->pass_key());
 }
 
 }  // namespace
@@ -667,7 +667,7 @@ void pass_set_render_enable_conditional(List* l, int mode, uint64_t addr) {
 void pass_draw(List* l, const DrawCmd& dc) {
     const Handling handling(l);
     PassRec& p = l->pass;
-    if (l->info.kind == GPU_LIST_GATE && draw_log_frame())
+    if (l->info.kind == ListKind::Gate && draw_log_frame())
         logf("direct: drawlog gate draw of kind %u (noted %d begun %d cur %p segs %zu)", (unsigned)dc.kind, (int)p.noted, (int)p.begun, (void*)l->cur, l->segs.size());
     count(S_DRAWS);
     l->draws = true;
@@ -781,7 +781,7 @@ void task_job_step(List* l, const List* callee) {
     task_barrier(cb, false);
     vkCmdExecuteCommands(cb, 1, &callee->task_cb);
     task_barrier(cb, true);
-    if (passtime_on()) work_done(l, PT_TASK, 0, 0, callee->info.pass_key);
+    if (passtime_on()) work_done(l, PT_TASK, 0, 0, callee->pass_key());
     draw_invalidate(l);   // (the caller's state is undefined after a secondary)
     count(S_TASK_JOB_STEPS);
 }
@@ -789,48 +789,48 @@ void task_job_step(List* l, const List* callee) {
 void pass_where(const List* l, char* out, size_t cap) {
     const PassRec& p = l->pass;
     const Target& t = p.n && p.color[0].im ? p.color[0] : p.depth;
-    std::snprintf(out, cap, "list kind %u%s, rt %llu %s %ux%u, target %#llx vk %d", l->info.kind,
+    std::snprintf(out, cap, "list kind %u%s, rt %llu %s %ux%u, target %#llx vk %d", l->kind(),
                   l->secondary ? " (job)" : "", (unsigned long long)p.set_rt_at, p.noted ? "noted" : "not noted", p.w == UINT32_MAX ? 0 : p.w,
                   p.h == UINT32_MAX ? 0 : p.h, t.im ? (unsigned long long)t.im->gpu : 0ull, (int)t.format);
 }
 
 void pass_call(List* l, const List* callee) {
     const Handling handling(l);   // (a call)
-    if (l->info.kind == GPU_LIST_GATE && draw_log_frame())
-        logf("direct: drawlog gate call kind %u draws %d cmds %d (noted %d begun %d)", callee->info.kind, (int)callee->draws, (int)callee->has_cmds,
+    if (l->info.kind == ListKind::Gate && draw_log_frame())
+        logf("direct: drawlog gate call kind %u draws %d cmds %d (noted %d begun %d)", callee->kind(), (int)callee->draws, (int)callee->has_cmds,
              (int)l->pass.noted, (int)l->pass.begun);
-    if (callee->info.kind == GPU_LIST_JOB && draw_log_frame()) {   // (the pass key of a job call, and the guest's caller: gsys::CallPassJobs's)
+    if (callee->info.kind == ListKind::Job && draw_log_frame()) {   // (the pass key of a job call, and the guest's caller: gsys::CallPassJobs's)
         char b[400];
         int k = std::snprintf(b, sizeof b, "direct: drawlog job call key %#llx draws %d rt %llu %ux%u list kind %u",
-                              (unsigned long long)callee->info.pass_key, (int)callee->draws, (unsigned long long)l->pass.set_rt_at, l->pass.w,
-                              l->pass.h, l->info.kind);
+                              (unsigned long long)callee->pass_key(), (int)callee->draws, (unsigned long long)l->pass.set_rt_at, l->pass.w,
+                              l->pass.h, l->kind());
         drawlog_bt(b, k, (int)sizeof b);
         logf("%s", b);
     }
-    if (callee->info.kind == GPU_LIST_JOB) task_job_step(l, callee);
+    if (callee->info.kind == ListKind::Job) task_job_step(l, callee);
     if (callee->draws) l->draws = true;
-    if ((callee->info.kind == GPU_LIST_JOB || callee->draws) && records(l) && l->pass.noted && !l->pass.begun) begin(l);
-    if (callee->info.kind == GPU_LIST_JOB) {   // (executed inside the caller's rendering; the key's formats noted)
+    if ((callee->info.kind == ListKind::Job || callee->draws) && records(l) && l->pass.noted && !l->pass.begun) begin(l);
+    if (callee->info.kind == ListKind::Job) {   // (executed inside the caller's rendering; the key's formats noted)
         const auto not_executed = [l](int k) {   // (debug.dlist: noted at the call's record)
             jcount(k);
             if (l->dl) dlist_skip(l, kJobNames[k]);
         };
         if (!records(l) || !l->pass.noted || l->secondary)
-            hos_fatal(nullptr, "a job (pass key %#llx) is called in a list of kind %u with no render targets set", (unsigned long long)callee->info.pass_key, l->info.kind);
-        if (!callee->ended) hos_fatal(nullptr, "a job (pass key %#llx) is called before its list is ended", (unsigned long long)callee->info.pass_key);
+            hos_fatal(nullptr, "a job (pass key %#llx) is called in a list of kind %u with no render targets set", (unsigned long long)callee->pass_key(), l->kind());
+        if (!callee->ended) hos_fatal(nullptr, "a job (pass key %#llx) is called before its list is ended", (unsigned long long)callee->pass_key());
         const PassFormats now = formats_of(l->pass);
         if (!callee->secondary) {
             if (callee->draws) not_executed(J_NOT_SECONDARY);
-            return key_put(callee->info.pass_key, now);
+            return key_put(callee->pass_key(), now);
         }
-        KeySlot* ks = key_slot(callee->info.pass_key, true);
+        KeySlot* ks = key_slot(callee->pass_key(), true);
         if (!callee->fmt.same(now)) {
             not_executed(J_MISMATCH);
             if (ks) ks->set.store(0, std::memory_order_release), ks->forgotten.fetch_add(1, std::memory_order_relaxed);
             static std::atomic<int> told{0};
             if (told++ < 12)
                 logf("direct: job of pass key %#llx not executed: recorded for %u colour targets (%d) and depth %d, the pass has %u (%d) and %d",
-                     (unsigned long long)callee->info.pass_key, callee->fmt.n, (int)callee->fmt.color[0], (int)callee->fmt.depth, now.n,
+                     (unsigned long long)callee->pass_key(), callee->fmt.n, (int)callee->fmt.color[0], (int)callee->fmt.depth, now.n,
                      (int)now.color[0], (int)now.depth);
             return;
         }
@@ -840,14 +840,14 @@ void pass_call(List* l, const List* callee) {
         l->dirty |= List::DIRTY_GFX;
         query_executed(l, callee);
         if (callee->last_prog) l->pass.last_prog = callee->last_prog;
-        if (!l->pass.jobs++) l->pass.job_key = callee->info.pass_key;
+        if (!l->pass.jobs++) l->pass.job_key = callee->pass_key();
         l->pass.job_draws += callee->n_drawn;
         draw_invalidate(l);   // (the caller's dynamic state, shaders, buffers and push data are undefined after it)
         l->executed.push_back(callee);
         jcount(J_EXECUTED);
         if (draw_log_frame())   // (the verify capture: a job's draws (drawlog ls) belong to this pass of the caller)
             logf("direct: verify exec ls %u rt %llu job ls %u key %#llx", l->serial, (unsigned long long)l->pass.set_rt_at, callee->serial,
-                 (unsigned long long)callee->info.pass_key);
+                 (unsigned long long)callee->pass_key());
         if (ks) {
             ks->executed.fetch_add(1, std::memory_order_relaxed);
             ks->drawn.fetch_add(callee->n_drawn, std::memory_order_relaxed);
@@ -855,7 +855,7 @@ void pass_call(List* l, const List* callee) {
             if (t.im) ks->target.store(t.im->gpu, std::memory_order_relaxed);
         }
         if (callee->fmt.w != now.w || callee->fmt.h != now.h) jcount(J_SIZE);
-        key_put(callee->info.pass_key, now);
+        key_put(callee->pass_key(), now);
         return;
     }
     if (!callee->has_cmds) return;
@@ -911,7 +911,7 @@ bool PassFormats::same(const PassFormats& o) const {
 
 void pass_job_begin(List* l) {
     const Handling handling(l);   // (a job begun)
-    const KeySlot* ks = key_slot(l->info.pass_key, false);
+    const KeySlot* ks = key_slot(l->pass_key(), false);
     const uint32_t set = ks ? ks->set.load(std::memory_order_acquire) : 0;
     if (!set) return jcount(J_NO_FORMATS);
     const PassFormats& f = sets[set - 1];
@@ -966,19 +966,14 @@ void pass_stats(char* out, size_t cap, double frames) {
 
 using namespace hsd;
 
-/// The job recorder's entry (libs/src/ounce/ounce_Passes.cpp): 1 the pass key's formats are known (the job records a secondary),
-/// 0 not (the recorder takes the game's own early return; the layer list draws the pass inline)
-extern "C" int gpu_pass_known(uint64_t key) {
+bool vk::KnowsPassFormats(u64 key) {
     const KeySlot* ks = key_slot(key, false);
     const bool known = ks && ks->set.load(std::memory_order_acquire);
     jcount(known ? J_KNOWN : J_MISSED);
-    if (!known) strict_event(kJobNames[J_MISSED], "pass key %#llx", (unsigned long long)key);   // 
-    return known ? 1 : 0;
+    if (!known) strict_event(kJobNames[J_MISSED], "pass key %#llx", (unsigned long long)key);
+    return known;
 }
-/// The game's inline path (f_80681320) draws the pass of that key into the list now, after its SetRenderTargets: the
-/// key's formats noted from them
-extern "C" void gpu_pass_inline(void* list, uint64_t key) {
-    List* l = (List*)list;
+void vk::NoteInlinePass(NativeCommandList* l, u64 key) {
     jcount(J_INLINE);
     if (KeySlot* ks = key_slot(key, true)) ks->inl.fetch_add(1, std::memory_order_relaxed), ks->inl_all.fetch_add(1, std::memory_order_relaxed);
     if (!l || !l->rec || !l->pass.noted || l->secondary) return jcount(J_INLINE_NO_PASS);

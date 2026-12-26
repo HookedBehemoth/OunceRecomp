@@ -6,7 +6,7 @@
 #include "gpu_object_api.h"
 #include "hos_window.h"
 #include "vk_MemoryPool.h"
-#include "vk_list_api.h"
+#include "vk_CommandList.h"
 
 namespace nn::test::gpu {
 namespace {
@@ -82,43 +82,6 @@ extern "C" {
 // (runtime/hos.h: what a command says once; weak, for the tests that link libs/src/ounce/ounce_Log.cpp)
 __attribute__((weak)) void hos_log(const char*, ...) {}
 
-// (a list is an int, its holders' count; the one begun last is the open one)
-static int s_OpenList;
-void* gpu_list_begin(const gpu_list_info* info) {
-    Keep("list_begin", nullptr, info->kind, info->load_kind, info->pass_key);
-    s_OpenList = 1;
-    return &s_OpenList;
-}
-void gpu_list_end(void* list) { Keep("list_end", list); }
-void gpu_list_call(void* list, void* const* ppLists, uint32_t count) { Keep("list_call", list, count, ppLists); }
-void gpu_list_hold(void* list) { ++*static_cast<int*>(list); }
-void gpu_list_released(void* list) { --*static_cast<int*>(list); }
-
-// (a queue is its submissions' count, which is its fence too)
-gpu_queue* gpu_queue_create(void) { return reinterpret_cast<gpu_queue*>(new u64(0)); }
-void gpu_queue_submit(gpu_queue* queue, void* const*, uint32_t count) {
-    Keep("queue_submit", nullptr, count);
-    ++*reinterpret_cast<u64*>(queue);
-}
-uint64_t gpu_queue_fence(gpu_queue* queue) { return *reinterpret_cast<u64*>(queue); }
-int gpu_fence_wait(uint64_t fence, uint64_t) {
-    Keep("fence_wait", nullptr, fence);
-    return 1;
-}
-void gpu_mark(void) {}
-void gpu_mark_wait(void) {}
-void gpu_finish(void) {
-    using nn::test::gpu::s_TexelCopy;
-    Keep("finish", nullptr);
-    if (s_TexelCopy.to == 0) return;
-    std::memcpy(reinterpret_cast<void*>(s_TexelCopy.to), s_TexelCopy.pTexels, s_TexelCopy.size);
-    s_TexelCopy = {};
-}
-void gpu_event_signal(gpu_event* event, uint32_t value) {
-    Keep("event_signal", nullptr, value);
-    event->value = value;
-}
-uint32_t gpu_event_value(const gpu_event* event) { return event->value; }
 void hos_window_acquire(int active) { Keep("window_acquire", nullptr, active); }
 void hos_window_interval(int vsyncs) { Keep("window_interval", nullptr, vsyncs); }
 void hos_window_presented(void) { Keep("window_presented", nullptr); }
@@ -126,6 +89,42 @@ void hos_window_presented(void) { Keep("window_presented", nullptr); }
 }  // extern "C"
 
 namespace vk {
+
+static NativeCommandList s_OpenList;   // (the one begun last)
+NativeCommandList* BeginList(const nn::gfx::CommandListInfo& info) {
+    Keep("list_begin", nullptr, info.kind, info.loadKind, info.pPassKey);
+    s_OpenList.holders = 1;
+    return &s_OpenList;
+}
+void EndList(NativeCommandList* pList) { Keep("list_end", pList); }
+void CallLists(NativeCommandList* pList, s32 count, NativeCommandList* const* ppLists) { Keep("list_call", pList, count, ppLists); }
+void HoldList(NativeCommandList* pList) { ++pList->holders; }
+void ReleaseList(NativeCommandList* pList) { --pList->holders; }
+
+NativeQueue* CreateQueue() { return new NativeQueue; }
+void Submit(NativeQueue* pQueue, s32 count, NativeCommandList* const*) {
+    Keep("queue_submit", nullptr, count);
+    ++pQueue->submissions;
+}
+u64 GetFence(NativeQueue* pQueue) { return pQueue->submissions; }
+bool WaitFence(u64 fence, u64) {
+    Keep("fence_wait", nullptr, fence);
+    return true;
+}
+void MarkWork() {}
+void WaitMarkedWork() {}
+void Finish() {
+    using nn::test::gpu::s_TexelCopy;
+    Keep("finish", nullptr);
+    if (s_TexelCopy.to == 0) return;
+    std::memcpy(reinterpret_cast<void*>(s_TexelCopy.to), s_TexelCopy.pTexels, s_TexelCopy.size);
+    s_TexelCopy = {};
+}
+void SetEvent(EventState& event, u32 value) {
+    Keep("event_signal", nullptr, value);
+    event.value = value;
+}
+u32 GetEventValue(const EventState& event) { return event.value; }
 
 // (a pool is its storage: the CPU's address is that, and the GPU's too)
 void MemoryPool::Initialize(u8* pStorage, u64 size, nn::gfx::NvnMemoryPoolFlags flags, const nn::gfx::PoolMaker& maker) {
@@ -145,8 +144,8 @@ void MemoryPool::Finalize() {
     *this = {};
 }
 
-void SignalEvent(NativeCommandList* pList, gpu_event* pEvent, u32 value) { Keep("SignalEvent", pList, pEvent, value); }
-void WaitEvent(NativeCommandList* pList, gpu_event* pEvent, u32 value) { Keep("WaitEvent", pList, pEvent, value); }
+void SignalEvent(NativeCommandList* pList, EventState* pEvent, u32 value) { Keep("SignalEvent", pList, pEvent, value); }
+void WaitEvent(NativeCommandList* pList, EventState* pEvent, u32 value) { Keep("WaitEvent", pList, pEvent, value); }
 void Barrier(NativeCommandList* pList, u32 bits) { Keep("Barrier", pList, bits); }
 void ReportCounter(NativeCommandList* pList, nn::gfx::CounterType type, u64 address) { Keep("ReportCounter", pList, type, address); }
 void ResetCounter(NativeCommandList* pList, nn::gfx::CounterType type) { Keep("ResetCounter", pList, type); }
@@ -262,7 +261,7 @@ hsd::Image* TextureMade(const Texture& texture, const char* pMaker) {
     nn::test::gpu::s_pTextureMaker = pMaker;
     return reinterpret_cast<hsd::Image*>(texture.GetSerial() << 4);   // (only told apart)
 }
-void Present(gpu_queue*, const Texture& texture, const s32 (&)[4]) { Keep("Present", nullptr, &texture); }
+void Present(NativeQueue*, const Texture& texture, const s32 (&)[4]) { Keep("Present", nullptr, &texture); }
 void TextureEnded(const Texture& texture) {
     nn::test::gpu::s_Textures.ended++;
     nn::test::gpu::s_Textures.pEndedImage = texture.GetImage();

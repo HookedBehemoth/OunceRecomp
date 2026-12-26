@@ -36,7 +36,6 @@
 #include <shaders/dlist_flat_spv.h>
 
 namespace hsd {
-struct List;
 }
 
 namespace hsd {
@@ -106,19 +105,19 @@ constexpr uint32_t kTableBytes = 8 * (kSplitFirst + 16 * kSplits) + 128;
 /// Drawn, or not recorded as the game asks or as its list stands. A draw that cannot be made for any other cause ends the run
 /// (refuse): a picture without it is wrong
 enum Reason {
-    R_DRAWN, R_NO_TARGETS, R_DISABLED, R_EMPTY, R_RESOLVED_JOB, R_RESOLVED_LOAD, R_RESOLVED_OTHER,
+    R_DRAWN, R_NO_TARGETS, R_DISABLED, R_EMPTY, R_RESOLVED_JOB, R_RESOLVED_LOAD,
     R_DRAWN_INDIRECT, R_DRAWN_MESH, R_DRAWN_MESH_INDIRECT, R_DRAWN_TASK, R_COUNT
 };
 const char* const kReasons[R_COUNT] = {
     "drawn", "no render targets set in the list", "rendering disabled", "a task+mesh draw of no workgroup", "resolved in a job list (no command buffer)",
-    "resolved in a load-time list", "resolved in an unclassified list", "of the drawn: indirect", "of the drawn: mesh, direct",
+    "resolved in a load-time list", "of the drawn: indirect", "of the drawn: mesh, direct",
     "of the drawn: mesh, indirect", "of the drawn: task+mesh (a task step)"};
 // (the counters a draw bumps are the recording thread's own: a global atomic added to by every draw on every recording
 // thread was a shared cache line. draw_log sums them, each block's last sum kept to report the change)
 struct TStats {
-    std::atomic<int64_t> by_kind[GPU_LIST_KINDS][R_COUNT];
+    std::atomic<int64_t> by_kind[kListKinds][R_COUNT];
     std::atomic<int64_t> ns, banks, tables, ub_copies, ub_reads, ub_bytes, past_range, mesh_first, unbound_draws, unbound_mesh;
-    int64_t seen_by_kind[GPU_LIST_KINDS][R_COUNT];   // (draw_log's: the sums it reported last)
+    int64_t seen_by_kind[kListKinds][R_COUNT];   // (draw_log's: the sums it reported last)
     int64_t seen[10];
     TStats* next = nullptr;
 };
@@ -155,7 +154,7 @@ int64_t take_kind(int k, int r) {
 struct UbUpdates;
 struct GatedDraws;
 ThreadCounters<UbUpdates, 1> st_ub_updates;
-ThreadCounters<GatedDraws, GPU_LIST_KINDS> st_gated;   // (gated draws drawn, by list kind)
+ThreadCounters<GatedDraws, kListKinds> st_gated;   // (gated draws drawn, by list kind)
 std::atomic<int64_t> st_fixups{0}, st_fixup_lists{0};
 /// (debug.strict) a handle of a draw that is read at the submit: src where, and the bank word it fills
 struct SampledLater {
@@ -821,10 +820,10 @@ void check_samples(List* l, const DrawProg* p) {
 PstatWhat pstat_what(const List* l, const DrawProg& p, const char* what, uint32_t count, uint32_t instances, bool gated) {
     PstatWhat w;
     w.what = what, w.key = p.key, w.codes[0] = p.codes[0], w.codes[1] = p.codes[1], w.codes[2] = p.task ? p.task_code : p.codes[2];
-    w.kind = l->info.kind, w.w = l->pass.w, w.h = l->pass.h;
+    w.kind = l->kind(), w.w = l->pass.w, w.h = l->pass.h;
     w.format = l->pass.n ? (int32_t)l->pass.color[0].format : -1, w.targets = l->pass.n;
     w.count = count, w.instances = instances, w.extra = gated;
-    w.pass = l->info.kind == GPU_LIST_JOB ? l->info.pass_key : l->pass.set_rt_at;
+    w.pass = l->info.kind == ListKind::Job ? l->pass_key() : l->pass.set_rt_at;
     return w;
 }
 /// debug.blockdump=<present>: the frame after that present (as debug.drawlog), each binding a draw or dispatch reads: a line in
@@ -875,8 +874,8 @@ void blockdump_write(const List* l, const char* what, uint64_t prog, int stage, 
         it = seen.emplace(key, at).first;
     }
     std::fprintf(tsv, "%llu\t%u\t%#llx\t%s\t%016llx\t%d\t%c\t%d\t%#llx\t%#llx\t%llu\t%llu\t%u\t%u\n", (unsigned long long)present_count(),
-                 l->info.kind,
-                 (unsigned long long)(l->info.kind == GPU_LIST_JOB ? l->info.pass_key : l->pass.set_rt_at), what, (unsigned long long)prog,
+                 l->kind(),
+                 (unsigned long long)(l->info.kind == ListKind::Job ? l->pass_key() : l->pass.set_rt_at), what, (unsigned long long)prog,
                  stage, type, slot, (unsigned long long)addr, (unsigned long long)size, (unsigned long long)(bytes ? own.first : it->second.first),
                  (unsigned long long)(bytes ? own.second : it->second.second), l->serial, blockdump_dn);
     // (the baked light probes' pointer table: a storage buffer whose qwords hold five
@@ -904,7 +903,7 @@ void blockdump_write(const List* l, const char* what, uint64_t prog, int stage, 
                     if (!got) n = 0;
                     else n = got;
                     std::fprintf(tsv, "%llu\t%u\t%#llx\tprobe_table\t%016llx\t%d\tP\t%d\t%#llx\t%#llx\t%llu\t%llu\t%u\t%u\n",
-                                 (unsigned long long)present_count(), l->info.kind,
+                                 (unsigned long long)present_count(), l->kind(),
                                  (unsigned long long)(addr + o), (unsigned long long)prog, stage, k, (unsigned long long)p[k],
                                  (unsigned long long)n, (unsigned long long)at, (unsigned long long)got, l->serial, blockdump_dn);
                 }
@@ -945,9 +944,9 @@ void drawlog(List* l, const char* what, const DrawProg* p, const Dyn* d, uint32_
     static std::atomic<int> n{0};
     if (n++ > 40000) return;   // (every draw of the frame, jobs too)
     static thread_local char b[20000];
-    int k = std::snprintf(b, sizeof b, "direct: drawlog kind %u rt %llu %ux%u c0 %d: %s", l->info.kind,
+    int k = std::snprintf(b, sizeof b, "direct: drawlog kind %u rt %llu %ux%u c0 %d: %s", l->kind(),
                           (unsigned long long)l->pass.set_rt_at, l->pass.w, l->pass.h, l->pass.n ? (int)l->pass.color[0].format : -1, what);
-    if (l->info.kind == GPU_LIST_JOB) k += std::snprintf(b + k, sizeof b - k, " key %#llx", (unsigned long long)l->info.pass_key);
+    if (l->info.kind == ListKind::Job) k += std::snprintf(b + k, sizeof b - k, " key %#llx", (unsigned long long)l->pass_key());
     // (the pass's attachments by image number, and its load-op clears: which pass writes which image)
     for (int i = 0; i < 8 && i < l->pass.n; i++)
         if (l->pass.color[i].im) k += std::snprintf(b + k, sizeof b - k, " tg c%d #%u", i, l->pass.color[i].im->id);
@@ -1054,7 +1053,7 @@ void count(List* l, Reason r) {
     if (r != R_DRAWN && r != R_DISABLED && r != R_EMPTY && strict_on()) strict_draw(l, r);
     if (r != R_DRAWN && l->dl) dlist_skip(l, kReasons[r]);   // (debug.dlist: beside the draw's record)
     if (r == R_DRAWN) l->n_drawn++;
-    if (l->info.kind == GPU_LIST_JOB) {   // (the first job draw, the scene's first frame: the start time's end)
+    if (l->info.kind == ListKind::Job) {   // (the first job draw, the scene's first frame: the start time's end)
         if (!scene_seen.load(std::memory_order_relaxed) && !scene_seen.exchange(true))
             logf("direct: start: the first job draw at present %llu, %.2f s after the device", (unsigned long long)present_count(),
                  (hos_now_ns() - t_device) / 1e9);
@@ -1065,7 +1064,7 @@ void count(List* l, Reason r) {
         if (l->dctx) shader_describe(l->dctx->s, why + k, sizeof why - k);
         drawlog(l, why, nullptr, nullptr, 0);
     }
-    bump(me().by_kind[l->info.kind][r]);
+    bump(me().by_kind[l->kind()][r]);
 }
 /// A draw not drawn, for strict mode (vk_check.h): what (the reason, the program as the list's state names it) and where
 void strict_draw(List* l, Reason r) {
@@ -1075,7 +1074,7 @@ void strict_draw(List* l, Reason r) {
     strict_event(kReasons[r], "draw: %s; %s", prog, where);
 }
 /// a share of the drawn, counted beside them
-void sub(List* l, Reason r) { bump(me().by_kind[l->info.kind][r]); }
+void sub(List* l, Reason r) { bump(me().by_kind[l->kind()][r]); }
 
 }  // namespace
 
@@ -1175,7 +1174,7 @@ void draw_emit(List* l, const DrawCmd& dc, bool recording) {
         refuse(l, "a geometry stage, which is translated for triangles, with another topology");
     if (prog->skip) refuse(l, prog->skip);
     if (!recording || !l->cur) {   // (resolved this far; no command buffer to record it in at this stage)
-        return count(l, l->info.kind == GPU_LIST_JOB ? R_RESOLVED_JOB : l->info.kind == GPU_LIST_LOAD ? R_RESOLVED_LOAD : R_RESOLVED_OTHER);
+        return count(l, l->info.kind == ListKind::Job ? R_RESOLVED_JOB : R_RESOLVED_LOAD);
     }
     VkCommandBuffer cb = l->cur;
     cb_fresh(x, cb);
@@ -1311,12 +1310,12 @@ void draw_emit(List* l, const DrawCmd& dc, bool recording) {
                  "(the shader objects: mesh %p, fragment %p); a %s draw in a list of kind %u at present %llu",
                  (unsigned long long)prog->key, (unsigned long long)prog->codes[0], (unsigned long long)prog->codes[1],
                  (unsigned long long)prog->codes[2], (void*)prog->ms, (void*)prog->fs, mesh_ind ? "indirect" : "direct",
-                 l->info.kind, (unsigned long long)present_count());
+                 l->kind(), (unsigned long long)present_count());
         drawlog(l, gated ? (prog->task ? mesh_ind ? "drawn gated task+mesh indirect" : "drawn gated task+mesh" : mesh_ind ? "drawn gated mesh indirect" : "drawn gated mesh")
                          : (prog->task ? mesh_ind ? "drawn task+mesh indirect" : "drawn task+mesh" : mesh_ind ? "drawn mesh indirect" : "drawn mesh"), prog, &x.dyn,
                 mesh_ind ? nargs : (uint32_t)dc.y);
         const uint32_t mk = marks_on() ? mark_before(cb, prog->task ? "task+mesh draw" : mesh_ind ? "mesh draw indirect" : "mesh draw", prog->key,
-                                                     l->info.kind, mesh_ind ? nargs : (uint32_t)dc.y, 0) : 0;   // (debug.marks)
+                                                     l->kind(), mesh_ind ? nargs : (uint32_t)dc.y, 0) : 0;   // (debug.marks)
         if (marks_on() && prog->task) mark_header(mk, task_last_header);
         const uint32_t ps = pstats_on() ? pstat_before(cb, pstat_what(l, *prog, prog->task ? "task+mesh draw" : mesh_ind ? "mesh draw indirect" : "mesh draw",
                                                                       mesh_ind ? nargs : (uint32_t)std::max(dc.y, 0), 1, gated)) : ~0u;   // 
@@ -1330,7 +1329,7 @@ void draw_emit(List* l, const DrawCmd& dc, bool recording) {
         count(l, R_DRAWN);
         sub(l, mesh_ind ? R_DRAWN_MESH_INDIRECT : R_DRAWN_MESH);
         if (prog->task) sub(l, R_DRAWN_TASK), shader_task_mesh_draw(s, mesh_ind);
-        if (gated) st_gated.add(l->info.kind);
+        if (gated) st_gated.add(l->kind());
         return;
     }
     drawlog(l, gated ? (ind ? "drawn gated indirect" : indexed ? "drawn gated indexed" : "drawn gated") : (ind ? "drawn indirect" : indexed ? "drawn indexed" : "drawn"),
@@ -1374,7 +1373,7 @@ void draw_emit(List* l, const DrawCmd& dc, bool recording) {
             }
         }
     }
-    const uint32_t mk = marks_on() ? mark_before(cb, ind ? "draw indirect" : indexed ? "draw indexed" : "draw", prog->key, l->info.kind,
+    const uint32_t mk = marks_on() ? mark_before(cb, ind ? "draw indirect" : indexed ? "draw indexed" : "draw", prog->key, l->kind(),
                                                  ind ? nargs : (uint32_t)dc.count,
                                                  ind ? 0 : (uint32_t)std::max(1, dc.instances)) : 0;   // 
     const uint32_t ps = pstats_on() ? pstat_before(cb, pstat_what(l, *prog, ind ? "draw indirect" : indexed ? "draw indexed" : "draw",
@@ -1399,7 +1398,7 @@ void draw_emit(List* l, const DrawCmd& dc, bool recording) {
     l->pass.last_prog = l->last_prog = prog->key;   // (the dump's pass identity)
     count(l, R_DRAWN);
     if (ind) sub(l, R_DRAWN_INDIRECT);
-    if (gated) st_gated.add(l->info.kind);
+    if (gated) st_gated.add(l->kind());
 }
 
 namespace {
@@ -1532,7 +1531,7 @@ void draw_list_submitted(const List* l) {
             uint32_t h;
             std::memcpy(&h, reinterpret_cast<const void*>(static_cast<uintptr_t>(c.src)), 4);
             char where[64];
-            std::snprintf(where, sizeof where, "at the submit of a list of kind %u", x->info.kind);
+            std::snprintf(where, sizeof where, "at the submit of a list of kind %u", x->kind());
             if (h) check_sampled(h, c, where);
         }
         for (const Fixup& f : x->dctx->fixups) {
@@ -1594,7 +1593,7 @@ double ns_per_tick() {
 int64_t draws_recorded() {
     int64_t d = 0;
     for (const TStats* t = tstats_all.load(std::memory_order_acquire); t; t = t->next)
-        for (int k = 0; k < GPU_LIST_KINDS; k++)
+        for (int k = 0; k < kListKinds; k++)
             d += t->by_kind[k][R_DRAWN].load(std::memory_order_relaxed);
     return d;
 }
@@ -1624,9 +1623,8 @@ void draw_log(double frames) {
              take(&TStats::unbound_mesh, T_UNBOUND_MESH) / frames, take(&TStats::unbound_draws, T_UNBOUND) / frames);
     }
     if (log_all) {
-        static const char* const kinds[GPU_LIST_KINDS] = {"unclassified", "load", "job", "layer", "gate", "compute", "head", "immediate"};
-        for (int kind = 0; kind < GPU_LIST_KINDS; kind++) {
-            k = std::snprintf(out, cap, "draws a frame in %s lists:", kinds[kind]);
+        for (int kind = 0; kind < kListKinds; kind++) {
+            k = std::snprintf(out, cap, "draws a frame in %s lists:", kListKindNames[kind]);
             bool any = false;
             for (int r = 0; r < R_COUNT; r++) {
                 const int64_t n = take_kind(kind, r);

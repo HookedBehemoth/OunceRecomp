@@ -16,11 +16,11 @@
 
 #include "rx_nvn.h"
 #include "vk_Texture.h"
-#include "vk_list_api.h"
+#include "vk_Queue.h"
 
 namespace hsd {
 
-struct List;
+using List = nn::gfx::NativeCommandList;
 struct DlCap;
 
 // (the capture's own records, after the commands' CmdKinds)
@@ -70,7 +70,7 @@ struct DlMemory {
 /// hashes at the submission, in record order
 struct DlFrame {
     uint64_t present = 0;
-    std::vector<std::pair<gpu_queue*, std::vector<List*>>> subs;
+    std::vector<std::pair<vk::NativeQueue*, std::vector<List*>>> subs;
     std::vector<std::vector<uint32_t>> ubo_hashes;
     // (per submission, the uniform blocks' bytes in record order: an index in blobs, UINT32_MAX unreadable; each block
     // kept once a frame)
@@ -84,11 +84,11 @@ struct DlFrame {
 
 /// debug.dlist is given, or the viewer asked for a frame
 bool dlist_enabled();
-/// (gpu_list_begin) l, begun in the capture's window, keeps its commands
+/// (vk::BeginList) l, begun in the capture's window, keeps its commands
 void dlist_begin(List* l);
 /// (vk_cmd_api.cpp) a command of a captured list: its record (kind, payload, extra bytes after it)
 void dlist_put(List* l, uint32_t kind, const void* rec, size_t n, const void* extra, size_t extra_n);
-/// (gpu_list_call) a packet expanded into the captured l, and a list l calls
+/// (vk::CallLists) a packet expanded into the captured l, and a list l calls
 void dlist_packet(List* l, const List* packet);
 void dlist_call(List* l, const List* callee);
 /// (cmd_replay_packet) a captured list runs the k-th record of the packet dlist_packet expanded into it last
@@ -98,8 +98,8 @@ void dlist_replay_at(List* l, size_t k);
 void dlist_skip(List* l, const char* why);
 /// (list_unref) l is freed
 void dlist_free(List* l);
-/// (gpu_queue_submit) lists submitted on a queue
-void dlist_submit(gpu_queue* queue, const std::vector<List*>& lists);
+/// (vk::Submit) lists submitted on a queue
+void dlist_submit(vk::NativeQueue* queue, const std::vector<List*>& lists);
 /// (present) present n asked: the frames before it are written
 void dlist_present(uint64_t n);
 

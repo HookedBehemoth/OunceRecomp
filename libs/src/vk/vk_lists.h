@@ -7,15 +7,14 @@
 #include <vector>
 
 #include "vk_barrier.h"
-#include "vk_list_api.h"
+#include "vk_CommandList.h"
+#include "vk_Queue.h"
 #include "vk_internal.h"
 #include "vk_program.h"
-#include "nn/gfx/gfx_CommandList.h"
 #include "rx_nvn.h"
 
 namespace hsd {
 
-struct List;
 struct DlCap;
 
 /// Internal command kind IDs (1:1 with libs/include/vk/gpu_cmd_api.h + Call, used for per-list stats and load-time packet replay)
@@ -47,7 +46,7 @@ struct FrameOp {
     FrameOpKind kind = FrameOpKind::Call;
     uint32_t value = 0;
     uint32_t seg = 0;   // (its list's segments before it: where it is among the list's commands)
-    gpu_event* event = nullptr;
+    vk::EventState* event = nullptr;
     List* callee = nullptr;
 };
 struct Image;
@@ -101,9 +100,15 @@ struct Seg {
     VkCommandBuffer cb = VK_NULL_HANDLE;
     const List* callee = nullptr;
 };
-struct List {
+using ListKind = nn::gfx::CommandListKind;
+constexpr int kListKinds = (int)ListKind::Immediate + 1;   // (the tables by kind; no list is of kind 0)
+inline const char* const kListKindNames[kListKinds] = {"", "load", "job", "layer", "gate", "compute", "head", "immediate"};
+/// A list; nn::gfx::NativeCommandList, which the engine names by pointer, is one
+struct ListState {
     std::atomic<int32_t> refs{1};   // (each holder of it, each caller that calls it, each submission not run yet)
-    gpu_list_info info{};
+    nn::gfx::CommandListInfo info;
+    uint32_t kind() const { return (uint32_t)info.kind; }           // (for the tables and the logs)
+    uint64_t pass_key() const { return (uint64_t)info.pPassKey; }   // (a job's)
     int32_t site = 0;   // (its kind's entry in the table of the 600-present line)
     uint32_t serial = 0;   // (its number among the run's lists: the verify capture's join of drawlog, blockdump and dump)
     mutable uint32_t logged = 0;   // (its draws and dispatches so far, drawn or skipped: the capture's draw number "dn")
@@ -126,7 +131,7 @@ struct List {
     bool secondary = false;   // (a job: one rendering secondary, cur, executed by its caller inside the caller's rendering)
     PassFormats fmt;          // (a secondary's: what it was begun with)
     VkCommandBuffer sec = VK_NULL_HANDLE;   // (a secondary, ended)
-    bool packet = false;      // (load-time and unclassified lists: a packet, expanded into each caller at its call)
+    bool packet = false;      // (load-time lists: a packet, expanded into each caller at its call)
     DlCap* dl = nullptr;      // (debug.dlist: its commands as records, vk_dlist.cpp; begun in the capture's window)
     std::vector<uint8_t> pkt; // (the packet: per op {op, size} then the payload, 8-byte aligned; callees in place)
     uint32_t pkt_ops = 0;
@@ -148,7 +153,7 @@ struct List {
     bool after_dispatch = false;    // (kAfterDispatch waiting for the list's next command that is not a dispatch)
     enum : uint8_t { DIRTY_GFX = 1, DIRTY_COMPUTE = 2, DIRTY_XFER = 4, DIRTY_ALL = 7 };
     uint8_t dirty = DIRTY_ALL;      // (engines with unflushed writes since the last barrier; starts full for prior lists)
-    bool on_compute = false;        // (GPU_LIST_COMPUTE recorded on dev.compute_family for async compute)
+    bool on_compute = false;        // (ListKind::Compute, recorded on dev.compute_family for async compute)
     ListComp* cctx = nullptr;   // (made at its first compute state op)
     ListQuery* qctx = nullptr;  // (made at its first counter or condition op)
     // (a job's task step, two plain secondaries of its slot holding the compute work of its task+mesh draws: the
@@ -160,8 +165,13 @@ struct List {
     std::atomic<bool> called{false};   // (a job: some list called it (lists_present's check))
     uint64_t made_at = 0;              // (a job: the present count when it ended)
 };
-/// The renderer's end of the engine's name of a list (libs/include/nn/gfx/gfx_CommandList.h)
-inline List* open_list(nn::gfx::NativeCommandList* p) { return reinterpret_cast<List*>(p); }
+
+}  // namespace hsd
+
+struct nn::gfx::NativeCommandList : hsd::ListState {};
+
+namespace hsd {
+
 
 void list_ref(List* l);
 void list_unref(List* l);   // (any thread; the last one frees it and lets go of its callees)
@@ -177,7 +187,7 @@ struct SubItem {
 };
 /// The command buffers and frame-level ops a submission of l runs, in their order, its callees' in place (l ended)
 void list_items(const List* l, std::vector<SubItem>& out, std::vector<CmdSlot*>& slots, std::vector<DumpItem*>* dumps);
-/// l handed to gpu_queue_submit (counted by its return address)
+/// l handed to vk::Submit
 void list_submitted(const List* l);
 /// The list a submission of l runs. A packet submitted by itself runs where it is submitted, as NVN runs a submitted
 /// command list: its ops recorded into an immediate list at its first submission, kept with it for the next ones

@@ -16,7 +16,7 @@
 #include "ounce/ounce_SettingKeys.h"
 #include "ounce_Scene.h"
 #include "vk_api.h"
-#include "vk_list_api.h"
+#include "vk_CommandList.h"
 
 namespace ounce {
 
@@ -154,7 +154,7 @@ void Bench::Wait(int64_t present) {
         m_Frames.reserve(static_cast<size_t>(request.frames));
         MeasureDrawTime();
         m_CpuBefore = CpuTimes::Take();
-        if (request.gpuFrames >= 0) gpu_measure(static_cast<uint32_t>(request.gpuFrames));
+        if (request.gpuFrames >= 0) vk::MeasurePasses(static_cast<s32>(request.gpuFrames));
         m_IsMeasuring = true;
     } else if (m_Seen % 600 == 0) {
         host::Log("bench: not ready at present %lld: in play %d, texture work %s, shader jobs %lld, file reads %lld, resource messages %lld",
@@ -167,7 +167,8 @@ void Bench::OnPresent(int64_t present, int64_t nowNs) {
     Totals now{};
     int64_t jobs;
     renderer_stats(&now.draws, &jobs);
-    gpu_list_counts(&now.lists, &now.listCalls);
+    const vk::ListCounts lists = vk::GetListCounts();
+    now.lists = lists.begun, now.listCalls = lists.called;
     now.nowNs = nowNs, now.fileReads = GetScene().GetFileReads(), now.clock = GetGameClock();
     ++m_Seen;
     if (!m_IsMeasuring) {

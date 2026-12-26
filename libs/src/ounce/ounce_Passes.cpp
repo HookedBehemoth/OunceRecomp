@@ -3,7 +3,7 @@
 #include "hos.h"
 #include "nn/gfx/gfx_CommandBuffer.h"
 #include "nn/os/os_ReaderWriterLock.h"
-#include "renderer.h"
+#include "vk_CommandList.h"
 
 namespace {
 
@@ -87,8 +87,8 @@ void InlinePass(int nk, const uint64_t* ks, uint64_t drawctx) {
                              ? *reinterpret_cast<const uint64_t*>(static_cast<uintptr_t>(drawctx + 216))
                              : 0;
     if (!nk) return;
-    void* list = nn::gfx::CommandBuffer(reinterpret_cast<NvnCommandBufferObject*>(cmd)).GetOpenList();
-    for (int i = 0; i < nk; ++i) gpu_pass_inline(list, ks[i]);
+    nn::gfx::NativeCommandList* const pList = nn::gfx::CommandBuffer(reinterpret_cast<NvnCommandBufferObject*>(cmd)).GetOpenList();
+    for (int i = 0; i < nk; ++i) vk::NoteInlinePass(pList, ks[i]);
 }
 
 }  // namespace
@@ -98,7 +98,7 @@ namespace ounce {
 bool KnowsPass(const gsys::RenderPassKey& passKey) {
     const uint64_t key = reinterpret_cast<uint64_t>(&passKey);
     KeyNote(key);
-    return gpu_pass_known(key);
+    return vk::KnowsPassFormats(key);
 }
 
 void InlinePassNote(const void* pKey, void* pHolder, u32 isViewPass) {

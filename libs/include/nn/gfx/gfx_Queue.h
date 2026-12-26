@@ -2,22 +2,16 @@
 
 #include "nn/gfx/gfx_CommandList.h"
 #include "nn/types.h"
+#include "vk/vk_Queue.h"
 
 // The queues the engine submits its lists to, and what orders the work: fences the CPU waits for, events that lists and
-// the CPU set and lists wait for. The renderer's (libs/include/vk/vk_list_api.h)
-
-namespace vk {
-class Texture;
-}  // namespace vk
+// the CPU set and lists wait for. The renderer's (libs/include/vk/vk_Queue.h)
 
 namespace nn::gfx {
 
 /// Called before each call of a queue, a sync, an event or a window that reaches the renderer or the host (a twin's child
 /// refuses them: libs/src/ounce/ounce_Twin.cpp); null: nothing
 extern void (*g_pBeforeSubmission)();
-
-/// The renderer's queue
-struct NativeQueue;
 
 /// A point in a queue's work: what was submitted to it before (Queue::Fence)
 class Sync {
@@ -39,9 +33,8 @@ public:
     u32 GetValue() const;
 
 private:
-    u32 m_Value = 0;
-    u32 m_SetBy = 0;       // (the renderer's: who set it last, and where its work ends)
-    u64 m_Timeline = 0;
+    friend class CommandBuffer;
+    vk::EventState m_State;
 };
 static_assert(sizeof(Event) == 0x10);
 

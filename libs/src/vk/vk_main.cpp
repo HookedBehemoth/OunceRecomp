@@ -309,7 +309,7 @@ int renderer_wait_jobs(int64_t timeout_ns) { return hsd::work::wait_all(timeout_
 void rx_wait_writebacks_reading(const void* p, uint64_t n) { hsd::wait_writebacks_reading(p, n); }
 }
 
-void vk::Present(gpu_queue* pQueue, const Texture& texture, const s32 (&crop)[4]) { hsd::present(pQueue, texture, crop); }
+void vk::Present(NativeQueue* pQueue, const Texture& texture, const s32 (&crop)[4]) { hsd::present(pQueue, texture, crop); }
 void vk::TextureCached(const Texture& texture, bool isCached) { hsd::image_texture_cached(&texture, isCached); }
 u64 vk::MeasureImage(const TextureShape& shape, u64* pAlignment) { return hsd::image_need(shape, pAlignment); }
 void vk::TargetGiven(const Texture& texture) { hsd::image_target_given(&texture); }

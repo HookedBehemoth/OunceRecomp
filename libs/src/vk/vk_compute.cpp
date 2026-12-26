@@ -138,9 +138,9 @@ namespace {
 enum Reason { D_DRAWN, D_INDIRECT, D_EMPTY, D_COUNT };
 const char* const kReasons[D_COUNT] = {"recorded", "of them indirect", "empty grid"};
 struct TStats {   // (the recording thread's own, summed by compute_log: as vk_draw.cpp's)
-    std::atomic<int64_t> by_kind[GPU_LIST_KINDS][D_COUNT];
+    std::atomic<int64_t> by_kind[kListKinds][D_COUNT];
     std::atomic<int64_t> ticks, past_range, updated_ubo, clears;
-    int64_t seen_by_kind[GPU_LIST_KINDS][D_COUNT];
+    int64_t seen_by_kind[kListKinds][D_COUNT];
     int64_t seen[4];
     TStats* next = nullptr;
 };
@@ -811,11 +811,11 @@ ListComp& ctx(List* l) {
     return *l->cctx;
 }
 
-void count(List* l, Reason r) { bump(me().by_kind[l->info.kind][r]); }
+void count(List* l, Reason r) { bump(me().by_kind[l->kind()][r]); }
 
 [[noreturn]] void refuse(const List* l, const char* why) {
     hos_fatal(nullptr, "a dispatch cannot be made: %s; program serial %#llx, list kind %u", why,
-              l->cctx ? (unsigned long long)program_serial(l->cctx->prog) : 0ull, l->info.kind);
+              l->cctx ? (unsigned long long)program_serial(l->cctx->prog) : 0ull, l->kind());
 }
 
 /// The first dispatch of each variant, named (its grid, its list, what it binds; its images as bound)
@@ -827,7 +827,7 @@ void tell_first(Variant& v, const List* l, const uint8_t* bank, uint32_t n, cons
     char b[2000];
     int k = std::snprintf(b, sizeof b, "direct: compute %016llx first dispatched in a %s list: %s %ux%ux%u, workgroup %ux%ux%u, "
                           "shared %u B, %zu ubos, %zu ssbos, %zu textures, %zu images%s%s:",
-                          (unsigned long long)v.key, l->info.kind == GPU_LIST_COMPUTE ? "compute" : l->info.kind == GPU_LIST_LAYER ? "layer" : "other", indirect ? "indirect" : "grid", grid[0], grid[1], grid[2], v.wg[0], v.wg[1], v.wg[2], v.shared,
+                          (unsigned long long)v.key, l->info.kind == ListKind::Compute ? "compute" : l->info.kind == ListKind::Layer ? "layer" : "other", indirect ? "indirect" : "grid", grid[0], grid[1], grid[2], v.wg[0], v.wg[1], v.wg[2], v.shared,
                           v.info.constant_buffer_descriptors.size(), v.info.storage_buffers_descriptors.size(), v.info.texture_descriptors.size(),
                           v.info.image_descriptors.size(), v.info.uses_cooperative_matrix ? ", matrix multiplies" : "",
                           v.info.uses_global_memory ? ", global memory" : "");
@@ -855,11 +855,11 @@ void trace_dispatch(const Variant& v, const List* l, const uint8_t* bank, uint32
     if (told++ > 20000) return;
     const ListComp& c = *l->cctx;
     char b[6000];
-    int k = std::snprintf(b, sizeof b, "direct: drawlog dispatch kind %u prog %016llx ", l->info.kind,
+    int k = std::snprintf(b, sizeof b, "direct: drawlog dispatch kind %u prog %016llx ", l->kind(),
                           (unsigned long long)v.key);
     if (args) k += std::snprintf(b + k, sizeof b - k, "indirect %#llx", (unsigned long long)args);
     else k += std::snprintf(b + k, sizeof b - k, "grid %ux%ux%u", grid[0], grid[1], grid[2]);
-    if (l->info.kind == GPU_LIST_JOB) k += std::snprintf(b + k, sizeof b - k, " key %#llx", (unsigned long long)l->info.pass_key);
+    if (l->info.kind == ListKind::Job) k += std::snprintf(b + k, sizeof b - k, " key %#llx", (unsigned long long)l->pass_key());
     k += std::snprintf(b + k, sizeof b - k, " ls %u dn %u", l->serial, dn);
     k = drawlog_bt(b, k, (int)sizeof b);
     for (int i = 0; i < 16 && k < 4000; i++)
@@ -1074,11 +1074,11 @@ void dispatch_impl(List* l, bool indirect, int gx, int gy, int gz, uint64_t args
         c.bound = v->cs;
     }
     pool_push(cb, push, sizeof push);
-    const uint32_t mk = marks_on() ? mark_before(cb, indirect ? "dispatch indirect" : "dispatch", v->key, l->info.kind, grid[0], grid[1]) : 0;   // 
+    const uint32_t mk = marks_on() ? mark_before(cb, indirect ? "dispatch indirect" : "dispatch", v->key, l->kind(), grid[0], grid[1]) : 0;   // 
     uint32_t ps = ~0u;
     if (pstats_on()) {   // (debug.pstats)
         PstatWhat w;
-        w.what = indirect ? "dispatch indirect" : "dispatch", w.key = v->key, w.codes[0] = v->key, w.kind = l->info.kind;
+        w.what = indirect ? "dispatch indirect" : "dispatch", w.key = v->key, w.codes[0] = v->key, w.kind = l->kind();
         w.count = grid[0], w.instances = grid[1], w.extra = grid[2];
         ps = pstat_before(cb, w);
     }
@@ -1089,7 +1089,7 @@ void dispatch_impl(List* l, bool indirect, int gx, int gy, int gz, uint64_t args
     if (pstats_on()) pstat_after(cb, ps);
     if (passtime_on()) {
         PassLabel pl;
-        pl.what = PT_DISPATCH, pl.kind = l->info.kind, pl.w = grid[0], pl.h = grid[1], pl.targets = grid[2], pl.prog = v->key;
+        pl.what = PT_DISPATCH, pl.kind = l->kind(), pl.w = grid[0], pl.h = grid[1], pl.targets = grid[2], pl.prog = v->key;
         passtime_end(cb, pl);
     }
     if (marks_on()) mark_after(cb, mk);
@@ -1117,7 +1117,7 @@ void compute_clear_buffer(List* l, uint64_t dst, uint64_t size, uint32_t value, 
     if (!size) return;
     if ((dst & 3) || (size & 3))
         hos_fatal(nullptr, "a buffer clear of %#llx + %#llx is not aligned to 4 bytes, in a list of kind %u", (unsigned long long)dst, (unsigned long long)size,
-                  l->info.kind);
+                  l->kind());
     memory_span(l, MU_FILL, dst, size, db, dof);
     VkCommandBuffer cb = cmd(l);
     pFillBuffer(cb, db, dof, size, value);
@@ -1254,17 +1254,16 @@ void compute_cache_index() {
 void compute_log(double frames) {
     static char out[4096];
     const size_t cap = sizeof out;
-    static const char* const kinds[GPU_LIST_KINDS] = {"unclassified", "load", "job", "layer", "gate", "compute", "head", "immediate"};
     int k = std::snprintf(out, cap, "dispatches a frame (%.3f ms recording them, all threads; uniform buffers a program may read past their "
                           "bound range %.1f, compute uniform buffers the list updates inline %.1f; buffer clears %.1f)",
                           take(&TStats::ticks, 0) / ticks_per_ns() / 1e6 / frames, take(&TStats::past_range, 1) / frames,
                           take(&TStats::updated_ubo, 2) / frames, take(&TStats::clears, 3) / frames);
-    for (int kind = 0; kind < GPU_LIST_KINDS; kind++) {
+    for (int kind = 0; kind < kListKinds; kind++) {
         bool any = false;
         for (int r = 0; r < D_COUNT; r++) {
             const int64_t n = take_kind(kind, r);
             if (!n) continue;
-            k += std::snprintf(out + k, k < (int)cap ? cap - k : 0, "%s %s: %s %.2f", any ? "," : ";", any ? "" : kinds[kind], kReasons[r], n / frames);
+            k += std::snprintf(out + k, k < (int)cap ? cap - k : 0, "%s %s: %s %.2f", any ? "," : ";", any ? "" : kListKindNames[kind], kReasons[r], n / frames);
             any = true;
         }
     }

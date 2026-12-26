@@ -1,5 +1,5 @@
 // The compact typed command records (libs/include/vk/gpu_cmd_api.h's calls as data): a load-time list's packet
-// (vk_cmd_api.cpp, expanded into each caller at gpu_list_call) and a display-list capture's records (vk_dlist.cpp,
+// (vk_cmd_api.cpp, expanded into each caller at vk::CallLists) and a display-list capture's records (vk_dlist.cpp,
 // debug.dlist: docs/dlist.md). Per record a PktHdr {CmdKind, payload bytes}, then the payload, 8-byte aligned.
 #pragma once
 
@@ -18,7 +18,7 @@ struct PktHdr {
     uint32_t size;   // payload bytes following this header
 };
 
-struct PEvent { uint64_t event; uint32_t pad, value; };   // (event: a gpu_event's address)
+struct PEvent { uint64_t event; uint32_t pad, value; };   // (event: a vk::EventState's address)
 struct PCounter { uint64_t type, addr; };
 struct PCond { int mode; uint64_t addr; };
 struct PClearBuf { uint64_t dst, size; uint32_t value; };

@@ -11,8 +11,7 @@
 #include "ounce_Scenario.h"
 #include "ounce_Scene.h"
 #include "sead/sead_Random.h"
-#include "vk_list_api.h"
-
+#include "vk_Queue.h"
 
 namespace ounce {
 
@@ -33,7 +32,7 @@ void CountVfx(s32 count, s64 amount, const char* pEffect) {
 }
 
 bool WorldFrozen() { return GetWorldFreeze().IsFrozen(); }
-void FinishGpu() { gpu_finish(); }
+void FinishGpu() { vk::Finish(); }
 
 namespace {
 // (the marks made, and the last one reached)
@@ -41,13 +40,13 @@ constinit std::atomic<u64> s_GpuMark{0}, s_GpuMarkReached{0};
 }  // namespace
 
 void MarkGpuAnswers() {
-    gpu_mark();
+    vk::MarkWork();
     s_GpuMark.fetch_add(1, std::memory_order_release);
 }
 void WaitGpuAnswers() {
     const u64 mark = s_GpuMark.load(std::memory_order_acquire);
     if (s_GpuMarkReached.load(std::memory_order_acquire) == mark) return;
-    gpu_mark_wait();
+    vk::WaitMarkedWork();
     s_GpuMarkReached.store(mark, std::memory_order_release);
 }
 void CountSceneMessage() { GetScene().OnMessage(); }

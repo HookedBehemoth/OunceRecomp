@@ -296,7 +296,7 @@ void write_item(DumpItem& it, int n_seq) {
 
 /// The item's pass, for the index
 void note(DumpItem* it, const List* l, int att) {
-    it->ls = l->serial, it->list_kind = l->info.kind, it->rt = l->pass.set_rt_at, it->prog = l->pass.last_prog, it->att = att;
+    it->ls = l->serial, it->list_kind = l->kind(), it->rt = l->pass.set_rt_at, it->prog = l->pass.last_prog, it->att = att;
     const Target& t = att < 0 ? l->pass.depth : l->pass.color[att];
     it->level = t.level, it->layer = t.layer;
 }
@@ -318,7 +318,7 @@ void dump_pass(List* l, VkCommandBuffer cb) {
     for (int i = 0; i < l->pass.n; i++)
         if (l->pass.color[i].view) {
             std::snprintf(what, sizeof what, "pass c%d prog %016llx list %s rt %llu", i, (unsigned long long)l->pass.last_prog,
-                          l->info.kind == GPU_LIST_GATE ? "gate" : l->info.kind == GPU_LIST_LAYER ? "layer" : "other",
+                          l->info.kind == ListKind::Gate ? "gate" : l->info.kind == ListKind::Layer ? "layer" : "other",
                           (unsigned long long)l->pass.set_rt_at);
             if (DumpItem* it = copy(cb, l->pass.color[i], what)) note(it, l, i), l->dumps.push_back(it), st_recorded++;
         }

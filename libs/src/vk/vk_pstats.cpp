@@ -43,7 +43,7 @@ bool pstats_asked() { return dbg_value(SET_DBG_PSTATS) != nullptr; }
 void pstats_init() {
     const char* v = dbg_value(SET_DBG_PSTATS);
     if (!v) return;
-    at = std::strcmp(v, "bench") ? std::atoll(v) : -1;   // (bench: the present gpu_measure arms)
+    at = std::strcmp(v, "bench") ? std::atoll(v) : -1;   // (bench: the present vk::MeasurePasses arms)
     if (v[0] == '@') at = -1, at_ns = hos_now_ns() + (int64_t)(std::atof(v + 1) * 1e9);   // (@<seconds>: the present then)
     mesh = caps.mesh_queries;
     pCreate = (PFN_vkCreateQueryPool)vkGetDeviceProcAddr(dev.device, "vkCreateQueryPool");

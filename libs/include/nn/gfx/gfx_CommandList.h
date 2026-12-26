@@ -4,7 +4,7 @@
 
 namespace nn::gfx {
 
-/// What a recorded list becomes in the renderer (its GPU_LIST_*; docs/direct/architecture.md, "What a command list
+/// What a recorded list becomes in the renderer (docs/direct/architecture.md, "What a command list
 /// becomes"): Load is kept as calls that each list that calls it records again, Job a secondary command buffer inside its
 /// pass's rendering, the others primary command buffers
 enum class CommandListKind : u32 {

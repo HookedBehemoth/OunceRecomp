@@ -8,8 +8,6 @@
 #include "vk_Texture.h"
 #include "vk_TextureView.h"
 
-struct gpu_queue;   // (vk_list_api.h)
-
 namespace vk {
 
 /// The descriptors: from now on a handle with the id is this texture (with its view, or whole: null) or this sampler, which
@@ -39,8 +37,6 @@ void UploadTexels(u32 source, const Texture& texture, u32 level, u32 firstLayer,
 u64 MeasureImage(const TextureShape& shape, u64* pAlignment);
 /// The game's allocator gave the target out: its image claims its range if another has owned memory of it since
 void TargetGiven(const Texture& texture);
-/// The texture to the screen, in the queue's order (the crop: x, y, width, height; a width of 0: whole)
-void Present(gpu_queue* pQueue, const Texture& texture, const s32 (&crop)[4]);
 void RegisterSampler(s32 id, const nn::gfx::SamplerState& sampler);
 
 /// A program: its stages' code. The renderer copies pStages and reads the code itself later, on its workers: the code and
