@@ -39,7 +39,7 @@ GUEST_SVC(0x0D) Result SetThreadPriority(ThreadHandle thread, int32_t priority);
 GUEST_SVC(0x0E) Result GetThreadCoreMask(engine::SvcOut<int32_t>& core, engine::SvcOut<uint64_t>& mask, ThreadHandle thread);
 /// An ideal core of -1: none, -2: the process's default core and no other, -3: the one it has
 GUEST_SVC(0x0F) Result SetThreadCoreMask(ThreadHandle thread, int32_t idealCore, uint64_t mask);
-GUEST_SVC(0x10) uint32_t GetCurrentProcessorNumber(engine::SvcAddress address);
+GUEST_SVC(0x10) uint32_t GetCurrentProcessorNumber();
 GUEST_SVC(0x16) Result CloseHandle();
 GUEST_SVC(0x1E) uint64_t GetSystemTick();
 

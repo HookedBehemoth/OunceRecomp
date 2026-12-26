@@ -71,11 +71,6 @@ public:
         return m_Count;
     }
     template <typename F>
-    void ForEach(F&& visit) {
-        const host::ScopedReadLock lock(m_Lock);
-        for (int i = 0; i < m_Count; ++i) visit(*m_pThreads[i]);
-    }
-    template <typename F>
     Thread* Find(F&& isWanted) {
         const host::ScopedReadLock lock(m_Lock);
         for (int i = 0; i < m_Count; ++i) {
@@ -341,72 +336,6 @@ KernelResult Thread::SetPlacement(int idealCore, uint64_t mask) {
         if (result != KernelResult::Success) return result;
     } while (!m_Placement.compare_exchange_weak(old, placement, std::memory_order_relaxed));
     return KernelResult::Success;
-}
-
-int Thread::AskCurrentCore(ReturnAddress caller) {
-    Thread* pSelf = t_pCurrent;
-    if (!pSelf) return 0;
-    if (pSelf->m_CoreAsks.count++ == 0) pSelf->m_CoreAsks.first = caller;
-    pSelf->m_CoreAsks.last = caller;
-    return pSelf->GetPlacement().GetCore();
-}
-
-// ---- the reports ----
-
-void Thread::LogPlacement() const {
-    Log("thread %s: priority %d, ideal %d, mask %#llx, core %d; asked its core %lld times (first lr %#llx, last %#llx)", m_Name, m_Priority,
-        GetPlacement().GetIdealCore(), static_cast<Hex>(GetPlacement().GetMask()), GetPlacement().GetCore(), static_cast<long long>(m_CoreAsks.count),
-        static_cast<Hex>(m_CoreAsks.first), static_cast<Hex>(m_CoreAsks.last));
-}
-
-namespace {
-
-/// The text at the address, 6 characters or more of ASCII, the first 48 of them; null: none
-const char* FindText(uint64_t address) {
-    const char* pText = reinterpret_cast<const char*>(address);
-    int length = 0;
-    while (length < 48 && pText[length] >= 0x20 && pText[length] < 0x7f) ++length;
-    return length >= 6 && (length == 48 || pText[length] == 0) ? pText : nullptr;
-}
-
-}  // namespace
-
-void Thread::LogState() const {
-    const Context& context = *m_pOwnContext;
-    char frames[400] = "";
-    int length = 0;
-    uint64_t chain[13];
-    const int count = GetCallFrames(context).Copy(chain, 13);
-    for (int i = 1; i < count && length < static_cast<int>(sizeof(frames)) - 24; ++i) {
-        length += std::snprintf(frames + length, sizeof(frames) - static_cast<size_t>(length), " %#llx", static_cast<Hex>(chain[i]));
-    }
-    Log("thread %-24s lr %#llx sp %#llx x0 %#llx; frames%s", m_Name, static_cast<Hex>(context.x[30]), static_cast<Hex>(context.x[31]),
-        static_cast<Hex>(a64_guest_of(context.x[0])), frames);
-    // The text that a register, or the word it points to, leads to
-    for (int i = 0; i < 29; ++i) {
-        uint64_t value = context.x[i];
-        for (int hop = 0; hop < 2 && value > 0x100000 && GetMemory().Contains(value, 64); ++hop, value = At<uint64_t>(value)) {
-            const char* pText = FindText(value);
-            if (!pText) continue;
-            Log("thread %s:   x%d %#llx -> \"%.48s\"", m_Name, i, static_cast<Hex>(context.x[i]), pText);
-            break;
-        }
-    }
-}
-
-void Thread::LogAll() {
-    s_Threads.ForEach([](const Thread& thread) { thread.LogPlacement(); });
-    s_Threads.ForEach([](const Thread& thread) { thread.LogState(); });
-}
-
-void Thread::LogHandles() {
-    // (lr and x0: the thread's last call out of lifted code; in a wait, which game code waits on what)
-    s_Threads.ForEach([](const Thread& thread) {
-        const uint64_t* x = thread.m_pOwnContext->x;
-        Log("kernel:   handle %#x = %s: lr %#llx x0 %#llx x19 %#llx x20 %#llx x21 %#llx x22 %#llx", static_cast<uint32_t>(thread.m_Handle),
-            thread.m_Name, static_cast<Hex>(x[30]), static_cast<Hex>(x[0]), static_cast<Hex>(x[19]), static_cast<Hex>(x[20]),
-            static_cast<Hex>(x[21]), static_cast<Hex>(x[22]));
-    });
 }
 
 }  // namespace guest

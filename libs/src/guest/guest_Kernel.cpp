@@ -39,7 +39,6 @@ class WaiterTable {
 public:
     host::Mutex mutex;
 
-    int GetCount() const { return m_Count; }
     Waiter& operator[](int i) { return m_Waiters[i]; }
 
     void Add(const Waiter& waiter) {
@@ -255,21 +254,6 @@ KernelResult SignalToAddress(uint32_t* pAddress, SignalType type, int32_t value,
         s_Table.Take(best).pThread->Wake();
     }
     return KernelResult::Success;
-}
-
-void LogKernelWaiters() {
-    {
-        const host::ScopedLock lock(s_Table.mutex);
-        host::Log("kernel: %d threads waiting", s_Table.GetCount());
-        for (int i = 0; i < s_Table.GetCount(); ++i) {
-            const Waiter& waiter = s_Table[i];
-            static constexpr const char* kKinds[] = {"mutex", "key", "address"};
-            host::Log("kernel:   %s (tag %#x) on %s %p = %#x; mutex %p = %#x", waiter.pThread->GetName(), waiter.tag, kKinds[static_cast<int>(waiter.kind)],
-                      waiter.pWaitedOn, Read(static_cast<uint32_t*>(waiter.pWaitedOn)), static_cast<void*>(waiter.pMutex),
-                      waiter.pMutex ? Read(waiter.pMutex) : 0);
-        }
-    }
-    Thread::LogHandles();
 }
 
 }  // namespace guest

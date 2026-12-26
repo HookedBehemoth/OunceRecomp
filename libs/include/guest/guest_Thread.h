@@ -53,10 +53,6 @@ public:
     static Thread* Find(ThreadHandle handle);
     /// By the PC's number of it (host::CurrentThreadId), while its function runs
     static Thread* FindHostThread(uint32_t id);
-    /// To the log: every thread's placement, its registers as of its last call out of lifted code, and the texts they lead to
-    static void LogAll();
-    /// To the log: every thread's handle, the tag of the locks it holds
-    static void LogHandles();
 
     static Thread* Create(const Start& start);
     /// The calling thread becomes the guest's main thread, its stack `stackSize` bytes
@@ -94,10 +90,6 @@ public:
     /// CorePlacement::Set
     KernelResult SetPlacement(int idealCore, uint64_t mask);
     CorePlacement GetPlacement() const { return m_Placement.load(std::memory_order_relaxed); }
-    /// The core the calling thread is told it runs on. OoT's sead thread entry (sead_thread_entry) keeps a one-core thread's
-    /// number + 1 in a TLS slot at its start, and 324 call sites read that slot, falling back to asking: so such a thread
-    /// asks once. The asks are counted by caller (LogAll)
-    static int AskCurrentCore(ReturnAddress caller);
 
     // The kernel's part (guest_Kernel.cpp)
     /// Blocks the calling thread, this one, until a Wake; one Wake lets one wait through. False: the time was up
@@ -115,8 +107,6 @@ private:
     static void Main(void* pThread);
     void CallHook(uint64_t hookAddress);
     uint64_t GetStackTop() const { return (m_StackBase + m_StackSize) & ~uint64_t{15}; }
-    void LogPlacement() const;
-    void LogState() const;
 
     Context* m_pOwnContext = nullptr;
     std::atomic<Context*> m_pContext{nullptr};   ///< the one running on it: a fiber's, or its own
@@ -138,11 +128,6 @@ private:
     std::atomic<bool> m_HasEnded{false};
     void (*m_pOnEnd)(Thread& thread) = nullptr;
     host::Event m_Wake{host::EventReset::Auto};
-
-    struct {
-        int64_t count = 0;
-        ReturnAddress first{}, last{};
-    } m_CoreAsks;
 };
 
 }  // namespace guest

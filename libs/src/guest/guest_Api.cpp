@@ -31,7 +31,6 @@ int hos_mem_ranges(uint64_t (*out)[3], int cap) {
 HosThread* hos_self(void) { return Thread::Current(); }
 GuestContext* hos_ctx(void) { return Thread::CurrentContext(); }
 const char* hos_thread_name(const HosThread* t) { return t->GetName(); }
-int hos_current_core(uint64_t lr) { return Thread::AskCurrentCore(static_cast<ReturnAddress>(lr)); }
 
 // ---- time ----
 uint64_t hos_ticks(void) { return GetTick(); }

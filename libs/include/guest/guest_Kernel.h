@@ -26,7 +26,4 @@ enum class SignalType : uint32_t { Signal, SignalAndIncrementIfEqual, SignalAndM
 GUEST_SVC(0x34) KernelResult WaitForAddress(void* pAddress, ArbitrationType type, int64_t value, int64_t timeoutNs);
 GUEST_SVC(0x35) KernelResult SignalToAddress(uint32_t* pAddress, SignalType type, int32_t value, int32_t count);
 
-/// To the log: every thread that waits in one of these, with the words it waits on, then every thread's handle
-void LogKernelWaiters();
-
 }  // namespace guest

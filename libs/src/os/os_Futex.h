@@ -37,8 +37,5 @@ inline void FutexSleep(std::atomic<u32>* pWord, u32 expected, s64 deadline) {
 constexpr s64 AtLeastZero(s64 timeoutNs) { return timeoutNs > 0 ? timeoutNs : 0; }
 
 inline u32 SelfTid() { return host::CurrentThreadId(); }
-inline void SleepNs(s64 ns) {
-    if (ns > 0) host::SleepNs(ns);
-}
 
 }  // namespace nn::os::detail

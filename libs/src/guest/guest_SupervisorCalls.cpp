@@ -168,8 +168,8 @@ Result SetThreadCoreMask(ThreadHandle thread, int32_t idealCore, uint64_t mask) 
     if (!pThread) return Result::InvalidHandle;
     return pThread->SetPlacement(idealCore, mask);
 }
-uint32_t GetCurrentProcessorNumber(engine::SvcAddress address) {
-    return static_cast<uint32_t>(Thread::AskCurrentCore(static_cast<ReturnAddress>(address)));
+uint32_t GetCurrentProcessorNumber() {
+    return static_cast<uint32_t>(GetCurrentCore());
 }
 Result GetThreadId(engine::SvcOut<uint64_t>& id, ThreadHandle thread) {
     const Thread* pThread = Thread::Find(thread);

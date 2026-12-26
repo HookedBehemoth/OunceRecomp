@@ -51,10 +51,9 @@ GUEST_ANSWER_SDK(0, "nothing suspends a thread") s32 GetThreadSuspendCount(const
 // ---- the calling thread ----
 
 GUEST_REPLACE_SDK() void YieldThread();
-/// The core the calling thread is told it runs on
-s32 GetCurrentCoreNumber();
-/// The same, asked by the game: its asks are counted by caller (guest::Thread::AskCurrentCore)
-GUEST_REPLACE_SDK(_ZN2nn2os20GetCurrentCoreNumberEv) s32 GetCurrentCoreNumberForGame(guest::ReturnAddress caller);
+/// The core the calling thread is told it runs on. OoT's sead thread entry (sead_thread_entry) keeps a one-core thread's
+/// number + 1 in a TLS slot at its start, and 324 call sites read that slot, falling back to asking
+GUEST_REPLACE_SDK() s32 GetCurrentCoreNumber();
 GUEST_REPLACE_SDK() u64 GetThreadAvailableCoreMask();
 /// nn::os::SleepThread(nn::TimeSpan), asked by the game
 GUEST_REPLACE_SDK(_ZN2nn2os11SleepThreadENS_8TimeSpanE) void SleepThreadForGame(s64 ns, guest::ReturnAddress caller);

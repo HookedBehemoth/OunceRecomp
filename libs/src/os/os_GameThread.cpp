@@ -104,7 +104,6 @@ void GetCurrentStackInfo(u64* pOutAddress, u64* pOutSize) {
     if (pOutSize) *pOutSize = self.GetStackSize();
 }
 
-s32 GetCurrentCoreNumberForGame(guest::ReturnAddress caller) { return guest::Thread::AskCurrentCore(caller); }
 void SleepThreadForGame(s64 ns, guest::ReturnAddress caller) { guest::SleepThread(ns, caller); }
 
 }  // namespace nn::os

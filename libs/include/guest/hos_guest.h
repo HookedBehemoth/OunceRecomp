@@ -56,7 +56,6 @@ int hos_mem_ranges(uint64_t (*out)[3], int cap);           /* {base, size, guest
 HosThread *hos_self(void);                                 /* NULL on a host thread */
 struct GuestContext *hos_ctx(void);                        /* the registers of the running thread or fiber; NULL there too */
 const char *hos_thread_name(const HosThread *t);
-int hos_current_core(uint64_t lr);                         /* GetCurrentCoreNumber for the running thread, asked at lr */
 
 /* ---- time (guest_Clock.h) */
 #define HOS_TICK_HZ 31250000ULL

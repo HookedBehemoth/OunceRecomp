@@ -31,7 +31,6 @@ GUEST_CALL() u64 AtomicMonitor(const void* pValue);   // a wait's state, read be
 GUEST_CALL() void AtomicWait(const void* pValue, u64 monitor);
 GUEST_CALL() void AtomicNotifyAll(const void* pValue);
 u32 WorkerIndex();
-void*ThreadValue(u32 slot);   // what the calling thread keeps in the slot
 u32 WholeFrames(const void* pCounter, f32 frames);   // whole ones; a counter keeps what is left over
 void AdjustViewport(s32* pX, s32* pY, u32* pWidth, u32* pHeight);
 u64 TransientRangeSize(u64 poolSize);

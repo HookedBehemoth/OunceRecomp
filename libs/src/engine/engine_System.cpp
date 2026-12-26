@@ -52,9 +52,8 @@ f32 GlobalStep(f32 base, f32 quotient) {
 u32 WorkerIndex() {
     // (the engine's worker threads keep their number, from 1 on; for any other it is the core)
     const u64 worker = nn::os::GetTlsValue(nn::os::TlsSlot{g_worker_tls_slot});
-    return worker != 0 ? static_cast<u32>(worker - 1) : static_cast<u32>(hos_current_core(0));
+    return worker != 0 ? static_cast<u32>(worker - 1) : static_cast<u32>(nn::os::GetCurrentCoreNumber());
 }
-void* ThreadValue(u32 slot) { return reinterpret_cast<void*>(nn::os::GetTlsValue(nn::os::TlsSlot{slot})); }
 u32 WholeFrames(const void* pCounter, f32 frames) { return ounce::WholeFrames(pCounter, frames); }
 void AdjustViewport(s32* pX, s32* pY, u32* pWidth, u32* pHeight) { ounce::FitSavePicture(ounce::GetFrameShape().ratio, pX, pY, pWidth, pHeight); }
 u64 TransientRangeSize(u64 poolSize) { return ounce::TransientRangeSize(poolSize); }

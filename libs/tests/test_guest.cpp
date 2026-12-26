@@ -393,7 +393,7 @@ void TestThreads() {
     } seen{};
     auto run = [&seen] {
         const Context& own = *Thread::CurrentContext();
-        seen = {Thread::Current(), own.x[31], own.tpidr_el0, _mm_getcsr(), Thread::AskCurrentCore(ReturnAddress{1}), 0};
+        seen = {Thread::Current(), own.x[31], own.tpidr_el0, _mm_getcsr(), GetCurrentCore(), 0};
         Thread::Current()->SetPlacement(-1, 0x20);
         seen.placedCore = GetCurrentCore();
     };
