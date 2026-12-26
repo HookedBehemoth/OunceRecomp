@@ -1568,6 +1568,14 @@ int64_t draws_recorded() {
             d += t->by_kind[k][R_DRAWN].load(std::memory_order_relaxed);
     return d;
 }
+int64_t draws_skipped() {
+    int64_t d = 0;
+    for (const TStats* t = tstats_all.load(std::memory_order_acquire); t; t = t->next)
+        for (int k = 0; k < kListKinds; k++)
+            d += t->by_kind[k][R_NO_TARGETS].load(std::memory_order_relaxed) + t->by_kind[k][R_DISABLED].load(std::memory_order_relaxed) +
+                 t->by_kind[k][R_EMPTY].load(std::memory_order_relaxed);
+    return d;
+}
 
 // ---- what the dispatches share with the draws (vk_compute.cpp) ----
 void draw_arena(CmdSlot* slot, uint32_t bytes, uint8_t*& map, VkDeviceAddress& addr) { arena_alloc(slot, bytes, map, addr); }

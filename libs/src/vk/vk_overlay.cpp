@@ -5,6 +5,7 @@
 // (shaders/dlist_view.glsl), with the diff of the step's command, the pixel under the pointer and the pixel history. And the
 // host's line for the player (host_Notice.h), with or without the viewer.
 #include "vk_overlay.h"
+#include "vk_monitor.h"
 
 #include <imgui.h>
 #include <imgui_impl_vulkan.h>
@@ -1123,7 +1124,7 @@ void draw_notice(const char* text, VkExtent2D extent) {
 
 bool overlay_wanted() {
     char text[4];
-    return dlview_frozen() || host::GetNotice(text, sizeof text);
+    return dlview_frozen() || IsMonitorOpen() || host::GetNotice(text, sizeof text);
 }
 
 void overlay_draw(VkCommandBuffer cb, VkImage image, VkFormat format, VkExtent2D extent, uint32_t slot) {
@@ -1150,6 +1151,7 @@ void overlay_draw(VkCommandBuffer cb, VkImage image, VkFormat format, VkExtent2D
     ImGui_ImplVulkan_NewFrame();
     ImGui::NewFrame();
     if (held) panel.draw(extent, slot);
+    if (IsMonitorOpen()) monitor_draw((int)extent.width, (int)extent.height);
     if (char text[1200]; host::GetNotice(text, sizeof text)) draw_notice(text, extent);
     ImGui::Render();
     if (shown) vis_record(cb, slot, panel.jobs);

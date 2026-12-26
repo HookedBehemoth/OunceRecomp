@@ -55,6 +55,7 @@ void SetUpWindow() {
                 ResizeFrame({static_cast<uint32_t>(width), static_cast<uint32_t>(height)});
             },
         .togglePanel = vk::ToggleViewer,
+        .toggleMonitor = vk::ToggleMonitor,
         .isPanelOpen = vk::IsViewerOpen,
         .sendPanel = vk::SendViewerEvent,
     });

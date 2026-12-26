@@ -43,6 +43,8 @@ struct WindowClient {
     void (*settle)(int width, int height) = nullptr;
     /// F9, and the panel it opens
     void (*togglePanel)() = nullptr;
+    /// F10: the resource panel. The game does not stand still
+    void (*toggleMonitor)() = nullptr;
     bool (*isPanelOpen)() = nullptr;
     void (*sendPanel)(const PanelEvent& event) = nullptr;
 };

@@ -116,6 +116,8 @@ enum MemOwner : int {
 };
 /// bytes of Vulkan memory type `type` made, or freed when negative. Lock-free
 void mem_account(MemOwner owner, uint32_t type, int64_t bytes);
+/// The bytes counted to each owner: device-local, host, and the process's own
+void mem_owners(int64_t device[MO_N], int64_t host[MO_N], int64_t process[MO_N]);
 void mem_account_main(MemOwner owner, int64_t bytes);
 /// A file mapped for reading: named in the main memory line, not summed (its resident part is not known)
 void mem_main_mapped(size_t n);

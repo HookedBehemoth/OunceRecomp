@@ -361,6 +361,8 @@ void Window::OnKeyDown(const SDL_Event& event) {
     }
     if (isFirst && scancode == SDL_SCANCODE_F9 && isPlain) {
         if (m_Client.togglePanel) m_Client.togglePanel();
+    } else if (isFirst && scancode == SDL_SCANCODE_F10 && isPlain) {
+        if (m_Client.toggleMonitor) m_Client.toggleMonitor();
     } else {
         SendPanel(PanelEvent::Kind::Key, event);
     }

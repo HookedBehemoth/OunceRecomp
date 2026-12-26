@@ -30,6 +30,7 @@
 #include "vk_Renderer.h"
 #include "host/media/host_Window.h"
 #include "vk_overlay.h"
+#include "vk_monitor.h"
 #include "vk_readback.h"
 #include "vk_pass.h"
 #include "vk_query.h"
@@ -427,7 +428,9 @@ uint64_t present_count() { return asked.load(std::memory_order_acquire); }
 
 void present(vk::NativeQueue* queue, const vk::Texture& t, const int* crop) {   // (the engine's Presentation Thread)
     const auto now = clk::now();
-    if (presents) intervals_ms.push_back(std::chrono::duration<float, std::milli>(now - last_present).count());
+    const float frame_ms = presents ? std::chrono::duration<float, std::milli>(now - last_present).count() : 0.0f;
+    if (presents) intervals_ms.push_back(frame_ms);
+    monitor_sample(frame_ms);
     last_present = now;
     presents++;
     if (presents % 600 == 0) log_line();

@@ -1205,6 +1205,13 @@ void compute_program_made(vk::Program* p) {
 }
 void compute_slot_free(ComputeSlot* s) { delete s; }
 
+int64_t dispatches_recorded() {
+    int64_t d = 0;
+    for (const TStats* t = tstats_all.load(std::memory_order_acquire); t; t = t->next)
+        for (int k = 0; k < kListKinds; k++) d += t->by_kind[k][D_DRAWN].load(std::memory_order_relaxed);
+    return d;
+}
+
 PreResult compute_precompile(const uint8_t* ctl, const uint8_t* area, uint32_t area_n) {
     load_functions();
     const std::vector<uint8_t> bytes(area, area + area_n);

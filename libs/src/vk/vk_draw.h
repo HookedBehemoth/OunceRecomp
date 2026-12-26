@@ -64,6 +64,8 @@ void arena_reset(Arena* a);
 /// Since the start, all threads: draws recorded, and draws skipped because their program or variant was not ready yet (read or
 /// translated by the shader workers). Any thread; the counts of a thread drawing meanwhile may be a draw behind
 int64_t draws_recorded();
+/// Draws not recorded: no targets, rendering disabled, or an empty task draw. Not the "of the drawn" splits
+int64_t draws_skipped();
 /// (vk_compute.cpp) bytes of the slot's frame arena; the BDA window table's address; 64 KB of zeros
 struct CmdSlot;
 void draw_arena(CmdSlot* slot, uint32_t bytes, uint8_t*& map, VkDeviceAddress& addr);

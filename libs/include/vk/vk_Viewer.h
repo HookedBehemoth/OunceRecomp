@@ -10,6 +10,8 @@ namespace vk {
 
 void ToggleViewer();
 bool IsViewerOpen();
+/// F10: the resource and work panel. The game keeps running
+void ToggleMonitor();
 void SendViewerEvent(const host::media::PanelEvent& event);
 
 }  // namespace vk

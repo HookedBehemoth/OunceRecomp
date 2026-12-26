@@ -50,6 +50,13 @@ void mem_account(MemOwner owner, uint32_t type, int64_t bytes) {
     acct_count[owner][c].fetch_add(bytes < 0 ? -1 : 1, std::memory_order_relaxed);
 }
 void mem_account_main(MemOwner owner, int64_t bytes) { acct_bytes[owner][2].fetch_add(bytes, std::memory_order_relaxed); }
+void mem_owners(int64_t device[MO_N], int64_t host[MO_N], int64_t process[MO_N]) {
+    for (int o = 0; o < MO_N; o++) {
+        device[o] = acct_bytes[o][0].load(std::memory_order_relaxed);
+        host[o] = acct_bytes[o][1].load(std::memory_order_relaxed);
+        process[o] = acct_bytes[o][2].load(std::memory_order_relaxed);
+    }
+}
 void mem_main_mapped(size_t n) { mapped_bytes.fetch_add((int64_t)n, std::memory_order_relaxed); }
 
 bool vma_init() {
