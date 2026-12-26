@@ -189,9 +189,10 @@ void Mixer::RenderEffects(int mix) {
 
 int Mixer::GetDepth(int mix) const {
     int depth = 0;
-    for (int at = mix; !m_Mixes[static_cast<size_t>(at)].isFinal && m_Mixes[static_cast<size_t>(at)].destination.kind == Destination::Kind::Mix; ++depth) {
-        if (depth > kMixes) host::Fatal("nn::audio: mix %d leads back to itself", mix);
-        at = m_Mixes[static_cast<size_t>(at)].destination.index;
+    for (; depth <= kMixes; ++depth) {   // (they may lead back to themselves: the SDK counts to there too)
+        const Mix& at = m_Mixes[static_cast<size_t>(mix)];
+        if (at.isFinal || at.destination.kind != Destination::Kind::Mix) break;
+        mix = at.destination.index;
     }
     return depth;
 }
@@ -270,8 +271,7 @@ void Mixer::Render(std::span<s16> out, int channelCount) {
     for (size_t i = 0; i < kFrameSamples; ++i) {
         for (size_t channel = 0; channel < used.size(); ++channel) {
             const f32 sample = used[channel].samples[i] * 32767.0f;
-            if (std::isnan(sample)) host::Fatal("nn::audio: the final mix has a sample that is no number (speaker %zu)", channel);
-            out[i * used.size() + channel] = static_cast<s16>(std::clamp(sample, -32768.0f, 32767.0f));
+            out[i * used.size() + channel] = std::isnan(sample) ? s16{0} : static_cast<s16>(std::clamp(sample, -32768.0f, 32767.0f));
         }
     }
 }

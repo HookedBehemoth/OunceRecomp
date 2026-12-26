@@ -34,6 +34,7 @@ private:
     struct Waiting {
         const WaveBuffer* pOwner;   ///< its name for the game, which fills one again and again
         WaveBuffer buffer;
+        bool isRefused;   ///< it ends past its memory: the voice is silent from it on, until it is stopped, as the SDK's
     };
 
     void Release(const WaveBuffer* pOwner);

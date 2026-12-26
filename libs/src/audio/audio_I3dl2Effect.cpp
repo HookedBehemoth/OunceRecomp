@@ -3,7 +3,6 @@
 #include <cmath>
 
 #include "audio_FixedPoint.h"
-#include "host/host_Log.h"
 
 namespace nn::audio::detail {
 
@@ -23,9 +22,9 @@ constexpr f32 kLeastDelays[4] = {5, 6, 13, 14}, kMostDelays[4] = {45.7042007f, 8
 constexpr int kAllPassDelays[4][2] = {{17, 19}, {13, 11}, {9, 10}, {7, 6}};   ///< ms
 constexpr int kCentreDelay = 5;                                               ///< ms
 
-/// Cut, and held at the ends of the range
+/// Cut, and held at the ends of the range; what is no number is 0: the console's conversion
 s32 ToWhole(f32 value) {
-    if (std::isnan(value)) host::Fatal("nn::audio: the I3DL2 reverb has a value that is no number");
+    if (std::isnan(value)) return 0;
     if (value >= 2147483648.0f) return INT32_MAX;
     return value <= -2147483648.0f ? INT32_MIN : static_cast<s32>(value);
 }

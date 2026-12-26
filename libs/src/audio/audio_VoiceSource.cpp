@@ -34,11 +34,12 @@ void VoiceSource::Append(const WaveBuffer* pOwner, const WaveBuffer& buffer) {
     const bool isAdpcm = m_Format == SampleFormat::Adpcm;
     const u64 size = isAdpcm ? static_cast<u64>((buffer.end + AdpcmBlock::kSamples - 1) / AdpcmBlock::kSamples) + static_cast<u64>(buffer.end + 1) / 2
                              : static_cast<u64>(buffer.end) * static_cast<u64>(m_ChannelCount) * GetSampleByteSize(m_Format);
-    if (buffer.start < 0 || buffer.end < buffer.start || size > buffer.size || (buffer.isLooped && buffer.end == buffer.start)) {
-        host::Fatal("nn::audio: a wave buffer of %llu bytes, format %d, %d channels, with the samples %d to %d%s", static_cast<unsigned long long>(buffer.size),
-                    static_cast<int>(m_Format), m_ChannelCount, buffer.start, buffer.end, buffer.isLooped ? ", looped" : "");
+    const bool isRefused = buffer.start < 0 || buffer.end < 0 || size > buffer.size;
+    if (isRefused) {
+        host::Log("nn::audio: a wave buffer of %llu bytes, format %d, %d channels, with the samples %d to %d is refused", static_cast<unsigned long long>(buffer.size),
+                  static_cast<int>(m_Format), m_ChannelCount, buffer.start, buffer.end);
     }
-    m_Waiting[m_WaitingCount++] = {pOwner, buffer};
+    m_Waiting[m_WaitingCount++] = {pOwner, buffer, isRefused};
 }
 
 void VoiceSource::Release(const WaveBuffer* pOwner) { m_Released[m_ReleasedCount++] = pOwner; }
@@ -88,6 +89,7 @@ void VoiceSource::ReadSample(const WaveBuffer& buffer, s64 at, f32 (&out)[kMostC
 bool VoiceSource::Read(f32 (*pOut)[kMostChannels]) {
     for (int tries = 0; tries <= kMostWaiting && m_WaitingCount != 0; ++tries) {
         const WaveBuffer& buffer = m_Waiting[0].buffer;
+        if (m_Waiting[0].isRefused) break;
         if (!m_IsBegun) {
             m_IsBegun = true;
             m_At = buffer.start;
@@ -102,7 +104,10 @@ bool VoiceSource::Read(f32 (*pOut)[kMostChannels]) {
             return true;
         }
         m_IsBegun = false;
-        if (buffer.isLooped) continue;
+        if (buffer.isLooped) {
+            if (buffer.end <= buffer.start) break;   // (silence)
+            continue;
+        }
         Release(m_Waiting[0].pOwner);
         std::move(m_Waiting + 1, m_Waiting + m_WaitingCount, m_Waiting);
         --m_WaitingCount;
