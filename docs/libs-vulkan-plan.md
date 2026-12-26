@@ -57,7 +57,7 @@ a recorder of those functions (`libs/tests/gpu_recorder.h`). Of what the layer d
 Command and control memory, their callbacks, the byte counts and the recordings that only measured are gone.
 
 **Queues, syncs, events and the window (done).** `nn::gfx::Queue`, `Sync`, `Event` and `Window` are libs' classes over
-the renderer's timelines: [submission.md](graphics/submission.md). The NVN procs for them are gone, and with them the queue
+the renderer's timelines. The NVN procs for them are gone, and with them the queue
 builders, the queues' memory, the events' words, the window's acquire sync and the flushes. `DisplayFrame` calls
 `DriverQueues::SubmitWaitingAndFrame` itself, without the game's delegate.
 

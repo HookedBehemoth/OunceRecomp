@@ -44,6 +44,10 @@ Changing source:
   shows (a leak, a race, a check that looks at nothing and says ok, a limit raised until a test passed) is fixed, in a
   commit of its own with its test. One too large to fix beside your task goes in your report as open work. What the game
   or the SDK does is still matched, its oddities included.
+- What should not happen ends the program with a message that says what and where; it is never skipped, counted or logged
+  and passed over. Write no code for a state that only a fault of ours or the game's can bring about, and no clamp, guard,
+  retry or delay without a case that was seen. Null tests, clamps and early returns that the game's or the SDK's own
+  function has stay as they are.
 
 Committing:
 
