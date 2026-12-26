@@ -94,7 +94,6 @@ libs/include/gsys/gsys_LocalShadowComponent.h	5	0	0
 libs/include/gsys/gsys_MaterialBind.h	0	1	2
 libs/include/gsys/gsys_ModelActorInfo.h	3	0	0
 libs/include/gsys/gsys_ModelAnims.h	0	1	0
-libs/include/gsys/gsys_ModelComponent.h	2	0	0
 libs/include/gsys/gsys_ModelGroup.h	6	0	0
 libs/include/gsys/gsys_ModelItems.h	3	1	0
 libs/include/gsys/gsys_ModelResource.h	10	0	0
@@ -386,13 +385,11 @@ libs/src/gsys/gsys_LocalShadowPass.cpp	1	0	0
 libs/src/gsys/gsys_LocalShadowResolve.cpp	6	3	13
 libs/src/gsys/gsys_MapFrame.cpp	0	1	6
 libs/src/gsys/gsys_MaterialBind.cpp	1	2	0
-libs/src/gsys/gsys_ModelComponent.cpp	1	0	0
 libs/src/gsys/gsys_ModelGroup.cpp	2	0	0
 libs/src/gsys/gsys_ModelGroupNodes.cpp	4	0	0
 libs/src/gsys/gsys_ModelInit.cpp	1	0	0
 libs/src/gsys/gsys_ModelInstanceInit.cpp	2	0	0
 libs/src/gsys/gsys_ModelItems.cpp	4	0	0
-libs/src/gsys/gsys_ModelList.cpp	1	0	0
 libs/src/gsys/gsys_ModelMaterialSet.cpp	3	0	0
 libs/src/gsys/gsys_ModelOptions.cpp	3	0	0
 libs/src/gsys/gsys_ModelResource.cpp	12	0	0
@@ -478,7 +475,7 @@ libs/src/gsys/gsys_Water.cpp	14	0	0
 libs/src/gsys/gsys_WaterSim.cpp	3	1	5
 libs/src/gsys/gsys_WaterVolumeDraw.cpp	1	0	10
 libs/src/gsys/gsys_WaterVolumeItem.cpp	1	0	0
-libs/src/gsys/gsys_WaterVolumeRegister.cpp	3	0	0
+libs/src/gsys/gsys_WaterVolumeRegister.cpp	1	0	0
 libs/src/gsys/gsys_WaterVolumeUpdate.cpp	12	1	0
 libs/src/gsys/gsys_WetMask.cpp	25	0	3
 libs/src/gsys/gsys_WorldEnv.cpp	27	0	0

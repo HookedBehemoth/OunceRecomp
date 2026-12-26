@@ -142,7 +142,7 @@ void TestWaterVolumeViewList() {
     model.viewResult = 1u << 0;
     model.pSphere = &modelSphere;
     gsys::WaterVolumeItem modelVisible;
-    modelVisible.pModelUnit = &model;
+    modelVisible.pModelActor = reinterpret_cast<const game::ActorFadeOwner*>(&model);   // (not looked into)
     modelVisible.pModel = &model;
     modelVisible.flags = gsys::WaterVolumeItemFlag::FromModel;
 

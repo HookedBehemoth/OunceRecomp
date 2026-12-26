@@ -67,6 +67,10 @@ bool ModelGroup::UpdateFrame() {
     return true;
 }
 
+void PrepareUnitPoints(ModelUnit& unit) {
+    if (unit.NeedsShapeSpheres()) unit.UpdateShapeSpheres();
+}
+
 ModelGroupNode* ModelGroup::LinkVisible(s32 head, u32 viewMask, u8 layerMask, u32& order) {
     ModelGroupNode* pHead = ppHeads[head];
     const bool skips = nn::util::HasAny(pHead->flags, ModelGroupNodeFlag::Skip);

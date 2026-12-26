@@ -351,8 +351,8 @@ static_assert(NN_OFFSETOF(ActorController, pParam) == 0x10);
 
 /// What the actor's model comes from (+0x008)
 struct GUEST_CLASS() ActorModelSource {
-    /// the model, or null (the class's own: its +0x18)
-    GUEST_VIRTUAL(0x100) const void* GetModel();
+    /// the actor's own model group, or null (the class's own: its +0x18)
+    GUEST_VIRTUAL(0x100) gsys::ModelGroup* GetGroup() const;
 };
 /// The components +0x1d8 and +0x2f0: what libs reads of them
 struct ActorComponent1d8 {

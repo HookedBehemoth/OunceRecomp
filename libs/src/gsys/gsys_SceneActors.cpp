@@ -1,6 +1,5 @@
 #include <cstring>
 
-#include "gsys/gsys_ModelComponent.h"
 #include "gsys/gsys_ModelUnit.h"
 #include "gsys/gsys_SceneJobs.h"
 #include "gsys/gsys_Water.h"

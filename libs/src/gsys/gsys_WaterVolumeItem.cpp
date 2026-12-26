@@ -1,4 +1,4 @@
-#include "gsys/gsys_ModelComponent.h"
+#include "gsys/gsys_ModelUnit.h"
 #include "gsys/gsys_Water.h"
 
 namespace gsys {
@@ -6,17 +6,6 @@ namespace gsys {
 namespace {
 
 void SetFlag(WaterVolumeItemFlag& flags, WaterVolumeItemFlag flag, bool on) { flags = on ? flags | flag : flags & ~flag; }
-
-void SetFromModel(WaterVolumeItem& item, const ModelControllerParams& params) {
-    item.fogType = params.ints.Get(ControllerKey::WaterFogType, item.fogType);
-    item.causticsRatio = params.floats.Get(ControllerKey::CausticsRatio, item.causticsRatio);
-    if (const u8* pMain = params.bools.Find(ControllerKey::IsMainVolume)) {
-        SetFlag(item.flags, WaterVolumeItemFlag::MainVolume, (*pMain & 1u) != 0);
-    }
-    if (const u8* pFollow = params.bools.Find(ControllerKey::IsFollowMainVolumeHeight)) {
-        SetFlag(item.flags, WaterVolumeItemFlag::FollowMainHeight, (*pFollow & 1u) != 0);
-    }
-}
 
 void SetFromActor(WaterVolumeItem& item, const agl::utl::BymlIter& params) {
     using agl::utl::BymlDict;
@@ -41,11 +30,6 @@ void SetFogType(WaterVolumeItem& item, const ActorInfoSwitches& switches) {
 
 }  // namespace
 
-const ModelControllerParams& GetDefaultControllerParams() {
-    static const ModelControllerParams s_Params;
-    return s_Params;
-}
-
 void ResetWaterVolumeItem(WaterVolumeItem& item, s32 unk) {}
 void FreeWaterVolumeItem(WaterVolumeItem& item) {}
 
@@ -54,17 +38,8 @@ void SetWaterVolumeItemParams(WaterVolumeItem& item) {
     item.causticsRatio = 1.0f;
     item.flags = item.flags & ~(WaterVolumeItemFlag::MainVolume | WaterVolumeItemFlag::FollowMainHeight);
 
-    const ActorInfoSwitches* pSwitches = nullptr;
-    if (const ModelActor* pActor = static_cast<const ModelActor*>(item.pModelUnit)) {
-        pSwitches = pActor->pResource->pRow;
-        if (pActor->pModel && pActor->pModel->hasResource) {
-            const ModelControllerParams* pParams = pActor->pModel->pController;
-            SetFromModel(item, pParams ? *pParams : GetDefaultControllerParams());
-        }
-    } else {
-        pSwitches = item.pSource->pInfo->pSwitches;
-        SetFromActor(item, item.pSource->params);
-    }
+    SetFromActor(item, item.pSource->params);
+    const ActorInfoSwitches* pSwitches = item.pSource->pInfo->pSwitches;
     if (pSwitches) SetFogType(item, *pSwitches);
 }
 

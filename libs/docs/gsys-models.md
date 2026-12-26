@@ -7,7 +7,7 @@ together. How game logic uses them is in [models at the seam](../../docs/graphic
 2. `InitModelUnit` makes the unit in one piece of memory.
 3. `SetupModelInstance`: options, flags, cascade masks, LOD distance.
 4. Game logic puts the group in a scene and sets its matrices.
-5. Each frame: `PreUpdateModelUnit`, `RunGroupCalcJob`, `UpdateModelComponent`, `UpdateModelWind`, `UpdateModelBlocks`.
+5. Each frame: `PreUpdateModelUnit`, `RunGroupCalcJob`, `UpdateModelBlocks`.
 
 **The LOD choice** (`SceneLodSettings::CalcLod`).
 

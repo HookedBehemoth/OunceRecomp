@@ -1,6 +1,7 @@
 #include <cstring>
 
-#include "gsys/gsys_ModelComponent.h"
+#include "game/game_ActorModelCalc.h"
+#include "gsys/gsys_ModelGroup.h"
 #include "gsys/gsys_ModelUnit.h"
 #include "gsys/gsys_SceneJobs.h"
 #include "gsys/gsys_Water.h"
@@ -115,8 +116,8 @@ void WaterVolumeItem::FindShapes(const SceneModelManager& models) {
         const SceneActorModel* pActorModel = models.GetModel(*pSource);
         if (pUnit == nullptr || pActorModel == nullptr || pActorModel->pActor != pSource) return;
         pInstance = pActorModel->pInstance;
-    } else if (pModelUnit != nullptr) {
-        pUnit = static_cast<const ModelActor*>(pModelUnit)->pModel->GetList()->pUnits[0].pModel;
+    } else if (pModelActor != nullptr) {
+        pUnit = pModelActor->pModelHolder->pModelSource->GetGroup()->ppHeads[0]->pUnit;
     }
     pModel = reinterpret_cast<const WaterVolumeModel*>(pUnit);   // (the unit's fields the volume reads)
     if (pUnit == nullptr) return;
@@ -191,8 +192,7 @@ void WaterVolumeObject::UpdateModelItems(const SceneModelManager& models, Physic
             continue;
         }
         if (!NN_UTIL_HAS_ANY(item.flags, WaterVolumeItemFlag::Found) && *pRayCount < kMaxRays) {
-            const f32 (&position)[3] = static_cast<const ModelActor*>(item.pModelUnit)->translation;
-            item.FindBody({position[0], position[1], position[2]}, rayStart, world, PhysicsWorld::WaterRay::Made);
+            item.FindBody(item.pModelActor->position, rayStart, world, PhysicsWorld::WaterRay::Made);
             *pRayCount += 1;
         }
         if (item.HasFoundBody()) ListItem(item);

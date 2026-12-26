@@ -68,7 +68,7 @@ void ShowActorModel(ActorFadeModel& model) {
         hasModel = (flags >> 3 & 1) != 0;
     }
     if (pHolder->pModelSource != nullptr) {
-        hasModel |= pHolder->pModelSource->GetModel() != nullptr;
+        hasModel |= pHolder->pModelSource->GetGroup() != nullptr;
         if ((pHolder = model.pActor->pModelHolder) == nullptr) return;
     }
     if (const ActorWalkList* pWalkList = pHolder->pWalkList) {

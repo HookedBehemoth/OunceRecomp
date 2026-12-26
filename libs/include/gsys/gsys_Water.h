@@ -25,13 +25,15 @@ struct ShaderProgramVariations;
 namespace agl::env {
 struct CubeManager;
 }
+namespace game {
+struct ActorFadeOwner;   // game_ActorModelFade.h
+}
 
 namespace gsys {
 
 struct ActorInfoRecord;         // gsys_ModelUnit.h
 struct RenderPassConfig;        // gsys_RenderPipeline.h
 struct RmViewRecord;
-struct ModelControllerParams;   // gsys_ModelComponent.h
 
 // ---- The water volumes' view lists (gsys::BuildWaterVolumeViewList) ----------------------------------------------------
 
@@ -203,7 +205,7 @@ struct WaterVolumeItem {
     s32 slot = 0;                               // +0x08
     u32 reserved0c = 0;
     const SceneActor* pSource = nullptr;        // +0x10: an actor's volume: its actor
-    const void* pModelUnit = nullptr;           // +0x18: null: an actor's volume
+    const game::ActorFadeOwner* pModelActor = nullptr;   // +0x18: a volume of an actor's own model: that actor; null: a scene actor's
     nn::util::MatrixRowMajor4x3f world{};       // +0x20
     nn::util::Float4 sphere{};                  // +0x50: in world space
     u32 frame = 0;                              // +0x60: when its actor was last seen
@@ -232,10 +234,10 @@ struct WaterVolumeItem {
     bool HasFoundBody() const { return NN_UTIL_HAS_ALL(flags, WaterVolumeItemFlag::Found | WaterVolumeItemFlag::HasBody); }
 
     /// The volume's index: in the view's blocks and table
-    s32 GetIndex() const { return pModelUnit == nullptr ? slot : slot + ModelIndexBase; }
+    s32 GetIndex() const { return pModelActor == nullptr ? slot : slot + ModelIndexBase; }
 };
 static_assert(NN_OFFSETOF(WaterVolumeItem, slot) == 0x08);
-static_assert(NN_OFFSETOF(WaterVolumeItem, pModelUnit) == 0x18);
+static_assert(NN_OFFSETOF(WaterVolumeItem, pModelActor) == 0x18);
 static_assert(NN_OFFSETOF(WaterVolumeItem, sphere) == 0x50);
 static_assert(NN_OFFSETOF(WaterVolumeItem, fogType) == 0x74);
 static_assert(NN_OFFSETOF(WaterVolumeItem, pModel) == 0xb8);
@@ -307,7 +309,7 @@ struct WaterVolumeObject {
     /// The volumes, drawn into a picture of a quarter of the size (pass_water_volume)
     void Draw(agl::DrawHolder& holder, u32 viewSlot, RmViewRecord& view, RenderPassConfig& config);
 
-    /// The volume of an actor that is seen; mode as RegisterWaterVolumeModel's (water_volume_register_actor)
+    /// The volume of an actor that is seen; mode bit 0: the model is the volume
     void RegisterActor(const SceneActor& actor, u32 frame, s32 mode);
     /// The frame's step (f_80357ec0): the volumes follow their bodies, and the frame's items are listed
     void UpdateFrame(f32 step, const EnvBe8& actors, RmShadowBoxList& boxes, const SceneModelManager& models,
@@ -341,11 +343,8 @@ static_assert(NN_OFFSETOF(WaterVolumeObject, mainSurfaceHeight) == 0x29c);
 void FreeWaterVolumeItem(WaterVolumeItem& item);
 /// (+0x10)
 void ResetWaterVolumeItem(WaterVolumeItem& item, s32 unk);
-/// The fog, the caustics and the volume's flags: from its model's controller or its actor's parameters
+/// A scene actor's volume: the fog, the caustics and the volume's flags from the actor's parameters
 void SetWaterVolumeItemParams(WaterVolumeItem& item);
-
-/// The parameters of a model whose resource has none: empty
-const ModelControllerParams& GetDefaultControllerParams();
 
 /// An instance's matrix with its scale, times `pPost` when there is one
 nn::util::MatrixRowMajor4x3f CalcScaledInstanceMatrix(const ModelInstance& instance, const nn::util::MatrixRowMajor4x3f* pPost);

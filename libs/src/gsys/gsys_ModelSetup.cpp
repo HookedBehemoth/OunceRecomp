@@ -2,7 +2,9 @@
 
 #include "gsys/gsys_ModelUnit.h"
 #include "gsys/gsys_DrawList.h"
+#include "gsys/gsys_ModelActorInfo.h"
 #include "gsys/gsys_ModelViews.h"
+#include "nn/util/util_Math.h"
 #include "nn/util/util_MinMax.h"
 
 namespace gsys {
@@ -340,6 +342,45 @@ void SyncMaterialStateOption(PassUnit& unit, u32 bit) {
         const bool on = (unit.GetMaterialStateOption(m, bit) & 1u) != 0;
         SetMaterialState(*unit.pMaterialSet, m, mask, on);
     }
+}
+
+void SetModelActorInfo(PassUnit& unit) {
+    ModelInfo& info = *unit.pInfo;
+    info.flags &= ~ModelInfoFlag::ActorFlags;
+    const ActorInfoRecord* pRecord = unit.pActorInfo;
+    if (pRecord == nullptr) {
+        if (info.pActorName[0] == '\0') return;
+        pRecord = FindActorInfo(info.pActorName);
+        if (pRecord == nullptr) return;
+    }
+    if (info.pActorName[0] == '\0') info.pActorName = pRecord->name;
+
+    const ActorInfoValues* pValues = pRecord->pValues;
+    info.displayRadius = pValues ? pValues->displayRadius : -1.0f;
+    if (pValues) {
+        f32 lengthSquared = 0.0f;
+        for (s32 i = 0; i < 3; ++i) {
+            const f32 half = (pValues->modelAabbMax[i] - pValues->modelAabbMin[i]) * 0.5f;
+            lengthSquared += half * half;
+        }
+        if (lengthSquared > 0.0f) info.halfDiagonal = nn::util::math::sqrt(lengthSquared);
+    }
+
+    info.flags |= ModelInfoFlag::LodTables;
+    if (const ActorInfoSwitches* pSwitches = pRecord->pSwitches) {
+        if (pSwitches->isDisappearWithGlassTruth & 1u) {
+            info.flags |= ModelInfoFlag::DisappearWithGlassTruth | ModelInfoFlag::MaterialState24;
+        } else if (pSwitches->isAppearWithGlassTruth == 1) {
+            info.flags |= ModelInfoFlag::AppearWithGlassTruth | ModelInfoFlag::MaterialState24;
+        }
+        if (pSwitches->isBakeCaster == 1) info.flags |= ModelInfoFlag::BakeCaster;
+        if (pSwitches->isFarActor == 1) info.flags |= ModelInfoFlag::FarActor;
+        if (pSwitches->isForceIndoor == 1) info.flags |= ModelInfoFlag::ForceIndoor;
+        if (pSwitches->isForceOutdoor == 1) info.flags |= ModelInfoFlag::ForceOutdoor;
+        if (pSwitches->isInvalidShapeLod == 1) info.flags |= ModelInfoFlag::InvalidShapeLod;
+        if (pSwitches->isForceEnableStaticDepthShadow == 1) info.flags |= ModelInfoFlag::ForceDepthShadow;
+    }
+    info.flags |= ModelInfoFlag::HasActorSwitches;
 }
 
 bool BeginModelInstanceSetup(PassUnit& unit) {
