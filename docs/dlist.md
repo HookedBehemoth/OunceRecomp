@@ -59,7 +59,7 @@ textures (`t`), programs (`p`) and what their stages read (`pu`) follow.
 
 ### From frame to frame
 
-These differ in the game itself: the environment cube (one face a frame, a cycle of 8), particles, `DrawEndViewImages`' point
+These differ in the game itself: the environment cube (one face a frame, a cycle of 8), particles, the end view's points
 (0 to 2 a frame), occlusion while the camera turns, the water simulation's steps, and the views' and models' uniforms.
 
 ### From run to run
@@ -75,7 +75,7 @@ code and libs' ports within one run ([below](#game-code-and-ports-in-one-run)).
 branch's merge base with renderer-rewrite. The reference is built once in the main checkout's `work/statecmp/<commit>/` and
 kept for every worktree.
 
-Each difference gets a verdict: `known <name>` (`KNOWN` in `ounce/builder/src/check.rs`, today only `DrawEndViewImages`' point) or
+Each difference gets a verdict: `known <name>` (`KNOWN` in `ounce/builder/src/check.rs`, today none) or
 `NEW`, with the command, the issuer and the block's offsets. The report is `work/oot/check/check.txt`; it ends with
 `CHECK: PASS` or `CHECK: FAIL`.
 

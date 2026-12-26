@@ -25,12 +25,8 @@ const SCENES: &[(&str, &str, &str)] = &[
 ];
 
 /// The sources two runs of one build still differ by, not yet held (docs/dlist.md "ounce check"): each a name, why,
-/// and the differences it covers. A difference all of whose parts one covers is that known exception, not new.
-const KNOWN: &[(&str, &str)] = &[(
-    "end-view-point",
-    "gsys::DrawEndViewImages' point (the game's own code, pass_end_view_images: one point a request in the view's \
-     list): frozen, 0 or 1 a frame within one run",
-)];
+/// and whether it covers a difference. A difference all of whose parts one covers is that known exception, not new.
+const KNOWN: &[(&str, &str, fn(&Diff) -> bool)] = &[];
 
 /// One difference of a frame pair, from dlist diff's line
 struct Diff {
@@ -74,10 +70,7 @@ fn parse(line: &str) -> Option<Diff> {
 
 /// The known exception that covers the whole difference, if one does
 fn known(d: &Diff) -> Option<&'static str> {
-    if d.issuer.contains("gsys::DrawEndViewImages") && d.line.contains(" draw points ") && (d.kind != '~' || (d.args && d.blocks.is_empty() && !d.other)) {
-        return Some("end-view-point");
-    }
-    None
+    KNOWN.iter().find(|(_, _, covers)| covers(d)).map(|(name, ..)| *name)
 }
 
 /// "drawx tris ... prog=..." of the line, short, and its issuer's first function
@@ -296,7 +289,7 @@ pub fn command(args: &[String]) {
         let _ = writeln!(report, "{scene}: {new} new difference(s); known: {}", if known_text.is_empty() { "none".into() } else { known_text.join(", ") });
         failed |= new > 0;
     }
-    for (n, why) in KNOWN {
+    for (n, why, _) in KNOWN {
         let _ = writeln!(report, "known {n}: {why}");
     }
     let _ = writeln!(report, "phases: {}", phases.iter().map(|(p, s)| format!("{p} {s}")).collect::<Vec<_>>().join(", "));
@@ -355,8 +348,6 @@ mod tests {
         assert_eq!(known(&parse(fluid).unwrap()), None);
         let camera = "~ A#4 B#4 s5 l1 p34 draw tris 0 3 i1 b0 prog=0:1 | @9 libs - in gsys::DeferredLighting::Draw<x from 0<x: ubo:1:0 +13568 #1>+13568 #2 @0x40: 1>2";
         assert_eq!(known(&parse(camera).unwrap()), None, "the main camera's matrices are no known exception");
-        let point = "+ B#53 s5 l2>l1 p3 draw points 0 1 i1 b0 prog=0:4,1:6 tex=0:0='K' rt=d=- | @1673 game - in guest_run<gsys::DrawEndViewImages from f_802a9ed0+0x510<pass_end_view_images+0xc8";
-        assert_eq!(known(&parse(point).unwrap()), Some("end-view-point"));
         let vfx = "~ A#566 B#566 s5 l1 p59 draw tristrip 0 4 i25 b0 prog=0:1 | @3174 libs - in nn::vfx::ParticleRenderer::DrawParticles<nn::vfx::Emitter::Draw from 0<x: args tristrip 0 4 i26 b0>tristrip 0 4 i25 b0; ubo:0:11 +464 #1>+464 #2 @0x16c: 121>65";
         let d = parse(vfx).unwrap();
         assert!(d.args);
