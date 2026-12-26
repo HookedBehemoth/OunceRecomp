@@ -92,7 +92,7 @@ f32 UpdateDofFovy(RmScene& scene, const RenderPipeline& pipeline, f32 cameraFovy
 void WriteCascadeRecord(RmCascadeRecord& cascades) {
     cascades.recordIndex = static_cast<u8>(1 - cascades.recordIndex);
     cascades.records[cascades.recordIndex].mode = cascades.unk737c & 3;
-    cascades.records[cascades.recordIndex].value = cascades.unk7378;
+    cascades.records[cascades.recordIndex].fovyChange = cascades.fovyChange;
 }
 
 /// The frame's shadow boxes, as many as the view has room for

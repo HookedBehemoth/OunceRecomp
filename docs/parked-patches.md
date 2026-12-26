@@ -10,7 +10,7 @@ Sites of features that were removed, for the game build that `games/oot/game.tom
 | Heart protection | `f_804bd8c0` (`actor_life_write`) | Before the two `cas w11, w12, [x13]` at `0x804bdcf8` and `0x804bded0`: `w11` the old life, `w12` the new, `x13` its address, `x19` the actor | Where `w12 < w11` and `x13` is Link's life (`[actor + 7184] + 8`), `w12 = w11` |
 | Flight | `f_82c415e0` (`actor_movement`) | Before `tbnz w8, #1` at `0x82c4172c` (`x19` the player actor, its position at +796); after `0x82c41778` (`x25` the pose matrix) | The stick moves Link in the view's plane, through `phys_cct_change_position` |
 | Flight rotation | `f_806d2530` (`phys_cct_change_position`, vtable `0x84c54f10` +0xe8) | Before `blr x8` at `0x806d25c4` (`x0` the controller, `x1` the matrix) | A yaw-only rotation; without it Link flew facing his last walking direction |
-| Free camera | `f_804e48c0` (`camera_view_loop`) | The view loop's head, `0x804e5068` (`x20` the view: its 3x4 matrix at +8, the eye at +96, the target at +120, doubles) | The sticks move and turn the camera |
+| Free camera | `f_804e48c0` (`game::CameraComponent::HandOver`) | The view loop's head, `0x804e5068` (`x20` the view: its 3x4 matrix at +8, the eye at +96, the target at +120, doubles) | The sticks move and turn the camera |
 
 Link is updated by different workers on successive frames: state of a patch at his update needs a lock.
 

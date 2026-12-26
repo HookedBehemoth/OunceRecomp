@@ -406,6 +406,7 @@ nn_sources = files(
     'src/game/game_ActorTransformBlock.cpp',
     'src/game/game_Movie.cpp',
     'src/game/game_PlayState.cpp',
+    'src/game/game_CameraComponent.cpp',
     'src/game/game_PlayerCamera.cpp',
     'src/game/game_ProcLink.cpp',
     'src/game/game_ProcMake.cpp',

@@ -807,7 +807,8 @@
 804c2ad0 actor_equipment_calc
 804da2e0 player_water_ripple_step  # the player's splash state, then game::AtkRippleTracker::Update
 804dedd0 proc_link_handle_take
-804e48c0 camera_view_loop  # also copies the camera's ratio to its projection
+804e48c0 game::CameraComponent::HandOver
+804e5fc0 game::PlaceActorListener
 804e61f0 depth_grid_current_frustum_set
 804fbd60 agl::DisplayFrame::UpdateFrameRateOwn
 804fbda0 agl::FrameRateController::UpdateVariable

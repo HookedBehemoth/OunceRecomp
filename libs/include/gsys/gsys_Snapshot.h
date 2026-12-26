@@ -7,28 +7,11 @@
 #include "gsys/gsys_Env.h"
 #include "nn/os/os_Mutex.h"
 #include "nn/util/util_EnumFlags.h"
+#include "sead/sead_Camera.h"
 
 namespace gsys {
 
 class RenderPipeline;
-
-/// A snapshot's camera: a sead look-at camera of the game's (its double eye and target as the update reads them)
-struct GUEST_CLASS(vt_sead_look_at_camera, vt_sead_look_at_camera_b) SnapshotCamera {
-    /// The view matrix from the eye, the target and the up vector (sead::Camera::doUpdateMatrix)
-    GUEST_VIRTUAL(0x20) void DoUpdateMatrix(nn::util::MatrixRowMajor4x3f* pDst) const;
-
-    const void* pVtable = nullptr;                 // +0x00
-    nn::util::MatrixRowMajor4x3f viewMatrix{};     // +0x08
-    nn::util::Float3 eye{};                        // +0x38
-    nn::util::Float3 at{};                         // +0x44
-    nn::util::Float3 up{};                         // +0x50
-    u8 reserved5c[4] = {};
-    f64 eyeDouble[3] = {};                         // +0x60
-    f64 atDouble[3] = {};                          // +0x78
-};
-static_assert(NN_OFFSETOF(SnapshotCamera, eye) == 0x38);
-static_assert(NN_OFFSETOF(SnapshotCamera, eyeDouble) == 0x60);
-static_assert(sizeof(SnapshotCamera) == 0x90);
 
 /// Snapshot::flags
 enum class SnapshotFlag : u16 {
@@ -62,7 +45,7 @@ struct Snapshot {
     f32 fovy = 0.0f;                      // +0x1a8
     f32 clearColor[4] = {};               // +0x1ac
     u8 reserved1bc[4] = {};
-    SnapshotCamera camera;                // +0x1c0
+    sead::LookAtCameraRoot camera;        // +0x1c0
     SnapshotFlag flags = SnapshotFlag::None;  // +0x250
     u8 reserved252[0x2f0 - 0x252] = {};
     s32 kind = 0;                         // +0x2f0

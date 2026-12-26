@@ -22,6 +22,14 @@ bool CameraNameGroup::Contains(u32 nameHash) const {
     return pNameHashes[low] == nameHash;
 }
 
+s32 NamedCameraUser::GetLayer() const {
+    for (const sead::ListNode* pNode = layers.next; pNode != &layers; pNode = pNode->next) {
+        const s32 layer = nn::util::ContainerOf(pNode, &LayerItem::link)->layer;
+        if (layer != NoLayer) return layer;
+    }
+    return NoLayer;
+}
+
 CameraNameTable* GetCameraNameTable() {
     constexpr usize kTableOffset = 0x38;
     return *reinterpret_cast<CameraNameTable* const*>(engine::pCameraNameOwner + kTableOffset);

@@ -294,6 +294,13 @@ struct DepthBufferEx {
     using CameraChange = DepthBufferExCameraChange;
     static constexpr s32 MaxRanges = 4;
 
+    /// How far a camera is from the one the grid is of
+    struct CameraDifference {
+        f32 moved = 0.0f;         // the distance
+        f32 turned = 0.0f;        // the angle
+        f32 fovyChanged = 0.0f;
+    };
+
     u8 reserved0000[8] = {};
     Flag flags08 = Flag::None;                   // +0x0008
     Setting flags0c = Setting::None;             // +0x000c
@@ -348,9 +355,7 @@ struct DepthBufferEx {
     f32 moveLimit = 0.0f;                        // +0x3460: a larger camera change counts
     f32 turnLimit = 0.0f;                        // +0x3464
     f32 fovyLimit = 0.0f;                        // +0x3468
-    f32 moved = 0.0f;                            // +0x346c: the camera's last change: the distance, the angle, the fovy
-    f32 turned = 0.0f;                           // +0x3470
-    f32 fovyChanged = 0.0f;                      // +0x3474
+    CameraDifference cameraDifference;           // +0x346c: the camera's last change
     f32 limitScale = 0.0f;                       // +0x3478
     u8 reserved347c[0x3480 - 0x347c] = {};
     DepthWorkListener workListener;              // +0x3480
@@ -386,9 +391,12 @@ struct DepthBufferEx {
     // of its first option's stride, when a grid was read and +0xc bit 5 is set
     GUEST_REPLACE() void DrawOccluderBoxes(DrawHolder& holder) const;
 
+    CameraDifference CompareCamera(const nn::util::MatrixRowMajor4x3f& view, f32 fovy) const;
+    /// What of it is past the limits, times the scale (f_804e63e0, with CompareCamera)
+    CameraChange TestCamera(const CameraDifference& difference, f32 newLimitScale) const;
+
 private:
     void DrawOccluders(DrawHolder& holder) const;
-    CameraChange CalcCameraChange(f32 newLimitScale, const sead::Frustum& frustum);
     void ReadDepthGridSlot(const ShaderStorageBlock& block, u32 writtenFrame, ReadFlag readFlags);
 };
 static_assert(NN_OFFSETOF(DepthBufferEx, currentSlot) == 0x13);

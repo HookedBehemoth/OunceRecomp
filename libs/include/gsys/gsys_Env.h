@@ -1857,6 +1857,7 @@ static_assert(sizeof(RmShadowQuality) == 0x100);
 /// RmCascadeRecord::flags7338
 enum class RmCascadeRecordFlag7338 : u16 {
     None = 0,
+    Cut = 1u << 1,   // the main camera moved, turned or zoomed more than a camera does in a frame
     Unk3 = 1u << 3,
 };
 NN_UTIL_ENUM_FLAGS(RmCascadeRecordFlag7338)
@@ -1875,25 +1876,37 @@ struct RmCascadeRecord {
     f32 focus = 0.0f;       // +0x728c: the shadows' focus distance
     u8 reserved7290[0x7338 - 0x7290] = {};
     RmCascadeRecordFlag7338 flags7338 = RmCascadeRecordFlag7338::None;  // +0x7338
-    u8 reserved733a[0x1e] = {};
-    f32 unk7358 = 0.0f;     // +0x7358: phase 1's split numerator
-    u8 reserved735c[8] = {};
+    u8 reserved733a[2] = {};
+    nn::util::Float3 eye{};   // +0x733c: the main camera's
+    nn::util::Float3 at{};    // +0x7348
+    f32 fovy = 0.0f;        // +0x7354
+    f32 unzoomedFovy = 0.0f;     // +0x7358: over a view's fovy: how near it is zoomed
+    f32 wantedNear = 0.0f;  // +0x735c: the near plane at least
+    u8 reserved7360[4] = {};
     f32 splitRatio = 0.0f;  // +0x7364
-    u8 reserved7368[0x7378 - 0x7368] = {};
-    u32 unk7378 = 0;        // +0x7378
+    u8 reserved7368[4] = {};
+    f32 narrowing = 0.0f;   // +0x736c: unzoomedFovy over fovy, less 1; 0 at least
+    u8 reserved7370[8] = {};
+    f32 fovyChange = 0.0f;  // +0x7378: in degrees, since the frame before
     u32 unk737c = 0;        // +0x737c
     u8 recordIndex = 0;     // +0x7380: the record that is written
     u8 pad7381[3] = {};
     struct Record {
         u32 mode = 0;       // unk737c's two lowest bits
-        u32 value = 0;      // unk7378
+        f32 fovyChange = 0.0f;
     } records[2];           // +0x7384
-    u8 reserved7394[0x7408 - 0x7394] = {};
+    u8 reserved7394[0x7400 - 0x7394] = {};
+    const agl::DepthBufferEx* pDepth = nullptr;   // +0x7400: the culling's
 };
 static_assert(NN_OFFSETOF(RmCascadeRecord, fogWords) == 0x6f54);
 static_assert(NN_OFFSETOF(RmCascadeRecord, focus) == 0x728c);
-static_assert(NN_OFFSETOF(RmCascadeRecord, unk7358) == 0x7358);
+static_assert(NN_OFFSETOF(RmCascadeRecord, unzoomedFovy) == 0x7358);
+static_assert(NN_OFFSETOF(RmCascadeRecord, eye) == 0x733c);
+static_assert(NN_OFFSETOF(RmCascadeRecord, wantedNear) == 0x735c);
 static_assert(NN_OFFSETOF(RmCascadeRecord, splitRatio) == 0x7364);
+static_assert(NN_OFFSETOF(RmCascadeRecord, narrowing) == 0x736c);
+static_assert(NN_OFFSETOF(RmCascadeRecord, fovyChange) == 0x7378);
+static_assert(NN_OFFSETOF(RmCascadeRecord, pDepth) == 0x7400);
 static_assert(sizeof(RmCascadeRecord) == 0x7408);
 
 struct RmCascadeOwner {

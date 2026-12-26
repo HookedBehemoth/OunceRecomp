@@ -249,6 +249,14 @@ struct ActorRoomQuery;
 struct ActorTouches;
 
 /// The actor's components (actor +0x270); each null when the actor has none
+/// What an actor's camera gives its place to (game::CameraComponent; its class is not known, by what it is given a listener)
+struct ActorListener;
+struct ActorListenerHolder {
+    u8 reserved00[0x28];
+    ActorListener* pListener;   // +0x28
+};
+static_assert(NN_OFFSETOF(ActorListenerHolder, pListener) == 0x28);
+
 struct ActorFadeModelHolder {
     const ActorController* pController;      // +0x000
     ActorModelSource* pModelSource;          // +0x008
@@ -290,7 +298,8 @@ struct ActorFadeModelHolder {
     const ActorIdleListener* pIdleListener;  // +0x210
     u8 reserved218[8];
     ActorComponent220* pComponent220;        // +0x220
-    u8 reserved228[0x260 - 0x228];
+    u8 reserved228[0x258 - 0x228];
+    ActorListenerHolder* pListenerHolder;    // +0x258: what its camera gives its place to
     ActorFadeModel* pModel;                  // +0x260
     ActorImpact* pImpact;                    // +0x268
     u8 reserved270[0x2b8 - 0x270];
@@ -458,6 +467,8 @@ struct GUEST_CLASS() ActorFadeOwner {
     GUEST_VIRTUAL(0x2e8) void OnCalcSkipped();
     /// told when the frame's flag 0xfd709f05 is not set, while awake
     GUEST_VIRTUAL(0x210) void OnCalcUnflagged();
+    /// told that position and rotation were set; its body takes them (with isBodyKept, only the body's object does)
+    GUEST_VIRTUAL(0x218) void OnPlaced(bool isBodyKept);
     /// the actor's stamp of the frame: whether it is marked
     GUEST_VIRTUAL(0x2e0) bool IsStampMarked();
     /// the frame timer's group whose rate steps its model units' time (the class's own: the byte at +0xbf)
@@ -587,7 +598,9 @@ NN_UTIL_ENUM_FLAGS(ActorFadeGameFlag)
 
 /// The game state whose flags keep the blocks written while nothing is shown
 struct ActorFadeGameState {
-    u8 reserved000[0x250];
+    u8 reserved000[0x30];
+    u32 mainCameraName;                       // +0x30: the hash of its name
+    u8 reserved034[0x250 - 0x34];
     ActorFadeGameFlag flags;                  // +0x250
 };
 static_assert(NN_OFFSETOF(ActorFadeGameState, flags) == 0x250);

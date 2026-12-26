@@ -132,6 +132,13 @@ void PerspectiveProjection::SetFovy(f32 fovy) {
     SetDirty();
 }
 
+void PerspectiveProjection::SetLens(f32 nearZ, f32 farZ, f32 fovy, f32 aspect, const nn::util::Float2& offset) {
+    const u8 wasDeviceDirty = m_DeviceDirty;
+    Set(nearZ, farZ, fovy, aspect);
+    m_Offset = offset;
+    m_DeviceDirty = wasDeviceDirty;
+}
+
 void PerspectiveProjection::DoUpdateMatrix(nn::util::MatrixRowMajor4x4f* pOut, DepthMode globalDepthMode) const {
     const DepthMode mode = GetEffectiveDepthMode(globalDepthMode);
     const f32 invTan = 1.0f / m_HalfFovyTan;

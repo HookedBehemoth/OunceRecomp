@@ -141,6 +141,16 @@ FrameShape FrameShape::For(float ratio) {
     return {ratio, squeeze, (1.0f - squeeze) / 2.0f};
 }
 FrameShape GetFrameShape() { return FrameShape::For(s_FrameRatio.load(std::memory_order_relaxed)); }
+f32 GetCameraRatio(f32 ratio) {
+    const f32 frame = GetFrameShape().ratio;
+    return frame > 0 && std::abs(ratio - 16.0f / 9.0f) <= 0.01f ? frame : ratio;
+}
+f32 GetCameraFovy(f32 fovy) {
+    constexpr f32 kScales[] = {0.8f, 0.9f, 1.0f, 1.1f, 1.2f, 1.3f, 1.4f};   // (the setting's choices)
+    constexpr f32 kWidest = 3.0f;
+    const f32 scale = kScales[host::GetSettings().Get(setting::FIELD_OF_VIEW)];
+    return scale == 1.0f ? fovy : std::min(2.0f * std::atan(std::tan(fovy * 0.5f) * scale), kWidest);
+}
 PixelSize GetWindowFrameSize() { return s_WindowFrame.load(std::memory_order_relaxed); }
 PixelSize GetFrameSize() {
     const PixelSize frame = GetWindowFrameSize();

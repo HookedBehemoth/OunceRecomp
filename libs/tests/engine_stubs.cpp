@@ -59,6 +59,8 @@ extern "C" __thread uint64_t rand_stream_cell;
 __thread uint64_t rand_stream_cell = 0;
 
 namespace engine {
+const void* pLayer3DType = nullptr;
+const void* const pLayer3DTypeVtable[1] = {};
 
 void Fatal(const char* pMessage) {
     std::fprintf(stderr, "fatal: %s\n", pMessage);

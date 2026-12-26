@@ -4,17 +4,40 @@
 #include "game/game_ProcLink.h"
 #include "nn/os/os_Mutex.h"
 #include "nn/types.h"
+#include "nn/util/util_ContainerOf.h"
 #include "sead/sead_Camera.h"
+#include "sead/sead_OffsetList.h"
 #include "sead/sead_Projection.h"
 
 namespace gsys {
+
+/// One that shows a camera, a link of NamedCamera::users: its layers, of which the first that is set counts
+struct NamedCameraUser {
+    static constexpr s32 NoLayer = -1;
+    struct LayerItem {
+        s32 layer;
+        u8 reserved04[4];
+        sead::ListNode link;   // +0x8
+    };
+
+    sead::ListNode layers;     // +0x000: of LayerItem
+    u8 reserved010[0x1b0 - 0x10];
+    sead::ListNode link;       // +0x1b0
+
+    static const NamedCameraUser& Of(const sead::ListNode& link) { return *nn::util::ContainerOf(&link, &NamedCameraUser::link); }
+    /// The layer's number (agl::lyr::FindLayer3D), or NoLayer
+    s32 GetLayer() const;
+};
+static_assert(NN_OFFSETOF(NamedCameraUser, link) == 0x1b0);
 
 /// A named camera
 struct NamedCamera {
     u8 reserved00[8] = {};
     const sead::LookAtCamera* pCamera = nullptr;   // +0x8
     const sead::Projection* pProjection = nullptr;   // +0x10
+    sead::ListNode users{};                          // +0x18: of NamedCameraUser
 };
+static_assert(NN_OFFSETOF(NamedCamera, users) == 0x18);
 
 /// Names (their hashes, in order) that stand for one camera slot.
 struct CameraNameGroup {
@@ -62,10 +85,13 @@ struct CameraManager {
     Slot slots[16] = {};       // +0x30
     u8 reserved1b0[0x80] = {};
     Entry entries[32] = {};    // +0x230
+    u8 reserved630[0x18] = {};
+    mutable nn::os::MutexType viewMutex{};   // +0x648: held while a camera's place and lens are written
 };
 static_assert(sizeof(CameraManager::Slot) == 0x18);
 static_assert(sizeof(CameraManager::Entry) == 0x20);
 static_assert(NN_OFFSETOF(CameraManager, entries) == 0x230);
+static_assert(NN_OFFSETOF(CameraManager, viewMutex) == 0x648);
 
 /// The camera of that name, null: none (f_8035a0f0; by the name's hash f_83b17090)
 const NamedCamera* FindNamedCamera(const CameraManager& manager, u32 nameHash);

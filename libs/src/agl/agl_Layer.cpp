@@ -533,4 +533,11 @@ void Layer::RecordProfiledSteps(LayerDisplay& display, Layer& layer, s32 sortKey
     if (list != kNoList) display.AddList(display.pRecorder->End(holder, list), layer);
 }
 
+Layer* FindLayer3D(s32 layer) {
+    const LayerRenderer& layers = *s_pLayerRenderer;
+    const Layer* pLayer = layers.ppLayers[static_cast<u32>(layer) < layers.layerCount ? layer : 0];
+    if (pLayer == nullptr) return nullptr;
+    return static_cast<Layer*>(pLayer->Cast(engine::MakeTypeObject(engine::pLayer3DType, engine::pLayer3DTypeVtable)));
+}
+
 }  // namespace agl::lyr

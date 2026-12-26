@@ -1173,7 +1173,7 @@ void UpdateLightsAndShadows(RmScene* pScene, RmModelScene* pModelScene, EnvView*
     if (pScene->pEf8) UpdateSceneEf8(pScene->pEf8, pModelScene, pView);
 
     const RmCascadeRecord& cascade = ViewRecord(pScene->pCascades->pRecords, pScene->pCascades->count, viewIndex);
-    f32 divisor = cascade.unk7358;
+    f32 divisor = cascade.unzoomedFovy;
     f32 scale = cascade.splitRatio;
     if (const agl::lyr::Layer* pCameraHolder = record.pCameraHolder) {
         const void* pCasterObj;
@@ -1190,7 +1190,7 @@ void UpdateLightsAndShadows(RmScene* pScene, RmModelScene* pModelScene, EnvView*
             }
         }
     }
-    const f32 splitLevel = ClampNegativeToZero(cascade.unk7358 / divisor + -1.0f);
+    const f32 splitLevel = ClampNegativeToZero(cascade.unzoomedFovy / divisor + -1.0f);
     const f32 level = nn::util::math::fmin(splitLevel, 4.0f);
     const f32 margin = pScene->lodSplitMarginScale * level;
     const f32 offset = level * (nn::util::math::fmin(scale, 1.0f) * pScene->lodSplitOffsetScale);

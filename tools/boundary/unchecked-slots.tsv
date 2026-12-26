@@ -30,6 +30,7 @@ game::ActorFadeOwner::OnCalcSkipped	0x2e8	game::RunActorCalc+0x164
 game::ActorFadeOwner::OnCalcUnflagged	0x210	game::CalcActorModel+0x7e8
 game::ActorFadeOwner::OnDeleteRefused	0xe8	game::RequestActorA+0x1e0
 game::ActorFadeOwner::OnDeleteRequested	0xe0	game::RequestActorA+0x158
+game::ActorFadeOwner::OnPlaced	0x218	game::CameraComponent::HandOver+0x9d8
 game::ActorFadeOwner::OnSleepRequested	0xf0	game::RequestActorB+0x160
 game::ActorFadeOwner::OnStopRequested	0x100	game::RequestActorC+0x164
 game::ActorFadeOwner::PostCalc	0x1a8	game::RunActorPostCalc+0x324

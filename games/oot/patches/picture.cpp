@@ -1,14 +1,10 @@
-// The picture's size and shape where the game's code has its own as constants (ounce_Picture.h), the field of view, and the memory that a larger
+// The picture's size and shape where the game's code has its own as constants (ounce_Picture.h), and the memory that a larger
 // picture needs. The widescreen sites come from NX2navi's recomp/patches-v111.txt, which credits them to Ivan0xFF (MIT, "The matrix-update, UI
 // and movie sites: Copyright (c) 2026 Ivan0xFF")
 #include "ounce/ounce_Picture.h"
 
-#include <algorithm>
-#include <cmath>
-
 #include "ounce/ounce_Hud.h"
 #include "ounce/ounce_RenderTargetPool.h"
-#include "ounce/ounce_SettingKeys.h"
 #include "patches.h"
 #include "ui2d/ui2d_Pane.h"
 
@@ -27,20 +23,6 @@ bool IsGraphicsHeap(uint64_t size) { return size == kGraphicsHeap || size == kGr
 PATCH_AT(0x81222ee4, word(0xf2c0b408), after, x8, window_size, as(x8, size)) { return Choose(ounce::GetBootPictureSize(), size); }
 PATCH_AT(0x832139f8, word(0xf2c0b408), after, x8, picture_size, as(x8, size)) { return Choose(ounce::GetWidePicture(), size); }
 PATCH_AT(0x83213a04, word(0xf2c08708), after, x8, scene_size, as(x8, size)) { return Choose(ounce::GetWideScene(), size); }
-
-// ---- the camera (camera_view_loop: only the main one passes; culling reads the same projection)
-
-PATCH_AT(0x804e5334, word(0xbd414260), after, s0, camera_ratio, as(s0, ratio)) {
-    const float frame = ounce::GetFrameShape().ratio;
-    return frame > 0 && std::abs(ratio - 16.0f / 9.0f) <= 0.01f ? frame : ratio;
-}
-// (the tangent of the half angle is scaled)
-PATCH_AT(0x804e52f8, word(0xbd413e60), after, s0, camera_angle, as(s0, fovy)) {
-    constexpr float kScales[] = {0.8f, 0.9f, 1.0f, 1.1f, 1.2f, 1.3f, 1.4f};   // (field_of_view's choices)
-    constexpr float kWidest = 3.0f;
-    const float scale = kScales[host::GetSettings().Get(ounce::setting::FIELD_OF_VIEW)];
-    return scale == 1.0f ? fovy : std::min(2.0f * std::atan(std::tan(fovy * 0.5f) * scale), kWidest);
-}
 
 // ---- movies, in the middle 16:9 of a wider picture (the movie layer's viewport in its draw's stack frame)
 

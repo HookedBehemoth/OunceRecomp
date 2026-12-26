@@ -1,0 +1,16 @@
+/// What a camera of the game does by itself, and its lens where nothing else gives one
+class game::component::GameCameraParam : engine::component::CameraParam {
+    IsUseEngine                    bool
+    IsOutsourceUpdateCamera        bool
+    IsOutsourceApplyMtxToActor     bool  // its actor does not take the camera's place
+    IsUseCameraCollision           bool
+    IsUseCameraAlpha               bool
+    IsUseCollisionForElasticBody   bool
+    SphereColRadiusForElasticBody  f32
+    DefaultNear                    f32
+    DefaultFar                     f32
+    DefaultFovy                    f32
+    DefaultAspect                  f32
+    DefaultOffsetX                 f32
+    DefaultOffsetY                 f32
+}

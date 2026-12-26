@@ -239,14 +239,11 @@ fn renderer(layout: &Layout, log: &Path, sysroot: Option<&Path>, jobs: usize, sp
     if renderer_folder(&layout.root) == OLD_RENDERER_FOLDER {
         archives.iter_mut().filter(|a| **a == RENDERER_TARGET).for_each(|a| *a = OLD_RENDERER_TARGET);
     }
-    if old_boundary(&layout.root) {
-        archives.iter_mut().for_each(|a| *a = OLD_BOUNDARY.iter().find(|(new, _)| new == a).map_or(*a, |(_, old)| old));
-    }
     let mut ninja_targets = archives.clone();
     // (the boundary's inventory, which every build of the game's lift reads, a twin build's too: its own step
     // writes none; a tree from before the tables left git writes it into games/<game>/, tables.rs)
     if spine && crate::tables::legacy(layout).is_none() {
-        ninja_targets.push(crate::tables::inventory_target(&layout.root));
+        ninja_targets.push(crate::tables::INVENTORY_TARGET);
     }
     let mut c = Command::new("ninja");
     c.arg("-C").arg(&dir).arg("-j").arg(jobs.to_string()).args(&ninja_targets);
@@ -283,13 +280,6 @@ pub fn link_archives(kind: Kind, spine: bool) -> Vec<&'static str> {
 /// The renderer's folder before it moved to libs, and its archive there
 const OLD_RENDERER_FOLDER: &str = "renderer";
 const OLD_RENDERER_TARGET: &str = "renderer/libounce_renderer.a";
-
-/// What libs has for the game alone was a folder of its own, hrhost/
-const OLD_BOUNDARY: [(&str, &str); 3] =
-    [(MODULE_STATIC_TARGET, "hrhost/libhrhost.a"), (MODULE_TWIN_TARGET, "hrhost/libhrhost_twin.a"), (MODULE_COVERAGE_TARGET, "hrhost/libhrhost_cov.a")];
-pub fn old_boundary(root: &Path) -> bool {
-    root.join("hrhost/meson.build").is_file()
-}
 
 /// The renderer's folder: an older commit's reference build (ounce check, statecmp) has it at the tree's top
 fn renderer_folder(root: &Path) -> &'static str {

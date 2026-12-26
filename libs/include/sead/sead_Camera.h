@@ -18,6 +18,26 @@ struct GUEST_CLASS(vt_sead_camera, vt_sead_look_at_camera, vt_sead_look_at_camer
 };
 static_assert(NN_OFFSETOF(CameraRoot, viewMatrix) == 0x08);
 
+/// A look-at camera the game made; its update reads the eye and the target in doubles
+struct GUEST_CLASS(vt_sead_look_at_camera, vt_sead_look_at_camera_b) LookAtCameraRoot {
+    /// The view matrix from the eye, the target and the up vector (sead::Camera::doUpdateMatrix)
+    GUEST_VIRTUAL(0x20) void DoUpdateMatrix(nn::util::MatrixRowMajor4x3f* pDst) const;
+    /// Whether that is the class's own, which the game inlines
+    GUEST_VIRTUAL_IS(0x20, sead_look_at_camera_update) bool IsLookAtUpdate() const;
+
+    const void* pVtable = nullptr;                 // +0x00
+    nn::util::MatrixRowMajor4x3f viewMatrix{};     // +0x08
+    nn::util::Float3 eye{};                        // +0x38
+    nn::util::Float3 at{};                         // +0x44
+    nn::util::Float3 up{};                         // +0x50
+    u8 reserved5c[4] = {};
+    nn::util::Double3 eyeDouble{};                 // +0x60
+    nn::util::Double3 atDouble{};                  // +0x78
+};
+static_assert(NN_OFFSETOF(LookAtCameraRoot, eye) == 0x38);
+static_assert(NN_OFFSETOF(LookAtCameraRoot, eyeDouble) == 0x60);
+static_assert(sizeof(LookAtCameraRoot) == 0x90);
+
 /// sead::Camera: the view matrix (world to camera, row major 3x4), computed by the derived camera. The layout is the
 /// engine's from +0x8 on (+0x0 holds this class's virtual table pointer).
 class Camera {

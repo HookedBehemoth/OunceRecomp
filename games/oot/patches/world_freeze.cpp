@@ -2,51 +2,15 @@
 // (ounce_WorldFreeze.h; DEVIATION(world-freeze)). Its two frame steps are 0 then by themselves (frame_time.cpp, agl::DisplayFrame::RunFrame)
 #include "ounce/ounce_WorldFreeze.h"
 
-#include <algorithm>
 #include <cstring>
-#include <iterator>
 
 #include "engine/engine_HoldSet.h"
 #include "hos.h"
-#include "host/host_Log.h"
-#include "host/host_Mutex.h"
 #include "patches.h"
 
 namespace {
 
 ounce::WorldFreeze& Freeze() { return ounce::GetWorldFreeze(); }
-
-/// The cameras' views (matrix, eye, target and up) as they were first handed over in the freeze: the camera eases towards Link by a share a
-/// frame, and the eye still moved 0.017 in the 1700 frames after one
-class HeldViews {
-public:
-    void Hold(uint64_t view) {
-        const host::ScopedLock lock(m_Mutex);
-        const bool isFrozen = Freeze().IsFrozen();
-        if (isFrozen != m_WasFrozen) std::ranges::fill(m_Views, View{}), m_WasFrozen = isFrozen;
-        if (!isFrozen) return;
-        View* pView = std::ranges::find(m_Views, view, &View::view);
-        void* const pBytes = &At<uint8_t>(view + kStart);
-        if (pView != std::end(m_Views)) {
-            std::memcpy(pBytes, pView->bytes, sizeof(pView->bytes));
-        } else if (pView = std::ranges::find(m_Views, uint64_t{0}, &View::view); pView != std::end(m_Views)) {
-            pView->view = view;
-            std::memcpy(pView->bytes, pBytes, sizeof(pView->bytes));
-        }
-    }
-
-private:
-    static constexpr size_t kStart = 0x10, kEnd = 0x90;
-    struct View {
-        uint64_t view;
-        uint8_t bytes[kEnd - kStart];
-    };
-
-    host::Mutex m_Mutex;
-    View m_Views[8]{};
-    bool m_WasFrozen = false;
-};
-constinit HeldViews s_Views;
 
 }  // namespace
 
@@ -64,10 +28,6 @@ PATCH_AT(0x805241c0, word(0xfd449661), before, none, freeze_terrain_time, as(x19
 PATCH_AT(0x8036c8b0, word(0x1e202008), before, s0, freeze_preactor_timer, as(s0, timer), as(x19, state)) {
     return Freeze().StopsClocks() ? At<float>(state + 0xd0) : timer;
 }
-
-// ---- the cameras
-
-PATCH_AT(0x804e506c, word(0xb4005868), before, none, freeze_view, as(x20, view)) { s_Views.Hold(view); }
 
 // ---- the physics (module_calc), held as the game's own pauses hold it. A step of 0 is no pause to Havok: the worlds went on with 1 / step = inf,
 // and the first step after the freeze crashed in the contact solver. The set is made anew after it was handed over, so the bit is set where it is made

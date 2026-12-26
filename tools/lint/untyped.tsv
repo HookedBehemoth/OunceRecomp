@@ -74,7 +74,7 @@ libs/include/gsys/gsys_DisplaySettings.h	2	2	2
 libs/include/gsys/gsys_DofSettings.h	6	0	0
 libs/include/gsys/gsys_DrawList.h	3	0	0
 libs/include/gsys/gsys_DynamicResolution.h	0	0	10
-libs/include/gsys/gsys_Env.h	161	9	48
+libs/include/gsys/gsys_Env.h	158	9	48
 libs/include/gsys/gsys_EnvBaseSource.h	1	0	3
 libs/include/gsys/gsys_EnvBlendType.h	1	0	1
 libs/include/gsys/gsys_EnvBlock.h	3	0	0
@@ -356,7 +356,7 @@ libs/src/gsys/gsys_DofFinal.cpp	10	0	3
 libs/src/gsys/gsys_DofPasses.cpp	9	1	2
 libs/src/gsys/gsys_DofSettings.cpp	18	0	0
 libs/src/gsys/gsys_EndViewPoints.cpp	1	0	7
-libs/src/gsys/gsys_Env.cpp	112	0	0
+libs/src/gsys/gsys_Env.cpp	110	0	0
 libs/src/gsys/gsys_EnvBaseSource.cpp	2	0	0
 libs/src/gsys/gsys_EnvBlockWrite.cpp	8	0	0
 libs/src/gsys/gsys_EnvCameras.cpp	2	1	0
@@ -444,7 +444,7 @@ libs/src/gsys/gsys_ScenePhases.cpp	0	0	1
 libs/src/gsys/gsys_ScenePrepare.cpp	0	0	2
 libs/src/gsys/gsys_SceneResolution.cpp	7	0	1
 libs/src/gsys/gsys_SceneShadingAnalyzer.cpp	6	0	0
-libs/src/gsys/gsys_SceneViewJobs.cpp	44	0	0
+libs/src/gsys/gsys_SceneViewJobs.cpp	43	0	0
 libs/src/gsys/gsys_ScreenSpaceOcclusion.cpp	8	6	6
 libs/src/gsys/gsys_ScreenSpaceShadow.cpp	0	1	0
 libs/src/gsys/gsys_ShadingRateImage.cpp	6	5	13

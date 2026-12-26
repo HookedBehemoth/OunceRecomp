@@ -48,6 +48,10 @@ struct FrameShape {
     static FrameShape For(float ratio);
 };
 FrameShape GetFrameShape();
+/// The ratio of a camera's view: the frame's where the game has its own 16:9 (a camera of another shape draws a picture of its own)
+f32 GetCameraRatio(f32 ratio);
+/// The angle of a camera's view as wide as the player chose (field_of_view): the tangent of its half is scaled
+f32 GetCameraFovy(f32 fovy);
 /// The frame's size: the window's when it follows the window, else the picture's
 PixelSize GetFrameSize();
 /// The size of a frame that follows the window; 0 x 0: it does not

@@ -75,16 +75,18 @@ void DepthGridView::Set(const sead::Frustum& frustum) {
     nearTimesFar = nearZ * farZ;
 }
 
-DepthBufferEx::CameraChange DepthBufferEx::CalcCameraChange(f32 newLimitScale, const sead::Frustum& frustum) {
-    const nn::util::Float3 eye = CalcEye(frustum.view);
+DepthBufferEx::CameraDifference DepthBufferEx::CompareCamera(const nn::util::MatrixRowMajor4x3f& view, f32 fovy) const {
+    const nn::util::Float3 eye = CalcEye(view);
     const nn::util::Float3 lastEye = CalcEye(camera.view);
-    moved = Length(eye.x - lastEye.x, eye.y - lastEye.y, eye.z - lastEye.z);
-    turned = CalcTurn(frustum.view, camera.view);
-    fovyChanged = nn::util::math::abs(frustum.fovy - camera.fovy);
+    return {Length(eye.x - lastEye.x, eye.y - lastEye.y, eye.z - lastEye.z), CalcTurn(view, camera.view),
+            nn::util::math::abs(fovy - camera.fovy)};
+}
+
+DepthBufferEx::CameraChange DepthBufferEx::TestCamera(const CameraDifference& difference, f32 newLimitScale) const {
     CameraChange change = CameraChange::None;
-    if (fovyChanged > newLimitScale * fovyLimit) change = change | CameraChange::Fovy;
-    if (moved > newLimitScale * moveLimit) change = change | CameraChange::Moved;
-    if (turned > newLimitScale * turnLimit) change = change | CameraChange::Turned;
+    if (difference.fovyChanged > newLimitScale * fovyLimit) change = change | CameraChange::Fovy;
+    if (difference.moved > newLimitScale * moveLimit) change = change | CameraChange::Moved;
+    if (difference.turned > newLimitScale * turnLimit) change = change | CameraChange::Turned;
     if (NN_UTIL_HAS_ANY(flags08, Flag::Cut) || NN_UTIL_HAS_ANY(flags0c, Setting::AlwaysCut)) change = change | CameraChange::Cut;
     return NN_UTIL_HAS_ANY(flags0c, Setting::NeverCut) ? CameraChange::None : change;
 }
@@ -95,7 +97,8 @@ void DepthBufferEx::SetCamera(f32 newLimitScale, const sead::Frustum& frustum) {
     } else {
         flags08 = flags08 | Flag::Orthographic;
     }
-    cameraChange = CalcCameraChange(newLimitScale, frustum);
+    cameraDifference = CompareCamera(frustum.view, frustum.fovy);
+    cameraChange = TestCamera(cameraDifference, newLimitScale);
     if (cameraChange != CameraChange::None && NN_UTIL_HAS_ANY(flags08, Flag::ReadDepthGrid)) {
         frame = 0;
         flags08 = flags08 & ~Flag::Cut;

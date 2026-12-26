@@ -44,7 +44,9 @@ struct LayerAttachment {
     u8 reserved000[0x8] = {};
     u8 camera[0x8] = {};                      // +0x008: its sead::Camera starts here (GetCamera; view is its matrix)
     nn::util::MatrixRowMajor4x3f view = {};   // +0x010
-    u8 reserved040[0x120] = {};
+    u8 reserved040[0x148 - 0x40] = {};
+    f32 nearZ = 0.0f;                         // +0x148: of the camera the layer follows
+    u8 reserved14c[0x160 - 0x14c] = {};
     sead::Projection* pProjection = nullptr;  // +0x160
 
     const sead::Camera& GetCamera() const { return reinterpret_cast<const sead::Camera&>(camera); }
@@ -664,6 +666,9 @@ static_assert(NN_OFFSETOF(Layer, pPipeline) == 0x888);
 static_assert(NN_OFFSETOF(Layer, view) == 0x8e8);
 static_assert(NN_OFFSETOF(Layer, layer3DFlags) == 0x8e9);
 static_assert(sizeof(Layer) == 0x8f0);
+
+/// The layer of that number (LayerRenderer::ppLayers, 0 past the end) as a 3D layer; null: it is none
+Layer* FindLayer3D(s32 layer);
 
 }  // namespace lyr
 }  // namespace agl

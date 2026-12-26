@@ -287,6 +287,9 @@ IMAGE_ALIAS(0x84bf0d38, game::sound::DirectivityWithBackLobeParam::s_pTypeVtable
 IMAGE_ALIAS(0x84e9de08, game::wm::PrequelDofMgrParam::s_pType);
 IMAGE_ALIAS(0x84e9d1b8, game::wm::PrequelPrCloud::s_pType);
 IMAGE_ALIAS(0x84e9d1c8, game::wm::ResDemoPalette::s_pType);
+IMAGE_ALIAS(0x84df3778, engine::component::CameraParam::s_pType);
+IMAGE_ALIAS(0x84df3768, game::component::GameCameraParam::s_pType);
+IMAGE_ALIAS(0x849a1188, game::component::GameCameraParam::s_pTypeVtable);
 IMAGE_ALIAS(0x84e40da0, game::wm::WmGlobalParam::s_pType);
 IMAGE_ALIAS(0x84995360, game::wm::WmGlobalParam::s_pTypeVtable);
 IMAGE_ALIAS(0x84e07d20, game::wm::WorldParam::s_pType);

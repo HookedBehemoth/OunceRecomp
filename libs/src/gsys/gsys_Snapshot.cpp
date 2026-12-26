@@ -510,15 +510,11 @@ void SnapshotPass::DrawFrustums(agl::DrawHolder& holder, RmViewRecord& view) {
         Entry& entry = *ppEntries[i];
         Snapshot& snapshot = *entry.pSnapshot;
         if (snapshot.showsFrustum != 1) continue;
-        SnapshotCamera& camera = snapshot.camera;
+        sead::LookAtCameraRoot& camera = snapshot.camera;
         camera.eye = snapshot.eye;
         camera.at = snapshot.at;
-        camera.eyeDouble[0] = snapshot.eye.x;
-        camera.eyeDouble[1] = snapshot.eye.y;
-        camera.eyeDouble[2] = snapshot.eye.z;
-        camera.atDouble[0] = snapshot.at.x;
-        camera.atDouble[1] = snapshot.at.y;
-        camera.atDouble[2] = snapshot.at.z;
+        camera.eyeDouble = {snapshot.eye.x, snapshot.eye.y, snapshot.eye.z};
+        camera.atDouble = {snapshot.at.x, snapshot.at.y, snapshot.at.z};
         camera.DoUpdateMatrix(&camera.viewMatrix);
         const agl::DynamicTextureShape& shape = snapshot.texture.shape;
         const f32 width = static_cast<f32>(shape.width > 1 ? shape.width : 1u);

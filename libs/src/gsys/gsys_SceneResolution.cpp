@@ -66,10 +66,7 @@ agl::lyr::Layer* GetLayer3D(const PipelineSlot& slot, u32 view) {
     if (slot.pPipeline == nullptr) return nullptr;
     const s32 layer = slot.pLayers[view < slot.layerCount ? view : 0];
     if (layer == PipelineSlot::NoLayer) return nullptr;
-    const agl::lyr::LayerRenderer& layers = *agl::lyr::s_pLayerRenderer;
-    const agl::lyr::Layer* pLayer = layers.ppLayers[static_cast<u32>(layer) < layers.layerCount ? layer : 0];
-    if (pLayer == nullptr) return nullptr;
-    return static_cast<agl::lyr::Layer*>(pLayer->Cast(engine::MakeTypeObject(engine::pLayer3DType, engine::pLayer3DTypeVtable)));
+    return agl::lyr::FindLayer3D(layer);
 }
 
 /// What a view's item holds of its layer

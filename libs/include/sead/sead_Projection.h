@@ -160,6 +160,8 @@ public:
         SetDirty();
     }
     void SetFovy(f32 fovy);
+    /// All of it, as the game's cameras do: only the matrix is marked, with which the device matrix is made anew too
+    void SetLens(f32 nearZ, f32 farZ, f32 fovy, f32 aspect, const nn::util::Float2& offset);
     void SetAspect(f32 aspect) {
         m_Aspect = aspect;
         SetDirty();
