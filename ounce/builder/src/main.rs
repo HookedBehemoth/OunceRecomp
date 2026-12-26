@@ -161,7 +161,7 @@ const HELP: &str = "ounce <command> ...
                                          checkout's branch), its ounce built and its libs tests set up
   worktree --remove <name>               it and its branch deleted, if it has no change and its commits are on the main
                                          checkout's branch
-  profile <game> [--scene S]... [--size WxH] [--frames N] [--shaders] [--census <stages.jsonl>] [--superluminal <capture>]
+  profile <game> [--scene S]... [--size WxH] [--frames N] [--shaders] [--superluminal <capture>]
                                          the scenes of games/<game>/profile.toml, a headless benchmark each: frame
                                          time, CPU a frame by part, GPU a frame by pass; --shaders adds a per-draw run
                                          naming the costliest programs; the report goes to work/<game>/profile.txt
@@ -226,7 +226,7 @@ const TOOL_HELP: &str = "ounce tool <command> ...
                                        the prepared texture store from a romfs; --compare <a> <b> checks two stores
   shaders <romfs> --out <pack> [--game <dir>] [--all]
                                        the shader pack: the programs the models' materials reach and the other
-                                       shader archives' (--all: every program, the census's seed)
+                                       shader archives' (--all: every program, a seed for tools/shaders)
   shaders --precompile <game folder> [--exe <name>]
                                        the game's renderer fills the folder's shader caches from its shaders.pack
   tables <game>                        the tables made from libs' declarations brought up to date in work/<game>/
@@ -350,7 +350,7 @@ fn exclusive_flags(argv: &mut Vec<String>) {
                 argv.drain(k..k + 2);
             }
             // (a flag's value is never taken for one of these)
-            "--set" | "--name" | "--record" | "--replay" | "--saves" | "--out" | "--dump" | "--build" | "--like" | "--scene" | "--size" | "--frames" | "--census" | "--only" | "--break" | "--ex" | "--script" => k += 2,
+            "--set" | "--name" | "--record" | "--replay" | "--saves" | "--out" | "--dump" | "--build" | "--like" | "--scene" | "--size" | "--frames" | "--only" | "--break" | "--ex" | "--script" => k += 2,
             _ => k += 1,
         }
     }

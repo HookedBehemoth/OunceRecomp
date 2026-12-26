@@ -1,5 +1,4 @@
-// What each draw and dispatch of one frame made the GPU run (debug.pstats=<present>, a debug aid: the shader census,
-// docs/direct/shader-costs.md).
+// What each draw and dispatch of one frame made the GPU run (debug.pstats=<present>, docs/direct/shader-costs.md).
 //
 // Every draw, mesh draw, task step and dispatch recorded while the present count is <present> is bracketed by a pipeline
 // statistics query (input vertices and primitives, vertex shader invocations, clipping invocations and primitives, fragment

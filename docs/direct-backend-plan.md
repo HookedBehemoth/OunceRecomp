@@ -44,8 +44,8 @@ Each item is open at the time of writing. Remove an item when you close it.
 
 ### Correctness
 
-- **Pictures.** The per-pass picture checks (`tools/direct_picture_check.py`) do not pass
-  on every scene yet. Work through the failing pass states, earliest pass first.
+- **Pictures.** Some scenes' passes still differ from the reference pictures. Work through them, earliest pass
+  first.
 - **Eviction destroys textures still drawn.** The VRAM eviction (`agl::GetTextureEvictionThreshold`, a 1.5 GB margin) can
   destroy a texture that the game released in the same present while recorded draws still sample it ("texture with no
   image sampled"). Fix the patch so it does not, or lower the margin.
@@ -66,7 +66,7 @@ Each item is open at the time of writing. Remove an item when you close it.
 - **A hitch when a command slot is added in play.** In the market benchmark, after a frame with a double game step,
   three recording threads each create a fourth command slot, with new command buffers and query pools. The frame that
   does it costs about 17-18 ms. Create the slots up front so no slot is made in play (`libs/src/vk/vk_cmd.cpp`).
-- **Shader cost.** Work through the [shader census](direct/shader-costs.md)'s ranking: per-command overhead first,
+- **Shader cost.** Per-command overhead first ([what shaders cost](direct/shader-costs.md)),
   then translator-wide costs. Don't rewrite stages one by one.
 - **Native task shaders** are not used: RADV runs a task stage on an async-compute ring gang-submitted with the graphics
   ring, so the back end runs the task stage as a compute step. A native run on Mesa main would show whether the compute
@@ -84,7 +84,7 @@ Each item is open at the time of writing. Remove an item when you close it.
 | What | How |
 |---|---|
 | Quick run | `ounce test oot --exclusive` |
-| Pictures per pass | `debug.dump=<present>` dumps the targets; `tools/direct_picture_check.py` compares them with stored references |
+| Pictures per pass | `debug.dump=<present>` writes the targets as pictures |
 | Validation | `debug.validation` runs the Vulkan validation layers with synchronization validation; any message is a failure |
 | Counters | the `direct:` log lines every 600 presents: skipped draws and jobs, unclassified lists, objects created a frame, cross-list uniform overlaps; all 0 in steady play |
 | Hangs | `debug.marks` writes GPU breadcrumbs for a lost device; save the kernel log into the run folder after each loss |

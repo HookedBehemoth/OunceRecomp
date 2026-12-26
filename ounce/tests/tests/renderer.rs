@@ -723,7 +723,7 @@ fn sirit_objects() -> &'static [PathBuf] {
     })
 }
 
-/// The flags tools/shadercensus/build.sh builds the translator's callers with
+/// The flags tools/shaders/build.sh builds the translator's callers with
 fn eden_flags() -> Vec<String> {
     let mut f: Vec<String> = ["-std=c++20", "-O1", "-g0", "-D_GNU_SOURCE", "-Wno-everything"]
         .iter()

@@ -6,7 +6,7 @@
 //! (gsys's own static options taken from the material's render infos where gsys sets them, any choice otherwise; the
 //! dynamic ones, the pass and the skinning, are chosen per draw). A shading model no material names is taken whole. The other shader archives (agl's BAHS, its NDSR
 //! networks, the movie upscaler's NDVE, the BNSH inside particle sets and the layouts' bfsha) are taken whole. `Scope::All` takes
-//! every program of every archive instead, bfsha included (the shader census's seed). A game whose patches make a kind
+//! every program of every archive instead, bfsha included (a seed for tools/shaders). A game whose patches make a kind
 //! of archive or a file unreachable (OoT's and DKB's movies play without NDVE, OoT's NDSR stage runs one network of
 //! three) leaves it out (`make`'s `left_out`).
 //!
@@ -49,7 +49,7 @@ const SLOTS: [usize; 9] = [8, 16, 24, 32, 40, 48, 56, 64, 72];
 pub enum Scope {
     /// the bfsha programs the models' materials reach, and every program of the other archives
     Reached,
-    /// every program of every archive (the census's seed)
+    /// every program of every archive (a seed for tools/shaders)
     All,
 }
 

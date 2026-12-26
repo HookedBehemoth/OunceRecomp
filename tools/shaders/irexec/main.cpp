@@ -1,4 +1,4 @@
-// irexec's command: stages of a shader seed (tools/shadercensus/seed.py) through a front as the back end translates
+// irexec's command: stages of a shader seed (`ounce tool shaders --all`) through a front as the back end translates
 // them (tools/shaders/seed.h, the IR as EmitSPIRV gets it), then through the interpreter (irexec.h) with N input seeds.
 //
 //   irexec <seed> --key <hex> [--inputs N] [--trace] [--ir]   one stage by code key: each input seed's trace hash

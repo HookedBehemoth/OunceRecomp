@@ -1,4 +1,4 @@
-// A shader seed (tools/shadercensus/seed.py: "HKSEED01", the stages, then the programs) read and written, and its stages
+// A shader seed (`ounce tool shaders --all`: "HKSEED01", the stages, then the programs) read and written, and its stages
 // translated as the back end translates them (offline.h) by a front: the direct Ampere front (the renderer's) or the old one
 // (the lowering to Maxwell, for comparisons; offline::new_front). Shared by irexec's command and the differential (tools/shaders/difftest).
 #pragma once

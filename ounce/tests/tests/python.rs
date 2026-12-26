@@ -32,17 +32,6 @@ fn re_emu() {
     assert!(stdout.contains("re_emu: ok") || stdout.contains("re_emu: skipped"), "{stdout}");
 }
 
-/// tools/direct_picture_check.py's selftest on synthetic pictures: the same picture passes; a difference that cancels
-/// in the mean, one flat channel, one wrong 16 x 16 tile, a missing state and a NaN fail; a cleared state never lines
-/// up with a drawn one; a float target of tiny values negated fails while rounding noise passes.
-#[test]
-fn picture_check() {
-    let out = python("tools/direct_picture_check.py", &["selftest"]);
-    let stdout = text(&out.stdout);
-    let lines: Vec<&str> = stdout.lines().filter(|l| l.starts_with("selftest:")).collect();
-    assert!(lines.len() >= 7 && lines.iter().all(|l| l.ends_with(": ok")), "direct_picture_check selftest:\n{stdout}");
-}
-
 /// Every tracked .py file byte-compiles (in memory: nothing written), so a syntax error anywhere fails.
 #[test]
 fn byte_compile() {

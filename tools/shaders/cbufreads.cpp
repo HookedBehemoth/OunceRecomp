@@ -13,7 +13,7 @@
 // Build: tools/shaders/build.sh (as meshtool).
 //   cbufreads <stage .bin>...                 (a stage .bin: the 0xd8-byte control section, then the code area; each
 //                                              file's lines follow a "stage <file> <code key>" line)
-//   cbufreads --seed <seed> [<hex key>...]    (the stages of a shader seed, tools/shadercensus/seed.py: those keys, or
+//   cbufreads --seed <seed> [<hex key>...]    (the stages of a shader seed, `ounce tool shaders --all`: those keys, or
 //                                              every stage; "stage seed <key>")
 #include <cstdio>
 #include <cstdlib>

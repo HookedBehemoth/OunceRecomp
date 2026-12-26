@@ -19,4 +19,4 @@ The Vulkan renderer (`libs/src/vk`) and the parts of the game it depends on. The
 | [The frame loop](frame-loop.md) | Threads, phases, waits |
 | [The movie player](movie-player.md) | Reading, pacing |
 | [Havok](havok.md) | How physics, cloth and AI reach Havok |
-| [The shader census](shader-costs.md) | Tools for what shaders cost |
+| [What shaders cost](shader-costs.md) | How to measure it |

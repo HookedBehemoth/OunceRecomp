@@ -10,13 +10,13 @@ The pass's count is not ACO's register allocation. Run the gate before you chang
 translator and after a driver update:
 
 ```
-python3 -I tools/shaders/late_gate.py seed --censustool <censustool> --spvlate <spvlate> --seed <seed> --out <dir> --kinds mesh
+python3 -I tools/shaders/late_gate.py --meshobjects <meshobjects> --spvlate <spvlate> --seed <seed> --out <dir>
 ```
 
 It compiles every mesh stage with and without the pass, and fails when a stage starts to spill, spills more, or needs
-noticeably more registers. `tools/shaders/build.sh` builds `spvlate`, `tools/shadercensus/build.sh` builds `censustool`, and
-[the census](shader-costs.md#run-the-offline-census) makes the seed. The pass's unit test is `renderer::spv_late` in
-`cargo test`.
+noticeably more registers. `tools/shaders/build.sh` builds `meshobjects` and `spvlate` into `work/shaders/`, and
+`ounce tool shaders <romfs> --all --game games/<game> --out <seed>` makes the seed. The pass's unit test is
+`renderer::spv_late` in `cargo test`.
 
 ## Limits and switches
 

@@ -20,7 +20,7 @@ import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(HERE)))
-sys.path.insert(0, os.path.join(ROOT, "tools", "shadercensus"))
+sys.path.insert(0, HERE)
 import opcodes  # noqa: E402
 
 NAK = "/usr/src/debug/mesa/mesa-26.2.7/src/nouveau/compiler/nak/sm70_encode.rs"
@@ -166,7 +166,7 @@ def main():
     ap.add_argument("--jobs", type=int, default=8)
     ap.add_argument("--shard", type=int, default=500)
     ap.add_argument("--tool", default=os.path.join(ROOT, "work", "difftest", "difftest"))
-    ap.add_argument("--names", action="append", default=[], help="opcode names (opcodes.py --names), NAK's encoder by default")
+    ap.add_argument("--names", action="append", default=[], help="opcode names (sm70_encode.rs, or a text file of opcode and name lines), NAK's encoder by default")
     ap.add_argument("extra", nargs="*", help="difftest options, after --")
     a = ap.parse_args()
     os.makedirs(os.path.join(a.out, "shards"), exist_ok=True)

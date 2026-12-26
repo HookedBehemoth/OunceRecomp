@@ -289,7 +289,7 @@ void write_item(DumpItem& it, int n_seq) {
         if (*c == ' ' || *c == ':' || *c == '/') *c = '_';
     write_png(path, rgba.data(), it.w, it.h);
     // (debug.dumpraw= a float item's values beside its PNG, <name>.f32: u32 width, u32 height, then RGBA32F rows; the
-    // dark values of HDR targets that the PNG rounds to 0. With dumpw:4096, the full-resolution dump tools/direct_picture_check.py packs)
+    // dark values of HDR targets that the PNG rounds to 0)
     static const bool raw = dbg(SET_DBG_DUMPRAW);
     const char* png = std::strrchr(path, '/') + 1;
     char rawname[1024] = "";

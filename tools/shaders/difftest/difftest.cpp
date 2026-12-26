@@ -103,7 +103,7 @@ bool control(uint32_t op) {
     return (op & 0xff0) == 0x940 || (op & 0xff0) == 0x950 || op == 0x355 || op == 0x356 || op == 0x357 || op == 0x957 || op == 0x34e;
 }
 
-/// The instruction's modifier encoding: guard, register, operand and scheduling fields cleared (opcodes.py's), with
+/// The instruction's modifier encoding: guard, register, operand and scheduling fields cleared, with
 /// whether each register field is RZ or URZ kept
 u128 masked(u128 x) {
     const u128 operands = ((u128)0xf << 12) | ((u128)0xff << 16) | ((u128)0xff << 24) | ((u128)0xffffffffu << 32) | ((u128)0xff << 64) |

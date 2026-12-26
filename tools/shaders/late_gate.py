@@ -4,10 +4,10 @@ The pass keeps a block's new order by its own count of the values held; what dec
 register allocation. So before the pass is on (and after a change to it, to the translator or to the driver) RADV's
 compile of every stage is held against it:
 
-    late_gate.py seed --censustool <censustool> --seed <ounce_shaders.bin> --out <dir> [--spvlate <spvlate>]
-                      [--kinds mesh] [--margin 8] [--jobs 6] [--budget N] [--sink-peak N]
-        every stage of these kinds in the game's shader seed (nx2/shader_census.py: all scenes, visited or not) translated
-        offline (tools/shadercensus) and made as the game's shader object, before and after. Compile only.
+    late_gate.py --meshobjects <meshobjects> --seed <seed> --out <dir> [--spvlate <spvlate>]
+                 [--margin 8] [--jobs 4] [--budget N] [--sink-peak N]
+        every mesh stage in the game's shader seed (`ounce tool shaders --all`: all scenes, visited or not) translated
+        offline and made as the game's shader object (tools/shaders/meshobjects.cpp), before and after. Compile only.
 
 It FAILS when a stage that did not spill spills with the pass, a stage that did spills more by more than 4 words or an
 eighth, a stage needs more registers than before by more than --margin (and is then within 32 of the 256 there are), or
@@ -146,14 +146,15 @@ def valid(a, before, label, fails, summary):
     shutil.rmtree(before, ignore_errors=True), shutil.rmtree(after, ignore_errors=True)
 
 
+def mesh_stages(a):
+    """The indices of the seed's mesh stages (--only: those of them)"""
+    todo = subprocess.run([a.meshobjects, a.seed, "--list"], capture_output=True, text=True, check=True).stdout.split()
+    return [i for i in todo if i in set(a.only.split(","))] if a.only else todo
+
+
 def seed_scan(a, late, demand, label):
-    """{(kind, code): (spills, demand, instructions)}: censustool --objects in shards, RADV's print read from stderr"""
-    nvn = {"vertex": "0", "fragment": "1", "compute": "5", "task": "6", "mesh": "7"}
-    kinds = {nvn[k] for k in a.kinds.split(",")}
-    listing = subprocess.run([a.censustool, a.seed, "0", "0", "--list"], capture_output=True, text=True, check=True).stdout
-    todo = [l.split()[0] for l in listing.splitlines() if l.split()[1] in kinds]
-    if a.only:
-        todo = [i for i in todo if i in set(a.only.split(","))]
+    """{(kind, code): (spills, demand, instructions)}: meshobjects in shards, RADV's print read from stderr"""
+    todo = mesh_stages(a)
     shards = [todo[i:i + a.shard] for i in range(0, len(todo), a.shard)]
     env = dict(os.environ, RADV_DEBUG="shaders", MESA_SHADER_CACHE_DISABLE="1")
     if demand:
@@ -161,24 +162,21 @@ def seed_scan(a, late, demand, label):
     rows, lates = {}, {}
 
     def one(n):
-        cmd = [a.censustool, a.seed, "0", "0", "--objects", "--budget", str(a.budget), "--sink-peak", str(a.sink_peak)] + (["--late", late] if late else []) + ["--only"] + shards[n]
+        cmd = [a.meshobjects, a.seed, "--budget", str(a.budget), "--sink-peak", str(a.sink_peak)] + (["--late"] if late else []) + shards[n]
         r = subprocess.run(cmd, capture_output=True, text=True, env=env)
         found = []
-        parts = re.split(r"^@@object (\d+) ([0-9a-f]{16}) (\w+)$", r.stderr, flags=re.M)
-        for i in range(1, len(parts), 4):
-            index, code, kind, text = parts[i], parts[i + 1], parts[i + 2], parts[i + 3].split("@@end", 1)[0]
-            want = {"mesh": "MESH", "task": "COMPUTE", "compute": "COMPUTE", "fragment": "FRAGMENT", "vertex": "VERTEX"}[kind]
-            for name, stores, loads, spill, instructions, dem in stages_of(text):
-                if name == want:
-                    found.append((kind, code, stores + loads, dem, instructions))
+        parts = re.split(r"^@@object \d+ ([0-9a-f]{16})$", r.stderr, flags=re.M)
+        for code, text in zip(parts[1::2], parts[2::2]):
+            for name, stores, loads, spill, instructions, dem in stages_of(text.split("@@end", 1)[0]):
+                if name == "MESH":
+                    found.append(("mesh", code, stores + loads, dem, instructions))
         info = {}
         for line in r.stdout.splitlines():
             try:
                 d = json.loads(line)
             except ValueError:
                 continue
-            if "late" in d:
-                info[d["key"]] = d["late"]
+            info[d["key"]] = d
         return n, found, info, r.returncode
 
     done = 0
@@ -186,7 +184,7 @@ def seed_scan(a, late, demand, label):
         for n, found, info, rc in ex.map(one, range(len(shards))):
             done += len(shards[n])
             if rc != 0:
-                print("seed, %s: a shard of censustool exited %d" % (label, rc), file=sys.stderr)
+                print("seed, %s: a shard of meshobjects exited %d" % (label, rc), file=sys.stderr)
             for kind, code, spills, dem, instructions in found:
                 old = rows.get((kind, code))
                 if old is None or (spills, dem) > old[:2]:
@@ -200,7 +198,7 @@ def seed(a):
     os.makedirs(a.out, exist_ok=True)
     res, n_asked = {}, 0
     lates = {}
-    for label, late in (("before", None), ("after", a.kinds)):
+    for label, late in (("before", False), ("after", True)):
         for demand in (False, True):
             name = label + ("_demand" if demand else "")
             res[name], info, n_asked = seed_scan(a, late, demand, name)
@@ -209,13 +207,9 @@ def seed(a):
     pair = lambda label: {k: (v[0], res[label + "_demand"][k][1]) for k, v in res[label].items() if k in res[label + "_demand"]}
     fails, summary = verdict(pair("before"), pair("after"), a.margin, a.out, "seed")
     if a.spvlate:
-        nvn = {"vertex": "0", "fragment": "1", "compute": "5", "task": "6", "mesh": "7"}
-        kinds = {nvn[k] for k in a.kinds.split(",")}
-        listing = subprocess.run([a.censustool, a.seed, "0", "0", "--list"], capture_output=True, text=True, check=True).stdout
-        todo = [l.split()[0] for l in listing.splitlines() if l.split()[1] in kinds]
         d = os.path.join(a.out, "spv_seed")
         os.makedirs(d, exist_ok=True)
-        subprocess.run([a.censustool, a.seed, "0", "0", "--spv", d, "--spv-only", "--only"] + todo, capture_output=True)
+        subprocess.run([a.meshobjects, a.seed, "--spv", d] + mesh_stages(a), capture_output=True)
         valid(a, d, "seed", fails, summary)
     summary.insert(0, "%d stages of the seed asked for, %d distinct codes compiled before, %d after" % (n_asked, len(res["before"]), len(res["after"])))
     if lates:
@@ -238,20 +232,16 @@ def finish(a, label, fails, summary):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    sub = ap.add_subparsers(dest="mode", required=True)
-    s = sub.add_parser("seed")
-    s.add_argument("--censustool", required=True)
-    s.add_argument("--seed", required=True)
-    s.add_argument("--kinds", default="mesh")
-    s.add_argument("--shard", type=int, default=10)
-    s.add_argument("--only", help="stage indices of the seed, comma separated")
-    s.add_argument("--budget", type=int, default=160, help="LateOptions::budget (libs/src/vk/vk_spv_late.h)")
-    s.add_argument("--sink-peak", type=int, default=0, help="LateOptions::sink_peak")
-    for p in (s,):
-        p.add_argument("--out", required=True)
-        p.add_argument("--spvlate", help="tools/shaders/spvlate: every stage's SPIR-V through the pass must keep its instructions and stay valid (spirv-val)")
-        p.add_argument("--margin", type=int, default=8)
-        p.add_argument("--jobs", type=int, default=4)
+    ap.add_argument("--meshobjects", required=True)
+    ap.add_argument("--seed", required=True)
+    ap.add_argument("--shard", type=int, default=10)
+    ap.add_argument("--only", help="stage indices of the seed, comma separated")
+    ap.add_argument("--budget", type=int, default=160, help="LateOptions::budget (libs/src/vk/vk_spv_late.h)")
+    ap.add_argument("--sink-peak", type=int, default=0, help="LateOptions::sink_peak")
+    ap.add_argument("--out", required=True)
+    ap.add_argument("--spvlate", help="tools/shaders/spvlate: every stage's SPIR-V through the pass must keep its instructions and stay valid (spirv-val)")
+    ap.add_argument("--margin", type=int, default=8)
+    ap.add_argument("--jobs", type=int, default=4)
     a = ap.parse_args()
     return seed(a)
 

@@ -414,13 +414,13 @@ def render_state(e, r):
 
 
 def stage_keys(blob, p, idx, slot=0x60):
-    """The renderer's code keys (FNV-1a 64 of the 0xd8 control bytes, then the code; tools/dump/pass_manifest.py) of
+    """The renderer's code keys (FNV-1a 64 of the 0xd8 control bytes, then the code) of
     one variation's stages, VS/FS (or the compute stage), as the drawlog prints them. Pure Python: slow."""
-    import bfsha, pass_manifest
+    import bfsha, sharcb
     sc = [s for s in p.shader_containers() if s['slot'] == slot][0]
     pr = bfsha.Bnsh(blob, sc['bnsh']).variation(idx)
     order = ('compute',) if slot == 0x70 else ('vertex', 'fragment')
-    return ['%016x' % pass_manifest.code_key(pr['stages'][s]['ctrl'], pr['stages'][s]['code'])
+    return ['%016x' % sharcb.code_key(pr['stages'][s]['ctrl'], pr['stages'][s]['code'])
             for s in order if s in pr['stages']]
 
 

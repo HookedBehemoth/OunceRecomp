@@ -2,7 +2,6 @@
 
     work/venv/bin/python -I tools/dump/program_select.py select <file.bfres.zs> [--material NAME] [--slot S] [--weight N]
     work/venv/bin/python -I tools/dump/program_select.py check [--romfs DIR] [--jobs 8]
-    work/venv/bin/python -I tools/dump/program_select.py drawn <run log> --models <list> [--index <reflect/index.json>]
 
 The rules are docs/graphics/program-selection.md (gsys model_material_static_key_build 0x80451460,
 shape_material_list_driver 0x80443000, g3d's key search):
@@ -18,19 +17,12 @@ the files do not give: they are left free (every matching program is returned).
 
 select: per material and shape, per slot: set, program index (or the candidates when free options remain).
 check: every romfs Model/*.bfres.zs: shapes with an exact static range, and per slot shapes with a program.
-drawn: a run's draw log (debug.drawlog) against the programs predicted for the models in --models (a bfres basename a
-  line, e.g. from tools/shadercensus/shadermap.py scene). Drawn programs are joined to archive programs by their stages'
-  code keys through pass_manifest.py's reflect index (work/graphics/manifest/reflect/index.json); a code-key set names
-  every program sharing those binaries, so a draw matches when that set meets the prediction, and matches one to one
-  when exactly one predicted program is in it.
 """
 import argparse
 import bisect
 import collections
 import glob
-import json
 import os
-import re
 import sys
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
@@ -234,85 +226,6 @@ def cmd_check(a):
         print('  miss', *m)
 
 
-DRAW = re.compile(r'direct: drawlog .*?: ([a-z+ ]+?) prog ([0-9a-f]+) codes ([0-9a-f/]+)')
-
-
-def option_diff(model, mat, prog):
-    """The static options where the material's key and program prog differ: {name: (material's, program's)}"""
-    sm, L = model.sm, model.sm.static_key_len
-    k = model.static_key(mat)
-    return {o.name: (o.choices[o.choice_of(k, L)] if o.choice_of(k, L) < len(o.choices) else '?',
-                     o.choices[o.choice_of(sm.keys[prog], L)] if o.choice_of(sm.keys[prog], L) < len(o.choices) else '?')
-            for o in sm.static_options if o.choice_of(k, L) != o.choice_of(sm.keys[prog], L)}
-
-
-def cmd_drawn(a):
-    sel = Selector(default_archives(a.romfs))
-    index = json.load(open(a.index))
-    names = [l.strip() for l in open(a.models) if l.strip()]
-    # the prediction: (archive file, program) -> [(bfres, material, shape, slot)]
-    pred = collections.defaultdict(list)
-    mats = []
-    for n in names:
-        p = os.path.join(a.romfs, 'Model', n)
-        if not os.path.exists(p):
-            continue
-        for mdl, shp, mat in shapes_of(p):
-            if not mat.get('assign') or mat['assign']['archive'] != 'Model':
-                continue
-            mats.append((n, mat))
-            for s in range(23):
-                r = sel.select(mat, shp['skin_count'], s)
-                if r:
-                    for i in r[1]:
-                        pred[('Model__%s.json' % r[0].name, i)].append((n, mat['name'], shp['name'], s))
-    # the drawn programs
-    drawn = collections.Counter()
-    for line in open(a.log, errors='replace'):
-        m = DRAW.search(line)
-        if m:
-            drawn[(m.group(2), m.group(3))] += 1
-    stats = collections.Counter()
-    misses = []
-    for (prog, codes), n in drawn.items():
-        cands = None
-        for c in codes.split('/'):
-            got = {(f, i) for f, idx in index.get(c, []) for i in idx}
-            cands = got if cands is None else cands & got
-        cands = cands or set()
-        model_c = {x for x in cands if x[0] in ('Model__model.json', 'Model__model_meshlet_taskmesh_override.json')}
-        if not model_c:
-            stats['other archive or unknown' if cands else 'no archive program'] += 1
-            continue
-        stats['Model programs drawn'] += 1
-        hit = model_c & set(pred)
-        if not hit:
-            stats['miss'] += 1
-            misses.append((prog, codes, n, sorted(model_c)[:4]))
-        else:
-            stats['in predicted set'] += 1
-            stats['one to one' if len(hit) == 1 else 'ambiguous (%d predicted share the binaries)' % len(hit)] += 1
-    print('%d models, %d Model shapes\' materials, %d predicted programs' % (len(names), len(mats), len(pred)))
-    for k, v in sorted(stats.items()):
-        print('  %-50s %d' % (k, v))
-    for prog, codes, n, mc in misses:
-        print('  miss prog %s codes %s draws %d candidates %s' % (prog, codes, n, mc))
-        # the nearest predicted material: fewest static option differences to a candidate
-        best = None
-        for f, i in mc:
-            m = sel.models[('Model', f[len('Model__'):-len('.json')])]
-            for bn, mat in mats:
-                if mat['assign']['shading_model'] not in (m.name, m.name.replace('_meshlet_taskmesh_override', '')):
-                    continue
-                d = option_diff(m, mat, i)
-                if best is None or len(d) < len(best[2]):
-                    best = (bn, mat['name'], d, (f, i), m.options_of_dyn(i) if hasattr(m, 'options_of_dyn') else
-                            {o.name: o.choices[o.choice_of(m.sm.keys[i], m.sm.static_key_len)]
-                             for o in m.sm.dynamic_options if o.name in ('gsys_weight', 'gsys_assign_type')})
-        if best:
-            print('    nearest: %s %s program %s %s, differs in %s' % (best[0], best[1], best[3], best[4], best[2]))
-
-
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
     sub = ap.add_subparsers(dest='cmd', required=True)
@@ -323,15 +236,11 @@ def main():
     s.add_argument('--weight', type=int)
     c = sub.add_parser('check')
     c.add_argument('--jobs', type=int, default=8)
-    d = sub.add_parser('drawn')
-    d.add_argument('log')
-    d.add_argument('--models', required=True)
-    d.add_argument('--index', default='work/graphics/manifest/reflect/index.json')
-    for p in (s, c, d):
+    for p in (s, c):
         p.add_argument('--romfs', default=None)
     a = ap.parse_args()
     a.romfs = a.romfs or bfres.default_romfs()
-    {'select': cmd_select, 'check': cmd_check, 'drawn': cmd_drawn}[a.cmd](a)
+    {'select': cmd_select, 'check': cmd_check}[a.cmd](a)
 
 
 if __name__ == '__main__':

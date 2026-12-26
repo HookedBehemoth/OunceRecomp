@@ -1,7 +1,7 @@
 // The direct back end's translation of one NVN2 stage, offline (no device, no game state): its code read from a control
 // section and code area (as the romfs seed holds them), the translator's questions answered as vk_shader.cpp /
-// vk_compute.cpp answer them with nothing bound, and the profile they translate with on this card. Shared by meshtool
-// (tools/shaders/meshtool.cpp) and the shader census (tools/shadercensus). Nothing of the game is in this file.
+// vk_compute.cpp answer them with nothing bound, and the profile they translate with on this card. Shared by the
+// tools of tools/shaders. Nothing of the game is in this file.
 #pragma once
 #include <algorithm>
 #include <array>

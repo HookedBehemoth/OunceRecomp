@@ -28,7 +28,7 @@ The archives live inside Lib/{agl,gsys,Terrain}/*_resource.*.sarc.zs and Shader/
   stages put it, else splits where the offset goes back or passes the block's size; a struct array's [0] shares its
   offset with its first member).
 
-Stage keys are the renderer's code keys (tools/dump/pass_manifest.py code_key: FNV-1a over the 0xd8 control bytes then
+Stage keys are the renderer's code keys (FNV-1a over the 0xd8 control bytes then
 the code area up to the control's +0x44), so a manifest program's stage codes find their archive entry directly.
 """
 import argparse

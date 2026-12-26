@@ -2,24 +2,23 @@
 //! read into a table a scene and a summary across them. A run reports the frame time, the CPU time a frame by part
 //! (guest logic, guest draw, host draw, other) and the GPU's time a frame by pass (libs/src/vk/vk_passtime.h, passtime.csv).
 //! With --shaders a second run per scene takes debug.pstats=bench's per-draw times of one frame and names the costliest
-//! programs of the costliest passes, with ACO's statistics from the newest shader census (tools/shadercensus).
+//! programs of the costliest passes.
 
 use crate::{config, fail};
 use ounce_core::games::{self, Game, Scene};
 use ounce_core::layout::Layout;
-use std::collections::{BTreeMap, HashMap};
+use std::collections::BTreeMap;
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-const HELP: &str = "profile <game> [--scene NAME]... [--size WxH] [--frames N] [--shaders] [--census <stages.jsonl>] [--set KEY=VALUE]... [--superluminal <capture>]";
+const HELP: &str = "profile <game> [--scene NAME]... [--size WxH] [--frames N] [--shaders] [--set KEY=VALUE]... [--superluminal <capture>]";
 
 struct Opts {
     scenes: Vec<String>,
     size: Option<String>,
     frames: u32,
     shaders: bool,
-    census: Option<PathBuf>,
     set: Vec<(String, String)>,   // (--set: settings every run of the profile gets)
     superluminal: Option<PathBuf>,   // (--superluminal: a CPU capture of the measured run, one scene only)
 }
@@ -231,47 +230,17 @@ fn overlay(layout: &Layout, dir: &Path, s: &Scene) -> Option<PathBuf> {
     Some(ov)
 }
 
-/// ACO's statistics of the census's stages by code key: per stage the census compiled with it, its name and
-/// "VGPRs/SGPRs, waves a SIMD, instructions, latency"
-fn census_stats(path: &Path, keys: &[String]) -> HashMap<String, Vec<(String, String)>> {
-    let mut out = HashMap::new();
-    let Ok(text) = std::fs::read_to_string(path) else { return out };
-    for line in text.lines() {
-        let Some(k) = line.split_once("\"key\":\"").and_then(|x| x.1.get(..16)) else { continue };
-        if !keys.iter().any(|w| w == k) {
-            continue;
-        }
-        let Ok(v) = serde_json::from_str::<serde_json::Value>(line) else { continue };
-        let mut stages = Vec::new();
-        for st in v["radv"].as_array().into_iter().flatten() {
-            let g = |f: &str| st[f].as_u64().unwrap_or(0);
-            let name = st["name"].as_str().unwrap_or("?").to_string();
-            let mut s = format!("{name} {}v/{}s {}w {}i lat {}", g("VGPRs"), g("SGPRs"), g("Subgroups per SIMD"), g("Instructions"), g("Latency"));
-            if g("LDS size") > 0 {
-                let _ = write!(s, " lds {}", g("LDS size"));
-            }
-            if g("Spilled VGPRs") + g("Scratch size") > 0 {
-                let _ = write!(s, " spills {} scratch {}", g("Spilled VGPRs"), g("Scratch size"));
-            }
-            stages.push((name, s));
-        }
-        out.insert(k.to_string(), stages);
-    }
-    out
-}
-
 fn hex(s: &str) -> u64 {
     u64::from_str_radix(s.trim_start_matches("0x"), 16).unwrap_or(0)
 }
 
 /// The costliest programs of the costliest passes, from debug.pstats=bench's pstats.csv (one frame, every command
 /// bracketed): a rendering's own draws (its list's SetRenderTargets number) and its jobs' (their pass key)
-fn shaders_of(dir: &Path, r: &SceneResult, census: Option<&Path>) -> Vec<String> {
+fn shaders_of(dir: &Path, r: &SceneResult) -> Vec<String> {
     let Ok(text) = std::fs::read_to_string(dir.join("pstats.csv")) else { return vec!["  (no pstats.csv)".into()] };
     struct Row {
         what: String,
         key: String,
-        codes: [String; 2],
         kind: u32,
         pass: u64,
         ns: f64,
@@ -287,7 +256,7 @@ fn shaders_of(dir: &Path, r: &SceneResult, census: Option<&Path>) -> Vec<String>
         if tb < 0.0 || te < tb {
             continue;
         }
-        rows.push(Row { what: c[1].into(), key: c[2].into(), codes: [c[3].into(), c[4].into()], kind: c[6].parse().unwrap_or(0), pass: hex(c[26]),
+        rows.push(Row { what: c[1].into(), key: c[2].into(), kind: c[6].parse().unwrap_or(0), pass: hex(c[26]),
                         ns: te - tb, fs: c[21].parse().unwrap_or(0) });
     }
     // (per pick: by program, its time, fragment invocations, commands)
@@ -310,18 +279,11 @@ fn shaders_of(dir: &Path, r: &SceneResult, census: Option<&Path>) -> Vec<String>
         group(p.label(), &|x: &Row| x.what.contains("draw") && ((x.kind == 2 && key != 0 && x.pass == key) || (x.kind == kind && x.pass == rt)));
     }
     group("dispatches and task steps".into(), &|x: &Row| x.what.contains("dispatch") || x.what.contains("task step"));
-    let want: Vec<String> = picks.iter().flat_map(|(_, v)| v.iter().flat_map(|(x, ..)| x.codes.iter().cloned())).collect();
-    let stats = census.map(|c| census_stats(c, &want)).unwrap_or_default();
     let mut out = Vec::new();
     for (label, progs) in picks {
         out.push(format!("  {label}:"));
         for (x, ns, fs, n) in progs {
-            // (the first stage from its own code's record, the fragment stage from the fragment code's)
-            let first = stats.get(&x.codes[0]).and_then(|v| v.iter().find(|s| s.0 != "fragment").or(v.first())).map(|s| s.1.clone());
-            let frag = stats.get(&x.codes[1]).and_then(|v| v.iter().find(|s| s.0 == "fragment")).map(|s| s.1.clone());
-            let st: Vec<String> = [first, frag].into_iter().flatten().collect();
-            out.push(format!("    {:<18} {} {:>7.3} ms {:>4} cmds {:>6.2} Mpix  {}", x.what, &x.key[..8.min(x.key.len())], ns / 1e6, n, fs as f64 / 1e6,
-                             if st.is_empty() { "(no census record)".into() } else { st.join("; ") }));
+            out.push(format!("    {:<18} {} {:>7.3} ms {:>4} cmds {:>6.2} Mpix", x.what, &x.key[..8.min(x.key.len())], ns / 1e6, n, fs as f64 / 1e6));
         }
     }
     out
@@ -411,26 +373,12 @@ fn run_scene(layout: &Layout, game: &Game, name: &str, s: &Scene, dir: &Path, si
     r.dir
 }
 
-/// The newest shader census of the game (work/shadercensus/*/census_<game>/stages.jsonl, in this checkout or the main one)
-fn find_census(layout: &Layout, game: &str) -> Option<PathBuf> {
-    let mut found: Vec<(std::time::SystemTime, PathBuf)> = Vec::new();
-    for root in [Some(layout.root.clone()), crate::textures::main_checkout(&layout.root)].into_iter().flatten() {
-        for e in std::fs::read_dir(root.join("work/shadercensus")).into_iter().flatten().flatten() {
-            let c = e.path().join(format!("census_{game}/stages.jsonl"));
-            if let Ok(t) = c.metadata().and_then(|m| m.modified()) {
-                found.push((t, c));
-            }
-        }
-    }
-    found.into_iter().max().map(|x| x.1)
-}
-
 pub fn command(args: &[String]) {
     let root = games::root().unwrap_or_else(|e| fail(e));
     let Some(gname) = args.first().filter(|a| !a.starts_with('-')) else { fail(HELP) };
     let game = Game::load(&root, gname).unwrap_or_else(|e| fail(e));
     let layout = Layout::new(root, gname);
-    let mut o = Opts { scenes: Vec::new(), size: None, frames: 600, shaders: false, census: None, set: Vec::new(), superluminal: None };
+    let mut o = Opts { scenes: Vec::new(), size: None, frames: 600, shaders: false, set: Vec::new(), superluminal: None };
     let mut it = args[1..].iter();
     while let Some(a) = it.next() {
         let mut val = || it.next().cloned().unwrap_or_else(|| fail(format!("{a} wants a value")));
@@ -439,7 +387,6 @@ pub fn command(args: &[String]) {
             "--size" => o.size = Some(val()),
             "--frames" => o.frames = val().parse().unwrap_or_else(|_| fail("--frames N")),
             "--shaders" => o.shaders = true,
-            "--census" => o.census = Some(val().into()),
             "--superluminal" => o.superluminal = Some(val().into()),
             "--set" => {
                 let v = val();
@@ -461,7 +408,6 @@ pub fn command(args: &[String]) {
         fail("profile: --superluminal takes one --scene");
     }
     let size = o.size.clone().unwrap_or_else(|| play_size(&layout, &game.exe));
-    let census = o.census.clone().or_else(|| find_census(&layout, &game.name));
     let data = config().data_dir().join(&game.name).join("profile");
     let mut report = format!("ounce profile {}: {} scenes at {size}, {} measured frames each\n", game.name,
                              if o.scenes.is_empty() { game.scenes.len() } else { o.scenes.len() }, o.frames);
@@ -475,7 +421,7 @@ pub fn command(args: &[String]) {
         read_log(&run, &mut r);
         if o.shaders && r.frame.is_some() {
             let cap = run_scene(&layout, &game, name, s, &dir, &size, o.frames, true, &o.set, None);
-            r.shaders = shaders_of(&cap, &r, census.as_deref());
+            r.shaders = shaders_of(&cap, &r);
         }
         let t = table(name, s, &r, 12);
         print!("{t}");

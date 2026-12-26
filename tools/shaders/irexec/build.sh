@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
 # Builds irexec (tools/shaders/irexec: the post-pass IR interpreter and its command) into work/irexec/, from the
-# renderer build's translator libraries (work/renderer: libdx_eden.a, libdx_sirit.a), as tools/shadercensus/build.sh
-# builds censustool. IREXEC_LIBS: another build folder's third_party (default work/renderer/third_party).
+# renderer build's translator libraries (work/renderer: libdx_eden.a, libdx_sirit.a). IREXEC_LIBS: another build folder's third_party (default work/renderer/third_party).
 set -euo pipefail
 root=$(cd "$(dirname "$0")/../../.." && pwd)
 out=${IREXEC_OUT:-$root/work/irexec}
