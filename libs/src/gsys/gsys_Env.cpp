@@ -509,7 +509,7 @@ void ReleaseStageResource(GameBancParamResource* pResource, ResourceReleaseQueue
         }
         if (pQueue->pFilter->Accepts(pResource)) {
             pResource->pName[pResource->nameBufferSize - 1] = '\0';
-            const u64 hash = CalcResourceNameHash(pResource->pName, reinterpret_cast<const char*>(pResource->pParam->GetNameHashSeed()));
+            const u64 hash = CalcResourceNameHash(pResource->pName, pResource->pParam->GetTypeName());
             if (hash != 0) {
                 nn::os::AtomicRef<s32> head(pQueue->head);
                 s32 place = head.load();

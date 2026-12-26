@@ -46,8 +46,8 @@ struct GUEST_CLASS(vt_game_banc_param, vt_param_bake_light, vt_param_light_expos
     /// The object as the class of the type object (a guarded static of the game's, only its table of virtual functions:
     /// the cast compares its address), that class or one derived from it, else null (+0x0)
     GUEST_VIRTUAL(0x0) const void* Cast(const void* pType) const;
-    /// The seed of the hashes of the names of the class's files (the address of the class's name) (+0x60)
-    GUEST_VIRTUAL(0x60) u64 GetNameHashSeed() const;
+    /// The class's name (+0x60)
+    GUEST_VIRTUAL(0x60) const char* GetTypeName() const;
     /// A parameter object of the game's (a link's, a resource's)
     static const ParameterObjHeader& Of(const void* pObject) { return *static_cast<const ParameterObjHeader*>(pObject); }
 

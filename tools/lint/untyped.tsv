@@ -220,7 +220,7 @@ libs/include/sead/sead_Projection.h	0	1	0
 libs/include/tera/tera_DrawTargets.h	3	0	0
 libs/include/tera/tera_GridMesh.h	8	0	0
 libs/include/tera/tera_GroundDraw.h	44	0	1
-libs/include/tera/tera_Height.h	38	0	0
+libs/include/tera/tera_Height.h	35	0	0
 libs/include/tera/tera_Node.h	70	11	13
 libs/include/tera/tera_Polish.h	2	2	0
 libs/include/tera/tera_SceneFile.h	24	0	0
@@ -546,7 +546,7 @@ libs/src/tera/tera_GraphicsFrame.cpp	6	0	0
 libs/src/tera/tera_GridMesh.cpp	1	0	0
 libs/src/tera/tera_GroundDraw.cpp	2	0	0
 libs/src/tera/tera_GroundSelect.cpp	4	0	0
-libs/src/tera/tera_Height.cpp	2	2	0
+libs/src/tera/tera_Height.cpp	0	2	0
 libs/src/tera/tera_MaskCache.cpp	1	0	0
 libs/src/tera/tera_Node.cpp	4	0	0
 libs/src/tera/tera_NodeTree.cpp	2	0	0
