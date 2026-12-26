@@ -67,7 +67,7 @@
 8005eb20 engine::heap_new  # operator new(size, heap, align)
 8005ebe0 engine::heap_alloc  # (size, heap, align) sead's operator new on a heap
 8005eca0 sead::AlignedAlloc
-8005ed00 dta_alloc  # (dta, ctx, desc, flags) computes the target's size itself, does not ask NVN
+8005ed00 agl::DynamicTextureAllocator::Allocate
 80062b70 util_buffer_format  # ({buffer, size}, format, ...)
 80062c50 dta_alloc_persistent  # fits from the top of a free block
 80063090 dta_arena_init  # one of the pool's 7 arenas
@@ -755,7 +755,7 @@
 80477250 tera_scene_views_reset
 804773e0 tera_view_reset  # releases the residency, puts the eye far away
 80478a60 env_palette_value_get  # game::wm::ResEnvPalette by index; virtual
-8048b8a0 fluid_update
+8048b8a0 gsys::UpdateFluid
 8048d2f0 map_frame_hook
 8048d940 scene_stage_param_name  # through the $parent walk
 8048d9a0 gsys::UpdateWaterSurface
@@ -1910,6 +1910,7 @@
 80f699a0 agl::BlitWindow::AddFormat
 80f69a30 agl::BlitWindow::Construct
 80f6a7e0 agl::MemoryPoolAllocatorMgr::Initialize
+80f6a950 ui2d::ConstantMemory::Init
 80f6ab00 nn::gfx::Buffer::GetBufferAlignment
 80f6b850 gsys_vfx_system_ctor  # the game's vfx System; initialized separately
 80f6bcb0 hrhost::InitVfxRuntime
@@ -1958,7 +1959,7 @@
 80fd3640 engine::res::GetPackArchive
 80fd6b40 elink_system_get_or_create
 80fd6c70 elink_system_ctor  # leaves the offset elink_asset_matrix_update adds unset
-80fd7080 sead_random_init_tick  # sead::Random::init: seeds from the system tick
+80fd7080 sead::Random::Init
 80fd72f0 gsys::FoliageResBatch::Init
 80fffd10 water_sim_param_ctor
 81002bd0 pass_static_shadow_end
@@ -2084,6 +2085,7 @@
 81291e00 nn::vfx::ParticleRenderer::DrawParticles
 812aaa90 vfx_mesh_bind_vertex_buffer
 812aaad0 vfx_mesh_draw_instanced  # (mesh, cmd, instances, base instance); vtable only
+812abd60 nn::vfx::System::EntryResource
 812abfa0 nn::vfx::System::RecreateEmitterSet
 812ac160 nn::vfx::System::ClearResource
 812ac220 nn::vfx::System::CreateEmitterSet(int, int, int, unsigned long)
@@ -2283,7 +2285,7 @@
 8152f260 ui2d::GlyphTexture::Make
 8152f430 ui2d::GlyphTexture::End
 8152f4d0 ui2d::GlyphTexture::BeginPlots
-8152f520 font_glyph_tex_unmap  # ends a rebuild; no flush, the unmap does nothing
+8152f520 ui2d::GlyphTexture::EndPlots
 8152f540 font_glyph_cell_write_a  # (cache, &x, &y, w, h) a text box's shelf packer; no lookup, no free
 8152f6a0 font_glyph_tex_valid
 81532080 font_glyph_tex_remake  # at the measured size
@@ -2292,7 +2294,7 @@
 81535eb0 font_plot_caller_d  # (cache user, char, glyph, box, ...) sheet glyphs take their UVs, others are plotted
 81536120 ui_text_glyphs_plot  # each visible character to the texture; does not reset the packer
 815392a0 font_plot_caller_c  # a functor's slot; calls font_plot_caller_d
-81539300 font_glyph_cell_write_b  # always packs a new cell; CPU stores, no NVN call, no flush
+81539300 ui2d::GlyphTexture::Plot
 815419c0 ui2d::Effects::WriteConstants
 815457d0 ui_pane_changed_notify  # capture and redraw after a watched change
 815476d0 ui_layout_pane_index

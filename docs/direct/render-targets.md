@@ -11,10 +11,10 @@
 - The window's size does not reach the game: the present blits into the swapchain.
 - A change of `s` (`render_scale`) works in play. `F`, the UI layer and the window textures are made once at boot. A scale
   above the boot one waits for the next start, because the target pool and the game's memory are sized at boot.
-- The target pool scales with `O` only. A large `S` at a small `O` can run out of it.
+- The target pool scales with `O`, and with `s` where that is above 1 at boot (`pool_shipped` in `oot_probes.c`).
 - Some passes take their viewport from the view rectangle, not from the target. Only passes that read the target's own size,
   as the local shadows do, can be resized at the allocator.
-- The game's `dta_alloc` descriptor says which targets are transient (freed within the frame): those live in
+- The descriptor of `agl::DynamicTextureAllocator::Allocate` says which targets are transient (freed within the frame): those live in
   [the transient pool](transient-pool.md).
 
 The RGBA8 scene-sized target is a screen-space mask, not normals: the frame is forward-rendered.

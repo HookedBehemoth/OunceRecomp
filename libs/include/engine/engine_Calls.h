@@ -290,7 +290,7 @@ struct Addresses {
 #undef ENGINE_ADDRESS
 };
 
-/// A place where the game's code and the translated code allocate the same dynamic texture
+/// A place where libs allocates a dynamic texture
 enum class TexturePlace : u32 {
 #define ENGINE_PLACE(name) name,
     ENGINE_TEXTURE_PLACE_LIST(ENGINE_PLACE)

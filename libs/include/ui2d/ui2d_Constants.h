@@ -32,7 +32,7 @@ struct ConstantRing {
 static_assert(NN_OFFSETOF(ConstantRing, used) == 0x28);
 static_assert(sizeof(ConstantRing) == 0x30);
 
-/// The memory of all constants: a pool of two halves, one for each frame. (`Swap`, then `Empty` of the half and of the scratch, as the screens begin)
+/// The memory of all constants: a pool of two halves, one for each frame. As the screens begin (f_837a1a60), the game changes the half and empties it and the scratch
 struct ConstantMemory {
     static constexpr u32 FrameCount = 2;
 
@@ -52,16 +52,14 @@ struct ConstantMemory {
     nn::gfx::Buffer buffers[FrameCount];  // +0x120
     ConstantRing rings[FrameCount];       // +0x1b0
     Scratch scratch;                      // +0x210
-    s8 frame = 0;                         // +0x228: the half that is written
+    s8 frame = 0;                         // +0x228: the half that is written (the game: 1 - frame)
 
     ConstantRing& GetRing() {
         const u8 index = static_cast<u8>(frame);
         return rings[index < FrameCount ? index : 0];
     }
-    /// The next frame writes the other half
-    void Swap() { frame = static_cast<s8>(FrameCount - 1 - static_cast<u32>(frame)); }
-    /// The memory taken from the heap (f_80f6a950)
-    void Init(void* pHeap, const Sizes& sizes);
+    /// The memory taken from the heap
+    GUEST_REPLACE() void Init(void* pHeap, const Sizes& sizes);
 };
 static_assert(NN_OFFSETOF(ConstantMemory, buffers) == 0x120);
 static_assert(NN_OFFSETOF(ConstantMemory, rings) == 0x1b0);

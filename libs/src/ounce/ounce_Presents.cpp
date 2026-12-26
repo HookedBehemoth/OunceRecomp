@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <atomic>
 
+#include "agl/agl_DynamicTexturePlaces.h"
 #include "game_hooks.h"
 #include "hos.h"
 #include "hos_window.h"
@@ -10,6 +11,7 @@
 #include "host/host_Log.h"
 #include "host/media/host_Window.h"
 #include "nn/vi/vi_Display.h"
+#include "ounce/ounce_Diagnostics.h"
 #include "ounce/ounce_LoadHold.h"
 #include "ounce/ounce_SettingKeys.h"
 #include "ounce/ounce_TextureWatch.h"
@@ -116,9 +118,11 @@ void hos_window_interval(int requested) { ounce::s_Interval.store(ounce::Bench::
 
 void hos_window_presented(void) {
     game_frame();
+    agl::GetDynamicTexturePlaces().BeginPresent();
     ounce::UpdateWriteWatch();
     ounce::ReportTextureWatch();
     __atomic_add_fetch(&hos_present_count, 1, __ATOMIC_SEQ_CST);
+    ounce::ReportGlyphs(ounce::GetPresentNumber());
     ounce::OnPresented();
     hos_display_presented();
 }

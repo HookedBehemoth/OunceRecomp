@@ -21,7 +21,7 @@ namespace agl {
 /// What a texture was asked for with
 struct DynamicTextureRequest {
     DynamicTextureAllocator* pAllocator = nullptr;
-    u64 caller = 0;   // the game's return address, or that of the same place in the game's code
+    guest::ReturnAddress caller{};   // the game's, or an engine::TexturePlace of libs' (below any code)
     u32 allocFlags = 0;
     DynamicTextureDesc desc;
 

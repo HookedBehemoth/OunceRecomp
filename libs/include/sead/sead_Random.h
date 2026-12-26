@@ -2,6 +2,7 @@
 
 #include <bit>
 
+#include "engine/engine_Boundary.h"
 #include "nn/types.h"
 
 namespace sead {
@@ -16,6 +17,9 @@ public:
         m_Z = Scramble(m_Y) + 3;
         m_W = Scramble(m_Z) + 4;
     }
+
+    /// Seeded from the system's tick
+    GUEST_REPLACE() void Init();
 
     u32 GetU32() {
         const u32 x = m_X ^ (m_X << 11);

@@ -8,7 +8,6 @@
 #include "ounce/ounce_NvnProcs.h"
 #include "ounce/ounce_Passes.h"
 #include "ounce/ounce_Picture.h"
-#include "ounce/ounce_TexturePlaces.h"
 #include "ounce/ounce_TransientPool.h"
 
 namespace engine {
@@ -35,9 +34,6 @@ u64 TransientImageNeed(u32 target, u32 format, u32 samples, u32 width, u32 heigh
 void TransientSlot(u64 address, u64 size) { ounce::TransientSlot(address, size); }
 void TransientOutside(const char* pName, u32 width, u32 height, u64 size) { ounce::TransientOutside(pName, width, height, size); }
 void TargetGiven(const vk::Texture& texture, u64 address) { ounce::TargetGiven(texture, address); }
-void*DtaAllocAt(u32 place, void* pAllocator, void* pHolder, const void* pDesc, u32 flags) {
-    return ounce::DtaAllocAt(place, pAllocator, pHolder, pDesc, flags);
-}
 f32 LocalShadowScale() { return CALL_HOST(hr_host_local_shadow_scale); }
 void CountVfx(VfxCount count, s64 amount, const char* pEffect) { ounce::CountVfx(static_cast<s32>(count), amount, pEffect); }
 void DeviationRan(const char* pId) { ounce::DeviationRan(pId); }

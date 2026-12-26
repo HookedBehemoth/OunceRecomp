@@ -17,12 +17,11 @@ void SetTargetTexture(RenderTarget& target, const ShownTexture& texture) {
 }
 
 DynamicTexture& AllocateTexture(DrawHolder& holder, const DynamicTextureDesc& desc, engine::TexturePlace place, bool isTransient) {
-    return *static_cast<DynamicTexture*>(
-        engine::DtaAllocAt(static_cast<u32>(place), s_pDynamicTextureAllocator, &holder, &desc, isTransient ? 1u : 0u));
+    return *s_pDynamicTextureAllocator->Allocate(&holder, desc, isTransient ? 1u : 0u, static_cast<guest::ReturnAddress>(place));
 }
 
 DynamicTexture* AllocateKeptTexture(const DynamicTextureDesc& desc, engine::TexturePlace place) {
-    return static_cast<DynamicTexture*>(engine::DtaAllocAt(static_cast<u32>(place), s_pDynamicTextureAllocator, nullptr, &desc, 0));
+    return s_pDynamicTextureAllocator->Allocate(nullptr, desc, 0, static_cast<guest::ReturnAddress>(place));
 }
 
 bool IsPlanningTextures(const DrawHolder& holder) {

@@ -9,6 +9,7 @@
 #include "engine/engine_Calls.h"
 #include "nn/gfx/gfx_CommandBuffer.h"
 #include "nn/util/util_BitUtil.h"
+#include "ounce/ounce_Diagnostics.h"
 
 namespace ui2d {
 
@@ -116,8 +117,9 @@ bool GlyphTexture::TakeCell(s32& outX, s32& outY, s32 cellWidth, s32 cellHeight)
     return true;
 }
 
-void GlyphTexture::Plot(const GlyphPicture& picture, GlyphPlace& place, bool isMissing, const GlyphStyle& style,
+void GlyphTexture::Plot(const GlyphPicture& picture, GlyphRecord& record, bool isMissing, const GlyphStyle& style,
                         const CharacterSizes& sizes, s32 character) {
+    ounce::CountGlyphCell();
     const s32 bold = style.GetBoldWidth();
     const s32 cellWidth = picture.width + bold;
     const s32 cellHeight = picture.GetHeight();
@@ -156,6 +158,7 @@ void GlyphTexture::Plot(const GlyphPicture& picture, GlyphPlace& place, bool isM
             }
         }
     }
+    GlyphPlace& place = record.place;
     place.left = static_cast<f32>(cellX + 1) / static_cast<f32>(width);
     place.top = static_cast<f32>(cellY + 1) / static_cast<f32>(height);
     place.width = static_cast<f32>(cellWidth + Overlap) / static_cast<f32>(width);
@@ -166,20 +169,20 @@ const u8* GlyphTexture::GetPlotted() const {
     return pTexels != nullptr && !pTexels->plotted.empty() ? pTexels->plotted.data() : nullptr;
 }
 
-bool GlyphTexture::EndPlots() {
-    if (!IsMade() || pTexels == nullptr) return false;
+void GlyphTexture::EndPlots() {
+    if (!IsMade() || pTexels == nullptr) return;
     const s32 rows = nn::util::Min(y + rowHeight, height);
     const auto size = static_cast<std::ptrdiff_t>(rows) * width;
     std::vector<u8>& plotted = pTexels->plotted;
     std::vector<u8>& uploaded = pTexels->uploaded;
-    if (rows <= 0 || static_cast<std::ptrdiff_t>(plotted.size()) < size) return false;
-    if (uploaded.size() >= static_cast<usize>(size) && std::equal(plotted.begin(), plotted.begin() + size, uploaded.begin())) return false;
+    if (rows <= 0 || static_cast<std::ptrdiff_t>(plotted.size()) < size) return;
+    if (uploaded.size() >= static_cast<usize>(size) && std::equal(plotted.begin(), plotted.begin() + size, uploaded.begin())) return;
     const s32 region[6] = {0, 0, 0, width, rows, 1};
     nn::gfx::Texture::WriteTexels(texture.GetNvnTexture(), nullptr, reinterpret_cast<const nn::gfx::CopyRegion*>(region),
                                   plotted.data());
     if (uploaded.size() < static_cast<usize>(size)) uploaded.resize(static_cast<usize>(size));
     std::copy(plotted.begin(), plotted.begin() + size, uploaded.begin());
-    return true;
+    ounce::CountGlyphUpload();
 }
 
 }  // namespace ui2d

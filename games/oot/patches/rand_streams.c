@@ -18,7 +18,7 @@
    again at each call, from MurmurHash3 of the actor's id (actor_id: its placement's Hash, or its name and place), the
    call (which of the three, the step's vtable slot, or the making's) and the game frame (frame_number, counted from the
    anchor's: the scenario's anchor or the first update in play; before it, the frames since the stream's first call; 0
-   for the making), with debug.seed (0 without), expanded as sead_random_init_tick expands a u32. So what an actor draws
+   for the making), with debug.seed (0 without), expanded as sead::Random::Init expands a u32. So what an actor draws
    depends on nothing but these, not on how often it was updated before, nor on the executors' order, nor on the load's
    length. The ids are the same in every run of one build, where the actors' addresses are not (the log line at the
    dlist window's end gives the actors seen and a hash of their ids to compare). Draws outside an actor's update and
@@ -37,6 +37,27 @@ static Stream streams[kStreams];
 static os_mutex lock = OS_MUTEX_INIT;
 static int mode = -1;   /* (0 the game's, 1 actor) */
 static uint32_t seed, made, full;
+
+uint32_t murmur3_32(const char *key, size_t len, uint32_t h) {
+    const uint32_t c1 = 0xcc9e2d51, c2 = 0x1b873593;
+    const uint8_t *p = (const uint8_t *)key;
+    size_t i = 0;
+    for (; i + 4 <= len; i += 4) {
+        uint32_t k;
+        memcpy(&k, p + i, 4);
+        k *= c1, k = k << 15 | k >> 17, k *= c2;
+        h ^= k, h = h << 13 | h >> 19, h = h * 5 + 0xe6546b64;
+    }
+    uint32_t k = 0;
+    switch (len & 3) {
+    case 3: k ^= (uint32_t)p[i + 2] << 16; /* fall through */
+    case 2: k ^= (uint32_t)p[i + 1] << 8; /* fall through */
+    case 1: k ^= p[i], k *= c1, k = k << 15 | k >> 17, k *= c2, h ^= k;
+    }
+    h ^= (uint32_t)len;
+    h ^= h >> 16, h *= 0x85ebca6b, h ^= h >> 13, h *= 0xc2b2ae35, h ^= h >> 16;
+    return h;
+}
 
 static int rand_mode(void) {
     if (__builtin_expect(mode >= 0, 1)) return mode;
@@ -69,7 +90,7 @@ static uint64_t actor_id(uint64_t actor, uint32_t *placed) {
     return (uint64_t)name << 32 | 0x80000000u | place;
 }
 
-/* the expansion sead_random_init_tick makes of a u32 (0x80fd7098..0x80fd70d4) */
+/* the expansion sead::Random::Init makes of a u32 (0x80fd7098..0x80fd70d4) */
 static void seed_block(uint64_t block, uint32_t v) {
     G64(block) = block + 8;
     for (int i = 0; i < 4; i++) {

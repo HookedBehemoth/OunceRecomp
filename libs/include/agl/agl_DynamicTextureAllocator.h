@@ -4,6 +4,7 @@
 #include "agl/agl_DrawHolder.h"
 #include "agl/agl_GPUMemBlock.h"
 #include "agl/agl_TextureFormat.h"
+#include "guest/guest_Context.h"
 #include "nn/os/os_Mutex.h"
 #include "nn/util/util_EnumFlags.h"
 #include "sead/sead_OffsetList.h"
@@ -474,7 +475,7 @@ struct DynamicTextureAllocator {
 
     /// A texture of the description; the holder may be null. A transient one is parked or gets a slot
     /// (agl_DynamicTexturePlaces.h). caller: DynamicTextureRequest::caller
-    DynamicTexture* Allocate(DrawHolder* pHolder, const DynamicTextureDesc& desc, u32 allocFlags, u64 caller);
+    GUEST_REPLACE() DynamicTexture* Allocate(DrawHolder* pHolder, const DynamicTextureDesc& desc, u32 allocFlags, guest::ReturnAddress caller);
     /// Parks the texture, or releases it
     GUEST_REPLACE() void Free(DynamicTexture& texture);
 

@@ -43,7 +43,6 @@ u64 TransientImageNeed(u32 target, u32 format, u32 samples, u32 width, u32 heigh
 void TransientSlot(u64 address, u64 size);   // size 0: no slot any more
 void TransientOutside(const char* pName, u32 width, u32 height, u64 size);
 void TargetGiven(const vk::Texture& texture, u64 address);   // nothing when the texture is elsewhere
-void*DtaAllocAt(u32 place, void* pAllocator, void* pHolder, const void* pDesc, u32 flags);
 f32 LocalShadowScale();   // the player's setting
 // The vfx work done (ounce_Diagnostics.cpp): the log shows each count at 1, 10, 100, ...
 enum class VfxCount : s32 { EmitterSetCreated, EmitterSetDrawn, RendererDrawn, ParticlesDrawn, StripesDrawn, ComputeQueued };

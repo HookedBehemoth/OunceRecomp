@@ -867,7 +867,7 @@ void System::FinishAllEmitterSets() {
     }
 }
 
-bool System::EntryResource(const void* pData, s32 id, u64 userData, std::string_view name) {
+bool System::EntryResource(const void* pData, s32 id, const char* pName, u64 nameLength, u64 userData) {
     if (pData == nullptr || m_ResourceTable.pResources == nullptr || m_ResourceTable.pSlotMap == nullptr) return false;
     if (id < 0 || id >= m_ResourceTable.count - m_ResourceTable.internalCount) return false;
 
@@ -889,7 +889,7 @@ bool System::EntryResource(const void* pData, s32 id, u64 userData, std::string_
     loadInfo.userData = userData;
 
     if (resource.IsReady()) resource.Release(loadInfo);
-    if (resource.Load(*static_cast<const ResourceData*>(pData), loadInfo, static_cast<u32>(id), name)) {
+    if (resource.Load(*static_cast<const ResourceData*>(pData), loadInfo, static_cast<u32>(id), pName != nullptr ? std::string_view(pName, nameLength) : std::string_view())) {
         // Its descriptor slots, through the registers the system was given (f_812abd60)
         if (m_InfoValues[0] != 0) resource.RegisterSamplers(engine::GuestCode{m_InfoValues[0]}, m_InfoValues[1]);
         if (m_InfoValues[2] != 0) resource.RegisterTextureViews(engine::GuestCode{m_InfoValues[2]}, m_InfoValues[3]);

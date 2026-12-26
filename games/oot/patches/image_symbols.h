@@ -27,7 +27,6 @@ IMAGE_DATA(0x83e7fcd8, const uint32_t[3], g_ndsr_kinds);           /* a network'
 IMAGE_DATA(0x83dc7779, const char[12], g_str_t_option);   /* "T_Option_00" (hrhost/game_options.cpp) */
 IMAGE_DATA(0x83de2306, const char[10], g_str_t_text);     /* "T_Text_00" */
 IMAGE_DATA(0x83e3e351, const char[13], g_str_t_caption);  /* "T_Caption_00" */
-IMAGE_DATA(0x83cd2497, const char[18], g_str_armor_adult_goron);   /* "Armor_Adult_Goron" (determinism.c) */
 IMAGE_DATA(0x81222cd0, const uint32_t[], g_sys_nn_main_code);       /* nnMain's code: the address __nnmusl_init_dso checks (hooks.c) */
 
 /* ---- vtables compared by address (the objects' vt) */

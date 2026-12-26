@@ -66,7 +66,7 @@ static_assert(sizeof(Viewport) == 0x28);
 // agl's dynamic texture allocator (dta): the frame's temporary textures
 struct DynamicTextureAllocator;
 
-// The engine's (dta_alloc / agl::DynamicTextureAllocator::Free)
+// The engine's (agl::DynamicTextureAllocator)
 TextureData* AllocDynamicTexture(DynamicTextureAllocator* pAllocator, JobHolder& holder, const DynamicTextureDesc& desc,
                                  u32 count);
 void FreeDynamicTexture(DynamicTextureAllocator* pAllocator, TextureData* pData);

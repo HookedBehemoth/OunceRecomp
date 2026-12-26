@@ -30,11 +30,6 @@
 #include "gsys/gsys_EnvLightGather.h"
 #include "hr_host.h"
 
-void hr_host_spine_fluid(void* fluid, const void* scene, const void* view, void* random) {
-    gsys::UpdateFluid(*static_cast<gsys::EnvFluid*>(fluid), *static_cast<const gsys::RmModelScene*>(scene),
-                      *static_cast<const gsys::EnvView*>(view), static_cast<sead::Random*>(random));
-}
-
 namespace game {
 gsys::RmScene* GetCurrentScene() {
     return gsys::s_pEnvPlayer != nullptr ? gsys::s_pEnvPlayer->pScene : nullptr;

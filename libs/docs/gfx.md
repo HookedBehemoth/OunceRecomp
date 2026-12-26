@@ -18,5 +18,5 @@ is a call of the renderer's (`libs/include/vk/gpu_cmd_api.h`). What still goes t
 - `MemoryPool::Attach` makes a pool a view of one made elsewhere (agl's): flag bit 0, which `Init` clears.
 - **g3d's sine table** (`SinCosSample`, 256 angles) is game data and not exact: 228 entries can be computed, the others must
   be copied. `SinCosEst` and `VectorSinCosEst` use other formulas.
-- **sead's global random generator** is xorshift128, seeded from the clock (`sead_random_init_tick`). That is why the fluid's
+- **sead's global random generator** is xorshift128, seeded from the clock (`sead::Random::Init`). That is why the fluid's
   noise differs from run to run; `debug.seed` fixes it.

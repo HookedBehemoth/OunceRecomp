@@ -20,7 +20,7 @@
 /* The two shadow resolutions' scales (50%|100%|200%|400%). The render-target pool is sized at boot for the boot choice
    (oot_shadow_pool_extra), so a larger choice waits for the next start, as render_scale does: the scale used is the
    chosen one up to the boot one. The game's allocator has no way out of a full pool: at a 1920x1080 output (512 MB)
-   with both at 400%, dta_alloc read through a null block for the sun's array (lr 0x80669534) and the game stopped. */
+   with both at 400%, the allocator read through a null block for the sun's array (lr 0x80669534) and the game stopped. */
 static const float resolution_scales[] = {0.5f, 1.0f, 2.0f, 4.0f};
 static int resolution_boot(setting_id id) {
     static int boot[2] = {-1, -1};

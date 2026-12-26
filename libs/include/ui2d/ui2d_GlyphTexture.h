@@ -79,6 +79,12 @@ struct GlyphPlace {
     f32 height = 0.0f;
 };
 
+/// A plotted character's record
+struct GlyphRecord {
+    u8 reserved00[0x10] = {};
+    GlyphPlace place;                  // +0x10
+};
+
 /// The memory of the 2D library's textures (the game's: a number line of pool pages)
 struct GUEST_CLASS(vt_ui_texture_allocator) TextureAllocator {
     /// The pool's memory for a texture: its offset in the pool (negative: none), the pool put in *ppPool. (The game calls
@@ -146,10 +152,10 @@ struct GlyphTexture {
     /// All characters are plotted after it
     GUEST_REPLACE() void BeginPlots();
     /// A character's picture, or with `isMissing` the box in its place
-    void Plot(const GlyphPicture& picture, GlyphPlace& place, bool isMissing, const GlyphStyle& style,
-              const CharacterSizes& sizes, s32 character);
-    /// The texture gets the texels, if they are other ones; whether it did
-    bool EndPlots();
+    GUEST_REPLACE() void Plot(const GlyphPicture& picture, GlyphRecord& record, bool isMissing, const GlyphStyle& style,
+                              const CharacterSizes& sizes, s32 character);
+    /// The texture gets the texels, if they are other ones
+    GUEST_REPLACE() void EndPlots();
     /// (checks) the texels since BeginPlots; null: none
     const u8* GetPlotted() const;
 

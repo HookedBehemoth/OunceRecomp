@@ -1,6 +1,12 @@
 #pragma once
 
+#include <optional>
+
 #include "nn/types.h"
+
+namespace sead {
+class Random;
+}
 
 namespace ounce {
 
@@ -8,6 +14,15 @@ void CountVfx(s32 count, s64 amount, const char* pEffect);
 void DeviationRan(const char* pId);
 // A message one of the game's threads waited for and took (the benchmarks' scene counts them: libs/src/ounce/ounce_Scene.h)
 void CountSceneMessage();
+/// The text boxes' glyphs: a character plotted, a texture that got its texels. The log has them every 600 presents (ounce test's glyph_up)
+void CountGlyphCell();
+void CountGlyphUpload();
+void ReportGlyphs(s64 present);
+
+/// Test-only (debug.seed): the seed of a deterministic run, for each sead::Random that the game seeds from the tick; none in another
+std::optional<u32> GetDebugSeed();
+/// What the fluid draws from: the game's, or in a deterministic run one of its own, whose draws no other user shifts
+sead::Random& GetFluidRandom(sead::Random& game);
 
 // Test-only (debug.rand=actor, DEVIATION(rand-vfx-seeds)): an emitter set's seed and its emitters' system seeds from
 // the set's name, its rank among the sets of that name made so far and the count of the set's emitters seeded so far,

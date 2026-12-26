@@ -521,7 +521,7 @@ bool DynamicTextureAllocator::ChooseTexture(DynamicTexture*& pTexture, const Dyn
     return true;
 }
 
-DynamicTexture* DynamicTextureAllocator::Allocate(DrawHolder* pHolder, const DynamicTextureDesc& desc, u32 allocFlags, u64 caller) {
+DynamicTexture* DynamicTextureAllocator::Allocate(DrawHolder* pHolder, const DynamicTextureDesc& desc, u32 allocFlags, guest::ReturnAddress caller) {
     DynamicTexturePlaces& places = GetDynamicTexturePlaces();
     const DynamicTextureRequest request = {this, caller, allocFlags, desc};
     DynamicTexture* pTight = nullptr;

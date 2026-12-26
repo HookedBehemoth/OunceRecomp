@@ -9,6 +9,7 @@
 #include "ounce/ounce_Settings.h"
 #include "ounce_Scenario.h"
 #include "ounce_Scene.h"
+#include "sead/sead_Random.h"
 #include "vk_list_api.h"
 
 extern "C" int game_frozen_frames(void);   // (runtime/game_hooks.h: the game's, games/oot/patches/oot_probes.c)
@@ -65,6 +66,8 @@ u32 Mix(u32 h, u32 v) {
     return h;
 }
 
+constinit std::atomic<s64> s_GlyphCells{0}, s_GlyphUploads{0};
+
 struct VfxSeeds {
     std::mutex mutex;
     struct Name { u32 hash = 0, made = 0; } names[1024];
@@ -82,16 +85,41 @@ bool StableSeeds() {
 
 }  // namespace
 
+std::optional<u32> GetDebugSeed() {
+    static const std::optional<u32> s_Seed = []() -> std::optional<u32> {
+        const char* pText = setting_str(SET_DBG_SEED);
+        if (*pText == 0) return std::nullopt;
+        char* pEnd = nullptr;
+        const auto seed = static_cast<u32>(strtoull(pText, &pEnd, 0));
+        if (*pEnd != 0) hos_fatal(nullptr, "debug.seed=%s is not a number", pText);
+        hos_log("debug.seed %#x: the boot tick and the fluid's phase draws", seed);
+        return seed;
+    }();
+    return s_Seed;
+}
+
+sead::Random& GetFluidRandom(sead::Random& game) {
+    if (!GetDebugSeed()) return game;
+    static sead::Random s_Random(*GetDebugSeed());
+    return s_Random;
+}
+
+void CountGlyphCell() { s_GlyphCells.fetch_add(1, std::memory_order_relaxed); }
+void CountGlyphUpload() { s_GlyphUploads.fetch_add(1, std::memory_order_relaxed); }
+void ReportGlyphs(s64 present) {
+    constexpr s64 kEvery = 600;
+    if (present % kEvery != 0) return;
+    hos_log("assets: glyphs over the last %lld presents: %lld cells, %lld uploads", static_cast<long long>(kEvery),
+            static_cast<long long>(s_GlyphCells.exchange(0, std::memory_order_relaxed)), static_cast<long long>(s_GlyphUploads.exchange(0, std::memory_order_relaxed)));
+}
+
 void StableVfxSetSeed(const void* pSet, const char* pName, u32* pSeed) {
     if (!StableSeeds()) return;
     VfxSeeds& s = Seeds();
     u32 hash = 2166136261u;
     for (const char* p = pName != nullptr ? pName : ""; *p != 0; p++) hash = (hash ^ static_cast<u8>(*p)) * 16777619u;
     std::lock_guard<std::mutex> lock(s.mutex);
-    if (s.base == 0) {
-        const char* pBase = setting_str(SET_DBG_SEED);
-        s.base = Mix(0x9e3779b9u, pBase != nullptr && *pBase != 0 ? static_cast<u32>(strtoull(pBase, nullptr, 0)) : 0u);
-    }
+    if (s.base == 0) s.base = Mix(0x9e3779b9u, GetDebugSeed().value_or(0));
     u32 i = hash & 1023u;
     while (s.names[i].made != 0 && s.names[i].hash != hash) i = (i + 1) & 1023u;
     s.names[i].hash = hash;

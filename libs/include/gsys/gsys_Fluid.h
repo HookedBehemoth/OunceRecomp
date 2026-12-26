@@ -172,7 +172,7 @@ static_assert(NN_OFFSETOF(FluidBlock, debugMaxValue) == 0x2a4);
 static_assert(NN_OFFSETOF(FluidBlock, debugHeightMapBitFlagType) == 0x2bc);
 static_assert(sizeof(FluidBlock) == 0x2c0);
 
-/// fluid_update: moves the grid of a view with the main camera and writes the view's uniform block
-void UpdateFluid(EnvFluid& fluid, const RmModelScene& modelScene, const EnvView& view, sead::Random* pRandom);
+/// Moves the grid of a view with the main camera and writes the view's uniform block
+GUEST_REPLACE() void UpdateFluid(EnvFluid& fluid, const RmModelScene& modelScene, const EnvView& view);
 
 }  // namespace gsys

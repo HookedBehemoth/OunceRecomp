@@ -1994,7 +1994,7 @@ public:
     /// f_80e64da0: every live set ends now
     void FinishAllEmitterSets();
     GUEST_REPLACE() void WriteGroupGpuData(s32 group, s32 copy);
-    bool EntryResource(const void* pData, s32 id, u64 userData, std::string_view name = "");
+    GUEST_REPLACE() bool EntryResource(const void* pData, s32 id, const char* pName, u64 nameLength, u64 userData);
     GUEST_REPLACE() void ClearResource(s32 id, u64 userData);
     GUEST_REPLACE() EmitterSetHandle CreateEmitterSet(s32 resourceId, s32 emitterSetId, s32 groupIndex, u64 userData);
     /// without user data (0)

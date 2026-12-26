@@ -416,7 +416,7 @@ struct EnvFluid {
         return areas[index < AreaCount ? index : 0];
     }
 
-    void Update(RmModelScene* pModelScene, EnvView* pView);   // fluid_update
+    void Update(RmModelScene* pModelScene, EnvView* pView);   // UpdateFluid
     /// The area in the place of its priority, its textures ready to be read; the simulation starts anew
     GUEST_REPLACE() void RegisterArea(const FluidArea& area);
 };

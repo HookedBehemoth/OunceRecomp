@@ -8,6 +8,7 @@
 #include "nn/util/util_Math.h"
 #include "nn/util/util_Matrix.h"
 #include "nn/util/util_Memory.h"
+#include "ounce/ounce_Diagnostics.h"
 
 namespace gsys {
 
@@ -272,7 +273,7 @@ void EnvFluid::RegisterArea(const FluidArea& area) {
     flags = flags | EnvFluidFlag::Reset;
 }
 
-void UpdateFluid(EnvFluid& fluid, const RmModelScene& modelScene, const EnvView& view, sead::Random* pRandom) {
+void UpdateFluid(EnvFluid& fluid, const RmModelScene& modelScene, const EnvView& view) {
     if (fluid.enabled != 1) return;
     const bool isLarge = NN_UTIL_HAS_ANY(fluid.flags, EnvFluidFlag::LargeGrid);
     const s32 gridSize = isLarge ? 64 : 32;
@@ -333,7 +334,7 @@ void UpdateFluid(EnvFluid& fluid, const RmModelScene& modelScene, const EnvView&
     block.cameraRadius = area.overwriteCameraRadius != 0 ? area.cameraRadius : fluid.cameraRadius;
     SetArea(block, area);
     SetGrid(block, fluidView, move, eye);
-    SetTextures(block, area, fluidView.time, lastTime, *pRandom);
+    SetTextures(block, area, fluidView.time, lastTime, ounce::GetFluidRandom(*engine::s_pRandom));
     const sead::Frustum& frustum = view.pCameras->camera;
     block.viewProjection = nn::util::MatrixMultiply(frustum.projection, frustum.view);
 
