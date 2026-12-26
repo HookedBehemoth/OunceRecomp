@@ -5,11 +5,12 @@ What a translated program may rely on, and what decides a translation. The defin
 
 ## Programs and variants
 
-- **A stage is translated from its code alone.** No draw state reaches the translator, so programs can be made before their
-  first draw. What else a stage depends on is data that the draw pushes: the vertex formats (every attribute is fetched as
-  UINT and converted in the shader), and which generics the stage before the fragment stage writes.
-- A graphics variant's key is its stages' code and the numeric class of the color targets it writes. In practice there is
-  one variant a program.
+- **A stage is translated from its code, the numeric class of the color targets it writes and that of the vertex attributes
+  it reads.** Which generics the stage before the fragment stage writes is data that the draw pushes.
+- Those codes and classes are a graphics variant's key. A program made ahead of its draws gets float targets and float
+  attributes. The targets are right for all of the model archive's programs in the cache; the attributes are wrong for
+  skinned models, whose bone indices (`_i0`, `_i1`: locations 6 and 7) are UINT, so their first draw waits for a second
+  variant. The model's vertex format has the class: the asset loader passes it on once it is libs'.
 - A texture's type is its instruction's. A bound integer, rectangle or buffer texture, or another type at a size query, is
   an error: logged once, counted, and it fails the test.
 - A geometry stage is translated for triangle input only. Tessellation is not translated.
