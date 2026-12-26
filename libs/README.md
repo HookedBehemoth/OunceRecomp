@@ -2,7 +2,7 @@
 
 `libs/` is the game's engine code as typed C++, shaped like the engine's own libraries: each function that libs has
 replaces the game's function whole, and does what the game's does. It is linked into the game's executable with the
-translated game (`hrhost/`). This page is the map and the style. How each part works is in [libs/docs](docs/README.md).
+translated game (`hrhost/`). This page is the map and the style. What the code cannot show is in [libs/docs](docs/README.md).
 
 ## The map
 
@@ -17,9 +17,9 @@ Headers are `include/<part>/<part>_<Topic>.h` (the SDK's parts under `include/nn
 | `nn/gs`, `gs`; `nn/syncpt`, `syncpt` | `nn::gs`, `nn::syncpt` | the graphics system's and the GPU's syncs: reached, but the video decoders' fences | |
 | `nn/diag`, `diag` | `nn::diag` | the SDK's log and its aborts | |
 | `nn/gfx`, `gfx` | `nn::gfx` | command buffer, state, buffers, shaders: the layer over NVN | [gfx.md](docs/gfx.md) |
-| `nn/g3d`, `g3d` | `nn::g3d` | shapes, materials, skeletons, animation | [g3d.md](docs/g3d.md) |
+| `nn/g3d`, `g3d` | `nn::g3d` | shapes, materials, skeletons, animation | [gfx.md](docs/gfx.md) |
 | `nn/vfx`, `vfx` | `nn::vfx` | the effects system: sets, emitters, particles, compute, renderers | [vfx.md](docs/vfx.md) |
-| `sead` | `sead` | heaps, strings, projection, frustum, curves | [sead.md](docs/sead.md) |
+| `sead` | `sead` | heaps, strings, projection, frustum, curves | |
 | `agl` | `agl` | draw context, uniform blocks, render targets, textures, GPU jobs, layers | [agl.md](docs/agl.md) |
 | `gsys` | `gsys` | the renderer: frame pipeline, models, culling, environment, lights, shadows, post, water, foliage, effects glue | `docs/gsys-*.md` |
 | `tera` | `tera` | the terrain: nodes, heights, materials, streaming, drawing | [tera.md](docs/tera.md) |
