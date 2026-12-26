@@ -502,6 +502,12 @@ void barrier_impl(List* l, int32_t bits) {
 /// The flags of a copy that change no texel's place
 constexpr int kCopyHints = NVN_COPY_FLAGS_LINEAR_FILTER_BIT | NVN_COPY_FLAGS_ENGINE_2D_BIT;
 
+/// The rendering ended, for a copy or a texture clear after its draws
+void suspend_for_transfer(List* l) {
+    suspend(l);
+    if (l->dirty & List::DIRTY_GFX) l->wait |= kBeforeTransfer;
+}
+
 void copy_bt(List* l, uint64_t buf_addr, const vk::Texture* tex, const vk::TextureView* view, const NVNcopyRegion& region, int flags, bool to_image) {
     Sub s;
     const bool ok = image_sub(tex, view, region, s);
@@ -524,7 +530,7 @@ void copy_bt(List* l, uint64_t buf_addr, const vk::Texture* tex, const vk::Textu
     VkBuffer buf;
     VkDeviceSize off;
     memory_span(l, to_image ? MU_TEXELS : MU_COPY_DST, buf_addr, size, buf, off);
-    suspend(l);
+    suspend_for_transfer(l);
     VkBufferImageCopy c{};
     c.bufferOffset = off;
     c.bufferRowLength = (uint32_t)wb * (uint32_t)s.bw;
@@ -565,7 +571,7 @@ void copy_tt(List* l, const vk::Texture* src, const vk::TextureView* sv, const N
     const bool mirrored = flags & ~kCopyHints;
     const bool same = s.w == d.w && s.h == d.h && s.d == d.d && !mirrored;
     const VkImageSubresourceLayers sl{s.aspect, s.level, s.layer, s.layers}, dl{d.aspect, d.level, d.layer, d.layers};
-    suspend(l);
+    suspend_for_transfer(l);
     VkCommandBuffer cb = cmd(l);
     if (s.im->samples != VK_SAMPLE_COUNT_1_BIT && d.im->samples == VK_SAMPLE_COUNT_1_BIT && same) {
         const VkImageResolve r{sl, {s.x, s.y, s.z}, dl, {d.x, d.y, d.z}, {s.w, s.h, s.d}};
@@ -634,7 +640,7 @@ void clear_tex(List* l, const vk::Texture* tex, const vk::TextureView* view, con
     Sub s;
     if (!image_sub(tex, view, region, s)) return;
     if (!(s.im->aspect & VK_IMAGE_ASPECT_COLOR_BIT) || s.im->compressed) copy_refused("a clear of a depth or a compressed texture", nullptr, tex, region, s, s);
-    suspend(l);
+    suspend_for_transfer(l);
     VkClearColorValue c;
     std::memcpy(&c, color, 16);
     const bool whole = !s.x && !s.y && s.w == std::max(1u, s.im->width >> s.level) && s.h == std::max(1u, s.im->height >> s.level) &&

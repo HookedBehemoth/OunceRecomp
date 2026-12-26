@@ -29,8 +29,8 @@
 // - A dispatch, before the next work in the list that is not a dispatch: the switch from compute to the 3D engine waits
 //   for the compute work, so the game puts no barrier after a chain of dispatches. Dispatches follow each other with no
 //   wait unless the game asks for one.
-// - A copy, a texture clear or a buffer op, before the work after it: these run in the 3D engine's order on the console,
-//   and as transfers in Vulkan.
+// - A copy, a texture clear or a buffer op, before the work after it, and the draws before a copy or a texture clear: these
+//   run in the 3D engine's order on the console, and as transfers in Vulkan.
 #pragma once
 
 #include <vulkan/vulkan.h>
@@ -54,6 +54,8 @@ struct Dep {
 Dep nvn_barrier_dep(int32_t bits);
 /// A dispatch's writes before the non-dispatch work after it
 extern const Dep kAfterDispatch;
+/// What the draws before a copy or a texture clear wrote, before it
+extern const Dep kBeforeTransfer;
 /// A copy's, texture clear's or buffer op's writes before the work after it
 extern const Dep kAfterTransfer;
 /// A texture clear made as a rendering, before the work after it
