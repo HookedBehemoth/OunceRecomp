@@ -157,8 +157,8 @@ struct ActorModelGpuHeapHolder {
     u8 reserved00[0x38];
     sead::Heap* pGpuHeap;                         // +0x38
 };
-__attribute__((weak)) extern const ActorModelGpuHeapHolder* const s_pActorModelGpuHeapHolder;
-__attribute__((weak)) extern const void* const pActorModelBoneRecordVtable[];
+extern const ActorModelGpuHeapHolder* const s_pActorModelGpuHeapHolder;
+extern const void* const pActorModelBoneRecordVtable[];
 
 using ActorModelGroupParamResource = CountedParamResource<DestructionBehaviorParam>;
 using ActorModelNameResource = CountedParamResource<engine::component::DestructionParam>;

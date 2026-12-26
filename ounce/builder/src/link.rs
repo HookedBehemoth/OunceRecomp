@@ -65,18 +65,12 @@ pub fn order_file(bin: &Path, dir: &Path) -> Result<PathBuf, String> {
     Ok(p)
 }
 
-/// The link's report in the object folder (Exe::report): the sections it dropped as unused (--print-gc-sections) and
-/// why it extracted each archive member it did (--why-extract), which the weak check reads (weakcheck.rs)
-pub const LINK_GC: &str = "link-gc.txt";
-pub const LINK_EXTRACTED: &str = "link-extracted.tsv";
 
 /// What goes into the executable
 pub struct Exe<'a> {
     pub out: &'a Path,
     /// the link map beside it (Windows: it names the functions; ounce tool link --map)
     pub map: Option<&'a Path>,
-    /// the folder of the link's report (LINK_GC, LINK_EXTRACTED; ELF only)
-    pub report: Option<&'a Path>,
     /// the objects, in the link's order
     pub objects: &'a [PathBuf],
     /// --symbol-ordering-file (order_file's)
@@ -106,10 +100,6 @@ pub fn exe_args(x: &Exe, s: &Sysroot) -> Vec<String> {
         a.push(format!("-Map={}", p(m)));
     }
     a.push("--gc-sections".into());
-    if let Some(r) = x.report {
-        a.push(format!("--print-gc-sections={}", p(&r.join(LINK_GC))));
-        a.push(format!("--why-extract={}", p(&r.join(LINK_EXTRACTED))));
-    }
     a.extend(x.objects.iter().map(|o| p(o)));
     if let Some(o) = x.order {
         a.push(format!("--symbol-ordering-file={}", p(o)));

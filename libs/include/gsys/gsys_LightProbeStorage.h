@@ -245,6 +245,6 @@ static_assert(NN_OFFSETOF(LightProbeStorage, pMeta) == 0x3b0);
 static_assert(sizeof(LightProbeStorage) == 0x3b8);
 
 /// The scene's storage (f_80c5c450's; a ProbeManager without a storage of its own names this one's blocks)
-__attribute__((weak)) extern LightProbeStorage* const s_pLightProbeStorage;
+extern LightProbeStorage* const s_pLightProbeStorage;
 
 }  // namespace gsys

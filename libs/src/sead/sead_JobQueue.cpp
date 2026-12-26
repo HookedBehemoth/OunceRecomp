@@ -5,13 +5,13 @@
 #include "sead/sead_Heap.h"
 
 namespace engine::res {
-__attribute__((weak)) extern const char s_EmptyPath[];
+extern const char s_EmptyPath[];
 }
 
 namespace sead {
 
-__attribute__((weak)) extern const unsigned char s_EventVirtuals[];
-__attribute__((weak)) extern const unsigned char s_JobQueueVirtuals[];
+extern const unsigned char s_EventVirtuals[];
+extern const unsigned char s_JobQueueVirtuals[];
 
 namespace {
 

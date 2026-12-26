@@ -11,7 +11,7 @@
 #include "sead/sead_Heap.h"
 
 namespace agl {
-__attribute__((weak)) extern const unsigned char s_ListMemoryVirtuals[];
+extern const unsigned char s_ListMemoryVirtuals[];
 }  // namespace agl
 
 namespace agl::driver {

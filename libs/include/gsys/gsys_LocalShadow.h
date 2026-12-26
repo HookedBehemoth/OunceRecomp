@@ -152,7 +152,7 @@ struct LightCamera {
 };
 static_assert(sizeof(LightCamera) == 0x90);
 /// The camera of a view without one (the engine's)
-__attribute__((weak)) extern LightCamera s_EmptyViewCamera;
+extern LightCamera s_EmptyViewCamera;
 static_assert(NN_OFFSETOF(LightCamera, view) == 0x08);
 static_assert(NN_OFFSETOF(LightCamera, eye) == 0x38);
 static_assert(NN_OFFSETOF(LightCamera, at) == 0x44);

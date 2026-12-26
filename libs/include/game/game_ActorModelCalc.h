@@ -564,7 +564,7 @@ struct GameFrame {
     u32 frame;                                          // +0x1c4: counts the game's frames
 };
 static_assert(NN_OFFSETOF(GameFrame, frame) == 0x1c4);
-__attribute__((weak)) extern const GameFrame* const s_pGameFrame;
+extern const GameFrame* const s_pGameFrame;
 
 // ---- game_ActorRequests.cpp ----
 

@@ -422,7 +422,7 @@ struct CompactibleHeapLayout {
 void CopyMovedBytes(u64 to, u64 from, u64 size);
 
 /// The heap's virtual function tables: the compactible heap's, and its base's (left when it is destroyed)
-__attribute__((weak)) extern const u8 s_CompactibleHeapVirtuals[];
-__attribute__((weak)) extern const u8 s_HeapBaseVirtuals[];
+extern const u8 s_CompactibleHeapVirtuals[];
+extern const u8 s_HeapBaseVirtuals[];
 
 }  // namespace agl

@@ -28,7 +28,7 @@ struct SceneViewLayout;
 struct SetupAllocContext;
 
 /// The world's unit scale (1, the system task's +0x610 at its prepare): sizes in the world are multiplied by it
-__attribute__((weak)) extern f32 s_UnitScale;
+extern f32 s_UnitScale;
 
 /// The system's settings (0x518 bytes, the system task's +0xd0; what the "Perf" item reads of it: GpuTimesItemOwner's)
 /// The system settings' flags (+0x8)
@@ -219,14 +219,14 @@ static_assert(NN_OFFSETOF(SystemTask, displayConfig) == 0x708);
 static_assert(NN_OFFSETOF(SystemTask, pArenaMemory) == 0xa70);
 static_assert(NN_OFFSETOF(SystemTask, secondDisplayBuffer) == 0xaa8);
 /// The engine's (the task's singleton)
-__attribute__((weak)) extern SystemTask* const s_pSystemTask;
+extern SystemTask* const s_pSystemTask;
 
 /// The singleton g_84ea2830, named by its address: nothing but its table, and only its destructors load the instance,
 /// so nothing in the game says what it is
 struct Singleton84ea2830 {
     const void* pVirtuals = nullptr;   // +0x00: the image's
 };
-__attribute__((weak)) extern Singleton84ea2830* s_pSingleton84ea2830;
+extern Singleton84ea2830* s_pSingleton84ea2830;
 
 /// The programs of gsys_minimum.bfsha, which f_80c75be0 loads for +0x08 from the archive gfx_graphics_init sets; a model
 /// resource's own shader archive falls back on them (model_resource_ctor). The class's name is a guess from the file's
@@ -236,7 +236,7 @@ struct MinimumPrograms {
     void* pArchive = nullptr;          // +0x10: gfx_graphics_init's
 };
 static_assert(sizeof(MinimumPrograms) == 0x18);
-__attribute__((weak)) extern MinimumPrograms* s_pMinimumPrograms;
+extern MinimumPrograms* s_pMinimumPrograms;
 
 /// A model on its own in the first pipeline: f_8007a490 makes the group of a new resource each frame there is one, with
 /// the name "バイナリチェックモデル" (binary check model), which this class's name is from. Nothing in the game gives it a
@@ -259,7 +259,7 @@ struct BinaryCheckModel {
 };
 static_assert(NN_OFFSETOF(BinaryCheckModel, items) == 0x820);
 static_assert(sizeof(BinaryCheckModel) == 0x848);
-__attribute__((weak)) extern BinaryCheckModel* s_pBinaryCheckModel;
+extern BinaryCheckModel* s_pBinaryCheckModel;
 
 namespace detail {
 

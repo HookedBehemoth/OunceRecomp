@@ -293,7 +293,7 @@ static_assert(NN_OFFSETOF(VfxGsysDefaults, pBlurHeap) == 0x120);
 static_assert(NN_OFFSETOF(VfxGsysDefaults, defaultCullRadius) == 0x13c);
 static_assert(NN_OFFSETOF(VfxGsysDefaults, pEffectModelResources) == 0x140);
 
-__attribute__((weak)) extern const VfxGsysDefaults* const s_pVfxGsysDefaults;
+extern const VfxGsysDefaults* const s_pVfxGsysDefaults;
 
 void ApplyVfxBlendOverride(nn::vfx::Renderer* pRenderer,
                            u64 passBit,

@@ -927,7 +927,7 @@ static_assert(NN_OFFSETOF(PrimitiveShapeVertexArrays, attributeHolderMemory) == 
 static_assert(sizeof(PrimitiveShapeVertexArrays) == 0x2150);
 
 /// The engine's primitive shapes (agl_primitive_vertex_arrays_create makes them)
-__attribute__((weak)) extern PrimitiveShapeMeshes* s_pPrimitiveMeshes;
-__attribute__((weak)) extern PrimitiveShapeVertexArrays* s_pPrimitiveVertexArrays;
+extern PrimitiveShapeMeshes* s_pPrimitiveMeshes;
+extern PrimitiveShapeVertexArrays* s_pPrimitiveVertexArrays;
 
 }  // namespace agl

@@ -1402,23 +1402,23 @@ public:
 };
 static_assert(NN_OFFSETOF(ResourceListener, pAltSource) == 0x40);
 
-__attribute__((weak)) extern ResourceMgr* s_pResourceMgr;
-__attribute__((weak)) extern ResourceListener* s_pResourceListener;
+extern ResourceMgr* s_pResourceMgr;
+extern ResourceListener* s_pResourceListener;
 /// The class tables of FileLoadArg, LoadJobArg and SharedLoadArg
-__attribute__((weak)) extern const u8 s_FileLoadArgVirtuals[];
-__attribute__((weak)) extern const u8 s_LoadJobArgVirtuals[];
-__attribute__((weak)) extern const u8 s_SharedLoadArgVirtuals[];
+extern const u8 s_FileLoadArgVirtuals[];
+extern const u8 s_LoadJobArgVirtuals[];
+extern const u8 s_SharedLoadArgVirtuals[];
 /// The class table of the cache clear's tag (the "ClearCaches" job's)
-__attribute__((weak)) extern const u8 s_ClearCachesTagVirtuals[];
+extern const u8 s_ClearCachesTagVirtuals[];
 /// The resource code's own empty string (the engine has another one)
-__attribute__((weak)) extern const char s_EmptyPath[];
+extern const char s_EmptyPath[];
 /// The units' trees' lock (recursive) and the lock of their kinds' heaps
-__attribute__((weak)) extern nn::os::MutexType s_UnitTreeMutex;
-__attribute__((weak)) extern nn::os::MutexType s_UnitHeapMutex;
+extern nn::os::MutexType s_UnitTreeMutex;
+extern nn::os::MutexType s_UnitHeapMutex;
 /// The tables of the units' path calls (UnitPathCall): the file size's, the read's and the find's
-__attribute__((weak)) extern const u8 s_UnitFileSizeCallVirtuals[];
-__attribute__((weak)) extern const u8 s_UnitLoadCallVirtuals[];
-__attribute__((weak)) extern const u8 s_UnitFindCallVirtuals[];
+extern const u8 s_UnitFileSizeCallVirtuals[];
+extern const u8 s_UnitLoadCallVirtuals[];
+extern const u8 s_UnitFindCallVirtuals[];
 
 /// The string's length; 0 for a null one or one past the engine's bound on a string
 usize GetBoundedLength(const char* pString);

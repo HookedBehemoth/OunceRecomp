@@ -56,7 +56,7 @@ static_assert(NN_OFFSETOF(ScratchHeap, frameHeapIndex) == 0xa0);
 static_assert(NN_OFFSETOF(ScratchHeap, pMouseCursorRoom) == 0xa8);
 static_assert(NN_OFFSETOF(ScratchHeap, mouseCursorMemory) == 0xb8);
 static_assert(sizeof(ScratchHeap) == 0x100);
-__attribute__((weak)) extern ScratchHeap* s_pScratchHeap;
+extern ScratchHeap* s_pScratchHeap;
 
 /// A box of one level of a texture, for a copy between the texture and the CPU
 struct TexelRegion {

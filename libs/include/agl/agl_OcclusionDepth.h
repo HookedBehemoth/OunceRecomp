@@ -79,7 +79,7 @@ struct RenderBufferClearValues {
 };
 static_assert(sizeof(RenderBufferClearValues) == 0x88);
 /// The engine's default clear values
-__attribute__((weak)) extern const RenderBufferClearValues s_DefaultClearValues;
+extern const RenderBufferClearValues s_DefaultClearValues;
 
 namespace RenderBufferClearFlag {
 constexpr u32 kColor0 = 1u << 0;
@@ -93,9 +93,9 @@ void SetupRenderBuffer(const RenderBuffer& renderBuffer, JobHolder& holder, cons
                        u32 clearFlags, const RenderBufferClearValues& clearValues);
 // The engine's: the frame's dynamic texture allocator and the viewport mode (sead's device rotation)
 DynamicTextureAllocator* GetDynamicTextureAllocator();
-__attribute__((weak)) extern const sead::DeviceRotation s_ViewportMode;
+extern const sead::DeviceRotation s_ViewportMode;
 // The engine's global (g_84ca5858): the clip space depths, 0: -1 to 1, 1: 0 to 1
-__attribute__((weak)) extern u32 s_GraphicsDepthMode;
+extern u32 s_GraphicsDepthMode;
 
 inline sead::DepthMode GetGraphicsDepthMode() {
     return static_cast<sead::DepthMode>(s_GraphicsDepthMode);

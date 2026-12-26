@@ -17,7 +17,7 @@ struct ConsoleMode {
     ConsoleKind mode = ConsoleKind::Handheld;   // +0x20
 };
 static_assert(NN_OFFSETOF(ConsoleMode, mode) == 0x20);
-__attribute__((weak)) extern const ConsoleMode* const s_pConsoleMode;
+extern const ConsoleMode* const s_pConsoleMode;
 
 /// The game's named flags, as bits
 struct GameFlags {
@@ -47,6 +47,6 @@ struct GameFlags {
     }
 };
 static_assert(NN_OFFSETOF(GameFlags, pTable) == 0x40);
-__attribute__((weak)) extern const GameFlags* const s_pGameFlags;
+extern const GameFlags* const s_pGameFlags;
 
 }  // namespace gsys

@@ -26,8 +26,8 @@ void AddChildOffset(nn::util::Float2& centre, f32 childSize, s32 index) {
     centre.y += childSize * kChildOffsets[index].y;
 }
 
-Node* NewNode(Heap* heap) {
-    Node* node = static_cast<Node*>(Heap::AllocFor(heap, sizeof(Node), alignof(Node)));
+Node* NewNode(sead::Heap* heap) {
+    Node* node = static_cast<Node*>(agl::detail::AllocHeapMemory(heap, sizeof(Node), alignof(Node)));
     node->bits = static_cast<u8>(NodeBits::kHasData) | (kNoChildIndex << static_cast<u32>(NodeBits::kChildShift));
     node->unk_01 = 0;
     node->id = 0xffff;
@@ -44,7 +44,7 @@ Node* NewNode(Heap* heap) {
     return node;
 }
 
-Node* CreateNode(Scene* scene, Heap* heap, Node* parent, s32 childIndex, u8 level) {
+Node* CreateNode(Scene* scene, sead::Heap* heap, Node* parent, s32 childIndex, u8 level) {
     Node* node = NewNode(heap);
     NodeInitArgs args{};
     args.parent = parent;
@@ -63,7 +63,7 @@ f32 SnappedCentre(f32 position, f32 size) {
 }
 
 /// The tree's root with the position in it: a new root is made over the old one, towards the position, until it is.
-void GrowToHold(Scene* scene, Heap* heap, const nn::util::Float2& point) {
+void GrowToHold(Scene* scene, sead::Heap* heap, const nn::util::Float2& point) {
     Node* root = scene->root;
     while (!IsInSquare(point, {scene->root_x, scene->root_z}, scene->root_size * 0.5f)) {
         const f32 half = scene->root_size * 0.5f;
@@ -81,7 +81,7 @@ void GrowToHold(Scene* scene, Heap* heap, const nn::util::Float2& point) {
 
 }  // namespace
 
-Node* SceneGetOrCreateNode(Scene* scene, Heap* heap, const nn::util::Float2& position, f32 size) {
+Node* SceneGetOrCreateNode(Scene* scene, sead::Heap* heap, const nn::util::Float2& position, f32 size) {
     const f32 invScale = 1.0f / scene->world_scale;
     const nn::util::Float2 point = {invScale * (position.x - (scene->world_scale * scene->root_x + scene->offset_x)),
                                     invScale * (position.y - (scene->world_scale * scene->root_z + scene->offset_z))};

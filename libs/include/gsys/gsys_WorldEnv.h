@@ -253,11 +253,11 @@ static_assert(NN_OFFSETOF(WorldManager, pLensParam) == 0x588);
 static_assert(NN_OFFSETOF(WorldManager, palette) == 0x3778);
 static_assert(NN_OFFSETOF(WorldManager, random) == 0x4e8);
 
-__attribute__((weak)) extern WorldManager* const s_pWorldManager;
-__attribute__((weak)) extern f32* const s_pRainRate;
-__attribute__((weak)) extern WorldGsys* const s_pWorldGsys;
-__attribute__((weak)) extern const s16 s_SkyObjectId;
-__attribute__((weak)) extern const char* const s_pJobPalettePath;
+extern WorldManager* const s_pWorldManager;
+extern f32* const s_pRainRate;
+extern WorldGsys* const s_pWorldGsys;
+extern const s16 s_SkyObjectId;
+extern const char* const s_pJobPalettePath;
 
 /// The model scene's object at +0x19c0, with the values the world sets
 struct World19c0 {

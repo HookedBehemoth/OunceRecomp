@@ -223,7 +223,7 @@ static_assert(NN_OFFSETOF(PrimitiveTextures, pMaterialTextures) == 0x108);
 static_assert(NN_OFFSETOF(PrimitiveTextures, textureSize) == 0x20a);
 static_assert(sizeof(PrimitiveTextures) == 0x210);
 static_assert(NN_OFFSETOF(PrimitiveTextures::MaterialTexture, viewId) == 0x98);
-__attribute__((weak)) extern PrimitiveTextures* s_pPrimitiveTextures;
+extern PrimitiveTextures* s_pPrimitiveTextures;
 
 /// One of them; null before the engine has made them
 TextureSamplerData* GetPrimitiveTexture(PrimitiveTexture texture);

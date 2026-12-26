@@ -19,7 +19,7 @@
 #include "vk/vk_Device.h"
 
 namespace agl {
-__attribute__((weak)) extern const unsigned char s_RecordMemoryVirtuals[];   // (its GPU memory block's class)
+extern const unsigned char s_RecordMemoryVirtuals[];   // (its GPU memory block's class)
 }  // namespace agl
 
 namespace gsys {

@@ -170,7 +170,7 @@ struct ProbeGrid {
 static_assert(NN_OFFSETOF(ProbeGrid, width) == 0x8);
 static_assert(NN_OFFSETOF(ProbeGrid, cellCounts) == 0x170);
 
-__attribute__((weak)) extern const void* const s_ProbeStreamStateVirtuals[];
+extern const void* const s_ProbeStreamStateVirtuals[];
 
 /// What the probes' streaming keeps for the bake files' position
 struct GUEST_CLASS(vt_probe_stream_state, vt_probe_ahead_state) ProbeStreamState {
@@ -437,9 +437,9 @@ struct BakeManager {
 };
 static_assert(NN_OFFSETOF(BakeManager, pSwitchList) == 0x1f0);
 
-__attribute__((weak)) extern const BakeFocusOwner* const s_pBakeFocus;
-__attribute__((weak)) extern ProbeManager* const s_pProbeManager;
-__attribute__((weak)) extern const BakeManager* const s_pBakeManager;
+extern const BakeFocusOwner* const s_pBakeFocus;
+extern ProbeManager* const s_pProbeManager;
+extern const BakeManager* const s_pBakeManager;
 
 struct BakeStream {
     static constexpr s32 Mode_SceneFile = 1;   // one file

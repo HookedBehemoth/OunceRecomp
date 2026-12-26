@@ -266,10 +266,10 @@ struct PlayerComponent1f {
 };
 static_assert(NN_OFFSETOF(PlayerComponent1f, unk9bd) == 0x9bd);
 
-__attribute__((weak)) extern PlacementGrid* const s_pPlacementGrid;
-__attribute__((weak)) extern const PrecomputedCullingEvents* const s_pPrecomputedCullingEvents;
-__attribute__((weak)) extern const sead::Camera* const s_pCullingCamera;
-__attribute__((weak)) extern const GameData* const s_pGameData;
+extern PlacementGrid* const s_pPlacementGrid;
+extern const PrecomputedCullingEvents* const s_pPrecomputedCullingEvents;
+extern const sead::Camera* const s_pCullingCamera;
+extern const GameData* const s_pGameData;
 
 // The engine's (not ported)
 const PlayerComponent1f* GetPlayerComponent1f();            // null: none, or another thread has the player

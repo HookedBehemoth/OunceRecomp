@@ -43,7 +43,7 @@ static_assert(NN_OFFSETOF(ThreadRequestLog, pathHashes) == 0x10);
 static_assert(NN_OFFSETOF(ThreadRequestLog, pathCount) == 0x1910);
 
 /// The slot of the threads' logs
-__attribute__((weak)) extern const nn::os::TlsSlot s_RequestLogSlot;
+extern const nn::os::TlsSlot s_RequestLogSlot;
 
 /// Keeps the path's hash in the thread's log, when it has one
 GUEST_REPLACE() void NoteRequestedPath(const sead::SafeString& path);

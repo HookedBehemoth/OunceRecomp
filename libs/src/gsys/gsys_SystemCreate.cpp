@@ -26,7 +26,7 @@
 #include "sead/sead_Singleton.h"
 
 namespace engine::res {
-__attribute__((weak)) extern const char s_EmptyPath[];
+extern const char s_EmptyPath[];
 }
 
 namespace agl::lyr {
@@ -45,16 +45,16 @@ SEAD_SINGLETON_IMAGE(SceneViewLayout);
 SEAD_SINGLETON_IMAGE(PictureSettings);
 SEAD_SINGLETON_IMAGE(BinaryCheckModel);
 SEAD_SINGLETON_IMAGE(PipelineManager);
-__attribute__((weak)) extern const unsigned char s_DynamicResolutionVirtuals[];
-__attribute__((weak)) extern const unsigned char s_GroupRecordsVirtuals[];
-__attribute__((weak)) extern const unsigned char s_ModelTextureUserVirtuals[];
-__attribute__((weak)) extern const unsigned char s_SystemSettingsVirtuals[];
-__attribute__((weak)) extern const unsigned char s_FrameJobVirtuals[];
+extern const unsigned char s_DynamicResolutionVirtuals[];
+extern const unsigned char s_GroupRecordsVirtuals[];
+extern const unsigned char s_ModelTextureUserVirtuals[];
+extern const unsigned char s_SystemSettingsVirtuals[];
+extern const unsigned char s_FrameJobVirtuals[];
 
 // The dynamic resolution's actions' tables, a class each
-__attribute__((weak)) extern const unsigned char s_GpuTimeResolutionVirtuals[];
-__attribute__((weak)) extern const unsigned char s_GpuTimeValueActionVirtuals[];
-__attribute__((weak)) extern const unsigned char s_GpuTimeFeatureActionVirtuals[];
+extern const unsigned char s_GpuTimeResolutionVirtuals[];
+extern const unsigned char s_GpuTimeValueActionVirtuals[];
+extern const unsigned char s_GpuTimeFeatureActionVirtuals[];
 
 namespace {
 

@@ -121,6 +121,6 @@ static_assert(NN_OFFSETOF(BakeRecordManager, slots) == 0x110);
 static_assert(NN_OFFSETOF(BakeRecordManager, elementCount) == 0x12c);
 
 /// "NBake": who holds a bake's texture, in the texture's list of holders
-__attribute__((weak)) extern const char pBakeTextureHolderName[];
+extern const char pBakeTextureHolderName[];
 
 }  // namespace gsys

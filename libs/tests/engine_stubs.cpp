@@ -7,6 +7,7 @@
 
 #include "agl/agl_TextureData.h"
 #include "ounce/ounce_Texels.h"
+#include "agl/agl_CompactibleHeap.h"
 #include "agl/agl_Draw.h"
 #include "agl/agl_DrawHolder.h"
 #include "agl/agl_DrawRecord.h"
@@ -21,6 +22,9 @@
 #include "engine/engine_Calls.h"
 #include "engine/engine_CallList.h"
 #include "engine/engine_System.h"
+#include "engine/engine_Job.h"
+#include "engine/engine_Resource.h"
+#include "game/game_ProcLink.h"
 #include "gsys/gsys_BakeStream.h"
 #include "gsys/gsys_Env.h"
 #include "gsys/gsys_EnvCubeCapture.h"
@@ -37,10 +41,16 @@
 #include "gsys/gsys_SystemTask.h"
 #include "gsys/gsys_VfxCallback.h"
 #include "nn/vfx/vfx_EmitterInit.h"
+#include "gsys/gsys_ViewCreate.h"
 #include "gsys/gsys_VolumeFog.h"
 #include "gsys/gsys_Water.h"
+#include "nn/gfx/gfx_Shader.h"
 #include "nn/gfx/gfx_Texture.h"
+#include "sead/sead_Heap.h"
+#include "sead/sead_Math.h"
+#include "settings/GameBancParam.h"
 #include "tera/tera_GroundDraw.h"
+#include "tera/tera_Node.h"
 
 /// the world's freeze and the GPU's finish (the game's patches and the renderer): the tests have neither
 extern "C" int game_frozen_frames(void) { return -1; }
@@ -97,7 +107,7 @@ RuntimeTypeInfo s_MethodTreeMgrType;
 }  // namespace sead
 
 namespace agl {
-const TextureFormatInfo s_TextureFormatInfos[0x100] = {};
+__attribute__((weak)) const TextureFormatInfo s_TextureFormatInfos[0x100] = {};
 const FormatSwizzle s_FormatSwizzles[0x100] = {};
 const RenderBufferClearValues s_DefaultClearValues = {};
 }  // namespace agl
@@ -196,6 +206,80 @@ namespace tera {
 const TerrainManager* const s_pTerrainManager = nullptr;
 System* const s_pSystem = nullptr;
 }  // namespace tera
+
+// ---- the image's data that libs refers to: zeros. Weak: a test that needs one gives its own
+#define IMAGE_DATA __attribute__((weak))
+
+namespace agl {
+IMAGE_DATA const u8 s_CompactibleHeapVirtuals[1] = {};
+IMAGE_DATA const u8 s_HeapBaseVirtuals[1] = {};
+}  // namespace agl
+
+namespace engine {
+IMAGE_DATA unsigned char pCollisionFilterVtable[1] = {};
+IMAGE_DATA unsigned char pCopyListVtable[1] = {};
+IMAGE_DATA const s8 pCurlNoiseTable[1] = {};
+IMAGE_DATA const f32 pDivide32Vertices[1] = {};
+IMAGE_DATA const f32 pDivide64Vertices[1] = {};
+IMAGE_DATA const unsigned char pDsoHandle[1] = {};
+IMAGE_DATA const char pEmptyString[1] = {};
+IMAGE_DATA const s64 pGfxVariationProgramOffsets[1] = {};
+IMAGE_DATA unsigned char pHolderVtable[1] = {};
+IMAGE_DATA void* const pNamedProcs = nullptr;
+IMAGE_DATA const u32 pNvnFormats[1] = {};
+IMAGE_DATA const void* const pParamTypeVtable[1] = {};
+IMAGE_DATA void* const pPhysicsSystem = nullptr;
+IMAGE_DATA unsigned char pRayQueryVtable[1] = {};
+IMAGE_DATA const char pUnloadForSyncJobName[1] = {};
+IMAGE_DATA const char pUnloadJobName[1] = {};
+IMAGE_DATA const char pUntitledName[1] = {};
+IMAGE_DATA unsigned char pUpRayQueryBaseVtable[1] = {};
+IMAGE_DATA const unsigned char pUpRayQueryDefaults[0x24] = {};
+IMAGE_DATA unsigned char pUpRayQueryPartVtable[1] = {};
+IMAGE_DATA unsigned char pUpRayQueryVtable[1] = {};
+IMAGE_DATA unsigned char* const pXLinkSlotBases[1] = {};
+IMAGE_DATA const u64 pXLinkSlotStrides[1] = {};
+IMAGE_DATA const u8 s_JobArgVirtuals[1] = {};
+IMAGE_DATA const u8 s_JobDoneMessageVirtuals[1] = {};
+IMAGE_DATA const u8 s_JobDoneResultVirtuals[1] = {};
+IMAGE_DATA const u8 s_JobRunMessageVirtuals[1] = {};
+namespace res {
+IMAGE_DATA const char s_EmptyPath[1] = {};
+IMAGE_DATA const u8 s_FileLoadArgVirtuals[1] = {};
+IMAGE_DATA const u8 s_LoadJobArgVirtuals[1] = {};
+IMAGE_DATA const u8 s_SharedLoadArgVirtuals[1] = {};
+IMAGE_DATA ResourceMgr* s_pResourceMgr = nullptr;
+IMAGE_DATA nn::os::MutexType s_UnitTreeMutex = {};
+}  // namespace res
+}  // namespace engine
+
+namespace game {
+IMAGE_DATA const void* pActorType = nullptr;
+IMAGE_DATA const void* const pActorTypeVtable[1] = {};
+IMAGE_DATA unsigned char s_ProcLinkVtable[1] = {};
+IMAGE_DATA unsigned char s_ProcLinkBaseVtable[1] = {};
+IMAGE_DATA const void* const banc::GameBancParam::s_pTypeVtable[1] = {};
+}  // namespace game
+
+namespace gsys {
+IMAGE_DATA const SceneViewLayout* s_pSceneViewLayout = nullptr;
+}  // namespace gsys
+
+namespace nn::gfx::detail {
+IMAGE_DATA os::MutexType s_ShaderCompileMutex = {};
+IMAGE_DATA u64 s_ShaderCompileMutexGuard = 0;
+}  // namespace nn::gfx::detail
+
+namespace sead {
+IMAGE_DATA HeapMgr* const s_pHeapMgr = nullptr;
+IMAGE_DATA const SinCosSample cSinCosTable[1] = {};
+}  // namespace sead
+
+namespace tera {
+IMAGE_DATA const u8 s_ResourceDataVirtuals[1] = {};
+}  // namespace tera
+
+#undef IMAGE_DATA
 
 extern "C" {
 

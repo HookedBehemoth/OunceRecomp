@@ -56,7 +56,6 @@ mod verify;
 #[cfg(feature = "clang")]
 mod version;
 #[cfg_attr(windows, allow(dead_code))]
-mod weakcheck;
 mod worktree;
 #[cfg_attr(not(windows), allow(dead_code))]
 mod windows;
@@ -243,9 +242,6 @@ const TOOL_HELP: &str = "ounce tool <command> ...
   objeq <a.o> <b.o>                    equal as linker input: allocated sections, symbols but FILE ones, relocations
   objeq --libs [<commit>]              libs' and hrhost's objects have the commit's code (default HEAD), whatever their
                                        debug information says: for a change of names or comments (objeq.rs)
-  weak-check <libs.a> <link-gc.txt> <link-extracted.tsv> <allowed.txt> [--name <what>] [--undefined <linked file> <undefined_allowed.txt>]
-                                       the weak check ounce build runs after the game's link, on its report (its
-                                       --print-gc-sections and --why-extract files: weakcheck.rs; needs c++filt)
   compile-c <out.o> -- <clang args>... a C file compiled in this process by clang's libraries (feature clang)
   boundary --compdb <json> --flags-of <source> --scan <dir>... --cpp <out> [--labels <file>] [--inventory <tsv>] [--depfile <d>]
                                        the bodies of the GUEST_CALL declarations and the boundary's inventory, read by
@@ -427,30 +423,6 @@ fn main() {
     }
 }
 
-/// `ounce tool weak-check ...` (weakcheck.rs)
-fn weak_check(argv: &[String]) {
-    let (mut files, mut name, mut undefined) = (Vec::new(), "the link".to_string(), None);
-    let mut it = argv.iter();
-    while let Some(a) = it.next() {
-        match a.as_str() {
-            "--name" => name = it.next().cloned().unwrap_or_else(|| fail("weak-check: --name <what>")),
-            "--undefined" => match (it.next(), it.next()) {
-                (Some(l), Some(u)) => undefined = Some((PathBuf::from(l), PathBuf::from(u))),
-                _ => fail("weak-check: --undefined <linked file> <undefined_allowed.txt>"),
-            },
-            _ => files.push(PathBuf::from(a)),
-        }
-    }
-    let [libs, gc, extracted, allowed] = &files[..] else { fail(TOOL_HELP) };
-    match weakcheck::check(libs, (gc, extracted), allowed, &name, undefined.as_ref().map(|(l, u)| (l.as_path(), u.as_path()))) {
-        Ok(lines) => println!("{}", lines.join("\n")),
-        Err(lines) => {
-            eprintln!("{}", lines.join("\n"));
-            std::process::exit(1);
-        }
-    }
-}
-
 /// `ounce tool <command> ...`
 fn tool(argv: &[String]) {
     match argv.first().map(String::as_str) {
@@ -484,7 +456,6 @@ fn tool(argv: &[String]) {
         Some("shaders") => shaders::command(&argv[1..]),
         #[cfg(feature = "clang")]
         Some("build") => build(&argv[1..]),
-        Some("weak-check") => weak_check(&argv[1..]),
         Some("merge-table") => regen::merge_driver(&argv[1..]),
         Some("tables") => tables::command(&argv[1..]),
         Some("objeq") if argv.get(1).is_some_and(|a| a == "--libs") => {
@@ -634,7 +605,7 @@ fn link_cmd(args: &[String]) {
     let dir = out.parent().filter(|d| !d.as_os_str().is_empty()).unwrap_or(std::path::Path::new("."));
     let order = order.map(|b| link::order_file(&b, dir).unwrap_or_else(|e| fail(e)));
     let root = ounce_core::games::root().unwrap_or_else(|e| fail(e));
-    let x = link::Exe { out, map: map.as_deref(), report: None, objects: &objects, order: order.as_deref(), libs: &libs };
+    let x = link::Exe { out, map: map.as_deref(), objects: &objects, order: order.as_deref(), libs: &libs };
     #[cfg(windows)]
     let a = link::exe_args_windows(&x, &windows::msvc().lib);
     #[cfg(not(windows))]
@@ -967,8 +938,7 @@ fn build(args: &[String]) {
     objects.extend(host_jobs.iter().map(|j| obj.join(&j.obj)));
     // (linked and labelled beside, then renamed over the old one: see install)
     let exe = out.join(format!("{}.new", game.exe));
-    // (the link map on Windows, where it names the functions; on Linux the labels do, and the weak check reads the
-    // link's report, link.rs LINK_GC and LINK_EXTRACTED)
+    // (the link map on Windows, where it names the functions; on Linux the labels do)
     let map = obj.join(format!("{}.map", game.exe));
     let game_dir = if run.opts.game.is_dir() { run.opts.game.clone() } else { run.opts.game.parent().unwrap().to_path_buf() };
     let order_bin = game_dir.join("hot_order.bin");
@@ -977,7 +947,7 @@ fn build(args: &[String]) {
     let mut libs: Vec<String> = static_libs;
     libs.extend(ffmpeg_libs.iter().map(|l| ffmpeg.join("lib").join(l).to_string_lossy().into_owned()));
     libs.push(sdl_dir.join(if cfg!(windows) { windows::SDL_LIB } else { sdl::LIB }).to_string_lossy().into_owned());
-    let x = link::Exe { out: &exe, map: cfg!(windows).then_some(map.as_path()), report: (!cfg!(windows)).then_some(obj.as_path()), objects: &objects, order: order.as_deref(), libs: &libs };
+    let x = link::Exe { out: &exe, map: cfg!(windows).then_some(map.as_path()), objects: &objects, order: order.as_deref(), libs: &libs };
     stage("link", "linking");
     let t = Instant::now();
     let link_args = if cfg!(windows) { link::exe_args_windows(&x, &msvc.lib) } else { link::exe_args(&x, &link::Sysroot { root: sysroot_dir.clone().unwrap() }) };
@@ -985,7 +955,7 @@ fn build(args: &[String]) {
     // (the last build's link of the same files, its executable and image installed as it left them: no link, linkstamp.rs)
     let link_stamp = obj.join("link.stamp");
     let link_key = linkstamp::key(&link_args, &[game.labels.clone(), obj.join("image.bin")]);
-    let made: Vec<PathBuf> = [out.join(&game.exe), out.join("image.bin"), obj.join(link::LINK_GC), obj.join(link::LINK_EXTRACTED)].into();
+    let made: Vec<PathBuf> = [out.join(&game.exe), out.join("image.bin")].into();
     let relink = cfg!(windows) || !linkstamp::current(&link_stamp, &link_key, &made);
     if relink {
         let _ = std::fs::remove_file(&link_stamp);

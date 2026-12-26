@@ -14,18 +14,17 @@ use std::path::Path;
 const COUNTS: &str = "tools/boundary/counts.tsv";
 
 // (mechanism, pattern) counted in libs/ and hrhost/, per subsystem, in code (comments and strings left out)
-const USES: [(&str, &str); 6] = [
+const USES: [(&str, &str); 5] = [
     ("has_virtuals", r"\bHasVirtuals\s*\("),
     ("is_engine_object", r"\bIsEngineObject\s*\("),
     ("addresses_use", r"\baddresses\s*\.\s*p[A-Z]\w*"),
     ("hr_p_use", r"\bhr_p[A-Z]\w*"),
     ("engine_p_use", r"\bengine::p[A-Z]\w*"),
-    ("weak", r"__attribute__\s*\(\(\s*weak\s*\)\)"),
 ];
 // (mechanism, pattern) banned in libs/ and hrhost/ (docs/boundary.md, "Banned"). Each use is an error of the lint,
 // whatever counts.tsv says; they have no row there. RunCode is GuestCall's own (libs/include/guest/guest_BoundaryCode.h, which the generated
 // bodies call), nobody else's
-const BANNED: [(&str, &str); 1] = [("run_code", r"\bRunCode\s*\(")];
+const BANNED: [(&str, &str); 2] = [("run_code", r"\bRunCode\s*\("), ("weak", r"__attribute__\s*\(\(\s*weak\s*\)\)|\bgnu::weak\b")];
 const BANNED_EXEMPT: [(&str, &str); 1] = [("run_code", "libs/include/guest/guest_BoundaryCode.h")];
 // (hrhost's wrappers: a cast of an untyped pointer to a libs type, which a function declared with libs' types needs not;
 // a patch goes on the libs declaration itself, docs/boundary.md)
@@ -217,7 +216,7 @@ fn write_counts(repo: &Path, counts: &Counts) {
 pub fn check(repo: &Path, inventory: &str) -> Vec<String> {
     let sources = sources(repo);
     let mut errors: Vec<String> =
-        banned(&sources).into_iter().map(|(name, rel, line)| format!("[banned] {name} in {rel}:{line}: use GUEST_VIRTUAL / GUEST_CODE (docs/boundary.md)")).collect();
+        banned(&sources).into_iter().map(|(name, rel, line)| format!("[banned] {name} in {rel}:{line}: docs/boundary.md, Banned, says what takes its place")).collect();
     if !repo.join(COUNTS).exists() {
         errors.push(format!("{COUNTS}: missing (ounce lint --write-counts)"));
         return errors;

@@ -291,7 +291,7 @@ bool ResBinaryShaderArchive::SetUp(bool resolvePointers) {
     return true;
 }
 
-__attribute__((weak)) extern const unsigned char s_ShaderProgramArchiveVirtuals[];
+extern const unsigned char s_ShaderProgramArchiveVirtuals[];
 
 void ShaderProgramArchive::Construct() {
     auto* const pDisposer = reinterpret_cast<sead::IDisposer*>(disposer);

@@ -2751,9 +2751,9 @@ inline void SetParamLocked(RmScene* pScene, RmParamSet* pSet, const char* pName,
     pScene->paramMutex.Unlock();
 }
 
-__attribute__((weak)) extern const RmRoot* const s_pRmRoot;
-__attribute__((weak)) extern RmGsys* const s_pRmGsys;
-__attribute__((weak)) extern const StageParamOwner* const s_pStageOwner;
+extern const RmRoot* const s_pRmRoot;
+extern RmGsys* const s_pRmGsys;
+extern const StageParamOwner* const s_pStageOwner;
 
 // ---- The environment update ------------------------------------------------------------------------------------------
 
@@ -2762,19 +2762,19 @@ constexpr u32 StageModeFlagKey = 0xaae0bd8bu;
 /// A named flag's value (0: none of that key, or its object not ready)
 u32 LookUpNamedFlag(const NamedFlagTable& table, u32 flagKey);
 
-__attribute__((weak)) extern const NamedFlagTable* const s_pNamedFlags;
-__attribute__((weak)) extern EnvPlayer* const s_pEnvPlayer;
-__attribute__((weak)) extern const EnvE898* const s_pEnvE898;
-__attribute__((weak)) extern const EventManager* const s_pEventManager;
-__attribute__((weak)) extern VfxGsysState* const s_pVfxGsys;
-__attribute__((weak)) extern ResourceReleaseQueue* const s_pReleaseQueue;
-__attribute__((weak)) extern const void* const s_pCasterFallback;
-__attribute__((weak)) extern const void* const s_pViewSetupA;
-__attribute__((weak)) extern const void* const s_pViewSetupB;
-__attribute__((weak)) extern const sead::Camera* const s_pDefaultCamera;
-__attribute__((weak)) extern const CameraManager* const s_pCameraManager;
-__attribute__((weak)) extern const u64* const s_pCameraUserData;
-__attribute__((weak)) extern const char* const s_pOcarinaEventName;
+extern const NamedFlagTable* const s_pNamedFlags;
+extern EnvPlayer* const s_pEnvPlayer;
+extern const EnvE898* const s_pEnvE898;
+extern const EventManager* const s_pEventManager;
+extern VfxGsysState* const s_pVfxGsys;
+extern ResourceReleaseQueue* const s_pReleaseQueue;
+extern const void* const s_pCasterFallback;
+extern const void* const s_pViewSetupA;
+extern const void* const s_pViewSetupB;
+extern const sead::Camera* const s_pDefaultCamera;
+extern const CameraManager* const s_pCameraManager;
+extern const u64* const s_pCameraUserData;
+extern const char* const s_pOcarinaEventName;
 
 /// The update's a1
 struct EnvUpdateArg {

@@ -334,8 +334,8 @@ GUEST_CALL() GameString* AssignString(GameString* pString, const char* pText, u6
 
 /// The compile's lock (a static nn::os::Mutex of nn::gfx::InitializeShader's) and its guard; the first lock registers its
 /// destructor (engine::addresses.pShaderCompileMutexFinalize, nn::os::FinalizeMutex's) with engine::cxa_atexit
-__attribute__((weak)) extern os::MutexType s_ShaderCompileMutex;
-__attribute__((weak)) extern u64 s_ShaderCompileMutexGuard;
+extern os::MutexType s_ShaderCompileMutex;
+extern u64 s_ShaderCompileMutexGuard;
 
 }  // namespace detail
 

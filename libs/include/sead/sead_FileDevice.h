@@ -16,7 +16,7 @@ namespace sead {
 class FileDevice;
 
 /// The file handle class's table of virtual functions (its address point is 0x10 bytes in)
-__attribute__((weak)) extern unsigned char pFileHandleVtable[];
+extern unsigned char pFileHandleVtable[];
 
 /// sead::FileHandle (0x40 bytes)
 struct FileHandle {
@@ -119,6 +119,6 @@ struct FileDeviceMgr {
 static_assert(NN_OFFSETOF(FileDeviceMgr, pDefaultDevice) == 0x18);
 
 /// The file device manager
-__attribute__((weak)) extern FileDeviceMgr* const s_pFileDeviceMgr;
+extern FileDeviceMgr* const s_pFileDeviceMgr;
 
 }  // namespace sead

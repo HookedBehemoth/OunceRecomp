@@ -45,8 +45,8 @@ guest_call	agl	31
 guest_call	engine	25
 guest_call	game	25
 guest_call	gfx	3
-guest_call	gsys	118
-guest_call	hrhost	7
+guest_call	gsys	119
+guest_call	hrhost	6
 guest_call	image	7
 guest_call	mem	1
 guest_call	nv	3
@@ -118,11 +118,4 @@ virtual_unchecked	game	25
 virtual_unchecked	gsys	25
 virtual_unchecked	sead	2
 virtual_unchecked	tera	17
-weak	agl	63
-weak	engine	236
-weak	game	24
-weak	gfx	2
-weak	gsys	84
-weak	sead	12
-weak	tera	13
 wrap	hrhost	5

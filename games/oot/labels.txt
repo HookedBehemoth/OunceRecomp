@@ -360,7 +360,7 @@
 8021dea0 engine::heap_delete  # operator delete
 8021f7c0 sead::DeleteArray  # operator delete[]
 8022b6f0 game::ProcLink::Release
-8022d9c0 hrhost::guest::GetGameDataBool  # by MurmurHash3 of the name
+8022d9c0 gsys::GetGameDataBool  # by MurmurHash3 of the name
 8022e220 game::ProcLink::TakeProc  # the linked proc or null; *arg2: hold the use lock while using it
 8022f7b0 actor_event_take  # (actor, hash) whether the event was there
 802320b0 game::CalcComponent420  # (component, rates)

@@ -26,9 +26,6 @@ GUEST_CALL() void RunUpscaleNetworkLight(gsys::UpscaleNetwork* pNetwork, void* p
 GUEST_CALL() void ConstructMemoryPool(void* pPool);
 GUEST_CALL() void BindMemoryPool(void* pPool, void* pGfxPool);
 
-// ---- the game data's flags (spine.cpp gsys::GetGameDataBool): pOut a byte, the result's lowest bit whether it was found
-GUEST_CALL() u32 GetGameDataBool(const void* pTable, u8* pOut, u32 hash);
-
 // ---- the resource system (game_resource.cpp)
 GUEST_CALL() u32 UpdateResourceMgr(void* pMgr);
 GUEST_CALL() void* NewArray(usize size, sead::Heap* pHeap, s32 alignment);

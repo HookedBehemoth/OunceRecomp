@@ -1246,7 +1246,7 @@ static_assert(NN_OFFSETOF(SceneDepthResources, pProjectionShadows) == 0x19c0);
 static_assert(NN_OFFSETOF(SceneDepthResources, pOcclusionDepth) == 0x1b70);
 
 // The engine's singletons the foliage passes read (the engine's globals; declared, defined by the integration)
-__attribute__((weak)) extern FoliageSystem* const s_pFoliageSystem;
+extern FoliageSystem* const s_pFoliageSystem;
 
 // The binds by the program's block name (cull_ubo_bind_named: the program's slot `slotHint` first; shader_program_storage_block_bind_named
 // with its debug label; cull_list_bind_named: the list's current block): gsys_FoliageBind.cpp
@@ -1506,7 +1506,7 @@ static_assert(NN_OFFSETOF(FoliageWindManager, pSource) == 0x578);
 // The environment values (the engine's singleton): entries sorted by key; an entry's object holds the value
 struct FoliageEnvValueObject {
     u8 reserved000[0x150] = {};
-    const void* pValue = nullptr;                // +0x150: what GetEnvValue reads
+    const void* pValue = nullptr;                // +0x150: a WmGlobalParam
 };
 static_assert(NN_OFFSETOF(FoliageEnvValueObject, pValue) == 0x150);
 
@@ -1531,12 +1531,11 @@ static_assert(NN_OFFSETOF(FoliageEnvValues, ppEntries) == 0x48);
 
 constexpr u32 FoliageEnvValueKey = 0x1a17bbc8u;
 
-// The engine's (not ported): the value of an environment value object, the fallback object lookup (the current key
-// and the object of a key), and the game data flag by name hash
-const f32* GetEnvValue(const void* pValue);
+// The engine's (not ported): the fallback object lookup (the current key and the object of a key), and the game data flag
+// by the hash of its name (MurmurHash3): the lowest bit whether it was found
 GUEST_CALL() u64 GetCurrentEnvValueKey();
 GUEST_CALL() const void* FindEnvValue(const u64* pKey);
-bool GetGameDataBool(const NamedFlagTable& table, bool* pOut, u32 hash);
+GUEST_CALL() u32 GetGameDataBool(const NamedFlagTable* pTable, u8* pOut, u32 hash);
 
 // The UboBindless block's data (0x180 bytes): the GPU addresses of the scene's placement blocks
 struct FoliageBindlessAddress {
@@ -1582,10 +1581,10 @@ inline u8* GetMemberData(const agl::UniformBlock& block, FoliageCtxMember member
 
 // The engine's singletons the UboCtx update reads (defined by the integration; weak defaults: empty objects)
 struct NamedFlagTable;
-__attribute__((weak)) extern const NamedFlagTable* const s_pNamedFlags;
-__attribute__((weak)) extern const FoliageLodBands s_FoliageLodBands;
-__attribute__((weak)) extern const FoliageWindManager* const s_pFoliageWindManager;
-__attribute__((weak)) extern const FoliageEnvValues* const s_pFoliageEnvValues;
+extern const NamedFlagTable* const s_pNamedFlags;
+extern const FoliageLodBands s_FoliageLodBands;
+extern const FoliageWindManager* const s_pFoliageWindManager;
+extern const FoliageEnvValues* const s_pFoliageEnvValues;
 
 enum class FoliageCullFlag : u32 {
     None = 0,

@@ -508,7 +508,6 @@ struct Drawable {
     u8 unk_a0[0x8];
     DrawerTexture textures[3];  // +0xa8: bound until a patch's own (the texture slots 6, 7 and 8)
 
-    void Precull(const PrecullArgs& a);  // the drawable's virtual pre-cull (vtable +0x38)
     GUEST_REPLACE() void DrawShape(u32 viewIndex, const DrawArgs& args);
 };
 static_assert(NN_OFFSETOF(Drawable, textures) == 0xa8);
@@ -523,7 +522,7 @@ struct PrecullArgs {
     const CascadeSystem* cascades;
 };
 
-void DrawablePrecull(Drawable* d, const PrecullArgs& a);
+void DrawablePrecull(Drawable* d, const PrecullArgs& a);   // (the drawable's virtual +0x38, the one its class has)
 void ScenePrecull(Scene* scene, const PrecullArgs& a);
 
 }  // namespace tera

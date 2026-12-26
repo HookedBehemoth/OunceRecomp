@@ -443,7 +443,7 @@ static_assert(NN_OFFSETOF(VfxManager, flags) == 0x1378);
 static_assert(NN_OFFSETOF(VfxManager, pBindFunction) == 0x1380);
 static_assert(NN_OFFSETOF(VfxManager, methodEnable) == 0x13ec);
 /// gsys's vfx manager
-__attribute__((weak)) extern VfxManager* const s_pVfxManager;
+extern VfxManager* const s_pVfxManager;
 static_assert(NN_OFFSETOF(VfxManager, waterVariation) == 0x1404);
 static_assert(NN_OFFSETOF(VfxManager, kind4Variation) == 0x1408);
 static_assert(NN_OFFSETOF(VfxManager, tailParam) == 0x1410);

@@ -14,6 +14,7 @@
 #include "nn/util/util_MathTypes.h"
 #include "sead/sead_BoundBox.h"
 #include "sead/sead_Buffer.h"
+#include "sead/sead_Heap.h"
 #include "sead/sead_ObjArray.h"
 #include "sead/sead_OffsetList.h"
 #include "sead/sead_PtrArray.h"
@@ -219,7 +220,7 @@ static_assert(NN_OFFSETOF(ResourceData, gfx_view) == 0x288);
 static_assert(NN_OFFSETOF(ResourceData, sampler) == 0x2d0);
 static_assert(NN_OFFSETOF(ResourceData, point_sampler) == 0x3c8);
 static_assert(sizeof(ResourceData) == 0x6c0);
-__attribute__((weak)) extern const u8 s_ResourceDataVirtuals[];
+extern const u8 s_ResourceDataVirtuals[];
 static_assert(NN_OFFSETOF(ResourceData, texture) == 0x08);
 static_assert(NN_OFFSETOF(ResourceData, height_texels) == 0x4c0);
 static_assert(NN_OFFSETOF(ResourceData, height_bounds) == 0x4c8);
@@ -375,7 +376,7 @@ struct Descriptor {
     static void SetDefault(Descriptor* desc);
 };
 /// The engine's descriptor, the default one unless another is set
-__attribute__((weak)) extern Descriptor s_TerrainDescriptor;
+extern Descriptor s_TerrainDescriptor;
 static_assert(NN_OFFSETOF(Descriptor, dependency_kinds) == 0x0a);
 static_assert(NN_OFFSETOF(Descriptor, dependency_slots) == 0x0d);
 static_assert(NN_OFFSETOF(Descriptor, name) == 0x40);
@@ -994,36 +995,6 @@ static_assert(NN_OFFSETOF(GroundStage, descriptor) == 0x428);
 static_assert(NN_OFFSETOF(GroundStage, extra_descriptors) == 0x430);
 static_assert(NN_OFFSETOF(GroundStage, flags) == 0x468);
 
-struct Thread {
-    static u64 GetTlsValue(u32 slot);
-    static s32 GetCurrentCoreNumber();
-    static u32 GetCoreTlsSlot();   // the slot holding the thread's core number + 1
-};
-
-struct Heap {
-    void* Alloc(u64 size, u64 align);
-
-    // From the heap, or the thread's current one when it is null
-    static void* AllocFor(Heap* heap, u64 size, u64 align);
-    static void* AlignedAlloc(u64 align, u64 size);
-};
-
-// The thread's heap state (the heap manager's TLS slot): the current heap.
-struct ThreadHeapState {
-    u8 unk_00[0x88];
-    Heap* current_heap;  // +0x88
-};
-static_assert(NN_OFFSETOF(ThreadHeapState, current_heap) == 0x88);
-
-struct HeapManager {
-    u8 unk_00[0x8];
-    Heap* root_heap;
-
-    static HeapManager* GetInstance();
-    static u32 GetTlsSlot();
-};
-static_assert(NN_OFFSETOF(HeapManager, root_heap) == 0x08);
-
 // ---- Node IDs ----
 
 void SceneNodeIds(Scene* scene);
@@ -1048,7 +1019,7 @@ static_assert(NN_OFFSETOF(NodeInitArgs, level) == 0x14);
 
 // The node of a size that holds a position, made (with the nodes above it) when the tree lacks it. The tree grows until
 // its root holds the position. Null when the node would lie above the root.
-Node* SceneGetOrCreateNode(Scene* scene, Heap* heap, const nn::util::Float2& position, f32 size);
+Node* SceneGetOrCreateNode(Scene* scene, sead::Heap* heap, const nn::util::Float2& position, f32 size);
 u32 NodeInit(Node* node, const NodeInitArgs* args);
 u32 NodeAttach(Node* parent, s32 index, Node* child);
 
@@ -1151,7 +1122,7 @@ static_assert(NN_OFFSETOF(NodeResourceSlots, resources) == 0x10);
 
 // The resources of records 0 .. n-1, by descriptor slot: the slot mask and the packed array (count(mask) + 1 entries,
 // the last null).
-void NodeResourcesSet(NodeResourceSlots* node, Heap* heap, u32 n, const DescriptorList* list, ResourceSource* source);
+void NodeResourcesSet(NodeResourceSlots* node, sead::Heap* heap, u32 n, const DescriptorList* list, ResourceSource* source);
 
 // ---- Work Heap ----
 

@@ -45,7 +45,7 @@ static_assert(NN_OFFSETOF(TargetSet, used) == 0x1260);
 static_assert(sizeof(TargetSet) == 0x1268);
 
 /// The image's (0, 0, 0, 0) and (1, 1, 1, 1): the bake passes their addresses, as the game does
-__attribute__((weak)) extern const nn::util::Float4 s_BakeZeros;
-__attribute__((weak)) extern const nn::util::Float4 s_BakeOnes;
+extern const nn::util::Float4 s_BakeZeros;
+extern const nn::util::Float4 s_BakeOnes;
 
 }  // namespace tera

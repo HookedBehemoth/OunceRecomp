@@ -21,6 +21,6 @@ void* NewSingleton(Heap* pHeap, usize objectSize, const unsigned char* pDisposer
 /// What the image has of a singleton's class besides its instance: the static disposer, the disposer's table and the
 /// class's own table (their addresses: image_symbols.h)
 #define SEAD_SINGLETON_IMAGE(name)                                                     \
-    __attribute__((weak)) extern sead::IDisposer* s_p##name##Disposer;                 \
-    __attribute__((weak)) extern const unsigned char s_##name##DisposerVirtuals[];     \
-    __attribute__((weak)) extern const unsigned char s_##name##Virtuals[]
+    extern sead::IDisposer* s_p##name##Disposer;                                       \
+    extern const unsigned char s_##name##DisposerVirtuals[];                           \
+    extern const unsigned char s_##name##Virtuals[]

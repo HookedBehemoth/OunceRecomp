@@ -45,7 +45,7 @@ static_assert(NN_OFFSETOF(MethodTreeMgr, drawRoot) == 0x1d8);
 static_assert(NN_OFFSETOF(MethodTreeMgr, pTreeMutex) == 0x248);
 
 /// The game's method tree manager class's type object (empty until its first use, which sets it to the class's table)
-__attribute__((weak)) extern RuntimeTypeInfo s_MethodTreeMgrType;
+extern RuntimeTypeInfo s_MethodTreeMgrType;
 
 /// What the framework's run takes besides the root task's creation (sead's Framework::RunArg)
 struct FrameworkRunArg {
@@ -173,7 +173,7 @@ static_assert(NN_OFFSETOF(TaskMgr, pRecords) == 0xf0);
 static_assert(NN_OFFSETOF(TaskMgr, pRootTask) == 0x100);
 
 /// How many heaps a task has (sead's HeapArray's: its policies and heaps are indexed below it)
-__attribute__((weak)) extern const s32 s_TaskHeapCount;
+extern const s32 s_TaskHeapCount;
 
 /// What a frame buffer's clear clears (sead::FrameBuffer's clear flags)
 enum class FrameBufferClear : u32 {

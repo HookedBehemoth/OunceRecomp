@@ -167,13 +167,13 @@ private:
 };
 
 // The types the procs are cast to (their guarded statics) and their tables: an actor, and its base with a model
-__attribute__((weak)) extern const void* pActorType;
-__attribute__((weak)) extern const void* const pActorTypeVtable[];
-__attribute__((weak)) extern const void* pActorBaseType;
-__attribute__((weak)) extern const void* const pActorBaseTypeVtable[];
+extern const void* pActorType;
+extern const void* const pActorTypeVtable[];
+extern const void* pActorBaseType;
+extern const void* const pActorBaseTypeVtable[];
 
 // The links' tables: their address points (a link's and the base's)
-__attribute__((weak)) extern unsigned char s_ProcLinkVtable[];
-__attribute__((weak)) extern unsigned char s_ProcLinkBaseVtable[];
+extern unsigned char s_ProcLinkVtable[];
+extern unsigned char s_ProcLinkBaseVtable[];
 
 }  // namespace game

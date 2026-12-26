@@ -102,7 +102,7 @@ struct EnvBf8 {
     void Update(agl::env::CubeProbeCopy& probe, u8* pIsLastFrame);   // f_831f6180
 };
 
-__attribute__((weak)) extern u8* const s_pIsLastOfEight;
+extern u8* const s_pIsLastOfEight;
 
 /// The listener whose job it is: the scenes' numbers
 constexpr u32 kMainSceneListener = 0;

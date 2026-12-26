@@ -408,38 +408,10 @@ pub fn build(args: &[String]) {
     let mut c = Command::new(std::env::current_exe().unwrap_or_else(|e| fail(e)));
     c.args(&a);
     logged(c, "the build", &log);
-    #[cfg(not(windows))]
-    weak_check(&layout, &static_libs, &layout.obj_dir(), &out.as_deref().map_or(layout.game_dir(), |o| o.to_path_buf()).join(&game.exe), &log);
     if out.is_none() {
         crate::current::mark(&layout, &game, sources.as_deref());
     }
     println!("built {}; the log is {}", out.as_deref().map_or(layout.game_dir(), |o| o.to_path_buf()).display(), log.display());
-}
-
-/// The weak bodies of libs' that the executable's link kept (weakcheck.rs): one that hrhost/weak_allowed.txt does not
-/// list fails the build. The link drops unused sections (--gc-sections, link.rs), so a weak body in a member it
-/// extracted that its report (in the folder `report`) does not say it dropped is one the game can run. And libs' weak references that the executable (`exe`) does not define, which are 0 at run time: one
-/// the link keeps fails, one in dropped code unless hrhost/weak_undefined_allowed.txt lists it
-#[cfg(not(windows))]
-fn weak_check(layout: &Layout, static_libs: &[String], report: &Path, exe: &Path, log: &Path) {
-    let report = (report.join(crate::link::LINK_GC), report.join(crate::link::LINK_EXTRACTED));
-    let Some(libs) = static_libs.iter().find(|l| l.ends_with("libs/libnn.a") || l.ends_with(NN_COVERAGE_TARGET)) else { return };
-    let undefined = layout.root.join("hrhost/weak_undefined_allowed.txt");
-    let r = crate::weakcheck::check(Path::new(libs), (&report.0, &report.1), &layout.root.join("hrhost/weak_allowed.txt"), "the executable", Some((exe, &undefined)));
-    let (ok, lines) = match r {
-        Ok(l) => (true, l),
-        Err(l) => (false, l),
-    };
-    let text = lines.join("\n") + "\n";
-    if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(log) {
-        let _ = f.write_all(text.as_bytes());
-    }
-    if ok {
-        print!("{text}");
-    } else {
-        eprint!("{text}");
-        fail(format!("the weak check of the executable's link failed; the log is {}", log.display()));
-    }
 }
 
 /// `key=value`

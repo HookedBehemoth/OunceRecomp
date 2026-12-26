@@ -16,7 +16,7 @@ struct SinCosSample {
 };
 static_assert(sizeof(SinCosSample) == 0x10);
 /// sead::Mathf's table, the game's
-__attribute__((weak)) extern const SinCosSample cSinCosTable[];
+extern const SinCosSample cSinCosTable[];
 
 /// The rotation by the angle indices (2^32 a turn) about x, then y, then z, from the table; no translation (sead's
 /// Matrix34 makeRIdx)

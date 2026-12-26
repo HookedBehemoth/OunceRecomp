@@ -37,7 +37,7 @@ static_assert(sizeof(GraphicsSettings) == 0x28);
 
 GraphicsSettings& GetGraphicsSettings();
 /// The engine's graphics settings (the record options)
-__attribute__((weak)) extern GraphicsSettings* s_pGraphicsSettings;
+extern GraphicsSettings* s_pGraphicsSettings;
 
 /// agl::lyr::RenderDLBuffer's sizes (agl::lyr::ListRecorder::Initialize's argument, lyr::ListRecorder's)
 struct RenderDLBufferArg {

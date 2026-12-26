@@ -247,7 +247,7 @@ static_assert(sizeof(MemoryPoolHeapMgr) == 0xb0);
 static_assert(NN_OFFSETOF(MemoryPoolHeapMgr, minPoolSize) == 0x38);
 static_assert(NN_OFFSETOF(MemoryPoolHeapMgr, flags) == 0x40);
 static_assert(NN_OFFSETOF(MemoryPoolHeapMgr, poolSerial) == 0x48);
-__attribute__((weak)) extern MemoryPoolHeapMgr* s_pMemoryPoolHeapMgr;
+extern MemoryPoolHeapMgr* s_pMemoryPoolHeapMgr;
 
 /// A heap pool's flags
 enum class MemoryPoolHeapFlag : u32 {

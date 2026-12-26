@@ -382,7 +382,7 @@ static_assert(NN_OFFSETOF(ModelInstanceSet, bounds) == 0x74);
 static_assert(NN_OFFSETOF(ModelInstanceSet, sphere) == 0x8c);
 
 /// The occlusion queries' pool, which the cull's query blocks come from
-__attribute__((weak)) extern QueryPool* s_pQueryPool;
+extern QueryPool* s_pQueryPool;
 
 // ---- Cascades & readback ----------------------------------------------------
 

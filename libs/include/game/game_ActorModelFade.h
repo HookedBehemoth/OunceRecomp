@@ -345,7 +345,7 @@ struct ActorFadeGameState {
 };
 static_assert(NN_OFFSETOF(ActorFadeGameState, flags) == 0x250);
 
-__attribute__((weak)) extern const ActorFadeGameState* const s_pActorFadeGameState;
+extern const ActorFadeGameState* const s_pActorFadeGameState;
 
 /// The fade's step of the frame: the target mode moves the fade toward the parameter's target, the visibility mode
 /// toward the blocks' coverage (and writes the blocks' transforms every eighth frame while it fades), the delegated

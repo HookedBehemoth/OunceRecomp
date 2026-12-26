@@ -23,6 +23,6 @@ static_assert(NN_OFFSETOF(SystemPrograms, programs) == 0x8);
 static_assert(NN_OFFSETOF(SystemPrograms, programPlaces) == 0x18);
 static_assert(NN_OFFSETOF(SystemPrograms, archives) == 0x868);
 static_assert(sizeof(SystemPrograms) == 0xc20);
-__attribute__((weak)) extern SystemPrograms* s_pSystemPrograms;
+extern SystemPrograms* s_pSystemPrograms;
 
 }  // namespace agl

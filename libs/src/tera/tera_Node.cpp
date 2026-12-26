@@ -38,13 +38,6 @@ constexpr u32 kBucketCount = 40;
 constexpr u64 kItemSlotBytes = 0x48;
 constexpr u32 kPageRecords = 0x80;
 
-Heap* ThreadOrOverride(HeapManager* mgr, Heap* overrideHeap) {
-    if (overrideHeap != nullptr) return overrideHeap;
-    const ThreadHeapState* state = reinterpret_cast<const ThreadHeapState*>(Thread::GetTlsValue(HeapManager::GetTlsSlot()));
-    if (state == nullptr) return mgr->root_heap;
-    return state->current_heap;
-}
-
 /// Memory for a list's items, then their pointer table
 void ListCreate(WorkList* list, s32 capacity) {
     if (capacity < 1) return;
@@ -316,14 +309,7 @@ Descriptor* DescriptorGetOrAdd(DescriptorList* list, u8 kind) {
     return e;
 }
 
-void* Heap::AllocFor(Heap* heap, u64 size, u64 align) {
-    HeapManager* mgr = HeapManager::GetInstance();
-    if (mgr == nullptr) return AlignedAlloc(align, size);
-    Heap* h = ThreadOrOverride(mgr, heap);
-    return h == nullptr ? nullptr : h->Alloc(size, align);
-}
-
-void NodeResourcesSet(NodeResourceSlots* node, Heap* heap, u32 n, const DescriptorList* list, ResourceSource* source) {
+void NodeResourcesSet(NodeResourceSlots* node, sead::Heap* heap, u32 n, const DescriptorList* list, ResourceSource* source) {
     const void* bySlot[32] = {};
     for (u32 i = 0; i != n; i++) {
         const void* r = source->GetResource(static_cast<s32>(i));
@@ -341,7 +327,7 @@ void NodeResourcesSet(NodeResourceSlots* node, Heap* heap, u32 n, const Descript
     }
     const u32 present = static_cast<u32>(std::popcount(node->resource_mask));
     const u32 bytes = present * 8u + 8u;
-    node->resources = static_cast<const void**>(Heap::AllocFor(heap, bytes, 8));
+    node->resources = static_cast<const void**>(agl::detail::AllocHeapMemory(heap, bytes, 8));
     u32 bits = node->resource_mask;
     u32 k = 0;
     for (u32 s = 0; bits != 0; s++, bits >>= 1) {
@@ -414,7 +400,6 @@ void Node::AscendUvToParent(f32& u, f32& v, f32& scale) const {
 
 namespace {
 thread_local Descriptor* t_defaultDescriptor = nullptr;
-HeapManager g_defaultHeapManager{};
 }  // namespace
 
 Descriptor* Descriptor::Default() {
@@ -425,28 +410,6 @@ Descriptor* Descriptor::Default() {
 
 void Descriptor::SetDefault(Descriptor* desc) {
     t_defaultDescriptor = desc;
-}
-
-__attribute__((weak)) u64 Thread::GetTlsValue(u32) {   // DEVIATION(tera-weak-defaults)
-    return 0;
-}
-
-__attribute__((weak)) void* Heap::Alloc(u64 size, u64 align) {   // DEVIATION(tera-weak-defaults)
-    return AlignedAlloc(align, size);
-}
-
-__attribute__((weak)) void* Heap::AlignedAlloc(u64 align, u64 size) {   // DEVIATION(tera-weak-defaults)
-    const u64 a = align > 16u ? align : 16u;
-    const u64 s = nn::util::AlignUp(size, a);
-    return std::aligned_alloc(a, s);
-}
-
-__attribute__((weak)) HeapManager* HeapManager::GetInstance() {   // DEVIATION(tera-weak-defaults)
-    return &g_defaultHeapManager;
-}
-
-__attribute__((weak)) u32 HeapManager::GetTlsSlot() {   // DEVIATION(tera-weak-defaults)
-    return 0;
 }
 
 }  // namespace tera

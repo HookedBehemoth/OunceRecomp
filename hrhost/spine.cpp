@@ -84,19 +84,3 @@ void hrhost::SetVfxModuleFactory(nn::vfx::RuntimeManager& manager, nn::vfx::Modu
 uint32_t hr_host_spine_vfx_handle_is_alive(const void* handle) {
     return static_cast<const nn::vfx::EmitterSetHandle*>(handle)->IsAlive() ? 1u : 0u;
 }
-
-// ---- What the foliage's code asks of the game (here, not in a file of its own: an object of the archive no entry
-// pulls in would leave libs' weak versions linked)
-namespace gsys {
-
-bool GetGameDataBool(const NamedFlagTable& table, bool* pOut, u32 hash) {
-    u8 out = *pOut ? 1 : 0;
-    const bool found = (hrhost::guest::GetGameDataBool(&table, &out, hash) & 1) != 0;
-    *pOut = out != 0;
-    return found;
-}
-const f32* GetEnvValue(const void* pValue) {
-    return &static_cast<const WmGlobalParam*>(pValue)->IndoorWindMultiplier();
-}
-
-}  // namespace gsys

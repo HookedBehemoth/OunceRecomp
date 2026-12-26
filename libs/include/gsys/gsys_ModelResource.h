@@ -98,7 +98,7 @@ static_assert(NN_OFFSETOF(PictureSettings, resources) == 0x18);
 static_assert(NN_OFFSETOF(PictureSettings, mutex) == 0x50);
 static_assert(NN_OFFSETOF(PictureSettings, antiAliasing) == 0xb0);
 /// The engine's
-__attribute__((weak)) extern PictureSettings* s_pPictureSettings;
+extern PictureSettings* s_pPictureSettings;
 
 /// What the resource's end tells the observer at +0x98
 struct ModelResourceEndArg {

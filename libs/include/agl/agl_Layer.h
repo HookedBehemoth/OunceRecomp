@@ -212,9 +212,9 @@ static_assert(NN_OFFSETOF(LayerProfiler, shades) == 0x78);
 static_assert(NN_OFFSETOF(LayerProfiler, state) == 0x80);
 static_assert(NN_OFFSETOF(LayerProfiler, flags) == 0x90);
 /// The engine's (gsys's system task sets it up)
-__attribute__((weak)) extern LayerProfiler* s_pLayerProfiler;
+extern LayerProfiler* s_pLayerProfiler;
 /// The sections' colours, two shades each
-__attribute__((weak)) extern const f32 s_ProfilerColors[][2][4];
+extern const f32 s_ProfilerColors[][2][4];
 
 /// A display's flags (LayerDisplay::flags)
 enum class LayerDisplayFlag : u32 {
@@ -480,9 +480,9 @@ static_assert(NN_OFFSETOF(LayerRenderer, frame) == 0x501);
 struct LayerSystem {
     const void* pVirtuals = nullptr;   // +0x00: the image's
 };
-__attribute__((weak)) extern LayerSystem* s_pLayerSystem;
+extern LayerSystem* s_pLayerSystem;
 /// The engine's (the system task makes it; the cameras' layers are bound into it)
-__attribute__((weak)) extern LayerRenderer* s_pLayerRenderer;
+extern LayerRenderer* s_pLayerRenderer;
 /// It made on the heap (null: the thread's) when there is none (agl_layer_renderer_create)
 LayerRenderer* CreateLayerRenderer(sead::Heap* pHeap);
 static_assert(NN_OFFSETOF(LayerDisplay, pEndItem) == 0x860);

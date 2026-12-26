@@ -503,7 +503,7 @@ struct StreamMoveOrder {
 };
 static_assert(sizeof(StreamMoveOrder) == 0x20);
 /// Its table (vt_tera_move_comparator): by the allocations' owners
-__attribute__((weak)) extern const u8 s_MoveOrderVirtuals[];
+extern const u8 s_MoveOrderVirtuals[];
 
 struct StreamPost {
     StreamResult result;
@@ -921,7 +921,7 @@ struct System {
 };
 
 /// The graphics system (the engine's)
-__attribute__((weak)) extern System* const s_pSystem;
+extern System* const s_pSystem;
 static_assert(NN_OFFSETOF(System, temp_heap) == 0x20);
 static_assert(NN_OFFSETOF(System, cache_root) == 0x4d0);
 static_assert(NN_OFFSETOF(System, graphics) == 0x68);

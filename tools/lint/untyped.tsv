@@ -78,7 +78,7 @@ libs/include/gsys/gsys_EnvUniformBlock.h	2	0	0
 libs/include/gsys/gsys_EnvValues.h	4	1	0
 libs/include/gsys/gsys_Fluid.h	7	0	0
 libs/include/gsys/gsys_FogRecord.h	5	0	0
-libs/include/gsys/gsys_Foliage.h	67	3	4
+libs/include/gsys/gsys_Foliage.h	67	2	4
 libs/include/gsys/gsys_FoliageRes.h	1	0	1
 libs/include/gsys/gsys_FrameRecording.h	0	0	1
 libs/include/gsys/gsys_FrameTimer.h	4	0	1
@@ -219,7 +219,7 @@ libs/include/tera/tera_DrawTargets.h	3	0	0
 libs/include/tera/tera_GridMesh.h	8	0	0
 libs/include/tera/tera_GroundDraw.h	40	0	1
 libs/include/tera/tera_Height.h	38	0	0
-libs/include/tera/tera_Node.h	73	11	13
+libs/include/tera/tera_Node.h	71	11	13
 libs/include/tera/tera_Polish.h	2	2	0
 libs/include/tera/tera_SceneFile.h	24	0	0
 libs/include/tera/tera_SceneList.h	7	0	0
@@ -354,7 +354,7 @@ libs/src/gsys/gsys_Fluid.cpp	12	0	0
 libs/src/gsys/gsys_FluidFog.cpp	1	1	23
 libs/src/gsys/gsys_FluidSim.cpp	5	3	1
 libs/src/gsys/gsys_FogPrepass.cpp	3	0	6
-libs/src/gsys/gsys_Foliage.cpp	67	1	0
+libs/src/gsys/gsys_Foliage.cpp	67	0	0
 libs/src/gsys/gsys_FoliageDispatch.cpp	0	0	2
 libs/src/gsys/gsys_FoliageDraws.cpp	1	0	0
 libs/src/gsys/gsys_FoliageGatherList.cpp	32	0	0

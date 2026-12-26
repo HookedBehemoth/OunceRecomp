@@ -6,13 +6,11 @@ interface is commented in `hrhost/hr_host.h`; the game's side is `games/oot/patc
 
 - **Linked into the game:** a game with `spine = true` in its `game.toml` gets it, and runs only with it. `ounce build`
   links the archives into the executable (`ounce/builder/src/commands.rs`).
-- **The weak check** (`ounce/builder/src/weakcheck.rs`) runs after the link. It fails the build on a weak body of libs' that
-  `hrhost/weak_allowed.txt` does not list, and on a weak reference of libs' (`__attribute__((weak)) extern`) that nothing
-  in the link defines, which would be 0 at run time (`weak_undefined_allowed.txt` lists those in code the link drops).
-  Define such a name with the image header's `IMAGE_ALIAS`.
+- **No weak symbols** in libs or hrhost (`ounce lint`): a function or a global that nothing defines is a link error where the
+  linked code uses it. Name a global with the image header's `IMAGE_ALIAS`; a test defines its own.
 - **No shared module:** hrhost/ calls the game patches' functions, the runtime's and the image's names
   (`image_symbols.h`) directly, as the one executable they are linked into.
 - **What libs asks of the game,** `hrhost/spine_system.cpp` answers. A function without a body is a link error.
 
 Open: Windows. The builder turns `spine` off there. What is missing: the Meson build of libs and hrhost with clang for MSVC
-(static libraries the executable links), and the weak check on its link map.
+(static libraries the executable links).

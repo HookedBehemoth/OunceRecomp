@@ -40,12 +40,12 @@ SEAD_SINGLETON_IMAGE(ScratchHeap);
 SEAD_SINGLETON_IMAGE(SystemPrograms);
 
 // GPU memory blocks' tables, a class for each use
-__attribute__((weak)) extern const unsigned char s_RecordMemoryVirtuals[];
-__attribute__((weak)) extern const unsigned char s_ShapeVertexMemoryVirtuals[];
-__attribute__((weak)) extern const unsigned char s_VertexMemoryVirtuals[];
-__attribute__((weak)) extern const unsigned char s_IndexMemoryVirtuals[];
-__attribute__((weak)) extern const unsigned char s_ImmediateListVirtuals[];
-__attribute__((weak)) extern const unsigned char s_RenderManagerDelegateVirtuals[];
+extern const unsigned char s_RecordMemoryVirtuals[];
+extern const unsigned char s_ShapeVertexMemoryVirtuals[];
+extern const unsigned char s_VertexMemoryVirtuals[];
+extern const unsigned char s_IndexMemoryVirtuals[];
+extern const unsigned char s_ImmediateListVirtuals[];
+extern const unsigned char s_RenderManagerDelegateVirtuals[];
 
 namespace {
 
@@ -332,8 +332,8 @@ SEAD_SINGLETON_IMAGE(PrimitiveVertex);
 SEAD_SINGLETON_IMAGE(HostPc);
 SEAD_SINGLETON_IMAGE(QueryPool);
 // (a class without a table of its own)
-__attribute__((weak)) extern sead::IDisposer* s_pDebugResourceDisposer;
-__attribute__((weak)) extern const unsigned char s_DebugResourceDisposerVirtuals[];
+extern sead::IDisposer* s_pDebugResourceDisposer;
+extern const unsigned char s_DebugResourceDisposerVirtuals[];
 
 MemoryPoolHeapMgr* CreateMemoryPoolHeapMgr(sead::Heap* pHeap) {
     if (s_pMemoryPoolHeapMgr != nullptr) return s_pMemoryPoolHeapMgr;

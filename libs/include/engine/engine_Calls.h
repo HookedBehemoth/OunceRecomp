@@ -27,235 +27,235 @@ struct MethodTreeNode;
 namespace engine {
 
 /// The game's random number generator (sead_random_global_create makes it)
-__attribute__((weak)) extern sead::Random* const s_pRandom;
+extern sead::Random* const s_pRandom;
 
-__attribute__((weak)) extern const void* pBakeLightParamType;
-__attribute__((weak)) extern const void* pCubeQueryType;
-__attribute__((weak)) extern const void* const pCubeQueryTypeVtable[];
-__attribute__((weak)) extern const void* pTeraDrawerUnitType;
-__attribute__((weak)) extern const void* pModelUnitType;
-__attribute__((weak)) extern const void* const pModelUnitTypeVtable[];
-__attribute__((weak)) extern const void* pModelUnitBaseType;
-__attribute__((weak)) extern const void* const pModelUnitBaseTypeVtable[];
-__attribute__((weak)) extern const void* pBakeLightResourceType;
-__attribute__((weak)) extern const void* const pBakeLightResourceTypeVtable[];
-__attribute__((weak)) extern const void* pViewBlockOwnerType;
-__attribute__((weak)) extern const void* const pViewBlockOwnerTypeVtable[];
-__attribute__((weak)) extern const void* const pTeraDrawerUnitTypeVtable[];
-__attribute__((weak)) extern const void* pRenderBufferType;
-__attribute__((weak)) extern const void* const pParamTypeVtable[];
-__attribute__((weak)) extern unsigned char pHolderVtable[];
-__attribute__((weak)) extern unsigned char pHolderBaseVtable[];
-__attribute__((weak)) extern unsigned char pGraphicsDeviceVtable[];     // sead's graphics device (agl::GraphicsDevice)
-__attribute__((weak)) extern unsigned char pGraphicsDelegateVtable[];   // its delegate's class
-__attribute__((weak)) extern unsigned char pWindowFrameBufferVtable[];  // sead's frame buffer of the window (agl::WindowFrameBuffer)       // the delegate's method (code that returns)
-__attribute__((weak)) extern GuestCode pNvnProcSlots[];             // the game's NVN proc slots (pfn_nvn*, 735)
+extern const void* pBakeLightParamType;
+extern const void* pCubeQueryType;
+extern const void* const pCubeQueryTypeVtable[];
+extern const void* pTeraDrawerUnitType;
+extern const void* pModelUnitType;
+extern const void* const pModelUnitTypeVtable[];
+extern const void* pModelUnitBaseType;
+extern const void* const pModelUnitBaseTypeVtable[];
+extern const void* pBakeLightResourceType;
+extern const void* const pBakeLightResourceTypeVtable[];
+extern const void* pViewBlockOwnerType;
+extern const void* const pViewBlockOwnerTypeVtable[];
+extern const void* const pTeraDrawerUnitTypeVtable[];
+extern const void* pRenderBufferType;
+extern const void* const pParamTypeVtable[];
+extern unsigned char pHolderVtable[];
+extern unsigned char pHolderBaseVtable[];
+extern unsigned char pGraphicsDeviceVtable[];     // sead's graphics device (agl::GraphicsDevice)
+extern unsigned char pGraphicsDelegateVtable[];   // its delegate's class
+extern unsigned char pWindowFrameBufferVtable[];  // sead's frame buffer of the window (agl::WindowFrameBuffer)       // the delegate's method (code that returns)
+extern GuestCode pNvnProcSlots[];             // the game's NVN proc slots (pfn_nvn*, 735)
 // (agl::DisplayFrame::InitializeGraphicsSystem's: the presentation thread's delegate's class)
-__attribute__((weak)) extern unsigned char pPresentDelegateVtable[];
-__attribute__((weak)) extern unsigned char pDriverQueuesVtable[];     // agl::driver's queues'
-__attribute__((weak)) extern unsigned char pCopyListVtable[];         // agl::lyr::CopyList's (the render manager's copy list)
-__attribute__((weak)) extern unsigned char pOwnControlListVtable[];   // agl::lyr::OwnControlList's
-__attribute__((weak)) extern unsigned char pLayerListVtable[];        // agl::lyr::LayerList's (the list recorder's lists)
-__attribute__((weak)) extern const char pUntitledName[];              // "untitled": its name
-__attribute__((weak)) extern unsigned char pViewportVtable[];
-__attribute__((weak)) extern const void* const pRenderBufferVtable[];
-__attribute__((weak)) extern unsigned char pColorTargetVtable[];
-__attribute__((weak)) extern const f32 pClearColor[];
-__attribute__((weak)) extern const void* const pRenderBufferTypeVtable[];
-__attribute__((weak)) extern const void* pVfxPointLightType;     // the effects' lights' runtime types (f_82bea690)
-__attribute__((weak)) extern const void* pVfxNaviLightType;
-__attribute__((weak)) extern const void* pVfxSpotLightType;     // LightType 3
-__attribute__((weak)) extern const void* pVfxLineLightType;     // LightType 1
-__attribute__((weak)) extern const void* pVfxLightVolumeType;   // LightType 7
-__attribute__((weak)) extern const void* const pVfxLightTypeVtable[];
-__attribute__((weak)) extern const void* pWindowOwnerType;
-__attribute__((weak)) extern const void* const pWindowOwnerTypeVtable[];
-__attribute__((weak)) extern const f32 pUnitScale[];      // 1, 1
-__attribute__((weak)) extern const f32 pZeroPosition[];   // 0, 0
-__attribute__((weak)) extern const f32 pSkyTableFill[];
-__attribute__((weak)) extern const s8 pCurlNoiseTable[];   // 32 x 32 x 32 cells of 3 (CurlNoise)
-__attribute__((weak)) extern const f32 pDivide32Vertices[];   // the tables of 2, 3, 4, 6, 8, 12, 20, 32 xyz (EmitterDivide32)
-__attribute__((weak)) extern const f32 pDivide64Vertices[];   // the tables of 2..64 xyz (EmitterDivide64)
-__attribute__((weak)) extern const char pEmptyString[];
+extern unsigned char pPresentDelegateVtable[];
+extern unsigned char pDriverQueuesVtable[];     // agl::driver's queues'
+extern unsigned char pCopyListVtable[];         // agl::lyr::CopyList's (the render manager's copy list)
+extern unsigned char pOwnControlListVtable[];   // agl::lyr::OwnControlList's
+extern unsigned char pLayerListVtable[];        // agl::lyr::LayerList's (the list recorder's lists)
+extern const char pUntitledName[];              // "untitled": its name
+extern unsigned char pViewportVtable[];
+extern const void* const pRenderBufferVtable[];
+extern unsigned char pColorTargetVtable[];
+extern const f32 pClearColor[];
+extern const void* const pRenderBufferTypeVtable[];
+extern const void* pVfxPointLightType;     // the effects' lights' runtime types (f_82bea690)
+extern const void* pVfxNaviLightType;
+extern const void* pVfxSpotLightType;     // LightType 3
+extern const void* pVfxLineLightType;     // LightType 1
+extern const void* pVfxLightVolumeType;   // LightType 7
+extern const void* const pVfxLightTypeVtable[];
+extern const void* pWindowOwnerType;
+extern const void* const pWindowOwnerTypeVtable[];
+extern const f32 pUnitScale[];      // 1, 1
+extern const f32 pZeroPosition[];   // 0, 0
+extern const f32 pSkyTableFill[];
+extern const s8 pCurlNoiseTable[];   // 32 x 32 x 32 cells of 3 (CurlNoise)
+extern const f32 pDivide32Vertices[];   // the tables of 2, 3, 4, 6, 8, 12, 20, 32 xyz (EmitterDivide32)
+extern const f32 pDivide64Vertices[];   // the tables of 2..64 xyz (EmitterDivide64)
+extern const char pEmptyString[];
 // the resource jobs' names, the game's own strings (a job's +0x80 holds the pointer)
-__attribute__((weak)) extern const char pUnloadJobName[];            // "Unload"
-__attribute__((weak)) extern const char pUnloadForSyncJobName[];     // "Unload(ForSync)"
-__attribute__((weak)) extern const char pLoadForSyncJobName[];       // "Load(ForSync)"
-__attribute__((weak)) extern const char pClearCacheJobName[];        // "ClearCache"
-__attribute__((weak)) extern const char pClearCachesJobName[];       // "ClearCaches"
-__attribute__((weak)) extern unsigned char pDefaultCamera[];
-__attribute__((weak)) extern unsigned char pDefaultProjection[];
-__attribute__((weak)) extern const char pConstantsBlockName[];
-__attribute__((weak)) extern unsigned char pColorTargetVirtuals[];
-__attribute__((weak)) extern unsigned char pDepthTargetVirtuals[];
-__attribute__((weak)) extern unsigned char pCylinderQueryVtable[];
-__attribute__((weak)) extern unsigned char pBoxQueryVtable[];
-__attribute__((weak)) extern unsigned char pSphereQueryVtable[];
-__attribute__((weak)) extern unsigned char pRayQueryVtable[];          // the physics world's ray query (EmissionSettings)
-__attribute__((weak)) extern unsigned char pCollisionFilterVtable[];   // its filter info
-__attribute__((weak)) extern void* const pPhysicsSystem;               // +0xc0 the world (its +0x108: the body pool)
-__attribute__((weak)) extern unsigned char pSetupAllocContextVtable[];  // gsys::SetupAllocContext's
-__attribute__((weak)) extern unsigned char pUpRayQueryBaseVtable[];    // DisableIndoors' up-ray query (EmissionSettings)
-__attribute__((weak)) extern unsigned char pUpRayQueryVtable[];
-__attribute__((weak)) extern unsigned char pUpRayQueryPartVtable[];
-__attribute__((weak)) extern const unsigned char pUpRayQueryDefaults[];   // its +0x28, 0x24 bytes
-__attribute__((weak)) extern void* const pNamedProcs;                  // the procs by name: +0x50 their list
-__attribute__((weak)) extern unsigned char* const pXLinkSlotBases[];   // the XLink slots by table: where they start
-__attribute__((weak)) extern const u64 pXLinkSlotStrides[];            // and their size
-__attribute__((weak)) extern unsigned char pDeviceDepthScale[];
-__attribute__((weak)) extern unsigned char pDeviceDepthOffset[];
-__attribute__((weak)) extern const void* pLayer3DType;
-__attribute__((weak)) extern const void* const pLayer3DTypeVtable[];
-__attribute__((weak)) extern const void* pPerspectiveType;
-__attribute__((weak)) extern const void* const pPerspectiveTypeVtable[];
+extern const char pUnloadJobName[];            // "Unload"
+extern const char pUnloadForSyncJobName[];     // "Unload(ForSync)"
+extern const char pLoadForSyncJobName[];       // "Load(ForSync)"
+extern const char pClearCacheJobName[];        // "ClearCache"
+extern const char pClearCachesJobName[];       // "ClearCaches"
+extern unsigned char pDefaultCamera[];
+extern unsigned char pDefaultProjection[];
+extern const char pConstantsBlockName[];
+extern unsigned char pColorTargetVirtuals[];
+extern unsigned char pDepthTargetVirtuals[];
+extern unsigned char pCylinderQueryVtable[];
+extern unsigned char pBoxQueryVtable[];
+extern unsigned char pSphereQueryVtable[];
+extern unsigned char pRayQueryVtable[];          // the physics world's ray query (EmissionSettings)
+extern unsigned char pCollisionFilterVtable[];   // its filter info
+extern void* const pPhysicsSystem;               // +0xc0 the world (its +0x108: the body pool)
+extern unsigned char pSetupAllocContextVtable[];  // gsys::SetupAllocContext's
+extern unsigned char pUpRayQueryBaseVtable[];    // DisableIndoors' up-ray query (EmissionSettings)
+extern unsigned char pUpRayQueryVtable[];
+extern unsigned char pUpRayQueryPartVtable[];
+extern const unsigned char pUpRayQueryDefaults[];   // its +0x28, 0x24 bytes
+extern void* const pNamedProcs;                  // the procs by name: +0x50 their list
+extern unsigned char* const pXLinkSlotBases[];   // the XLink slots by table: where they start
+extern const u64 pXLinkSlotStrides[];            // and their size
+extern unsigned char pDeviceDepthScale[];
+extern unsigned char pDeviceDepthOffset[];
+extern const void* pLayer3DType;
+extern const void* const pLayer3DTypeVtable[];
+extern const void* pPerspectiveType;
+extern const void* const pPerspectiveTypeVtable[];
 /// The type static of the actor appearance component's parameter object (its class not known; the vtable is the one above)
-__attribute__((weak)) extern const void* pActorModelResourceType;
-__attribute__((weak)) extern const void* const pActorModelResourceTypeVtable[];
-__attribute__((weak)) extern const void* pRenderSizeType;
-__attribute__((weak)) extern const void* pBaseResolutionType;
-__attribute__((weak)) extern const void* pResolutionModesType;
-__attribute__((weak)) extern const void* pResolutionSetType;
-__attribute__((weak)) extern const void* pResolutionLevelType;
-__attribute__((weak)) extern const f32 pFirstLevelBorder[];
-__attribute__((weak)) extern const u8* const pCameraNameOwner;
-__attribute__((weak)) extern unsigned char pLightSelectCopy[];
-__attribute__((weak)) extern unsigned char pLightUpdateView[];
-__attribute__((weak)) extern unsigned char pLightGather[];
-__attribute__((weak)) extern unsigned char pEmptyViewProjection[];
-__attribute__((weak)) extern unsigned char pEmptyShapeDraw[];
-__attribute__((weak)) extern unsigned char pEmptyViewObserver[];
-__attribute__((weak)) extern unsigned char pEmptyReflectionModels[];
-__attribute__((weak)) extern unsigned char pEmptyDepthListener[];
-__attribute__((weak)) extern unsigned char pEmptySmaaOutput[];
-__attribute__((weak)) extern unsigned char pMemberCallbackVirtuals[];
-__attribute__((weak)) extern gsys::GpuTimes* pGpuTimes;
-__attribute__((weak)) extern unsigned char pPerfItemDelegateVtable[];     // the "Perf" layer item's delegate's (slot 0 agl::lyr::LayerItemCall::InvokeGpuTimesItem)
-__attribute__((weak)) extern unsigned char pLayerItemVtable[];            // agl::lyr::LayerItem's
-__attribute__((weak)) extern unsigned char pLayerRendererArgVtable[];     // agl::lyr::LayerRenderer::InitArg's
+extern const void* pActorModelResourceType;
+extern const void* const pActorModelResourceTypeVtable[];
+extern const void* pRenderSizeType;
+extern const void* pBaseResolutionType;
+extern const void* pResolutionModesType;
+extern const void* pResolutionSetType;
+extern const void* pResolutionLevelType;
+extern const f32 pFirstLevelBorder[];
+extern const u8* const pCameraNameOwner;
+extern unsigned char pLightSelectCopy[];
+extern unsigned char pLightUpdateView[];
+extern unsigned char pLightGather[];
+extern unsigned char pEmptyViewProjection[];
+extern unsigned char pEmptyShapeDraw[];
+extern unsigned char pEmptyViewObserver[];
+extern unsigned char pEmptyReflectionModels[];
+extern unsigned char pEmptyDepthListener[];
+extern unsigned char pEmptySmaaOutput[];
+extern unsigned char pMemberCallbackVirtuals[];
+extern gsys::GpuTimes* pGpuTimes;
+extern unsigned char pPerfItemDelegateVtable[];     // the "Perf" layer item's delegate's (slot 0 agl::lyr::LayerItemCall::InvokeGpuTimesItem)
+extern unsigned char pLayerItemVtable[];            // agl::lyr::LayerItem's
+extern unsigned char pLayerRendererArgVtable[];     // agl::lyr::LayerRenderer::InitArg's
 /// sead::ControllerMgr's instance (+0x178 the controllers' count, +0x180 the controllers)
-__attribute__((weak)) extern unsigned char* const pControllerMgr;
-__attribute__((weak)) extern unsigned char pMovieRendererVtable[];   // the plain movie renderer's, from its first function
-__attribute__((weak)) extern unsigned char pGpuMemBlockVtable[];     // agl's GPU memory block's
-__attribute__((weak)) extern const unsigned char pGpuMemBlockVirtuals[];   // agl's GPU memory block's, its address point (vt_gpu_mem_block)
-__attribute__((weak)) extern const unsigned char pUniformBlockVirtuals[];   // agl::UniformBlock's, its address point
-__attribute__((weak)) extern const unsigned char pFrustumVirtuals[];        // sead::Frustum's, its address point
-__attribute__((weak)) extern const unsigned char pEnvWriteDummyVirtuals[];  // the empty delegate an environment block starts with
-__attribute__((weak)) extern const unsigned char pVertexBufferVirtuals[];   // agl::VertexBuffer's
-__attribute__((weak)) extern const unsigned char pIndexStreamVirtuals[];    // agl::IndexStream's
-__attribute__((weak)) extern const unsigned char pVertexArrayVirtuals[];    // agl::VertexArray's
-__attribute__((weak)) extern const unsigned char pOcclusionQueryVirtuals[]; // agl's occlusion query's (the base class's)
-__attribute__((weak)) extern const unsigned char pOcclusionQueryMemoryVirtuals[];   // its reports' GPU memory block's
-__attribute__((weak)) extern const char pOcclusionQueryName[];              // "agl::cull::OcclusionQuery"
-__attribute__((weak)) extern const unsigned char pGpuTimestampSetVirtuals[];      // agl::perf's report set's (0xc0 bytes)
-__attribute__((weak)) extern const unsigned char pGpuTimestampMemoryVirtuals[];   // its GPU memory block's (+0x50)
-__attribute__((weak)) extern const unsigned char pGPUMemBlockVirtuals[];   // agl::GPUMemBlockBase's (its destructor's)
-__attribute__((weak)) extern const unsigned char pPoolHeapVirtuals[];        // vt_gpu_pool_heap: a heap pool of one block
-__attribute__((weak)) extern const unsigned char pPoolHeapFixedVirtuals[];   // vt_gpu_pool_heap_fixed: bumped blocks
-__attribute__((weak)) extern const unsigned char pPoolHeapRangedVirtuals[];  // vt_gpu_pool_heap_ranged: a range heap's blocks
-__attribute__((weak)) extern const unsigned char pPoolHeapGroupVirtuals[];   // a heap's group of heap pools
-__attribute__((weak)) extern const char pPoolRangeHeapName[];                // "gpu": a ranged heap pool's range heap's name
-__attribute__((weak)) extern const char pUnknownName[];                      // "Unknown": a pool's name where none is given
-__attribute__((weak)) extern const char pTextureJpgInitializerName[];        // "agl::utl::TextureDataInitializerJPG"
-__attribute__((weak)) extern const unsigned char pHeapMemoryResourceVirtuals[];   // a sead heap's nn::MemoryResource adapter's
-__attribute__((weak)) extern const unsigned char pModelShaderSetVirtuals[];
-__attribute__((weak)) extern const unsigned char pModelResourceVirtuals[];         // gsys::ModelResource's, its address point
-__attribute__((weak)) extern const unsigned char pModelResourceSecondVirtuals[];   // its second base's in it
-__attribute__((weak)) extern const unsigned char pModelResourceSecondBaseVirtuals[];   // the second base's own
-__attribute__((weak)) extern const unsigned char pModelResourceMemberVirtuals[];   // its members' at +0x280, +0x288
-__attribute__((weak)) extern const unsigned char pModelResourceBufferVirtuals[];   // its members' at +0xa0, +0xc0, at their end   // gsys::ModelShaderSet's, its address point
-__attribute__((weak)) extern const char pDynamicUniformBlockName[];         // "agl::detail::DynamicUniformBlock"
-__attribute__((weak)) extern const unsigned char pStorageBlockVirtuals[];   // agl::ShaderStorageBlock's, its address point
-__attribute__((weak)) extern const unsigned char pStorageBlockListVirtuals[];   // a ring of storage blocks', its address point
-__attribute__((weak)) extern const s32 pMeshPlacementRecordCounts[];        // the foliage mesh placements' records (3)
-__attribute__((weak)) extern const char pTeraSceneHeapName[];               // "tera::Scene"
-__attribute__((weak)) extern unsigned char pDebugMemberShapeDraw[];
-__attribute__((weak)) extern unsigned char pMemberShapeDraw[];
-__attribute__((weak)) extern unsigned char pCubeFilterVirtuals[];
-__attribute__((weak)) extern unsigned char pCaptureAllocatorVirtuals[];
-__attribute__((weak)) extern unsigned char pCaptureFormatsVirtuals[];
-__attribute__((weak)) extern const u32 pNvnFormats[];
-__attribute__((weak)) extern const u32 pGfxAddressModes[];         // nn::gfx's TextureAddressMode to NVN's wrap mode
-__attribute__((weak)) extern const u32 pGfxComparisonFunctions[];  // nn::gfx's ComparisonFunction to NVN's compare function
-__attribute__((weak)) extern const u32 pGfxReductionFilters[];     // a sampler's filter mode bits 8-9 to NVN's reduction filter
-__attribute__((weak)) extern const f32 pGfxBorderColors[];         // nn::gfx's TextureBorderColorType to RGBA, 4 floats each
+extern unsigned char* const pControllerMgr;
+extern unsigned char pMovieRendererVtable[];   // the plain movie renderer's, from its first function
+extern unsigned char pGpuMemBlockVtable[];     // agl's GPU memory block's
+extern const unsigned char pGpuMemBlockVirtuals[];   // agl's GPU memory block's, its address point (vt_gpu_mem_block)
+extern const unsigned char pUniformBlockVirtuals[];   // agl::UniformBlock's, its address point
+extern const unsigned char pFrustumVirtuals[];        // sead::Frustum's, its address point
+extern const unsigned char pEnvWriteDummyVirtuals[];  // the empty delegate an environment block starts with
+extern const unsigned char pVertexBufferVirtuals[];   // agl::VertexBuffer's
+extern const unsigned char pIndexStreamVirtuals[];    // agl::IndexStream's
+extern const unsigned char pVertexArrayVirtuals[];    // agl::VertexArray's
+extern const unsigned char pOcclusionQueryVirtuals[]; // agl's occlusion query's (the base class's)
+extern const unsigned char pOcclusionQueryMemoryVirtuals[];   // its reports' GPU memory block's
+extern const char pOcclusionQueryName[];              // "agl::cull::OcclusionQuery"
+extern const unsigned char pGpuTimestampSetVirtuals[];      // agl::perf's report set's (0xc0 bytes)
+extern const unsigned char pGpuTimestampMemoryVirtuals[];   // its GPU memory block's (+0x50)
+extern const unsigned char pGPUMemBlockVirtuals[];   // agl::GPUMemBlockBase's (its destructor's)
+extern const unsigned char pPoolHeapVirtuals[];        // vt_gpu_pool_heap: a heap pool of one block
+extern const unsigned char pPoolHeapFixedVirtuals[];   // vt_gpu_pool_heap_fixed: bumped blocks
+extern const unsigned char pPoolHeapRangedVirtuals[];  // vt_gpu_pool_heap_ranged: a range heap's blocks
+extern const unsigned char pPoolHeapGroupVirtuals[];   // a heap's group of heap pools
+extern const char pPoolRangeHeapName[];                // "gpu": a ranged heap pool's range heap's name
+extern const char pUnknownName[];                      // "Unknown": a pool's name where none is given
+extern const char pTextureJpgInitializerName[];        // "agl::utl::TextureDataInitializerJPG"
+extern const unsigned char pHeapMemoryResourceVirtuals[];   // a sead heap's nn::MemoryResource adapter's
+extern const unsigned char pModelShaderSetVirtuals[];
+extern const unsigned char pModelResourceVirtuals[];         // gsys::ModelResource's, its address point
+extern const unsigned char pModelResourceSecondVirtuals[];   // its second base's in it
+extern const unsigned char pModelResourceSecondBaseVirtuals[];   // the second base's own
+extern const unsigned char pModelResourceMemberVirtuals[];   // its members' at +0x280, +0x288
+extern const unsigned char pModelResourceBufferVirtuals[];   // its members' at +0xa0, +0xc0, at their end   // gsys::ModelShaderSet's, its address point
+extern const char pDynamicUniformBlockName[];         // "agl::detail::DynamicUniformBlock"
+extern const unsigned char pStorageBlockVirtuals[];   // agl::ShaderStorageBlock's, its address point
+extern const unsigned char pStorageBlockListVirtuals[];   // a ring of storage blocks', its address point
+extern const s32 pMeshPlacementRecordCounts[];        // the foliage mesh placements' records (3)
+extern const char pTeraSceneHeapName[];               // "tera::Scene"
+extern unsigned char pDebugMemberShapeDraw[];
+extern unsigned char pMemberShapeDraw[];
+extern unsigned char pCubeFilterVirtuals[];
+extern unsigned char pCaptureAllocatorVirtuals[];
+extern unsigned char pCaptureFormatsVirtuals[];
+extern const u32 pNvnFormats[];
+extern const u32 pGfxAddressModes[];         // nn::gfx's TextureAddressMode to NVN's wrap mode
+extern const u32 pGfxComparisonFunctions[];  // nn::gfx's ComparisonFunction to NVN's compare function
+extern const u32 pGfxReductionFilters[];     // a sampler's filter mode bits 8-9 to NVN's reduction filter
+extern const f32 pGfxBorderColors[];         // nn::gfx's TextureBorderColorType to RGBA, 4 floats each
 // nn::gfx's ResShaderVariation members by preference, as byte offsets: the binary program's (0x10), the intermediate
 // one's (8), the source one's (0)
-__attribute__((weak)) extern const s64 pGfxVariationProgramOffsets[];
-__attribute__((weak)) extern const unsigned char pShaderProgramVirtuals[];   // agl::ShaderProgram's, its address point
-__attribute__((weak)) extern const unsigned char pShaderVariationsVirtuals[];   // agl::ShaderProgramVariations' (+0x08)
-__attribute__((weak)) extern const s32 pSampleClassOffsets[];
-__attribute__((weak)) extern unsigned char pLayer3DVirtuals[];
-__attribute__((weak)) extern unsigned char pWindowBufferVirtuals[];
-__attribute__((weak)) extern unsigned char pPerspectiveVirtuals[];
-__attribute__((weak)) extern unsigned char pFrustumProjectionVirtuals[];
-__attribute__((weak)) extern unsigned char pDirectProjectionVirtuals[];
+extern const s64 pGfxVariationProgramOffsets[];
+extern const unsigned char pShaderProgramVirtuals[];   // agl::ShaderProgram's, its address point
+extern const unsigned char pShaderVariationsVirtuals[];   // agl::ShaderProgramVariations' (+0x08)
+extern const s32 pSampleClassOffsets[];
+extern unsigned char pLayer3DVirtuals[];
+extern unsigned char pWindowBufferVirtuals[];
+extern unsigned char pPerspectiveVirtuals[];
+extern unsigned char pFrustumProjectionVirtuals[];
+extern unsigned char pDirectProjectionVirtuals[];
 // The render pipeline's build (gsys_RenderPipelineBuild.cpp): the tables of the objects it constructs inline, the
 // environment objects' type indices and the guarded type objects of its casts, its names
-__attribute__((weak)) extern unsigned char pModelUnitBaseVtable[];   // the engine's model unit base's (the build's inlined constructors)
-__attribute__((weak)) extern unsigned char pModelEventHandlerVtable[];   // a model unit's event handler's (+0x90)
-__attribute__((weak)) extern unsigned char pModelUnitVtable[];   // gsys::ModelUnit's
-__attribute__((weak)) extern unsigned char pModelUnitVtableC0[];   // gsys::ModelUnit's at +0xc0
-__attribute__((weak)) extern unsigned char pModelUnitVtable170[];   // gsys::ModelUnit's at +0x170
-__attribute__((weak)) extern unsigned char pModelGroupVtable[];   // gsys::ModelGroup's (gsys::CreateModelGroup)
-__attribute__((weak)) extern unsigned char pModelGroupSecondaryVtable[];   // gsys::ModelGroup's second base's
-__attribute__((weak)) extern unsigned char pAnimControllerVtable[];   // gsys::AnimController's (gsys::AnimController::Construct)
-__attribute__((weak)) extern unsigned char pModelInitHeapVtable[];   // the model unit's making's heap's (gsys::ModelInitHeap)
-__attribute__((weak)) extern unsigned char pDrawBlockSetVtable[];   // a view's LOD block's blocks' set's (gsys::DrawBlockSet, the block's +0x90)
-__attribute__((weak)) extern unsigned char pVfxQueueSetBaseVtable[];   // the vfx queue set's base's
-__attribute__((weak)) extern unsigned char pVfxQueueSetVtable[];   // the vfx queue set's
-__attribute__((weak)) extern unsigned char pEnvBufferCountsVtable[];   // the environment objects' counts' (the build's)
-__attribute__((weak)) extern unsigned char pEnvFileCountsVtable[];   // an environment file's counts'
-__attribute__((weak)) extern unsigned char pEnvFileSetupVtable[];   // the environment files' setup's
-__attribute__((weak)) extern unsigned char pEnvPipelineObjectVtable[];   // the type object of the environment objects told their pipeline
-__attribute__((weak)) extern unsigned char pEnvLightTypeVtable[];   // the type object of the directional and hemisphere lights' casts
-__attribute__((weak)) extern unsigned char pEnvCTypeVtable[];   // the type object of the environment object type C's cast
-__attribute__((weak)) extern unsigned char pReflectionDrawModelsVtable[];   // the reflection's models-drawing callback's
-__attribute__((weak)) extern const s32 s_EnvBufferTypeCount;   // the environment object types
-__attribute__((weak)) extern u64 s_EnvPipelineCastGuard;
-__attribute__((weak)) extern const void* s_EnvPipelineCastType;
-__attribute__((weak)) extern u64 s_EnvLightCastGuard;
-__attribute__((weak)) extern const void* s_EnvLightCastType;
-__attribute__((weak)) extern u64 s_EnvCCastGuard;
-__attribute__((weak)) extern const void* s_EnvCCastType;
-__attribute__((weak)) extern u64 s_EnvHemisphereCastGuard;
-__attribute__((weak)) extern const void* s_EnvHemisphereCastType;
-__attribute__((weak)) extern u64 s_EnvDCastGuard;
-__attribute__((weak)) extern const void* s_EnvDCastType;
-__attribute__((weak)) extern const s16* const pEnvIndexA;
-__attribute__((weak)) extern const s16* const pEnvIndexB;
-__attribute__((weak)) extern const s16* const pEnvIndexC;
-__attribute__((weak)) extern const s16* const pEnvIndexD;
-__attribute__((weak)) extern const s16* const pEnvIndexE;
-__attribute__((weak)) extern const s16* const pEnvIndexF;
-__attribute__((weak)) extern const s16* const pEnvIndexG;
-__attribute__((weak)) extern const s16* const pEnvIndexH;
-__attribute__((weak)) extern const char pEnvFileNameString[];
-__attribute__((weak)) extern const char pPipelineShapeName0[];
-__attribute__((weak)) extern const char pPipelineShapeName1[];
-__attribute__((weak)) extern const char pPipelineShapeName2[];
-__attribute__((weak)) extern const char pModelUnitName[];   // "モデル"
-__attribute__((weak)) extern const char pVfxQueueSetName[];   // "vfxDrawProcedural"
+extern unsigned char pModelUnitBaseVtable[];   // the engine's model unit base's (the build's inlined constructors)
+extern unsigned char pModelEventHandlerVtable[];   // a model unit's event handler's (+0x90)
+extern unsigned char pModelUnitVtable[];   // gsys::ModelUnit's
+extern unsigned char pModelUnitVtableC0[];   // gsys::ModelUnit's at +0xc0
+extern unsigned char pModelUnitVtable170[];   // gsys::ModelUnit's at +0x170
+extern unsigned char pModelGroupVtable[];   // gsys::ModelGroup's (gsys::CreateModelGroup)
+extern unsigned char pModelGroupSecondaryVtable[];   // gsys::ModelGroup's second base's
+extern unsigned char pAnimControllerVtable[];   // gsys::AnimController's (gsys::AnimController::Construct)
+extern unsigned char pModelInitHeapVtable[];   // the model unit's making's heap's (gsys::ModelInitHeap)
+extern unsigned char pDrawBlockSetVtable[];   // a view's LOD block's blocks' set's (gsys::DrawBlockSet, the block's +0x90)
+extern unsigned char pVfxQueueSetBaseVtable[];   // the vfx queue set's base's
+extern unsigned char pVfxQueueSetVtable[];   // the vfx queue set's
+extern unsigned char pEnvBufferCountsVtable[];   // the environment objects' counts' (the build's)
+extern unsigned char pEnvFileCountsVtable[];   // an environment file's counts'
+extern unsigned char pEnvFileSetupVtable[];   // the environment files' setup's
+extern unsigned char pEnvPipelineObjectVtable[];   // the type object of the environment objects told their pipeline
+extern unsigned char pEnvLightTypeVtable[];   // the type object of the directional and hemisphere lights' casts
+extern unsigned char pEnvCTypeVtable[];   // the type object of the environment object type C's cast
+extern unsigned char pReflectionDrawModelsVtable[];   // the reflection's models-drawing callback's
+extern const s32 s_EnvBufferTypeCount;   // the environment object types
+extern u64 s_EnvPipelineCastGuard;
+extern const void* s_EnvPipelineCastType;
+extern u64 s_EnvLightCastGuard;
+extern const void* s_EnvLightCastType;
+extern u64 s_EnvCCastGuard;
+extern const void* s_EnvCCastType;
+extern u64 s_EnvHemisphereCastGuard;
+extern const void* s_EnvHemisphereCastType;
+extern u64 s_EnvDCastGuard;
+extern const void* s_EnvDCastType;
+extern const s16* const pEnvIndexA;
+extern const s16* const pEnvIndexB;
+extern const s16* const pEnvIndexC;
+extern const s16* const pEnvIndexD;
+extern const s16* const pEnvIndexE;
+extern const s16* const pEnvIndexF;
+extern const s16* const pEnvIndexG;
+extern const s16* const pEnvIndexH;
+extern const char pEnvFileNameString[];
+extern const char pPipelineShapeName0[];
+extern const char pPipelineShapeName1[];
+extern const char pPipelineShapeName2[];
+extern const char pModelUnitName[];   // "モデル"
+extern const char pVfxQueueSetName[];   // "vfxDrawProcedural"
 // The vfx queue set's shape slots' names, "ParticlePass_" and the pass
-__attribute__((weak)) extern const char pParticlePassPreColorCopy[];
-__attribute__((weak)) extern const char pParticlePassPostColorCopy[];
-__attribute__((weak)) extern const char pParticlePassColorCopyAfter[];
-__attribute__((weak)) extern const char pParticlePassReduceBuffer[];
-__attribute__((weak)) extern const char pParticlePassReduceBufferQuat[];
-__attribute__((weak)) extern const char pParticlePassOpa[];
-__attribute__((weak)) extern const char pParticlePassDepthShadow[];
-__attribute__((weak)) extern const char pParticlePassAfterToneMapping[];
-__attribute__((weak)) extern unsigned char pEnvDirectionalLightVtable[];
-__attribute__((weak)) extern unsigned char pEnvAmbientLightVtable[];
-__attribute__((weak)) extern unsigned char pEnvHemisphereLightVtable[];
-__attribute__((weak)) extern unsigned char pEnvFogVtable[];
-__attribute__((weak)) extern unsigned char pEnvIndexDirectionalLight[];
-__attribute__((weak)) extern unsigned char pEnvIndexAmbientLight[];
-__attribute__((weak)) extern unsigned char pEnvIndexHemisphereLight[];
-__attribute__((weak)) extern unsigned char pEnvIndexFog[];
-__attribute__((weak)) extern const s16* const pShadowEntryKind;
-__attribute__((weak)) extern const void* const pComputeListNames[];
-__attribute__((weak)) extern const f32 pCubeFaceBasis[][9];
-__attribute__((weak)) extern unsigned char pDrawTreeTagValue[];
+extern const char pParticlePassPreColorCopy[];
+extern const char pParticlePassPostColorCopy[];
+extern const char pParticlePassColorCopyAfter[];
+extern const char pParticlePassReduceBuffer[];
+extern const char pParticlePassReduceBufferQuat[];
+extern const char pParticlePassOpa[];
+extern const char pParticlePassDepthShadow[];
+extern const char pParticlePassAfterToneMapping[];
+extern unsigned char pEnvDirectionalLightVtable[];
+extern unsigned char pEnvAmbientLightVtable[];
+extern unsigned char pEnvHemisphereLightVtable[];
+extern unsigned char pEnvFogVtable[];
+extern unsigned char pEnvIndexDirectionalLight[];
+extern unsigned char pEnvIndexAmbientLight[];
+extern unsigned char pEnvIndexHemisphereLight[];
+extern unsigned char pEnvIndexFog[];
+extern const s16* const pShadowEntryKind;
+extern const void* const pComputeListNames[];
+extern const f32 pCubeFaceBasis[][9];
+extern unsigned char pDrawTreeTagValue[];
 
 #define ENGINE_CALL(result, name, parameters, ...) \
     inline result name parameters { return hr_engine_##name(__VA_ARGS__); }
@@ -282,7 +282,7 @@ GUEST_CALL() s32 cxa_guard_acquire(u64* pGuard);
 GUEST_CALL() void cxa_guard_release(u64* pGuard);
 // A static's destructor registered for the exit (the game's __cxa_atexit): 0, or -1 when its table is full
 GUEST_CALL() s32 cxa_atexit(const void* pFunction, void* pObject, const void* pDsoHandle);
-__attribute__((weak)) extern const unsigned char pDsoHandle[];   // the executable's DSO handle, as its statics register
+extern const unsigned char pDsoHandle[];   // the executable's DSO handle, as its statics register
 
 struct Addresses {
 #define ENGINE_ADDRESS(name) void* name = nullptr;

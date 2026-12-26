@@ -76,7 +76,7 @@ struct VolumeFogHistorySource {
 };
 static_assert(NN_OFFSETOF(VolumeFogHistorySource, flags) == 0x490);
 
-__attribute__((weak)) extern const VolumeFogHistorySource* const s_pVolumeFogHistorySource;
+extern const VolumeFogHistorySource* const s_pVolumeFogHistorySource;
 
 /// the fog's areas, its scene context and the context's uniform block
 GUEST_REPLACE() void UpdateVolumeFog(EnvVolumeFog& fog, const RmModelScene& modelScene, const EnvView& view);

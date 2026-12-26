@@ -2407,7 +2407,7 @@ static_assert(NN_OFFSETOF(RenderPipelineManager, stepsDone) == 0x220);
 static_assert(sizeof(RenderPipelineManager) == 0x230);
 
 /// The engine's manager
-__attribute__((weak)) extern RenderPipelineManager* s_pPipelineManager;
+extern RenderPipelineManager* s_pPipelineManager;
 inline RenderPipelineManager& GetPipelineManager() { return *s_pPipelineManager; }
 
 /// The queue of pass `index` in a view's queue set (by the view's Flag54dc_Queue5)
@@ -2416,7 +2416,7 @@ u32 GetPassQueueIndex(s32 index, u16 viewFlags54dc);
 /// The core index: the TLS slot's value - 1, or the core number when it holds none
 u32 GetCoreIndex(nn::os::TlsSlot slot);
 /// The TLS slot of the worker cores' index (an engine global; not ported)
-__attribute__((weak)) extern const nn::os::TlsSlot s_CoreIndexSlot;
+extern const nn::os::TlsSlot s_CoreIndexSlot;
 
 /// Calls pass `index` of the view (its entry on: the entry's key on its queue, the whole queue, the entry's out word:
 /// the jobs recorded for the key, else the inline draw (DrawPassByKey)); returns the entry's on bit.

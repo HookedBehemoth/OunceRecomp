@@ -143,9 +143,9 @@ struct ThreadRegistry {
 static_assert(NN_OFFSETOF(ThreadRegistry, threadSlot) == 0x48);
 
 struct FrameTimer;
-__attribute__((weak)) extern ThreadSystem* const s_pThreadSystem;
-__attribute__((weak)) extern const ThreadRegistry* const s_pThreadRegistry;
-__attribute__((weak)) extern const FrameTimer* const s_pFrameTimer;
+extern ThreadSystem* const s_pThreadSystem;
+extern const ThreadRegistry* const s_pThreadRegistry;
+extern const FrameTimer* const s_pFrameTimer;
 
 /// The time step of the calling thread: the main thread and the job threads read their core's record
 f32 GetFrameStep();

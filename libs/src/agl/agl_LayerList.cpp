@@ -19,12 +19,12 @@
 #include <new>
 
 namespace agl {
-__attribute__((weak)) extern const unsigned char s_ListMemoryVirtuals[];   // (its GPU memory blocks' class)
+extern const unsigned char s_ListMemoryVirtuals[];   // (its GPU memory blocks' class)
 }  // namespace agl
 
 namespace agl::lyr {
 
-__attribute__((weak)) extern const unsigned char s_ListRecorderVirtuals[];
+extern const unsigned char s_ListRecorderVirtuals[];
 
 namespace {
 

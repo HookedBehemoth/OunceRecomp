@@ -163,7 +163,7 @@ struct GraphicsDevice : GraphicsDeviceHead, PrimaryQueue {
 static_assert(sizeof(GraphicsDevice) == 0x30 + sizeof(PrimaryQueue));
 static_assert(sizeof(GraphicsDevice) == 0x2b0);
 /// The engine's graphics device (agl_DisplayFrameInit.cpp sets it)
-__attribute__((weak)) extern GraphicsDevice* s_pGraphicsDevice;
+extern GraphicsDevice* s_pGraphicsDevice;
 
 /// The primary queue's making's argument (agl::DisplayFrame::InitializeGraphicsSystem's: agl::PrimaryQueue::Create)
 struct PrimaryQueueArg {
@@ -190,7 +190,7 @@ static_assert(NN_OFFSETOF(PrimaryQueueArg, presentInterval) == 0x30);
 static_assert(NN_OFFSETOF(PrimaryQueueArg, pNativeWindow) == 0x38);
 static_assert(sizeof(PrimaryQueueArg) == 0x58);
 /// The framework's name the primary queue's making keeps ("sead::GameFrameworkOunce")
-__attribute__((weak)) extern const char* s_pFrameworkName;
+extern const char* s_pFrameworkName;
 
 /// The graphics device's making's argument (agl::DisplayFrame::InitializeGraphicsSystem's)
 struct GraphicsDeviceArg {
@@ -567,7 +567,7 @@ static_assert(NN_OFFSETOF(RenderManager, usedSamplerCount) == 0xc1c);
 static_assert(NN_OFFSETOF(RenderManager, immediateMutex) == 0x4e0);
 
 /// agl's render manager (the graphics system's texture views are its too)
-__attribute__((weak)) extern RenderManager* s_pRenderManager;
+extern RenderManager* s_pRenderManager;
 static_assert(NN_OFFSETOF(RenderManager, useReport) == 0xc9c);
 static_assert(NN_OFFSETOF(RenderManager, pOwnList) == 0x4b0);
 static_assert(NN_OFFSETOF(RenderManager, storageClassListCount) == 0x9c8);

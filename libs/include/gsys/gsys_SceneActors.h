@@ -348,9 +348,9 @@ struct ModelUnitRegistry {
 };
 static_assert(NN_OFFSETOF(ModelUnitRegistry, groups) == 0xe0);
 
-__attribute__((weak)) extern const SceneActorList* const s_pSceneActors;
-__attribute__((weak)) extern const SceneModelManager* const s_pSceneModels;
-__attribute__((weak)) extern ModelUnitRegistry* const s_pModelUnitRegistry;
-__attribute__((weak)) extern const u32* const s_pSceneFrameCounter;
+extern const SceneActorList* const s_pSceneActors;
+extern const SceneModelManager* const s_pSceneModels;
+extern ModelUnitRegistry* const s_pModelUnitRegistry;
+extern const u32* const s_pSceneFrameCounter;
 
 }  // namespace gsys

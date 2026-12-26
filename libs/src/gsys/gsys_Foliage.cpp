@@ -7,6 +7,7 @@
 #include "engine/engine_Calls.h"
 #include "engine/engine_SettingsParam.h"
 #include "gsys/gsys_Env.h"
+#include "gsys/gsys_EnvBlendType.h"
 #include "gsys/gsys_Fluid.h"
 #include "gsys/gsys_GameState.h"
 #include "gsys/gsys_LocalShadow.h"
@@ -802,7 +803,7 @@ f32 GetFoliageEnvValue() {
         pValue = FindEnvValue(&key);
         if (pValue == nullptr) return 1.0f;
     }
-    return *GetEnvValue(pValue);
+    return static_cast<const WmGlobalParam*>(pValue)->IndoorWindMultiplier();
 }
 
 // The float's integer part as the conversion saturates it (NaN: 0)
@@ -929,9 +930,9 @@ void FoliageCullContext::UpdateCtxBlocks(FoliageCullView& view, FoliageCtxArg& a
         clearFlag17 = IsNamedFlagObjectSet(*pObject);
     }
     if (!clearFlag17) {
-        bool gameDataFlag = false;
-        GetGameDataBool(flagTable, &gameDataFlag, FlagClearGameDataHash);
-        clearFlag17 = gameDataFlag;
+        u8 gameDataFlag = 0;
+        GetGameDataBool(&flagTable, &gameDataFlag, FlagClearGameDataHash);
+        clearFlag17 = gameDataFlag != 0;
     }
     if (clearFlag17) {
         flags &= 0xfffdffffu;
@@ -1367,16 +1368,6 @@ void FoliageCullContext::UpdateCtxBlocks(FoliageCullView& view, FoliageCtxArg& a
         bindless.gridHeaders[grid].address = record.unitPlacement.GetCurrentGpuAddress();
         bindless.gridDrawLists[grid].address = record.drawList.blocks.GetCurrentBlock().GetCurrentGpuAddress();
     }
-}
-
-// ---- The engine's (weak defaults: the integration defines them) ----
-
-__attribute__((weak)) const f32* GetEnvValue(const void* pValue) {   // DEVIATION(foliage-weak-defaults)
-    return static_cast<const f32*>(pValue);
-}
-__attribute__((weak)) bool GetGameDataBool(const NamedFlagTable&, bool* pOut, u32) {   // DEVIATION(foliage-weak-defaults)
-    *pOut = false;
-    return false;
 }
 
 }  // namespace gsys

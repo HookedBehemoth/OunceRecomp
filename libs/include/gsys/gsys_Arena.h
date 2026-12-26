@@ -18,7 +18,7 @@ static_assert(sizeof(ArenaSlot) == 0x18);
 static_assert(NN_OFFSETOF(ArenaSlot, cursor) == 0x10);
 
 /// The arenas' slots (an engine global)
-__attribute__((weak)) extern ArenaSlot* s_pArenaSlots;
+extern ArenaSlot* s_pArenaSlots;
 
 /// The arenas as their object (0xd0 bytes, s_pArenaSlots' object: ArenaSlot views it from its start): six arenas over one
 /// block of memory

@@ -20,7 +20,7 @@ struct HeapMgr {
 static_assert(NN_OFFSETOF(HeapMgr, pUnk08) == 0x08);
 
 /// The heap manager (null until it is made)
-__attribute__((weak)) extern HeapMgr* const s_pHeapMgr;
+extern HeapMgr* const s_pHeapMgr;
 
 /// The thread's current heap: a sead thread's own, else the heap manager's (HeapMgr::getCurrentHeap, inlined where the
 /// engine asks)

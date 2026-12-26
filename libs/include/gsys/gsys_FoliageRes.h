@@ -197,9 +197,9 @@ GUEST_CALL() bool PackImpostorInfo(agl::ShaderStorageBlock* const* ppNodeTree,
 
 // The type objects of the foliage's parameter classes (guarded statics of the game's, each the parameter types'
 // table + 0x10 once made): the pack's parameters'
-__attribute__((weak)) extern const void* s_pFoliageBranchNodeTreeType;    // ResNodeTreeShootBranch
-__attribute__((weak)) extern const void* s_pFoliageLeafNodeTreeType;      // ResNodeTreeShootLeaf
-__attribute__((weak)) extern const void* s_pFoliageLeafShapeType;         // ResShootLeafShape
-__attribute__((weak)) extern const void* s_pFoliageBranchShapeType;       // ResShootBranchShape
+extern const void* s_pFoliageBranchNodeTreeType;    // ResNodeTreeShootBranch
+extern const void* s_pFoliageLeafNodeTreeType;      // ResNodeTreeShootLeaf
+extern const void* s_pFoliageLeafShapeType;         // ResShootLeafShape
+extern const void* s_pFoliageBranchShapeType;       // ResShootBranchShape
 
 }  // namespace gsys

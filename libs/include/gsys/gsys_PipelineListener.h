@@ -79,6 +79,6 @@ static_assert(NN_OFFSETOF(CallListeners, mutex) == 0x18);
 static_assert(sizeof(CallListeners) == 0x50);
 
 /// The engine's listeners, by PipelineListener::Call
-__attribute__((weak)) extern CallListeners s_PipelineListeners[];
+extern CallListeners s_PipelineListeners[];
 
 }  // namespace gsys

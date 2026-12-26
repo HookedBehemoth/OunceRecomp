@@ -134,7 +134,7 @@ static_assert(NN_OFFSETOF(SceneFile, descriptors) == 0x70);
 // The resources of a node of the scene file.
 class AreaResourceSource : public ResourceSource {
 public:
-    AreaResourceSource(const FilePtr<SceneFileResource>* const& records, const Scene& scene, Heap* const& heap)
+    AreaResourceSource(const FilePtr<SceneFileResource>* const& records, const Scene& scene, sead::Heap* const& heap)
         : m_Records(records), m_Scene(scene), m_Heap(heap) {}
 
     const void* GetResource(s32 index) override;
@@ -142,7 +142,7 @@ public:
 private:
     const FilePtr<SceneFileResource>* const& m_Records;
     const Scene& m_Scene;
-    Heap* const& m_Heap;
+    sead::Heap* const& m_Heap;
 };
 
 // Told when a scene's file is read.
@@ -157,7 +157,7 @@ u8 GetFileFormat(u32 format);
 
 // Takes a scene file in: the scene's values, its kinds of textures, materials and nodes. False when it is not one of
 // the versions read here.
-bool ReadSceneFile(Scene& scene, Heap* heap, SceneFile& file);
+bool ReadSceneFile(Scene& scene, sead::Heap* heap, SceneFile& file);
 // The materials' colours into the scene's first view; notes when the file does not fit the textures
 void SetUpMaterialTextures(Scene& scene, const SceneFile& file);
 

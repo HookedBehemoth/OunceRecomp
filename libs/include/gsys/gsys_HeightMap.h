@@ -29,7 +29,7 @@ struct WaterObject878 {
     u32 flags = 0;   // +0x120
 };
 
-__attribute__((weak)) extern const WaterObject878* const s_pWaterObject878;
+extern const WaterObject878* const s_pWaterObject878;
 
 /// The layer argument's flag: bit 0 is whether the layer above the array's is taken (else the game's flags say)
 constexpr u32 HeightMapLayer_Given = 1u << 8;

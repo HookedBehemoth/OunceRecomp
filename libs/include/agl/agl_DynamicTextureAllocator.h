@@ -67,7 +67,7 @@ struct FrameCounter {
 static_assert(NN_OFFSETOF(FrameCounter, frame) == 0xc);
 static_assert(NN_OFFSETOF(FrameCounter, eventValues) == 0x10);
 /// The engine's (agl's)
-__attribute__((weak)) extern FrameCounter* s_pFrameCounter;
+extern FrameCounter* s_pFrameCounter;
 
 /// What the engine knows of an agl texture format
 struct TextureFormatInfo {
@@ -87,8 +87,8 @@ struct FormatSwizzle {
 };
 
 /// The engine's format tables, by agl format
-__attribute__((weak)) extern const TextureFormatInfo s_TextureFormatInfos[];
-__attribute__((weak)) extern const FormatSwizzle s_FormatSwizzles[];
+extern const TextureFormatInfo s_TextureFormatInfos[];
+extern const FormatSwizzle s_FormatSwizzles[];
 
 /// What a texture needs of memory
 struct TextureStorage {
@@ -504,6 +504,6 @@ static_assert(NN_OFFSETOF(DynamicTextureAllocator, flags) == 0x2a28);
 static_assert(NN_OFFSETOF(DynamicTextureAllocator, recordCount) == 0x2a48);
 static_assert(NN_OFFSETOF(DynamicTextureAllocator, peakTextures) == 0x2a58);
 /// agl's (the frame's temporary textures)
-__attribute__((weak)) extern DynamicTextureAllocator* const s_pDynamicTextureAllocator;
+extern DynamicTextureAllocator* const s_pDynamicTextureAllocator;
 
 }  // namespace agl

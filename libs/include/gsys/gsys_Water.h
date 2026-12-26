@@ -506,7 +506,7 @@ struct WaterHeightSource {
 static_assert(NN_OFFSETOF(WaterHeightSource, defaultHeight) == 0x3ac);
 static_assert(NN_OFFSETOF(WaterHeightSource, heightBits) == 0x468);
 
-__attribute__((weak)) extern WaterHeightSource* const s_pWaterHeightSource;
+extern WaterHeightSource* const s_pWaterHeightSource;
 
 /// Moves the simulation's grid with the main camera and writes the view's uniform block
 GUEST_REPLACE() void UpdateWaterSurface(EnvWaterSurface& surface, const RmModelScene& modelScene, const EnvView& view);

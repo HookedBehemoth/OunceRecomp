@@ -567,7 +567,7 @@ struct TexResMgrHolder {
 static_assert(NN_OFFSETOF(TexResMgrHolder, pMgr) == 0x08);
 
 /// The holder of the graphics system's texture manager
-__attribute__((weak)) extern TexResMgrHolder* s_pTexResMgrHolder;
+extern TexResMgrHolder* s_pTexResMgrHolder;
 
 /// A texture given back by its name (the name's key made, then TexResMgr::ReleaseWithUnified); whether it was
 GUEST_REPLACE() bool ReleaseTextureByName(TexResMgr* pMgr, const char* const& pName, TextureListener* pListener);
@@ -579,7 +579,7 @@ TextureRequestResult RegisterTextureFile(const TextureFileRequest& request, cons
 SystemTexture MakeSystemTexture(const SystemTextureArg& arg);
 
 /// The engine's object a texture file's load targets (TextureFileLoadArg)
-__attribute__((weak)) extern const engine::res::Factory s_TextureLoadTarget;
+extern const engine::res::Factory s_TextureLoadTarget;
 
 // ---- engine calls (not ported) ----
 
@@ -593,8 +593,8 @@ const void* GetRetryThreadFunction();
 
 /// The engine's objects agl::TexResMgr::Initialize names: the retry thread's member call's table, the thread's table
 /// (sead::DelegateThread) and the manager's owner's table
-__attribute__((weak)) extern const u8 s_RetryThreadCallVirtuals[];
-__attribute__((weak)) extern const u8 s_DelegateThreadVirtuals[];
-__attribute__((weak)) extern const u8 s_TexResOwnerVirtuals[];
+extern const u8 s_RetryThreadCallVirtuals[];
+extern const u8 s_DelegateThreadVirtuals[];
+extern const u8 s_TexResOwnerVirtuals[];
 
 }  // namespace agl

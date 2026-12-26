@@ -128,8 +128,8 @@ struct SharedLocations {
 };
 
 /// The engine's shared locations
-__attribute__((weak)) extern const SharedLocations s_SharedLocations;
+extern const SharedLocations s_SharedLocations;
 /// The binding of a shape whose material binds no program (the engine's)
-__attribute__((weak)) extern const ShapeBindingEntry s_NoBindingEntry;
+extern const ShapeBindingEntry s_NoBindingEntry;
 
 }  // namespace gsys

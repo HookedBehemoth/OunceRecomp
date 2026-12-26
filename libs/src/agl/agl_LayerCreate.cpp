@@ -15,15 +15,15 @@
 #include "sead/sead_Singleton.h"
 
 namespace engine::res {
-__attribute__((weak)) extern const char s_EmptyPath[];
+extern const char s_EmptyPath[];
 }
 
 namespace agl::lyr {
 
 SEAD_SINGLETON_IMAGE(LayerRenderer);
-__attribute__((weak)) extern const unsigned char s_LayerDisplayVirtuals[];
-__attribute__((weak)) extern const unsigned char s_LayerJobVirtuals[];
-__attribute__((weak)) extern const unsigned char s_WindowBlitVirtuals[];
+extern const unsigned char s_LayerDisplayVirtuals[];
+extern const unsigned char s_LayerJobVirtuals[];
+extern const unsigned char s_WindowBlitVirtuals[];
 
 namespace {
 

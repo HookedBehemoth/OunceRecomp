@@ -72,7 +72,7 @@ class whose objects libs alone makes where the scan does not see it goes in `too
 ### Banned
 
 `CallVirtual<`, `CallCode<`, `GetVirtual(` and `RunCode(` (outside `guest_BoundaryCode.h`) are errors of `ounce lint`: declare a
-`GUEST_VIRTUAL` or a `GUEST_CODE`.
+`GUEST_VIRTUAL` or a `GUEST_CODE`. So is a weak symbol: what nothing defines must be a link error, not 0.
 
 ## What the build makes
 

@@ -7,7 +7,6 @@
 //! What needs a tag, in libs/ and hrhost/ (a tag on the line or within two lines of it):
 //! - prose that admits a difference: "(ours", "not the game's", "not the engine's", "libs does not", "libs makes no",
 //!   "for now", "until ... is ported";
-//! - a weak function body (`__attribute__((weak))` with a body): what runs when the integration defines nothing;
 //! - an engine::Fatal whose message says libs lacks something ("libs does not", "which libs", "is not built",
 //!   "not supported", "unknown class", "of its own", ...): a path of the game's that libs stops at instead of running;
 //! - a function whose body is empty or one `return <constant>;` unless the line says it is the game's own: an
@@ -20,12 +19,11 @@ use super::{re, read_lossy, read_utf8, rel, splitlines, walk, SUFFIXES};
 use std::collections::{BTreeSet, HashSet};
 use std::path::Path;
 
-const KINDS: [(&str, &str); 7] = [
+const KINDS: [(&str, &str); 6] = [
     ("stand-in", "libs does something simpler, or nothing, where the game does more"),
     ("own-layout", "libs keeps its own data or places where the game has others"),
     ("policy", "a difference chosen on purpose (the result only has to be equivalent)"),
     ("unported-path", "libs stops the game (engine::Fatal) on a path of the game's it does not have"),
-    ("weak-default", "a weak body that runs only when the integration defines no strong one"),
     ("platform", "the host does what the console needs done another way"),
     ("test-only", "a switch for checks and captures, off unless a test or a run asks for it"),
 ];
@@ -293,7 +291,6 @@ pub fn check(repo: &Path, write_stubs: bool) -> Vec<String> {
         }
     }
     let prose = re!(r"(?i)\(ours\b|not the game's|not the engine's|libs does not|libs makes no|\bfor now\b|\buntil\b[^.;]{0,60}\bis ported");
-    let weak = re!(r"__attribute__\(\(weak\)\)");
     let fatal = re!(r"\b(?:engine::)?(?:Fatal|fatal)\s*\(");
     let lacks = re!(r"(?i)libs does not|which libs|is not built|not supported|unsupported|not ported|unknown (?:class|kind)|of its own");
     let cite = re!(r"\bf_[0-9a-f]{8}\b");
@@ -311,11 +308,6 @@ pub fn check(repo: &Path, write_stubs: bool) -> Vec<String> {
             if prose.is_match(line) && !tagged_near(&tagged, n, NEAR, NEAR) {
                 let shown: String = line.trim().chars().take(100).collect();
                 errors.push(format!("{rel}:{n}: [deviation-prose] says it differs from the game without a DEVIATION(<id>) tag: {shown}"));
-            }
-            if weak.is_match(line) && !line.contains("extern") && weak.replace_all(line, "").contains('(') && !tagged_near(&tagged, n, NEAR, 0) {
-                if line.contains('{') || (n < lines.len() && lines[n].trim().starts_with('{')) {
-                    errors.push(format!("{rel}:{n}: [deviation-weak] a weak body stands in for the integration's without a DEVIATION(<id>) tag"));
-                }
             }
             if fatal.is_match(line) && !line.contains("void Fatal") && !line.contains("void fatal") {
                 let message = lines[n.saturating_sub(4)..n].join(" ");

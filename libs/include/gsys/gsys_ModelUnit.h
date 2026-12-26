@@ -1994,7 +1994,7 @@ inline s32 SceneLodSettings::CalcLod(InstanceViewRecord& rec, const LodQuery& qu
     return EvalSceneLodRule(rec, query);
 }
 
-__attribute__((weak)) extern const u8 s_OwnerlessDistanceRule;
+extern const u8 s_OwnerlessDistanceRule;
 
 /// A texture of the scene's pool, or a member of one's set
 struct SceneTexture {

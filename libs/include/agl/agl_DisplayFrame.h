@@ -304,10 +304,10 @@ GUEST_CALL() void HandleAppMessages(void* pMessages);
 
 // (the frame body's globals: a sead singleton it reads at its start, ? its use not read; the tick frequency's static
 // and its guard; the global step the engine reads)
-__attribute__((weak)) extern u64 s_FrameMeter;
-__attribute__((weak)) extern s64 s_TickFrequency;
-__attribute__((weak)) extern u64 s_TickFrequencyGuard;
-__attribute__((weak)) extern f32 s_GlobalStep;
+extern u64 s_FrameMeter;
+extern s64 s_TickFrequency;
+extern u64 s_TickFrequencyGuard;
+extern f32 s_GlobalStep;
 static_assert(NN_OFFSETOF(DisplayFrame, width) == 0x09c);
 static_assert(NN_OFFSETOF(DisplayFrame, hdrMaxNitsDefault) == 0x0a8);
 static_assert(NN_OFFSETOF(DisplayFrame, lateFlag) == 0x0aa);

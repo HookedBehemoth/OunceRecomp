@@ -380,7 +380,7 @@ struct JobRunMessage {
 static_assert(sizeof(JobRunMessage) == 0x18);
 
 /// The class table of JobRunMessage
-__attribute__((weak)) extern const u8 s_JobRunMessageVirtuals[];
+extern const u8 s_JobRunMessageVirtuals[];
 
 /// What a job's done listener is told (the engine's message class)
 struct JobDoneMessage {
@@ -399,10 +399,10 @@ struct JobDoneResult {
 static_assert(sizeof(JobDoneResult) == 0x10);
 
 /// The class tables of JobDoneMessage and JobDoneResult
-__attribute__((weak)) extern const u8 s_JobDoneMessageVirtuals[];
-__attribute__((weak)) extern const u8 s_JobDoneResultVirtuals[];
+extern const u8 s_JobDoneMessageVirtuals[];
+extern const u8 s_JobDoneResultVirtuals[];
 /// The class table of JobArg
-__attribute__((weak)) extern const u8 s_JobArgVirtuals[];
+extern const u8 s_JobArgVirtuals[];
 
 /// Waits until the job has run: one still queued is run here, its queue signalled; one running is waited on (its
 GUEST_REPLACE() /// event) (f_80036920)

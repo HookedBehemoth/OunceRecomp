@@ -460,7 +460,7 @@ bool IsEveryLoadByReference();
 struct ActorJudgeHolder {
     ActorJudge* pJudge = nullptr;   // +0x00
 };
-__attribute__((weak)) extern ActorJudgeHolder* const s_pActorJudgeHolder;
+extern ActorJudgeHolder* const s_pActorJudgeHolder;
 inline ActorJudge& GetActorJudge() { return *s_pActorJudgeHolder->pJudge; }
 PrecomputedCulling* GetPrecomputedCulling();
 

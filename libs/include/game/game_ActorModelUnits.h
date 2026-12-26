@@ -363,9 +363,9 @@ static_assert(NN_OFFSETOF(ActorModelUnitJob, mode) == 0x9f0);
 GUEST_REPLACE() void UpdateActorModelUnits(ActorModelUnitJob& job);
 
 // The run-time cast's type objects (their guarded statics) and their tables
-__attribute__((weak)) extern const void* pActorModelLinkType;
-__attribute__((weak)) extern const void* const pActorModelLinkTypeVtable[];
-__attribute__((weak)) extern const void* pActorQueryBoundsType;
-__attribute__((weak)) extern const void* const pActorQueryBoundsTypeVtable[];
+extern const void* pActorModelLinkType;
+extern const void* const pActorModelLinkTypeVtable[];
+extern const void* pActorQueryBoundsType;
+extern const void* const pActorQueryBoundsTypeVtable[];
 
 }  // namespace game

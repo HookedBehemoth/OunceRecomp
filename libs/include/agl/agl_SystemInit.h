@@ -106,7 +106,7 @@ static_assert(NN_OFFSETOF(DrawFilter, text) == 0x8);
 static_assert(NN_OFFSETOF(DrawFilter, mutex) == 0x118);
 static_assert(sizeof(DrawFilter) == 0x138);
 /// The instance (agl_draw_filter_create makes it)
-__attribute__((weak)) extern DrawFilter* s_pDrawFilter;
+extern DrawFilter* s_pDrawFilter;
 
 /// The arguments of a block allocator of agl's (a uniform ring's, agl_dynamic_block_alloc_b's)
 struct BlockAllocatorArg {
@@ -157,13 +157,13 @@ static_assert(NN_OFFSETOF(DynamicBlockAllocator, blockCursor) == 0x68);
 static_assert(NN_OFFSETOF(DynamicBlockAllocator, frameBank) == 0x80);
 static_assert(sizeof(DynamicBlockAllocator) == 0x88);
 /// The instance
-__attribute__((weak)) extern DynamicBlockAllocator* s_pDynamicBlockAllocator;
+extern DynamicBlockAllocator* s_pDynamicBlockAllocator;
 
 /// What a debug build has only (made on the debug heap; the name a guess)
 struct DebugResource {
     u64 reserved00;   // (left as it was)
 };
-__attribute__((weak)) extern DebugResource* s_pDebugResource;
+extern DebugResource* s_pDebugResource;
 
 /// agl::PrimitiveVertex: three vertex buffers of one Rgba32f vertex: (1, 1, 1, 1), (0, 0, 0, 1) and zero
 struct PrimitiveVertex {
@@ -178,7 +178,7 @@ struct PrimitiveVertex {
 };
 static_assert(NN_OFFSETOF(PrimitiveVertex, memories) == 0x380);
 static_assert(sizeof(PrimitiveVertex) == 0x440);
-__attribute__((weak)) extern PrimitiveVertex* s_pPrimitiveVertex;
+extern PrimitiveVertex* s_pPrimitiveVertex;
 
 /// The host PC link's argument
 struct HostPcArg {
@@ -202,7 +202,7 @@ struct HostPc {
 };
 static_assert(NN_OFFSETOF(HostPc, command) == 0x48);
 static_assert(sizeof(HostPc) == 0x158);
-__attribute__((weak)) extern HostPc* s_pHostPc;
+extern HostPc* s_pHostPc;
 
 // ---- The singletons' making (sead's createInstance: the instance, made on the heap when there is none)
 

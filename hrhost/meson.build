@@ -1,8 +1,7 @@
 # The translated frame (docs/graphics/hr-in-process.md): libhrhost.a, which ounce build links into the game's executable
 # with libs (ounce/builder/src/commands.rs). What it calls in the executable (the game's patches, hr_host.h; the
 # runtime, hos.h; the image's names of games/oot/patches/image_symbols.h) are the executable's own functions and data;
-# spine_system.cpp has the bodies that ask the game. The weak check of the executable's link
-# (ounce/builder/src/weakcheck.rs) holds the weak bodies of libs' it keeps to weak_allowed.txt.
+# spine_system.cpp has the bodies that ask the game.
 #   ninja -C <build dir> hrhost/libhrhost.a
 hrhost_cpp_args = cxx_include_args + target_args + ['-D_GNU_SOURCE', '-std=c++20', '-O2', '-g', '-DNDEBUG', '-Wall', '-Wextra',
                                  '-Wno-unused-parameter', '-Wno-missing-field-initializers', '-Wno-invalid-offsetof',

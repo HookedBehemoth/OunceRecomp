@@ -277,7 +277,7 @@ fn render(class: &Class, bases: &[Class]) -> String {
         "\n    /// The object that has what this one does not set: null for none\n    const {name}* GetParent() const {{ return agl::utl::GetParentObject(this, GetType()); }}\n\n    /// The game's type object of the class, which its casts compare\n    static agl::utl::ParameterTypeId GetType() {{ return {{&s_pType, {table}}}; }}\n    __attribute__((weak)) static const void* s_pType;\n"
     );
     if class.base.is_some() {
-        o.push_str("    __attribute__((weak)) static const void* const s_pTypeVtable[];\n");
+        o.push_str("    static const void* const s_pTypeVtable[];\n");
     }
     o.push_str("\nprivate:\n");
     if class.base.is_none() {

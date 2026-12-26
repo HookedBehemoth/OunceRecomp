@@ -1,2 +1,0 @@
-# libs' weak functions that the game's executable keeps (ounce/builder/src/weakcheck.rs). Do not add one that is
-# empty or a default to make a build pass: it needs a real version.

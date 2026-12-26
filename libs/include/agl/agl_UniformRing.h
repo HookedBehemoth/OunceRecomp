@@ -61,7 +61,7 @@ static_assert(sizeof(UniformRing) == 0x88);
 /// The game's
 UniformRing& GetUniformRing();
 /// The engine's uniform ring
-__attribute__((weak)) extern UniformRing* s_pUniformRing;
+extern UniformRing* s_pUniformRing;
 
 /// agl::detail::DynamicUniformBlock: 64 KB of GPU memory for the passes' uniforms, and the NVN buffer over it
 struct DynamicUniformBlock {

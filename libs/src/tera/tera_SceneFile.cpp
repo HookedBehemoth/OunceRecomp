@@ -169,7 +169,7 @@ void SetNodeName(Node& node, const char* name) {
     node.name_hash = nn::util::CalculateCrc32(node.name, static_cast<usize>(length));
 }
 
-void ReadAreas(Scene& scene, Heap* heap, const SceneFile& file) {
+void ReadAreas(Scene& scene, sead::Heap* heap, const SceneFile& file) {
     const FilePtr<SceneFileArea>* table = file.areas.Get();
     for (u32 i = 0; i < file.area_count; i++) {
         const SceneFileArea& area = *table[i];
@@ -243,7 +243,7 @@ const void* AreaResourceSource::GetResource(s32 index) {
     const Descriptor& desc = *m_Scene.FindDescriptor(FileTypeKind(record.type));
     if (desc.id == kNoKind) return nullptr;
 
-    auto* resource = static_cast<Resource*>(Heap::AllocFor(m_Heap, sizeof(Resource), alignof(Resource)));
+    auto* resource = static_cast<Resource*>(agl::detail::AllocHeapMemory(m_Heap, sizeof(Resource), alignof(Resource)));
     nn::util::FillMemory(resource, 0, sizeof(*resource));
     resource->state = kResourceWaiting;
     resource->kind = desc.id;
@@ -269,7 +269,7 @@ void SceneFile::SwapHeader() {
     }
 }
 
-bool ReadSceneFile(Scene& scene, Heap* heap, SceneFile& file) {
+bool ReadSceneFile(Scene& scene, sead::Heap* heap, SceneFile& file) {
     if (!file.IsSupported()) return false;
     if (file.byte_order != SceneFile::kNativeOrder) file.SwapHeader();
 

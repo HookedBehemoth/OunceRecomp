@@ -186,7 +186,7 @@ struct SystemConstants {
 static_assert(NN_OFFSETOF(SystemConstants, size) == 0x38);
 static_assert(NN_OFFSETOF(SystemConstants, address) == 0x78);
 /// The engine's system constants
-__attribute__((weak)) extern SystemConstants* s_pSystemConstants;
+extern SystemConstants* s_pSystemConstants;
 
 /// What a barrier waits for
 struct BarrierStages {
@@ -285,8 +285,8 @@ static_assert(NN_OFFSETOF(DefaultDebugFont, frameEndSize) == 0x4a8);
 
 /// The font set in place of the default one (none: the default), and the default (sead's debug font managers'
 /// instances)
-__attribute__((weak)) extern const DebugFont* const s_pDebugFont;
-__attribute__((weak)) extern DefaultDebugFont* const s_pDefaultDebugFont;
+extern const DebugFont* const s_pDebugFont;
+extern DefaultDebugFont* const s_pDefaultDebugFont;
 /// The debug text's font, as the text writer takes it
 inline const DebugFontBase& GetDebugFont() {
     if (s_pDebugFont != nullptr) return *s_pDebugFont;

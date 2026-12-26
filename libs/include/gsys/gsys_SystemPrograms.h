@@ -23,7 +23,7 @@ struct SystemPrograms {
 static_assert(NN_OFFSETOF(SystemPrograms, archive) == 0x8);
 static_assert(sizeof(SystemPrograms) == 0x90);
 
-__attribute__((weak)) extern SystemPrograms* s_pSystemPrograms;
+extern SystemPrograms* s_pSystemPrograms;
 
 inline const agl::ShaderProgram& GetSystemProgram(SystemProgram index) {
     return s_pSystemPrograms->archive.pPrograms[nn::util::ToUnderlying(index)];

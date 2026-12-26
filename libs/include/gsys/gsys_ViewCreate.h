@@ -53,8 +53,8 @@ static_assert(NN_OFFSETOF(SceneViewLayout, textureIds) == 0x380);
 static_assert(sizeof(SceneViewLayout) == 0x3b0);
 
 /// The engine's globals: the shared layout, the ids of the system textures, the default block
-__attribute__((weak)) extern const SceneViewLayout* s_pSceneViewLayout;
-__attribute__((weak)) extern const s32 s_SystemTextureIds[];
+extern const SceneViewLayout* s_pSceneViewLayout;
+extern const s32 s_SystemTextureIds[];
 inline const SceneViewLayout& GetSceneViewLayout() { return *s_pSceneViewLayout; }
 /// The members' offsets of the instances' uniform block, from the scene layout
 nn::g3d::ShapeMemberTable ReadShapeMembers();

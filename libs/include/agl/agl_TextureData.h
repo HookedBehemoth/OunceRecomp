@@ -450,7 +450,7 @@ static_assert(NN_OFFSETOF(TextureDataMgr, updateMutex) == 0x410);
 static_assert(sizeof(TextureDataMgr) == 0x430);
 
 /// The engine's texture data manager
-__attribute__((weak)) extern TextureDataMgr* s_pTextureDataMgr;
+extern TextureDataMgr* s_pTextureDataMgr;
 inline TextureDataMgr& GetTextureDataMgr() { return *s_pTextureDataMgr; }
 
 /// The bytes a texture's user data takes beside it (nn::gfx::ResUserData's entries, 0x40 bytes each)
@@ -479,9 +479,9 @@ void DestroyPoolContext(TexturePoolContext& pool);
 GUEST_CALL() void DestroyDisposer(void* pDisposer);
 
 // (the engine's: the manager's holder's global, the holder's table, sead's member delegate table)
-__attribute__((weak)) extern void* s_pTextureDataMgrHolder;
-__attribute__((weak)) extern const u8 s_TextureDataMgrHolderVirtuals[];
-__attribute__((weak)) extern const u8 s_ThreadCallVirtuals[];
+extern void* s_pTextureDataMgrHolder;
+extern const u8 s_TextureDataMgrHolderVirtuals[];
+extern const u8 s_ThreadCallVirtuals[];
 /// The code of the threads' calls (code pointers): the Compaction thread's (agl::TextureDataMgr::OnCompactionMessage,
 /// which is OnCompactionMessage) and the Replace thread's (agl::TextureDataMgr::OnReplaceMessage, which is OnReplaceMessage)
 const void* GetCompactionThreadFunction();

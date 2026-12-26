@@ -18,10 +18,10 @@
 
 namespace gsys {
 
-__attribute__((weak)) extern const unsigned char s_DisplaySettingsVirtuals[];
+extern const unsigned char s_DisplaySettingsVirtuals[];
 // Its listeners' delegates' tables
-__attribute__((weak)) extern const unsigned char s_FrameSizeListenerVirtuals[];
-__attribute__((weak)) extern const unsigned char s_ModeListenerVirtuals[];
+extern const unsigned char s_FrameSizeListenerVirtuals[];
+extern const unsigned char s_ModeListenerVirtuals[];
 
 namespace {
 

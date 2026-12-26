@@ -74,9 +74,9 @@ struct PreActorProbeFilter {
     virtual bool IsAccepted(const gsys::BakeModelObject* pModel);   // (not ported)
 };
 
-__attribute__((weak)) extern BakeSystem* const s_pBakeSystem;
-__attribute__((weak)) extern const gsys::BakeOptionTable* const s_pBakeOptions;
-__attribute__((weak)) extern const bool s_UsesBakeFileIndices;
+extern BakeSystem* const s_pBakeSystem;
+extern const gsys::BakeOptionTable* const s_pBakeOptions;
+extern const bool s_UsesBakeFileIndices;
 
 /// The key of a placement's model: hashes of its id's digits, '_' and the number's digits (f_805d2520)
 gsys::BakeKey MakeBakeKey(u64 id, u32 number);

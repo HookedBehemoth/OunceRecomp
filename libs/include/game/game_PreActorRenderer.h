@@ -214,8 +214,8 @@ static_assert(NN_OFFSETOF(PlacementManager, types) == 0xb0);
 static_assert(NN_OFFSETOF(PlacementManager, pLinks) == 0x260);
 static_assert(NN_OFFSETOF(PlacementManager, flags268) == 0x268);
 
-__attribute__((weak)) extern const PlacementManager* const s_pPlacementManager;
-__attribute__((weak)) extern PreActorEffectLinks* const s_pPreActorEffectLinks;
+extern const PlacementManager* const s_pPlacementManager;
+extern PreActorEffectLinks* const s_pPreActorEffectLinks;
 
 /// The pre-actor renderer's flags (+0x600)
 enum class PreActorRendererFlag : u32 {

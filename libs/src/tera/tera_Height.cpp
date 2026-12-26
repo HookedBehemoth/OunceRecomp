@@ -742,15 +742,14 @@ void DrawablePrecull(Drawable* d, const PrecullArgs& a) {
 }
 
 void ScenePrecull(Scene* scene, const PrecullArgs& a) {
-    for (Drawable* d : scene->drawables) d->Precull(a);
+    for (Drawable* d : scene->drawables) DrawablePrecull(d, a);
 }
 
-// ---- Engine functions (the game's; these defaults stand in where none is bound) ----
+// ---- The ground stage as the game holds it ----
 
 LodRanges* GroundStage::GetStageRanges(void* stage) {
     return &static_cast<GroundStage*>(stage)->lod_ranges;
 }
 GroundStage* GroundStage::CastFrom(void* stage) { return static_cast<GroundStage*>(stage); }
-__attribute__((weak)) void Drawable::Precull(const PrecullArgs& a) { DrawablePrecull(this, a); }   // DEVIATION(tera-weak-defaults)
 
 }  // namespace tera
