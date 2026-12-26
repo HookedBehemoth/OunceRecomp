@@ -37,7 +37,8 @@ are not twinned. The code is `libs/src/ounce/ounce_Twin.cpp` and `ounce_TwinCore
 ### The GPU
 
 A twin compares no function that records or submits GPU work, or makes or ends a pool, a texture or a buffer: the sample fails with
-the command it reached. Procs that only read or write the guest's own objects run on both sides. A mapped range's flush
+the command or the proc it reached. The child answers what the game's body asks of the device, a pool, a buffer, a view and a
+texture, and fills their builders; NVN's other objects have no procs any more. A mapped range's flush
 is left out on both, so **a flush the port forgets is not found**. Check a port that draws with
 [`ounce check`](dlist.md#ounce-check); the part of it that computes is comparable when it is a function of its own.
 

@@ -53,18 +53,11 @@ constexpr HostFieldOf kHostFields[] = {
 };
 
 // ---- The GPU (docs/twin.md, "The GPU"): in the child, a side that records a command or makes an NVN proc that reaches the
-// GPU fails its sample (twin::RefuseGpu); the getters, the builders' and the state objects' setters, which only read or
-// write the guest's own objects, run as they are
+// GPU fails its sample (twin::RefuseGpu), and so does one that has no implementation any more. What pools, buffers, views and
+// textures are asked, the child answers
 
-/// a proc the child makes as it is: it reads or writes the guest's own objects, and reaches no GPU
-bool RunsAsItIs(const char* pName) {
-    if (std::strstr(pName, "Initialize") || std::strstr(pName, "Finalize")) return false;
-    if (std::strncmp(pName, "nvnMemoryPool", 13) == 0 || std::strncmp(pName, "nvnBuffer", 9) == 0 || std::strncmp(pName, "nvnTexture", 10) == 0) return false;   // (gone: what is left of them the child answers itself)
-    static const char* const kParts[] = {"Builder", "Get", "Is"};
-    for (const char* pPart : kParts)
-        if (std::strstr(pName, pPart)) return true;
-    return false;
-}
+/// a question of the device's, which is answered on both sides (ounce_NvnProcs.cpp)
+bool IsForDevice(const char* pName) { return std::strncmp(pName, "nvnDeviceGet", 12) == 0; }
 
 /// a proc that leaves nothing a twin compares, and gives no result: a debugger's (a label, a group, a marker), a mapped
 /// range's flush or invalidation. Not made
@@ -282,7 +275,7 @@ bool RefuseProc(const char* pName, GuestContext* pContext) {
         AnswerForTextureBuilder(pName, pContext) || AnswerForTexture(pName, pContext)) {
         return true;
     }
-    if (RunsAsItIs(pName)) return false;
+    if (IsForDevice(pName)) return false;
     if (LeavesNothing(pName)) return true;
     twin::RefuseGpu(pName);
     return false;

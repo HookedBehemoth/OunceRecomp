@@ -682,7 +682,7 @@ bool InChild() {
 
 void RefuseGpu(const char* pWhat) {
     if (!s_InChild || (s_Phase != 1 && s_Phase != 2)) return;
-    Say("%s call %u: failed: %s reaches the GPU (%s): ounce twin compares no function that records or submits GPU work (docs/twin.md)\n",
+    Say("%s call %u: failed: %s reaches the GPU or NVN (%s): ounce twin compares no function that does (docs/twin.md)\n",
         s_pCall->pLabel, s_pCall->number, PhaseName(s_Phase), pWhat);
     s_pShared->outcome = uint32_t(Outcome::Failed);
     _exit(2);
