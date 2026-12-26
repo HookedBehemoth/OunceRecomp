@@ -1,3 +1,4 @@
+#include "engine/engine_Deviation.h"
 #include "gsys/gsys_Foliage.h"
 #include "nn/util/util_Memory.h"
 
@@ -14,7 +15,9 @@ void FoliageCounterList::ReadBack() {
     const u32 zeros[4] = {};
     nn::util::CopyMemory(block.GetMemberAddress(1), zeros, sizeof(zeros));
     u32 arguments[ArgumentCount][4];
-    const u32 size = argument != 0 ? argument : 1u;   // (the game's 0 is 1 for Vulkan)
+    // DEVIATION(cull-list-vulkan-records): a mesh record without a size, which the game leaves 0, gets Vulkan's y and z
+    OUNCE_DEVIATION(cull-list-vulkan-records);
+    const u32 size = argument != 0 ? argument : 1u;
     for (auto& words : arguments) {
         words[0] = 0;
         words[1] = size;

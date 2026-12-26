@@ -12,8 +12,8 @@ Two facts about this GPU (RADV, RX 6000) decide the design:
 ## The culling's indirect records
 
 NVN reads an indirect mesh record as `{count, first}`, Vulkan as `{x, y, z}`. So the lists' resets
-(`gsys::FoliageMeshObjects::ResetLists`, `DEVIATION(cull-list-vulkan-records)`) and the game's CPU-written records
-(`games/oot/patches/cull_lists.c`) write y = z = 1 where the game wrote zeros. A new writer of such records must do the same.
+(`gsys::FoliageMeshObjects::ResetLists`, `DEVIATION(cull-list-vulkan-records)`) and the records that the CPU writes
+(`gsys::FoliageCounterList::ReadBack`) write y = z = 1 where the game wrote zeros. A new writer of such records must do the same.
 
 ## If the GPU hangs
 
