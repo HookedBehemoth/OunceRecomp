@@ -588,7 +588,7 @@ private:
 
 };
 /// The one of a stream manager that was given none
-__attribute__((weak)) extern StreamFileDevice s_DefaultFileDevice;
+extern StreamFileDevice s_DefaultFileDevice;
 
 // Loads the texture files of the tera resources and frees their memory.
 struct StreamManager {
