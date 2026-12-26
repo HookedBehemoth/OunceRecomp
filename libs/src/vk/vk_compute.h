@@ -43,9 +43,6 @@ void compute_list_submitted(const List* l);
 /// (vk::CreateProgram) a compute program's variant made (from the cache, or translated), on a worker
 void compute_program_made(vk::Program* p);
 void compute_slot_free(ComputeSlot* s);
-/// The 600-present lines
-void compute_log(double frames);
-int64_t compute_objects_made();   // (none is ever destroyed)
 /// (debug.dlist) what a compute program reads of the bound state (its first variant's interface, slots by its layout) and
 /// its code key; false while it is not read or translated, or not a compute program
 struct DlStageUse;

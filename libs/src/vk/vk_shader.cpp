@@ -1063,18 +1063,9 @@ bool finish(Variant& v) {
     return true;
 }
 
-void publish(Family& s, Variant* v, uint64_t serial) {
+void publish(Family& s, Variant* v) {
     Variant* head = s.variants.load(std::memory_order_acquire);
-    if (head) {   // (a program's second variant or later: for other colour target types)
-        st_multi_inputs.fetch_add(1, std::memory_order_relaxed);
-        static std::atomic<int> told{0};
-        if (told++ < 30) {
-            int n = 1;
-            for (const Variant* o = head; o; o = o->next) n++;
-            logf("direct: program serial %llu has variant %d: other colour target types (key %016llx)", (unsigned long long)serial, n,
-                 (unsigned long long)v->d.key);
-        }
-    }
+    if (head) st_multi_inputs.fetch_add(1, std::memory_order_relaxed);   // (a program's second variant or later: other colour target types)
     do v->next = head;
     while (!s.variants.compare_exchange_weak(head, v, std::memory_order_release, std::memory_order_acquire));
 }
@@ -1440,7 +1431,7 @@ void scan_slot(const ProgramRef& program) {
         if (!finish(*v)) continue;
         st_from_disk.fetch_add(1, std::memory_order_relaxed);
         count_code(*v);
-        publish(*s->fam, v.release(), s->prog->serial);
+        publish(*s->fam, v.release());
     }
     std::vector<ProgramRef> waiting;
     {
@@ -1602,21 +1593,6 @@ void shader_task_mesh_draw(const DState& s, bool indirect) {
     (indirect ? slot->tm->indirect : slot->tm->direct).fetch_add(1, std::memory_order_relaxed);
 }
 
-void shader_task_mesh_log(double frames) {
-    double all = 0;
-    for (TaskMesh& t : task_mesh) {   // (a line each: task, mesh and fragment code, draws a frame)
-        if (!t.id.load(std::memory_order_acquire)) break;
-        const int64_t now[2] = {t.direct.load(std::memory_order_relaxed), t.indirect.load(std::memory_order_relaxed)};
-        double a[2];
-        for (int k = 0; k < 2; k++) a[k] = (now[k] - t.seen[k]) / frames, t.seen[k] = now[k];
-        all += a[0] + a[1];
-        if (a[0] || a[1])
-            logf("direct: task+mesh program: task %016llx mesh %016llx fragment %016llx: %.2f direct and %.2f indirect draws a frame (%lld program objects)",
-                 (unsigned long long)t.task, (unsigned long long)t.mesh, (unsigned long long)t.fs, a[0], a[1], (long long)t.programs.load(std::memory_order_relaxed));
-    }
-    logf("direct: task+mesh draws a frame: %.2f (task stage a compute step); programs past the table %lld", all,
-         (long long)st_task_mesh_full.load());
-}
 
 const DrawProg* shader_pick(const DState& s, const uint8_t color_types[8], const uint8_t attr_types[16], ShaderMiss& why) {
     if (!s.has_prog) return why = SM_NO_PROGRAM, nullptr;
@@ -1691,7 +1667,7 @@ const DrawProg* shader_pick(const DState& s, const uint8_t color_types[8], const
         if (ok) {
             st_translated.fetch_add(1, std::memory_order_relaxed);
             count_code(*v);
-            publish(*sl.fam, v.release(), sl.prog->serial);
+            publish(*sl.fam, v.release());
         } else {
             (gone ? st_gone : st_failed).fetch_add(1, std::memory_order_relaxed);
         }
@@ -1809,36 +1785,7 @@ uint64_t shader_cache_stamp() {
     return hash_bytes(&h, sizeof h, hash_bytes(s, sizeof s));
 }
 
-void shader_held_stats(char* out, size_t cap) {
-    size_t distinct;
-    {
-        std::lock_guard lk(c1_mu);
-        distinct = c1_blocks.size();
-    }
-    std::snprintf(out, cap, "; shaders: %lld objects for %lld draw variants, %lld compute objects (no byte figure either), %lld times one shared; "
-                  "constant blocks %lld asked, %zu distinct (%lld MB shared, not made again)",
-                  (long long)st_objects_made.load(), (long long)(st_translated.load() + st_from_disk.load()),
-                  (long long)compute_objects_made(), (long long)objects::st_shared.load(), (long long)st_c1_asked.load(), distinct, (long long)(st_c1_shared_bytes.load() >> 20));
-}
 
-void shader_stats(char* out, size_t cap, double frames) {
-    const size_t queued = work::queued();
-    char pool[160];
-    work::stats(pool, sizeof pool);
-    std::snprintf(out, cap, "programs (since the start): %lld set (%lld distinct codes), %lld variants translated (%.1f s on the workers), %lld failed, %lld "
-                  "from the cache (%.1f s read), %lld shader objects made (%.1f s, %lld failed; %lld from binaries, %lld binaries saved, %lld refused), %lld stages unreadable, %lld released before they were read; misses %.1f a frame, "
-                  "%zu jobs waiting; variants past a program's first (other colour target types): %lld; bound textures that contradict the translation: %lld; game buffer words "
-                  "asked at translation %lld; uniform buffers a variant reads: %.1f on average, %lld at most; the last miss %.2f s after the device; stages through the register-pressure pass at translation %lld, changed %lld (%lld instructions moved, %.1f ms in all); shader workers: %s; programs a draw moved ahead of the load's %lld, read at their first draw %lld; draws that waited for their variant %lld (%.1f ms in all, the longest %.1f ms)", (long long)st_slots.load(), (long long)st_families.load(), (long long)st_translated.load(), st_translate_ns.load() / 1e9,
-                  (long long)st_failed.load(), (long long)st_from_disk.load(), st_disk_ns.load() / 1e9, (long long)st_objects_made.load(),
-                  st_object_ns.load() / 1e9,
-                  (long long)st_object_failed.load(), (long long)sobin::st_hits.load(), (long long)sobin::st_saved.load(),
-                  (long long)sobin::st_refused.load(), (long long)st_scan_failed.load(), (long long)st_gone.load(),
-                  st_misses.exchange(0) / frames, queued, (long long)st_multi_inputs.load(), (long long)st_contradicted.load(),
-                  (long long)st_game_words.load(), st_ubos_variants.load() ? (double)st_ubos_sum.load() / st_ubos_variants.load() : 0.0,
-                  (long long)st_ubos_max.load(), last_miss_s.load(), (long long)st_late_stages.load(), (long long)st_late_changed.load(),
-                  (long long)st_late_moved.load(), st_late_ns.load() / 1e6, pool, (long long)st_bumped.load(), (long long)st_read_here.load(), (long long)st_waits.load(),
-                  st_wait_ns.load() / 1e6, st_wait_max_ns.load() / 1e6);
-}
 
 }  // namespace hsd
 

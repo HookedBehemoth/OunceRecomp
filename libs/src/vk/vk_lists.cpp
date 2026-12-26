@@ -58,16 +58,6 @@ struct EmitTicks;
 ThreadCounters<EmitTicks, 2 * kListKinds> st_ticks;   // (direct cmd recording by kind, then vk::CallLists's)
 thread_local uint32_t my_pick = 0x9E3779B9u;
 void call_ticks(uint32_t kind, uint64_t t) { st_ticks.add(kListKinds + (int)kind, (int64_t)t); }
-double tsc_per_ns() {
-    static const double r = [] {
-        const auto a = std::chrono::steady_clock::now();
-        const uint64_t t = __builtin_ia32_rdtsc();
-        std::this_thread::sleep_for(std::chrono::milliseconds(20));
-        const double ns = (double)std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now() - a).count();
-        return (double)(__builtin_ia32_rdtsc() - t) / ns;
-    }();
-    return r;
-}
 std::atomic<int64_t> st_pkt_bytes{0}, st_pkt_lists{0};
 enum { PK_CALLS, PK_OPS, PK_NESTED, PK_COUNT };
 struct PacketStats;
@@ -207,49 +197,6 @@ void list_buffers(const List* l, std::vector<VkCommandBuffer>& out, std::vector<
     }
 }
 
-void lists_stats(char* out, size_t cap, double frames) {
-    int k = std::snprintf(out, cap, "lists a frame:");
-    for (int i = 1; i < kListKinds; i++)
-        k += std::snprintf(out + k, k < (int)cap ? cap - k : 0, " %s %.1f", kListKindNames[i], st_kinds[i].exchange(0) / frames);
-    double all = 0, by[kListKinds], calls[kListKinds];
-    for (int i = 0; i < kListKinds; i++) {
-        by[i] = st_ticks.take(i) / tsc_per_ns() / 1e6 / frames, calls[i] = st_ticks.take(kListKinds + i) / tsc_per_ns() / 1e6 / frames;
-        all += by[i];
-    }
-    k += std::snprintf(out + k, k < (int)cap ? cap - k : 0, ", %.3f ms a frame in cmd_api (all recording threads, one op in %u timed; by kind:", all, kEmitEvery);
-    for (int i = 0; i < kListKinds; i++)
-        if (by[i] > 0) k += std::snprintf(out + k, k < (int)cap ? cap - k : 0, " %s %.3f", kListKindNames[i], by[i]);
-    k += std::snprintf(out + k, k < (int)cap ? cap - k : 0, "; in vk::CallLists by the caller's kind:");
-    for (int i = 0; i < kListKinds; i++)
-        if (calls[i] > 0) k += std::snprintf(out + k, k < (int)cap ? cap - k : 0, " %s %.3f", kListKindNames[i], calls[i]);
-    k += std::snprintf(out + k, k < (int)cap ? cap - k : 0, "); packets: %lld live (%.1f MB), %.1f calls a frame expanding %.1f ops, "
-                       "%.1f called by packets (in place)", (long long)st_pkt_lists.load(),
-                       st_pkt_bytes.load() / 1048576.0, st_pkt.take(PK_CALLS) / frames, st_pkt.take(PK_OPS) / frames,
-                       st_pkt.take(PK_NESTED) / frames);
-    k += std::snprintf(out + k, k < (int)cap ? cap - k : 0, ", calls %.1f; %lld lists live, %lld dropped unended, %lld job lists with draws never called, "
-                       "%.1f packets submitted by themselves (drawn as immediate lists); cmds a frame:",
-                       st_calls.exchange(0) / frames, (long long)st_live.load(), (long long)st_dropped.load(), (long long)st_uncalled.load(),
-                       st_drawn_submitted.exchange(0) / frames);
-    for (int i = 0; i < CMD_COUNT_; i++) {
-        const int64_t n = st_ops[i].exchange(0);
-        if (n) k += std::snprintf(out + k, k < (int)cap ? cap - k : 0, " %s %.1f", kCmdNames[i], n / frames);
-    }
-}
-void sites_stats(char* out, size_t cap, double frames) {
-    int k = std::snprintf(out, cap, "lists by kind, a frame (since the start; called by kind, submitted):");
-    for (int i = 0; i < kSites; i++) {
-        Site& s = sites[i];
-        const int64_t n = s.n.load(std::memory_order_relaxed);
-        if (!n) continue;
-        k += std::snprintf(out + k, k < (int)cap ? cap - k : 0, " %s%s %.2f (%lld;", kListKindNames[i / kLoadKinds],
-                           kLoadKindNames[i % kLoadKinds], (n - s.last_n) / frames, (long long)n);
-        s.last_n = n;
-        for (int c = 0; c < kListKinds; c++)
-            if (const int64_t b = site_calls.total(i * kListKinds + c))
-                k += std::snprintf(out + k, k < (int)cap ? cap - k : 0, " by %s %lld", kListKindNames[c], (long long)b);
-        k += std::snprintf(out + k, k < (int)cap ? cap - k : 0, " submitted %lld);", (long long)s.submitted.load());
-    }
-}
 
 }  // namespace hsd
 
@@ -336,7 +283,7 @@ void vk::EndList(NativeCommandList* l) {
     }
     st_kinds[l->kind()].fetch_add(1, std::memory_order_relaxed);
     if (l->info.kind == ListKind::Job) {
-        assets_job_list();
+
         if (l->counts[CMD_DRAW_ARRAYS] || l->counts[CMD_DRAW_ELEMENTS]) {   // (lists_present checks that some list calls it)
             l->made_at = present_count();
             list_ref(l);

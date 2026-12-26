@@ -34,6 +34,5 @@ bool task_step(List* l, const DrawProg& p, bool indirect, uint64_t rec, uint32_t
 void task_barrier(VkCommandBuffer cb, bool to_draw);
 /// The list's end: its task step's secondaries ended
 void task_list_end(List* l);
-void task_stats(char* out, size_t cap, double frames);
 
 }  // namespace hsd

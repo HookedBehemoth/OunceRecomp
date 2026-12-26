@@ -82,11 +82,4 @@ void readback_drain() {
     drain_locked();
 }
 
-void readback_stats(char* out, size_t cap, double frames) {
-    std::lock_guard lk(mu);
-    std::snprintf(out, cap, "readback a frame: %.1f submissions, %.1f items, %.0f bytes copied into guest memory; %zu submissions waiting",
-                  st_subs / frames, st_items / frames, st_bytes / frames, queue[0].size() + queue[1].size());
-    st_items = st_bytes = st_subs = 0;
-}
-
 }  // namespace hsd

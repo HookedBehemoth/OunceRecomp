@@ -5,7 +5,6 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
-#include <map>
 #include <mutex>
 #include <string>
 
@@ -54,18 +53,6 @@ void logf(const char* fmt, ...) {
     va_end(a);
     if (want >= (int)sizeof b) b[sizeof b - 2] = '~';
     host::Log("%s", b);
-}
-
-void logf_changed(const char* key, const char* text) {
-    static std::mutex mu;
-    static std::map<std::string, std::string> last;
-    {
-        std::lock_guard lk(mu);
-        std::string& was = last[key];
-        if (was == text) return;
-        was = text;
-    }
-    logf("%s", text);
 }
 
 void log_long(const char* line, const char* prefix) {
@@ -221,20 +208,6 @@ void register_sampler(int id, const nn::gfx::SamplerState* p) {
 }
 }  // namespace
 }  // namespace hsd
-namespace hsd {
-
-/// The registrations since the start, for the 600-present line
-void regs_stats(char* out, size_t cap) {
-    int64_t programs, released, freed;
-    program_counts(&programs, &released, &freed);
-    std::snprintf(out, cap, "registrations: %lld textures, %lld samplers, %lld textures made, %lld finalized, %lld programs made, "
-                  "%lld released (%lld freed), %lld texel writes",
-                  (long long)regs[R_TEX].load(), (long long)regs[R_SAMP].load(), (long long)regs[R_TEX_MADE].load(),
-                  (long long)regs[R_TEX_GONE].load(), (long long)programs, (long long)released, (long long)freed,
-                  (long long)regs[R_WRITE_TEXELS].load());
-}
-
-}  // namespace hsd
 
 void vk::CreateDevice() {
     using namespace hsd;
@@ -251,8 +224,6 @@ void vk::CreateDevice() {
     marks_init();            // (debug.marks; after the draws' functions are loaded)
     pstats_init();   // (debug.pstats=<present>)
     passtime_init();
-    logf("direct: %s, Vulkan %u.%u, driver %#x: the direct back end", dev.props.deviceName,
-         VK_VERSION_MAJOR(dev.props.apiVersion), VK_VERSION_MINOR(dev.props.apiVersion), dev.props.driverVersion);
 }
 
 void vk::StartPresents(bool isWindow) {

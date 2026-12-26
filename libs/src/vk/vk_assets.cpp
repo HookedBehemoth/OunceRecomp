@@ -153,7 +153,6 @@ std::atomic<uint64_t> pool_lo{0}, pool_hi{0};
 
 // ---- counters ----
 enum { S_STORE, S_TERRAIN, S_TEXELS, S_N };
-const char* const kSrcNames[S_N] = {"store", "terrain", "texel writes"};
 int src_index(uint8_t bit) { return bit == W_STORE ? S_STORE : bit == W_TERRAIN ? S_TERRAIN : S_TEXELS; }
 struct ThreadStat {
     char name[32] = {};
@@ -168,7 +167,7 @@ std::atomic<int64_t> f_n[S_N]{}, f_bytes[S_N]{}, t_n[S_N]{}, t_bytes[S_N]{}, t_n
 std::atomic<int64_t> st_loads{0}, st_inplace{0}, st_prepared{0}, st_miss_name{0}, st_miss_desc{0}, st_miss_place{0},
     st_miss_nobntx{0}, st_miss_nostore{0}, st_rebinds{0}, st_rebind_nolink{0}, st_created{0}, st_unarmed{0}, st_link_desc{0},
     st_unseen{0}, st_fills{0}, st_fill_bytes{0}, st_fill_zbytes{0}, st_fill_ns{0}, st_zstd_ns{0}, st_fill_uploads{0},
-    st_read_fail{0}, st_jobs{0};
+    st_read_fail{0};
 std::atomic<int64_t> st_staging_max{0};
 std::atomic<int64_t> st_kept_taken{0}, st_kept_had{0};   // (TexelSource::KeptTile)
 
@@ -676,66 +675,8 @@ void assets_note_upload(uint8_t source, uint64_t bytes, int64_t ns) {
     if (s.tid && s.tid == present_tid.load(std::memory_order_relaxed)) on_present[i].fetch_add(1, std::memory_order_relaxed);
 }
 
-void assets_job_list() { st_jobs.fetch_add(1, std::memory_order_relaxed); }
-
-namespace {
-
-int64_t load_t0 = 0;
-uint64_t first_play = 0;
-
-}  // namespace
-
 void assets_present(uint64_t present) {
-    if (present == 1) {
-        present_tid.store(os_tid(), std::memory_order_relaxed);
-        load_t0 = host::NowNs();
-    }
-    const int64_t jobs = st_jobs.exchange(0, std::memory_order_relaxed);
-    if (!first_play && present > 1 && jobs >= 50) {   // (the scene's render jobs: the first frame in play)
-        first_play = present;
-        char b[2048];
-        int k = std::snprintf(b, sizeof b, "direct: assets: the first frame in play at present %llu, %.2f s after present 1; at the load: ",
-                              (unsigned long long)present, (host::NowNs() - load_t0) / 1e9);
-        for (int i = 0; i < S_N; i++)
-            k += std::snprintf(b + k, k < (int)sizeof b ? sizeof b - k : 0, "%s %lld uploads (%.1f MB, %.0f ms)%s", kSrcNames[i],
-                               (long long)t_n[i].load(), t_bytes[i].load() / 1048576.0, t_ns[i].load() / 1e6, i + 1 < S_N ? ", " : "");
-        logf("%s", b);
-    }
-}
-
-void assets_stats(char* out, size_t cap, double frames) {
-    int k = std::snprintf(out, cap, "assets: loads %lld, in place %lld: prepared %lld (by name and descriptor alone, no data: %lld), no data and no BNTX (plain images) %lld, made by the game's code %lld; no image: no record of the name %lld, of the "
-                          "descriptor %lld, of the place %lld (ambiguous %lld), not from a BNTX %lld, no store %lld, in the heap unseen %lld, descriptor "
-                          "at initialization %lld; initializations %lld (not armed %lld), rebinds %lld (a file's record %lld: the same %lld, another %lld; the link kept %lld; no link %lld); fills %lld (%.0f MB "
-                          "from %.0f MB of frames, %lld uploads, staging peak %.1f MB; %.0f ms, of it zstd %.0f ms), failed %lld; "
-                          "uploads a frame:",
-                          (long long)st_loads.load(), (long long)st_inplace.load(), (long long)st_prepared.load(), (long long)st_by_name.load(), (long long)st_plain.load(), (long long)st_cpu_made.load(),
-                          (long long)st_miss_name.load(), (long long)st_miss_desc.load(), (long long)st_miss_place.load(), (long long)st_ambiguous.load(),
-                          (long long)st_miss_nobntx.load(), (long long)st_miss_nostore.load(), (long long)st_unseen.load(),
-                          (long long)st_link_desc.load(), (long long)st_created.load(), (long long)st_unarmed.load(),
-                          (long long)st_rebinds.load(), (long long)st_rebind_rec.load(), (long long)st_rebind_same.load(),
-                          (long long)st_rebind_changed.load(), (long long)st_rebind_kept.load(), (long long)st_rebind_nolink.load(), (long long)st_fills.load(),
-                          st_fill_bytes.load() / 1048576.0, st_fill_zbytes.load() / 1048576.0, (long long)st_fill_uploads.load(),
-                          st_staging_max.load() / 1048576.0, st_fill_ns.load() / 1e6, st_zstd_ns.load() / 1e6, (long long)st_read_fail.load());
-    for (int i = 0; i < S_N; i++)
-        k += std::snprintf(out + k, k < (int)cap ? cap - k : 0, " %s %.2f (%.1f KB)", kSrcNames[i], f_n[i].exchange(0) / frames,
-                           f_bytes[i].exchange(0) / 1024.0 / frames);
-    k += std::snprintf(out + k, k < (int)cap ? cap - k : 0, "; loads with no data over another texture's content %lld: its record %lld, its "
-                       "plain image %lld", (long long)st_same.load(), (long long)st_same_rec.load(),
-                       (long long)st_same_plain.load());
-    k += std::snprintf(out + k, k < (int)cap ? cap - k : 0, "; on the Presentation Thread:");
-    for (int i = 0; i < S_N; i++) k += std::snprintf(out + k, k < (int)cap ? cap - k : 0, " %s %lld", kSrcNames[i], (long long)on_present[i].load());
-    k += std::snprintf(out + k, k < (int)cap ? cap - k : 0, "; "
-                       "a tile's bytes kept for a texture made there again: taken %lld, its image had content %lld; "
-                       "by thread (uploads, MB, ms):", (long long)st_kept_taken.load(), (long long)st_kept_had.load());
-    std::lock_guard lk(stats_mu);
-    for (ThreadStat* s : all_stats) {
-        int64_t n = 0, b = 0, ns = 0;
-        for (int i = 0; i < S_N; i++) n += s->n[i].load(), b += s->bytes[i].load(), ns += s->ns[i].load();
-        if (k < (int)cap - 120)
-            k += std::snprintf(out + k, cap - k, " [%s%s] %lld %.1f %.0f;", s->name, s->tid == present_tid.load() ? " = Presentation" : "",
-                               (long long)n, b / 1048576.0, ns / 1e6);
-    }
+    if (present == 1) present_tid.store(os_tid(), std::memory_order_relaxed);
 }
 
 }  // namespace hsd

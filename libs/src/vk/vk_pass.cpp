@@ -149,16 +149,6 @@ void jobs_draw_timed(bool first, uint64_t ticks) {
     st_job_ticks.add(first ? JT_FIRST_TICKS : JT_OTHER_TICKS, (int64_t)ticks);
     st_job_ticks.add(first ? JT_FIRST_N : JT_OTHER_N);
 }
-double ticks_per_us() {
-    static const double r = [] {
-        const auto a = std::chrono::steady_clock::now();
-        const uint64_t t = __builtin_ia32_rdtsc();
-        std::this_thread::sleep_for(std::chrono::milliseconds(20));
-        const double us = (double)std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now() - a).count() / 1e3;
-        return (double)(__builtin_ia32_rdtsc() - t) / us;
-    }();
-    return r;
-}
 
 bool records(const List* l) { return l->rec; }
 
@@ -570,12 +560,6 @@ void copy_tt(List* l, const vk::Texture* src, const vk::TextureView* sv, nn::gfx
     l->dirty |= List::DIRTY_XFER;
     if (passtime_on()) work_done(l, PT_COPY, d.w, d.h);
     count(S_COPIES);
-    static std::atomic<int> told{0};   // (named: late copies are rare)
-    if (present_count() > 1200 && told++ < 8)
-        logf("direct: texture copy after its SetRenderTargets %llu (the ops before it %u, %u): #%u %#llx %ux%u vk %d "
-             "level %u -> #%u %#llx vk %d level %u", (unsigned long long)l->pass.set_rt_at, l->last_op2, l->last_op,
-             s.im->id, (unsigned long long)s.im->gpu, s.w, s.h, (int)s.im->format, s.level, d.im->id, (unsigned long long)d.im->gpu,
-             (int)d.im->format, d.level);
 }
 
 /// A part of a level, or some of its channels: a rendering on each of its layers or slices
@@ -903,38 +887,6 @@ void pass_job_begin(List* l) {
     p.depth.format = f.depth ? f.depth : f.stencil, p.depth.aspect = f.depth_aspect;
     p.w = f.w, p.h = f.h, p.samples = f.samples;
     jcount(J_RECORDED);
-}
-
-void jobs_stats(char* out, size_t cap, double frames) {
-    int k = std::snprintf(out, cap, "jobs a frame:");
-    for (int i = 0; i < J_COUNT; i++) k += std::snprintf(out + k, k < (int)cap ? cap - k : 0, "%s %s %.2f", i ? "," : "", kJobNames[i], st_jobs.take(i) / frames);
-    const int64_t fn = st_job_ticks.take(JT_FIRST_N), on = st_job_ticks.take(JT_OTHER_N);
-    const double ft = st_job_ticks.take(JT_FIRST_TICKS) / ticks_per_us(), ot = st_job_ticks.take(JT_OTHER_TICKS) / ticks_per_us();
-    k += std::snprintf(out + k, k < (int)cap ? cap - k : 0, "; a secondary's first draw %.2f us (%.1f a frame), its others %.2f us (%.1f a frame)",
-                       fn ? ft / fn : 0.0, fn / frames, on ? ot / on : 0.0, on / frames);
-    uint32_t known = 0, seen = 0;
-    for (KeySlot& s : keys) {
-        if (!s.key.load(std::memory_order_acquire)) continue;
-        seen++;
-        if (s.set.load(std::memory_order_acquire)) known++;
-    }
-    k += std::snprintf(out + k, k < (int)cap ? cap - k : 0, "; format table: %u keys, %u known, %u format sets; keys drawn inline (since the last line):",
-                       seen, known, nsets);
-    for (KeySlot& s : keys)
-        if (const int64_t n = s.inl.exchange(0)) k += std::snprintf(out + k, k < (int)cap ? cap - k : 0, " %#llx %lld", (unsigned long long)s.key.load(), (long long)n);
-    static const bool log_pass = dbg(SET_DBG_LOGALL);
-    for (KeySlot& s : keys)   // (one line each: the line's length is bounded)
-        if (const int64_t e = log_pass ? s.executed.exchange(0) : 0)
-            logf("direct: pass key %#llx (target %#llx): a frame %.2f jobs executed, their draws %.1f",
-                 (unsigned long long)s.key.load(), (unsigned long long)s.target.load(), e / frames, s.drawn.exchange(0) / frames);
-}
-
-void pass_stats(char* out, size_t cap, double frames) {
-    int k = std::snprintf(out, cap, "passes a frame:");
-    for (int i = 0; i < S_COUNT; i++) k += std::snprintf(out + k, k < (int)cap ? cap - k : 0, "%s %s %.1f", i ? "," : "", kNames[i], st.take(i) / frames);
-    k += std::snprintf(out + k, k < (int)cap ? cap - k : 0, "; barrier bits a frame:");
-    for (int b = 0; b < 16; b++)
-        if (const int64_t n = st_bits.take(b)) k += std::snprintf(out + k, k < (int)cap ? cap - k : 0, " %#x %.1f", 1 << b, n / frames);
 }
 
 }  // namespace hsd

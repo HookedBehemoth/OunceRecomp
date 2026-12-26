@@ -54,6 +54,5 @@ void query_executed(List* l, const List* job);
 void query_list_free(List* l);
 /// The reports a submission of l writes (its callees' too): their 16 bytes for guest memory once it completes
 void query_readbacks(const List* l, std::vector<ReadbackItem>& out);
-void query_stats(char* out, size_t cap, double frames);
 
 }  // namespace hsd

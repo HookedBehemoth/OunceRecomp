@@ -52,8 +52,6 @@ namespace hsd {
 using namespace vkfn;
 
 void logf(const char* fmt, ...);
-/// Prints the line at its first call under the key, and again only when its text changes
-void logf_changed(const char* key, const char* text);
 /// A line longer than logf's buffer, in pieces: the first as it is, the rest each "<prefix>+ ..."
 void log_long(const char* line, const char* prefix);
 /// A debug aid (a debug.* setting, libs/include/ounce/ounce_Settings.h) is on: a bool set, or a string given
@@ -122,16 +120,6 @@ void mem_account_main(MemOwner owner, int64_t bytes);
 /// A file mapped for reading: named in the main memory line, not summed (its resident part is not known)
 void mem_main_mapped(size_t n);
 /// What the images hold now, in bytes, by what they are for (a walk of the images under their lock)
-struct ImageSplit {
-    enum { STORE, TERRAIN, TEXELS, COPIED, NEVER, TARGET_DEPTH, TARGET_COLOUR, KINDS };
-    uint64_t kind[KINDS] = {};   // (images with memory of their own, by their first source; rendered ones by aspect)
-    uint64_t pool_use[3] = {};   // (the transient pool's ranges owned now: square depth (shadow maps), other depth, colour)
-    uint64_t table = 0, images = 0;   // (table: the images' records, main memory)
-};
-void image_mem_split(ImageSplit& s);
-constexpr uint64_t kMemoryPeriod = 600;   // (presents between two blocks of the memory lines)
-/// The memory lines' text: VRAM by purpose, main memory by owner, the allocation counts
-void mem_owner_stats(char* vram, char* main_mem, char* counts, size_t cap);
 bool mem_image(const VkImageCreateInfo& ci, VkImage& image, Mem*& mem, MemOwner owner = MO_OTHER);
 void mem_image_free(VkImage image, Mem* mem);
 /// The transient pool over the storage addresses from lo, once: its memory type (one of type_bits) and, for the game's buffer uses of
@@ -151,7 +139,6 @@ void mem_buffer_free(VkBuffer buffer, Mem* mem);
 void mem_flush(Mem* mem);
 void mem_invalidate(Mem* mem);
 uint64_t mem_size(Mem* mem);
-void mem_stats(char* out, size_t cap);
 void mem_budget_sample();   // (free VRAM once a present)
 extern std::atomic<int64_t> vram_textures_now, vram_heap_size, vram_usage_now;   // (vk::GetVideoMemoryUse)
 extern std::atomic<int64_t> vram_free_now;   // (the heaps' usage and budget, VMA's blocks)
@@ -173,19 +160,12 @@ bool sync_wait_value(uint64_t value, uint64_t timeout_ns, bool on_compute = fals
 uint64_t sync_send(uint64_t wait_value, const VkCommandBuffer* cbs = nullptr, uint32_t n = 0);
 /// The work handed to the sender and not submitted yet, submitted now (queue_mu held): before any other use of the queue
 void sync_send_handed();
-void sync_stats(char* out, size_t cap, double frames);
-void sync_age_stats(char* out, size_t cap);   // (the transient pool: how late lists reach the queue)
 /// The host's present, run in its queue's order (present_run)
 void sync_present(vk::NativeQueue* queue, const vk::Texture& t, const int crop[4]);
 
 // ---- vk_lists.cpp ----
-void lists_stats(char* out, size_t cap, double frames);
 /// Per present: the job lists with draws that ended two presents back or earlier and that no list called, logged by pass key
 void lists_present(uint64_t n);
-void sites_stats(char* out, size_t cap, double frames);
-
-// ---- vk_main.cpp ----
-void regs_stats(char* out, size_t cap);
 
 // ---- vk_present.cpp ----
 void present_start(bool window);
@@ -225,9 +205,5 @@ bool memory_one_copy(uint64_t gpu, uint64_t size);
 /// (sender thread): VK_NULL_HANDLE when nothing is due; its staging is released once timeline_value completes
 VkCommandBuffer memory_prepare_submit(uint64_t timeline_value);
 bool memory_uploads_due();
-void memory_stats(char* out, size_t cap);
-/// The storage (in the guest's memory) of the live uploaded and host-only pools: [0] uploaded, [1] host-only; their bytes,
-/// and of them the pages resident (the main memory line's split of the guest's pages)
-void memory_storage_bytes(int64_t live[2], int64_t resident[2]);
 
 }  // namespace hsd

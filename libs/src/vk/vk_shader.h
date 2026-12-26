@@ -105,7 +105,6 @@ void graphics_slot_free(GraphicsSlot* s);
 const DrawProg* shader_pick(const DState& s, const uint8_t color_types[8], const uint8_t attr_types[16], ShaderMiss& why);
 /// A draw of the bound program, which has a task stage, counted by its stages
 void shader_task_mesh_draw(const DState& s, bool indirect);
-void shader_task_mesh_log(double frames);
 /// (logs) the bound program's stages: kind and code keys
 void shader_describe(const DState& s, char* out, size_t cap);
 /// (debug.dlist) a program: "<NVN stage>:<code key>" per stage (h: header-only), or "?" while unread
@@ -114,7 +113,6 @@ void shader_brief(const vk::Program& p, char* out, size_t cap);
 /// it is not read or translated, or not a graphics program
 struct DlStageUse;
 bool shader_uses(const vk::Program& p, std::vector<DlStageUse>& out);
-void shader_stats(char* out, size_t cap, double frames);
 /// A stage of a program made ahead of its draws: its control section (0xd8 bytes) and code area
 struct PreStage {
     const uint8_t* ctl;
@@ -142,7 +140,5 @@ void shader_warm();
 /// (vk_precompile.cpp, any thread) a code the game sets, the first time: an error and a strict event when the shader
 /// pack leaves it out (its archive is unreachable with the game's patches)
 void pack_check_set(uint64_t key, const char* what);
-/// The shader objects and variants alive, in counts (none is ever destroyed)
-void shader_held_stats(char* out, size_t cap);
 
 }  // namespace hsd

@@ -102,6 +102,4 @@ uint64_t bank_word_source(const DState& s, int bank, int stage, uint32_t offset)
 /// constants for has the console's blit block there, for a render area of w x h (shader-contract.md, "Banks")
 void bank_fill(const DState& s, int bank, int stage, uint8_t* d, uint32_t n, uint32_t w, uint32_t h);
 
-void state_stats(char* out, size_t cap, double frames);
-
 }  // namespace hsd

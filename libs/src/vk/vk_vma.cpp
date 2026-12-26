@@ -3,9 +3,6 @@
 #define VMA_IMPLEMENTATION
 #define VMA_STATIC_VULKAN_FUNCTIONS 0
 #define VMA_DYNAMIC_VULKAN_FUNCTIONS 1
-#include "guest/guest_Memory.h"
-#include "guest/guest_Thread.h"
-#include "nn/codec/codec_VideoDecoder.h"
 #include "vk_check.h"
 #include "vk_internal.h"
 #include "vk_needs.h"
@@ -279,118 +276,6 @@ void mem_budget_sample() {
     vram_heap_size.store((int64_t)p.memoryProperties.memoryHeaps[best].size, std::memory_order_relaxed);
     vram_usage_now.store((int64_t)bp.heapUsage[best], std::memory_order_relaxed);
     vram_free_now.store((int64_t)bp.heapBudget[best] - (int64_t)bp.heapUsage[best], std::memory_order_relaxed);
-}
-
-/// The device-local heaps: the driver's usage and budget (heap_budgets), and VMA's blocks and allocations in them
-void mem_stats(char* out, size_t cap) {
-    VkPhysicalDeviceMemoryProperties2 p;
-    VkPhysicalDeviceMemoryBudgetPropertiesEXT bp;
-    heap_budgets(p, bp);
-    VmaTotalStatistics st{};
-    if (vma) vmaCalculateStatistics(vma, &st);
-    int k = std::snprintf(out, cap, "memory (MB):");
-    for (uint32_t h = 0; h < p.memoryProperties.memoryHeapCount && h < VK_MAX_MEMORY_HEAPS; h++) {
-        const VmaStatistics& s = st.memoryHeap[h].statistics;
-        k += std::snprintf(out + k, k < (int)cap ? cap - k : 0, " heap %u (%s, %llu): driver usage %llu of budget %llu, VMA blocks %llu "
-                           "(%u), allocations %llu (%u);", h,
-                           p.memoryProperties.memoryHeaps[h].flags & VK_MEMORY_HEAP_DEVICE_LOCAL_BIT ? "device-local" : "host",
-                           (unsigned long long)(p.memoryProperties.memoryHeaps[h].size >> 20),
-                           (unsigned long long)(bp.heapUsage[h] >> 20), (unsigned long long)(bp.heapBudget[h] >> 20),
-                           (unsigned long long)(s.blockBytes >> 20), s.blockCount, (unsigned long long)(s.allocationBytes >> 20),
-                           s.allocationCount);
-    }
-}
-
-// VRAM: VMA's blocks count whole with the driver, so their free room is added to the owners' sum; what is left as
-// "unaccounted" is the driver's own (command buffers, shader objects, descriptor state, the swapchain) or an owner missing.
-// Main memory: os_mem_use_get, whose counters cost nothing to read. The guest's memory is anonymous (native host mappings,
-// libs/src/guest/guest_Memory.cpp), so the anonymous pages are split three ways: the guest's (guest::MemoryFigures, by mincore:
-// program, system region, heap, address regions, VAMM region), ours (the owners' counters and the host's ledger) and the rest.
-// The Vulkan host heaps are system memory the driver maps without it counting as resident, so they are printed apart.
-void mem_owner_stats(char* vram, char* main_mem, char* counts, size_t cap) {
-    VkPhysicalDeviceMemoryProperties2 p;
-    VkPhysicalDeviceMemoryBudgetPropertiesEXT bp;
-    heap_budgets(p, bp);
-    VmaBudget vb[VK_MAX_MEMORY_HEAPS] = {};
-    if (vma) vmaGetHeapBudgets(vma, vb);
-    int64_t usage[2] = {}, sum[3] = {}, slack[2] = {}, b[MO_N][3];
-    for (uint32_t h = 0; h < p.memoryProperties.memoryHeapCount && h < VK_MAX_MEMORY_HEAPS; h++) {
-        const int c = p.memoryProperties.memoryHeaps[h].flags & VK_MEMORY_HEAP_DEVICE_LOCAL_BIT ? 0 : 1;
-        usage[c] += (int64_t)bp.heapUsage[h];
-        slack[c] += (int64_t)vb[h].statistics.blockBytes - (int64_t)vb[h].statistics.allocationBytes;
-    }
-    for (int o = 0; o < MO_N; o++)
-        for (int c = 0; c < 3; c++) sum[c] += b[o][c] = acct_bytes[o][c].load(std::memory_order_relaxed);
-    ImageSplit im;
-    image_mem_split(im);
-    char* out = vram;
-    size_t k = 0;
-    const auto put = [&](const char* fmt, auto... a) {
-        const int n = std::snprintf(out + k, k < cap ? cap - k : 0, fmt, a...);
-        if (n > 0) k += (size_t)n;
-    };
-    const auto mb = [](int64_t v) { return (long long)(v / (1 << 20)); };
-    const auto M = [](uint64_t v) { return (long long)(v >> 20); };
-
-    // (the counters are the sum, the walk only splits it: what the walk missed goes with "other")
-    uint64_t walked = 0;
-    for (uint64_t v : im.kind) walked += v;
-    const int64_t unwalked = b[MO_IMAGE_STORE][0] + b[MO_IMAGE][0] + b[MO_OTHER][0] - (int64_t)walked;
-    put("vram (MB): textures: store %lld, terrain %lld, texel writes %lld, copied or cleared %lld, never written %lld; "
-        "targets: transient pool %lld allocated, in use %lld (shadow maps %lld, other depth %lld, colour %lld), "
-        "outside it depth %lld, colour %lld; buffers: arenas %lld, task pools %lld, constants %lld, tables %lld, pool "
-        "buffers %lld, others' on these heaps %lld; shots, dumps, offscreen and images beside the walk %lld; room free in VMA's blocks %lld",
-        M(im.kind[ImageSplit::STORE]), M(im.kind[ImageSplit::TERRAIN]), M(im.kind[ImageSplit::TEXELS]),
-        M(im.kind[ImageSplit::COPIED]), M(im.kind[ImageSplit::NEVER]), mb(b[MO_TRANSIENT][0]),
-        M(im.pool_use[0] + im.pool_use[1] + im.pool_use[2]), M(im.pool_use[0]), M(im.pool_use[1]), M(im.pool_use[2]),
-        M(im.kind[ImageSplit::TARGET_DEPTH]), M(im.kind[ImageSplit::TARGET_COLOUR]), mb(b[MO_ARENA][0]), mb(b[MO_TASK][0]),
-        mb(b[MO_CONST][0]), mb(b[MO_TABLES][0]), mb(b[MO_POOL_MEM][0]),
-        mb(b[MO_QUERY][0] + b[MO_UPLOAD][0]), mb(unwalked), mb(slack[0]));
-    {   // (the difference taken of the MB printed, so the three figures add up as read)
-        const long long acc = mb(sum[0] + slack[0]), use = mb(usage[0]);
-        put("; accounted %lld of driver usage %lld: unaccounted %lld (the driver's: command buffers, shader objects, the swapchain)",
-            acc, use, use - acc);
-    }
-
-    // ---- main memory ----
-    os_mem_use mu;
-    os_mem_use_get(&mu);
-    const long long rss = (long long)(mu.resident >> 20), anon = (long long)(mu.private_bytes >> 20),
-                    file = (long long)(mu.file_bytes >> 20), shmem = (long long)(mu.shared_bytes >> 20);
-    guest::Memory& memory = guest::GetMemory();
-    const guest::MemoryFigures g = memory.GetFigures();
-    const guest::ThreadCounts threads = guest::Thread::GetCounts();
-    const int64_t video = nn::codec::GetVideoMemorySize();
-    int64_t store_live[2], store_res[2];
-    memory_storage_bytes(store_live, store_res);
-    const int64_t ours = sum[2] + (int64_t)im.table + video;
-    const uint64_t guest = g.residentProgram + g.residentSystem + g.residentHeap + g.residentRegions + g.residentVirtualHeap;
-    out = main_mem, k = 0;
-    put("main memory (MB): process %lld resident = anonymous %lld + file %lld + shared %lld; anonymous = the guest %lld + ours "
-        "%lld + unaccounted %lld; the guest (resident): program %lld, system %lld, heap %lld, address regions %lld, VAMM %lld; of it "
-        "pool storage: uploaded %lld (of %lld live), host-only %lld (of %lld); the guest is told: used %lld of %lld (mapped pages "
-        "%lld), address space handed out %lld; ours: back end: lists %lld, store scratch %lld, shader code %lld, image records "
-        "%lld; host: video pictures %lld; the game's threads: %llu made, %d alive; its system region: %llu of %llu bytes used; unaccounted: the driver's and the C library's heaps, stacks, tables not counted; file: the program's code "
-        "and the store's maps (%lld mapped)",
-        rss, anon, file, shmem, M(guest), mb(ours), anon - M(guest) - mb(ours), M(g.residentProgram), M(g.residentSystem), M(g.residentHeap),
-        M(g.residentRegions), M(g.residentVirtualHeap), mb(store_res[0]), mb(store_live[0]), mb(store_res[1]), mb(store_live[1]), M(memory.GetUsedSize()),
-        M(memory.GetTotalSize()), M(g.pages), M(g.handedOut), mb(b[MO_M_LISTS][2]), mb(b[MO_M_SCRATCH][2]), mb(b[MO_M_SHADERS][2]),
-        M(im.table), mb(video), (unsigned long long)threads.made, threads.alive, (unsigned long long)g.usedSystem,
-        (unsigned long long)memory.GetSystem().size, mb(mapped_bytes.load(std::memory_order_relaxed)));
-    {
-        const long long acc = mb(sum[1] + slack[1]), use = mb(usage[1]);
-        put("; the Vulkan host heaps (system memory the driver maps, not in the resident figures): uploads %lld, query reports %lld, "
-            "other %lld, room free in VMA's blocks %lld: accounted %lld of driver usage %lld: unaccounted %lld", mb(b[MO_UPLOAD][1]),
-            mb(b[MO_QUERY][1]), mb(sum[1] - b[MO_UPLOAD][1] - b[MO_QUERY][1]), mb(slack[1]), acc, use, use - acc);
-    }
-
-    // ---- counts ----
-    out = counts, k = 0;
-    put("memory counts: allocations:");
-    for (int o = 0; o < MO_M_LISTS; o++)
-        put(" %s %lld%s", kOwnerNames[o], (long long)(acct_count[o][0].load(std::memory_order_relaxed) + acct_count[o][1].load(std::memory_order_relaxed)),
-            o + 1 < MO_M_LISTS ? "," : "");
-    put("; images %llu", (unsigned long long)im.images);
 }
 
 uint64_t mem_size(Mem* mem) {

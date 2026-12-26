@@ -778,33 +778,6 @@ uint64_t sync_send(uint64_t wait_value, const VkCommandBuffer* cbs, uint32_t n) 
     return v;
 }
 
-void sync_age_stats(char* out, size_t cap) {
-    std::snprintf(out, cap, "lists handed to the queue 0, 1, 2, 3+ presents after they were begun: %lld %lld %lld %lld; chunks sent to "
-                  "the device 0, 1, 2, 3+ presents after their submit: %lld %lld %lld %lld (since the start; a slot's memory goes to "
-                  "another target only after more presents than these)", (long long)st_age_submit[0].load(), (long long)st_age_submit[1].load(),
-                  (long long)st_age_submit[2].load(), (long long)st_age_submit[3].load(), (long long)st_age_sent[0].load(),
-                  (long long)st_age_sent[1].load(), (long long)st_age_sent[2].load(), (long long)st_age_sent[3].load());
-}
-void sync_stats(char* out, size_t cap, double frames) {
-    std::lock_guard lk(mu);
-    size_t held_now = 0;
-    for (const Queue* q : queues) held_now += q->subs.size();
-    const int64_t ns = st_submit_ns.exchange(0), mx = st_submit_max_ns.exchange(0);
-    std::snprintf(out, cap, "submits %.1f a frame (%.1f chunks, %.1f of them after an event wait; %.1f command buffers; %.3f ms a frame in vk::Submit on the submitting threads, longest %.3f ms); "
-                  "event signals %.1f, waits met %.1f, held at a wait %.1f (longest %.2f ms, %.2f ms a frame in all; ended by the CPU's signal %.1f, by another queue's %.1f; %zu held now), "
-                  "reports written by the CPU %.1f, resets on the CPU %.1f, CPU signals %.1f; CPU fence waits %.1f (%.3f ms a frame); submissions waiting for uploads %lld; "
-                  "timeline %llu sent, %llu done; vkQueueSubmit2 %.1f a frame, %.3f ms a frame (all threads); waits for the submit lock %.1f a frame (%.3f ms a frame); "
-                  "the present's fence wait %.3f ms a frame; sends for the CPU's signals %.1f a frame (%.3f ms a frame); finishes that waited for a held submission %lld",
-                  st_submits / frames, st_chunks / frames, st_chunk_waits / frames, st_cbs / frames, ns / 1e6 / frames, mx / 1e6, st_signals / frames, st_waits_met / frames, st_held / frames,
-                  st_hold_max_ms, st_hold_ms / frames, st_freed_cpu / frames, st_freed_queue / frames, held_now, st_reports / frames, st_resets / frames,
-                  st_cpu_signals.exchange(0) / frames, st_cpu_waits.exchange(0) / frames, st_cpu_wait_ns.exchange(0) / 1e6 / frames,
-                  (long long)st_upload_waits_gpu, (unsigned long long)sent.load(), (unsigned long long)sync_completed(), st_send_n.exchange(0) / frames, st_send_ns.exchange(0) / 1e6 / frames,
-                  st_mu_waits.exchange(0) / frames, st_mu_wait_ns.exchange(0) / 1e6 / frames, st_fence_wait_ns.exchange(0) / 1e6 / frames, st_sig_flush_n / frames, st_sig_flush_ns / 1e6 / frames, (long long)st_finish_held.load());
-    st_sig_flush_ns = st_sig_flush_n = 0;
-    st_chunks = st_chunk_waits = st_upload_waits_gpu = st_cbs = st_submits = st_held = st_waits_met = st_signals = st_reports = st_resets = 0;
-    st_hold_max_ms = st_hold_ms = 0, st_freed_cpu = st_freed_queue = 0;
-}
-
 }  // namespace hsd
 
 using namespace hsd;

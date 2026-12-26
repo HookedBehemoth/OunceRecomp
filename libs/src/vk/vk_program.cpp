@@ -25,11 +25,6 @@ void program_free(vk::Program* p) {
     delete p;
 }
 
-void program_counts(int64_t* made, int64_t* released, int64_t* freed) {
-    *made = st_made.load(std::memory_order_relaxed), *released = st_released.load(std::memory_order_relaxed);
-    *freed = st_freed.load(std::memory_order_relaxed);
-}
-
 }  // namespace hsd
 
 namespace vk {

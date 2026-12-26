@@ -156,33 +156,7 @@ TStats& me() {
     }
     return *tstats;
 }
-double ticks_per_ns() {
-    static const double r = [] {
-        const auto a = std::chrono::steady_clock::now();
-        const uint64_t t = __builtin_ia32_rdtsc();
-        std::this_thread::sleep_for(std::chrono::milliseconds(20));
-        const double ns = (double)std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now() - a).count();
-        return (double)(__builtin_ia32_rdtsc() - t) / ns;
-    }();
-    return r;
-}
 inline void bump(std::atomic<int64_t>& c, int64_t n = 1) { c.store(c.load(std::memory_order_relaxed) + n, std::memory_order_relaxed); }
-int64_t take(std::atomic<int64_t> TStats::*f, int slot) {
-    int64_t n = 0;
-    for (TStats* t = tstats_all.load(std::memory_order_acquire); t; t = t->next) {
-        const int64_t v = (t->*f).load(std::memory_order_relaxed);
-        n += v - t->seen[slot], t->seen[slot] = v;
-    }
-    return n;
-}
-int64_t take_kind(int k, int r) {
-    int64_t n = 0;
-    for (TStats* t = tstats_all.load(std::memory_order_acquire); t; t = t->next) {
-        const int64_t v = t->by_kind[k][r].load(std::memory_order_relaxed);
-        n += v - t->seen_by_kind[k][r], t->seen_by_kind[k][r] = v;
-    }
-    return n;
-}
 std::atomic<int64_t> st_codes{0}, st_translated{0}, st_failed{0}, st_from_disk{0}, st_cs_objects{0}, st_object_failed{0}, st_translate_ns{0},
     st_object_ns{0}, st_slots{0}, st_fixups{0}, st_misses{0}, st_variants{0};
 std::atomic<double> last_miss_s{0};
@@ -1231,8 +1205,6 @@ void compute_program_made(vk::Program* p) {
 }
 void compute_slot_free(ComputeSlot* s) { delete s; }
 
-int64_t compute_objects_made() { return st_cs_objects.load(std::memory_order_relaxed); }
-
 PreResult compute_precompile(const uint8_t* ctl, const uint8_t* area, uint32_t area_n) {
     load_functions();
     const std::vector<uint8_t> bytes(area, area + area_n);
@@ -1257,34 +1229,6 @@ uint64_t compute_cache_stamp() {
 void compute_cache_index() {
     disk_init();
     disk.index_now();
-}
-
-void compute_log(double frames) {
-    static char out[4096];
-    const size_t cap = sizeof out;
-    int k = std::snprintf(out, cap, "dispatches a frame (%.3f ms recording them, all threads; uniform buffers a program may read past their "
-                          "bound range %.1f, compute uniform buffers the list updates inline %.1f; buffer clears %.1f)",
-                          take(&TStats::ticks, 0) / ticks_per_ns() / 1e6 / frames, take(&TStats::past_range, 1) / frames,
-                          take(&TStats::updated_ubo, 2) / frames, take(&TStats::clears, 3) / frames);
-    for (int kind = 0; kind < kListKinds; kind++) {
-        bool any = false;
-        for (int r = 0; r < D_COUNT; r++) {
-            const int64_t n = take_kind(kind, r);
-            if (!n) continue;
-            k += std::snprintf(out + k, k < (int)cap ? cap - k : 0, "%s %s: %s %.2f", any ? "," : ";", any ? "" : kListKindNames[kind], kReasons[r], n / frames);
-            any = true;
-        }
-    }
-    logf("direct: %s", out);
-    const size_t queued = work::queued();
-    logf("direct: compute programs (since the start): %lld slots, %lld codes, %lld variants (%lld translated in %.1f s, %lld from the cache, "
-         "%lld failed), shader objects %lld (%.1f s, %lld failed; %lld from their binaries, %lld binaries refused), %lld with matrix multiplies, %lld reading the grid otherwise; bound textures that contradict the translation %lld; misses %.1f "
-         "a frame, %zu jobs waiting, the last %.2f s after the device; deferred words copied %.1f a frame; dispatches that waited for their variant %lld; made when set %lld; moved ahead of the load's work %lld; programs read at their first dispatch %lld",
-         (long long)st_slots.load(), (long long)st_codes.load(), (long long)st_variants.load(), (long long)st_translated.load(),
-         st_translate_ns.load() / 1e9, (long long)st_from_disk.load(), (long long)st_failed.load(), (long long)st_cs_objects.load(),
-         st_object_ns.load() / 1e9, (long long)st_object_failed.load(), (long long)st_from_binary.load(), (long long)st_binary_failed.load(), (long long)st_coopmat.load(), (long long)st_grid_left.load(), (long long)st_contradicted.load(),
-         st_misses.exchange(0) / frames, queued, last_miss_s.load(), st_fixups.exchange(0) / frames, (long long)st_waited.load(), (long long)st_prefetched.load(),
-         (long long)st_bumped.load(), (long long)st_read_here.load());
 }
 
 }  // namespace hsd

@@ -1,7 +1,7 @@
 // The window: each present blits the NVN window texture, with the host's crop, into the swapchain's next image
 // (letterboxed by libs/include/vk/vk_present_rect.h); with no window (headless) into an image of its own. The host's call
 // is noted and its GPU work runs in its queue's order (vk_sync.cpp): after every submission handed to that queue before
-// it. Every 600 presents: the frame time and the counts of the other parts, one log line each.
+// it. Every 600 presents: the present count, the frame rate and the draws a frame, which the run and the smoke test read.
 #include <algorithm>
 #include <chrono>
 #include <cstdio>
@@ -240,18 +240,6 @@ void barrier(VkCommandBuffer cmd, VkImage image, VkImageLayout from, VkImageLayo
     vkCmdPipelineBarrier2(cmd, &d);
 }
 
-void memory_lines() {
-    static char v[2048], m[2048], c[2048];
-    mem_owner_stats(v, m, c, sizeof v);
-    size_t k = std::min(std::strlen(c), sizeof c - 4);
-    c[k++] = ';', c[k++] = ' ', c[k] = 0;
-    k += cmd_held_stats(c + k, sizeof c - k);
-    shader_held_stats(c + k, sizeof c - k);
-    logf("direct: %s", v);
-    logf("direct: %s", m);
-    logf("direct: %s", c);
-}
-
 bool shots_ready() {
     if (shot_image) return true;
     if (shot_failed) return false;
@@ -378,72 +366,24 @@ void shot_record(Frame& f, VkImage dst) {
             VK_ACCESS_2_TRANSFER_READ_BIT, VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT);
 }
 
+/// The lines the run and the smoke test read. The other counts stay in memory for the monitor.
 void log_line() {
     std::vector<float> v = intervals_ms;
     intervals_ms.clear();
-    std::sort(v.begin(), v.end());
     double sum = 0;
     for (float x : v) sum += x;
     const double mean = v.empty() ? 0 : sum / v.size();
-    auto pct = [&](double p) { return v.empty() ? 0.0 : (double)v[std::min(v.size() - 1, (size_t)(p * v.size()))]; };
-    logf("vk: %lld presents, %.1f fps (direct); frame time %.2f ms mean, %.2f median, %.2f p99, %.2f max", (long long)presents,
-         mean > 0 ? 1000.0 / mean : 0.0, mean, pct(0.5), pct(0.99), v.empty() ? 0.0 : (double)v.back());
-    static char b[8192];
+    logf("vk: %lld presents, %.1f fps", (long long)presents, mean > 0 ? 1000.0 / mean : 0.0);
+    static int64_t drawn_before = 0;
+    const int64_t drawn = draws_recorded();
+    const double a_frame = drawn >= drawn_before ? (double)(drawn - drawn_before) / 600.0 : 0.0;
+    drawn_before = drawn;
+    logf("direct: draws a frame: %.1f drawn", a_frame);
     if (gputime_on()) {
+        char b[512];
         gputime_stats(b, sizeof b);
         logf("direct: %s", b);
     }
-    const double frames = 600;
-    lists_stats(b, sizeof b, frames);
-    logf("direct: %s", b);
-    sync_stats(b, sizeof b, frames);
-    logf("direct: %s", b);
-    regs_stats(b, sizeof b);
-    logf("direct: %s", b);
-    pass_stats(b, sizeof b, frames);
-    logf("direct: %s", b);
-    jobs_stats(b, sizeof b, frames);   // 
-    logf("direct: %s", b);
-    query_stats(b, sizeof b, frames);
-    if (*b) logf("direct: %s", b);
-    readback_stats(b, sizeof b, frames);
-    logf("direct: %s", b);
-    image_stats(b, sizeof b);
-    char* own = std::strstr(b, "; not from the store");   // (the images' memory on a line of its own)
-    if (own) *own = 0;
-    logf("direct: %s; presents shown %lld, with no image %lld", b, (long long)st_shown.exchange(0), (long long)st_no_image.exchange(0));
-    if (own) logf("direct: images' memory: %s", own + 2);
-    image_pool_stats(b, sizeof b);
-    logf("direct: %s", b);
-    static const bool log_all = dbg(SET_DBG_LOGALL);
-    pool_stale_census(b, sizeof b);
-    char text[8192 + 32];
-    std::snprintf(text, sizeof text, "direct: transient pool: %s", b);
-    logf_changed("transient pool: descriptor ids", text);
-    if (log_all) {
-        sync_age_stats(b, sizeof b);
-        logf("direct: transient pool: %s", b);
-    }
-    cmd_stats(b, sizeof b, frames);
-    logf("direct: %s", b);
-    assets_stats(b, sizeof b, frames);
-    logf("direct: %s", b);
-    memory_stats(b, sizeof b);
-    logf("direct: %s", b);
-    mem_stats(b, sizeof b);   // 
-    logf("direct: %s", b);
-    if (log_all) {
-        sites_stats(b, sizeof b, frames);
-        logf("direct: %s", b);
-    }
-    draw_log(frames);   // 
-    compute_log(frames);   // 
-    validation_stats(b, sizeof b);
-    std::snprintf(text, sizeof text, "validation: %s", b);
-    logf_changed("validation", text);
-    strict_stats(b, sizeof b);
-    std::snprintf(text, sizeof text, "strict: %s", b);
-    logf_changed("strict", text);
 }
 
 }  // namespace
@@ -491,7 +431,6 @@ void present(vk::NativeQueue* queue, const vk::Texture& t, const int* crop) {   
     last_present = now;
     presents++;
     if (presents % 600 == 0) log_line();
-    if (presents % kMemoryPeriod == 0) memory_lines();
     const uint64_t n = asked.fetch_add(1, std::memory_order_acq_rel) + 1;
     strict_present(n);   // (arming)
     mem_budget_sample();

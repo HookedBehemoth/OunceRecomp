@@ -30,8 +30,6 @@ struct vk::Program {
 namespace hsd {
 
 void program_free(vk::Program* p);
-/// Since the start
-void program_counts(int64_t* made, int64_t* released, int64_t* freed);
 inline void program_unref(vk::Program* p) {
     if (p->refs.fetch_sub(1, std::memory_order_acq_rel) == 1) program_free(p);
 }

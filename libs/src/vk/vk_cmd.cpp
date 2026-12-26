@@ -140,13 +140,7 @@ CmdSlot* cmd_slot_take(bool on_compute) {
             s->on_compute = (qi == 1);
             s->pool = make_pool(0, qi == 1 ? dev.compute_family : dev.queue_family);
             st_slots.fetch_add(1, std::memory_order_relaxed);
-            if (t.slots[qi].size() > kSlots) {
-                st_aside.fetch_add(1, std::memory_order_relaxed);
-                static std::atomic<int> told{0};
-                if (told++ < 30)
-                    logf("direct: a command slot made at present %llu: this thread now has %zu, %zu of them set aside with a list "
-                         "of %d frames ago or more still alive", (unsigned long long)frame, t.slots[qi].size(), aside, kSlots);
-            }
+            if (t.slots[qi].size() > kSlots) st_aside.fetch_add(1, std::memory_order_relaxed);
         } else if (s->frame != UINT64_MAX) {
             const uint64_t v = s->value.load(std::memory_order_acquire);
             if (v && sync_completed(s->on_compute) < v) {
@@ -183,10 +177,6 @@ VkCommandBuffer cmd_buffer(CmdSlot* s) {
         // system hands it a few more lists in some frame) grew over minutes of play)
         const size_t more = batch(s->bufs.size(), 0);
         for (size_t i = 0; i < more; i++) s->bufs.push_back(alloc_buffer(s->pool));
-        static std::atomic<int> told{0};   // (made in play: named, with what holds the slot)
-        if (present_count() > 1200 && told++ < 30)
-            logf("direct: command buffer made at present %llu: thread slot %p now %zu buffers, frame %llu, %d lists alive on it",
-                 (unsigned long long)present_count(), (void*)s, s->bufs.size(), (unsigned long long)s->frame, s->live.load());
     }
     VkCommandBuffer cb = s->bufs[s->used++];
     VkCommandBufferBeginInfo bi{VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};
@@ -199,10 +189,6 @@ VkCommandBuffer cmd_secondary(CmdSlot* s, const PassFormats& f, VkRenderingFlags
     if (s->secs_used == s->secs.size()) {
         const size_t more = batch(s->secs.size(), 0);
         for (size_t i = 0; i < more; i++) s->secs.push_back(alloc_buffer(s->pool, VK_COMMAND_BUFFER_LEVEL_SECONDARY));
-        static std::atomic<int> told{0};
-        if (present_count() > 1200 && told++ < 30)
-            logf("direct: secondary command buffers made at present %llu: thread slot %p now %zu", (unsigned long long)present_count(),
-                 (void*)s, s->secs.size());
     }
     VkCommandBuffer cb = s->secs[s->secs_used++];
     VkCommandBufferInheritanceRenderingInfo ri{VK_STRUCTURE_TYPE_COMMAND_BUFFER_INHERITANCE_RENDERING_INFO};
@@ -227,10 +213,6 @@ VkCommandBuffer cmd_secondary_plain(CmdSlot* s) {
     if (s->secs_used == s->secs.size()) {
         const size_t more = batch(s->secs.size(), 0);
         for (size_t i = 0; i < more; i++) s->secs.push_back(alloc_buffer(s->pool, VK_COMMAND_BUFFER_LEVEL_SECONDARY));
-        static std::atomic<int> told{0};
-        if (present_count() > 1200 && told++ < 30)
-            logf("direct: secondary command buffers made at present %llu: thread slot %p now %zu", (unsigned long long)present_count(),
-                 (void*)s, s->secs.size());
     }
     VkCommandBuffer cb = s->secs[s->secs_used++];
     VkCommandBufferInheritanceInfo ii{VK_STRUCTURE_TYPE_COMMAND_BUFFER_INHERITANCE_INFO};
@@ -298,31 +280,6 @@ uint64_t upload_end(Upload& u) {
     st_uploads.fetch_add(1, std::memory_order_relaxed);
     for (uint64_t m = newest_upload.load(std::memory_order_relaxed); s->value > m && !newest_upload.compare_exchange_weak(m, s->value);) {}
     return s->value;
-}
-
-size_t cmd_held_stats(char* out, size_t cap) {
-    const int64_t up = st_upload_bufs.load(std::memory_order_relaxed);
-    // (the driver gives no byte figure for a pool, and its usage did not move at a trim (RADV): the estimate is per buffer,
-    // kBufferBytes, from the driver's unaccounted VRAM against the buffer count in two builds (inferred, RADV))
-    const int64_t bufs = st_primaries.load() + st_secondaries.load();
-    const int n = std::snprintf(out, cap, "command slots: %lld slots (%lld set aside now), %lld primaries, %lld secondaries, and %lld upload "
-                                "buffers in %lld upload pools: about %lld MB (an estimate, %lld KB a buffer); %lld trims (%lld buffers "
-                                "freed)", (long long)st_slots.load(), (long long)st_aside_now.load(), (long long)(st_primaries.load() - up),
-                                (long long)st_secondaries.load(), (long long)up, (long long)st_threads.load(),
-                                (long long)(bufs * kBufferBytes >> 20), (long long)(kBufferBytes >> 10), (long long)st_trims.load(),
-                                (long long)st_trimmed.load());
-    return n < 0 ? 0 : std::min((size_t)n, cap ? cap - 1 : 0);
-}
-
-void cmd_stats(char* out, size_t cap, double frames) {
-    std::snprintf(out, cap, "command buffers: %lld threads, %lld slots (%lld made past a thread's %d because "
-                  "the others had a list alive), %lld made since the start, slot resets %.1f a frame, slots passed over (a list "
-                  "alive) %lld, reset waits %lld (%.2f ms); uploads %.1f a frame (%.1f KB a frame), upload waits %lld; Vulkan "
-                  "objects made since the start %lld", (long long)st_threads.load(), (long long)st_slots.load(),
-                  (long long)st_aside.load(), kSlots, (long long)st_buffers.load(),
-                  st_resets.exchange(0) / frames, (long long)st_kept.exchange(0), (long long)st_reset_waits.exchange(0),
-                  st_reset_wait_ns.exchange(0) / 1e6, st_uploads.exchange(0) / frames, st_upload_bytes.exchange(0) / 1024.0 / frames,
-                  (long long)st_upload_waits.exchange(0), (long long)st_objects.load());
 }
 
 }  // namespace hsd

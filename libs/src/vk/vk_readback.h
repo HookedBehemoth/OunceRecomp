@@ -26,6 +26,5 @@ void readback_add(uint64_t value, std::vector<ReadbackItem>&& items, bool on_com
 void readback_then(uint64_t value, std::function<void()>&& fn);
 /// Every item whose submission has completed copied into guest memory
 void readback_drain();
-void readback_stats(char* out, size_t cap, double frames);
 
 }  // namespace hsd

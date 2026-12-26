@@ -135,17 +135,13 @@ QSlot* make_block() {
     n->addr = vkGetBufferDeviceAddress(dev.device, &ai);
     pResetQueryPool(dev.device, n->occ, 0, kOcc);
     pResetQueryPool(dev.device, n->ts, 0, kRecs);
-    static std::atomic<int> told{0};
-    if (present_count() > 1200 && told++ < 8) logf("direct: query pools made for a command slot at present %llu", (unsigned long long)present_count());
     return n;
 }
 /// The list's slot's block with room for a query and a record
 QSlot* slot_of(List* l) {
     QSlot** at = &l->slot->q;
-    int blocks = 1;
-    for (; *at && ((*at)->occs == kOcc || (*at)->recs == kRecs); at = &(*at)->next) blocks++;
+    for (; *at && ((*at)->occs == kOcc || (*at)->recs == kRecs); at = &(*at)->next) {}
     if (*at) return *at;
-    if (blocks > 1) logf("direct: a command slot has %d blocks of queries at present %llu", blocks, (unsigned long long)present_count());
     return *at = make_block();
 }
 
@@ -435,17 +431,6 @@ void query_readbacks(const List* l, std::vector<ReadbackItem>& out) {
     }
     for (const Seg& s : l->segs)
         if (s.callee) query_readbacks(s.callee, out);
-}
-
-void query_stats(char* out, size_t cap, double frames) {
-    calibrate();
-    int k = std::snprintf(out, cap, "reports a frame:");
-    for (int i = 0; i < Q_COUNT; i++) {
-        if (i == Q_CONDS) logf("direct: %s", out), k = std::snprintf(out, cap, "conditions a frame:");
-        k += std::snprintf(out + k, k < (int)cap ? cap - k : 0, "%s %s %.1f", i == 0 || i == Q_CONDS ? "" : ",", kNames[i], st.take(i) / frames);
-    }
-    static const bool log_pass = dbg(SET_DBG_LOGALL);   // (the caller prints nothing for an empty text)
-    if (!log_pass) out[0] = 0;
 }
 
 }  // namespace hsd

@@ -233,9 +233,4 @@ void bank_fill(const DState& s, int bank, int stage, uint8_t* d, uint32_t n, uin
     if (stage == 0) put(0x610, std::bit_cast<uint32_t>(2047.9375f));
 }
 
-void state_stats(char* out, size_t cap, double frames) {
-    std::snprintf(out, cap, "state: deferred handle binds %.1f a frame, render conditions %.1f",
-                  st.take(ST_DEFERRED) / frames, st.take(ST_CONDS) / frames);
-}
-
 }  // namespace hsd

@@ -2,8 +2,9 @@
 
     python -I tools/launch_time.py work/<game>/runs/<name> [...]
 
-- gameplay: the time the first 120-present block with over 100 draws a frame ended (the renderer's "<n> presents" lines,
-  timed by the run's timeline.txt: seconds, last present count logged), so within ~2 s.
+- gameplay: the time the first 120-present block with over 100 draws a frame ended, from an older log's
+  "<n> presents" lines (the renderer no longer prints the draws on that line), timed by the run's timeline.txt, so within ~2 s.
+  A current run has no such line: gameplay is none, and playable is still read from timeline.txt.
 - playable: the first second from which 3 seconds in a row each showed at least 40 presents, after gameplay began.
 """
 import re

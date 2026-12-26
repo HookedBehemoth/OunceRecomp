@@ -51,8 +51,5 @@ const char* assets_name(uint32_t rec, uint32_t* len);
 void assets_note_upload(uint8_t source, uint64_t bytes, int64_t ns);
 /// A present (the Presentation Thread): the load's end found, the debug checks run
 void assets_present(uint64_t present);
-/// A job list began (the first frame in play is the first with many)
-void assets_job_list();
-void assets_stats(char* out, size_t cap, double frames);
 
 }  // namespace hsd

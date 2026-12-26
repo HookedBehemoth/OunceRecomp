@@ -62,8 +62,4 @@ uint64_t upload_end(Upload& u);
 /// The newest upload's timeline value (any thread's): a submission after it waits for it 
 uint64_t upload_value();
 
-void cmd_stats(char* out, size_t cap, double frames);
-/// What the command pools hold, in counts (the driver gives no bytes); returns the length written
-size_t cmd_held_stats(char* out, size_t cap);
-
 }  // namespace hsd

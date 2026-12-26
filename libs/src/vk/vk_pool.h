@@ -87,10 +87,7 @@ bool pool_no_image(uint32_t id);
 const Image* pool_image(uint32_t id);
 
 /// (the transient pool) 1: id names an image in the pool that is not its range's owner (another target took its memory:
-/// its content is that target's); the ids that do, for the 600-present block
+/// its content is that target's)
 int pool_stale(uint32_t id);
-void pool_stale_census(char* out, size_t cap);
-
-void pool_stats(char* out, size_t cap);
 
 }  // namespace hsd

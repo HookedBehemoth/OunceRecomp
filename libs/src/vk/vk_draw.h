@@ -61,8 +61,6 @@ uint64_t draw_table_null(uint64_t guest);   // (the distance that puts guest's g
 struct Arena;
 void arena_reset(Arena* a);
 
-/// The 600-present lines: draws by reason and list kind, programs, heap, state
-void draw_log(double frames);
 /// Since the start, all threads: draws recorded, and draws skipped because their program or variant was not ready yet (read or
 /// translated by the shader workers). Any thread; the counts of a thread drawing meanwhile may be a draw behind
 int64_t draws_recorded();

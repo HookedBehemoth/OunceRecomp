@@ -160,11 +160,6 @@ int workers() {
     return n_workers;
 }
 
-size_t queued() {
-    std::lock_guard lk(mu);
-    return live[PW] + live[P0] + live[P1] + live[P2];
-}
-
 size_t pending() {
     std::lock_guard lk(mu);
     return live[PW] + live[P0] + live[P1] + live[P2] + (size_t)running;
@@ -173,12 +168,6 @@ size_t pending() {
 bool wait_all(int64_t timeout_ns) {
     std::unique_lock lk(mu);
     return cv_done.wait_for(lk, std::chrono::nanoseconds(timeout_ns), [] { return live[PW] + live[P0] + live[P1] + live[P2] + (size_t)running == 0; });
-}
-
-void stats(char* out, size_t cap) {
-    std::lock_guard lk(mu);
-    std::snprintf(out, cap, "PW %zu, P0 %zu, P1 %zu, P2 %zu queued, %d running (of %d workers, %d of them background), %lld bumped", live[PW], live[P0], live[P1],
-                  live[P2], running, n_workers, bg_cap, (long long)bumped);
 }
 
 }  // namespace hsd::work

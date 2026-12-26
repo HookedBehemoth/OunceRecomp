@@ -16,10 +16,9 @@ freed targets registered for long.
   for 6 frames.
 - Persistent targets of the same allocator have memory of their own.
 
-## What to look for in the log
+## What to look for
 
-Every 600 presents: `direct: transient pool` and `lists handed to the queue 0, 1, 2, 3+ presents after they were
-begun`. A count under "3+" means that 3 presents are no longer safe.
+The age of a list when it reaches the queue is counted (`st_age_submit` in `libs/src/vk/vk_sync.cpp`). A count under "3+" means that 3 presents are no longer safe. The monitor shows it; the 600-present log line that printed it is gone.
 
 "A transient target placed outside the slots" or one that does not fit means that the range is too small
 (`ounce::TransientRangeSize`). Scene loads are the peak, because the dynamic resolution steps through several sizes.

@@ -134,8 +134,6 @@ VkComponentMapping image_swizzle(const Image* im, VkComponentMapping guest);
 /// An extra reference on an image (the viewer shows it), dropped by image_unhold
 void image_hold(Image* im);
 void image_unhold(Image* im);
-void image_stats(char* out, size_t cap);
-void image_pool_stats(char* out, size_t cap);   // (the transient pool's line of the 600-present block)
 
 // ---- one side of a copy (vk_image.cpp): a level, its layers or slices, and a region in texels ----
 struct Sub {

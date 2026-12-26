@@ -135,24 +135,6 @@ TStats& me() {
     return *tstats;
 }
 inline void bump(std::atomic<int64_t>& c, int64_t n = 1) { c.store(c.load(std::memory_order_relaxed) + n, std::memory_order_relaxed); }
-/// (draw_log, the Presentation Thread) the change of a thread counter since it last read it, summed over the threads
-enum { T_NS, T_BANKS, T_TABLES, T_UB_COPIES, T_UB_READS, T_UB_BYTES, T_PAST, T_MESH_FIRST, T_UNBOUND, T_UNBOUND_MESH };
-int64_t take(std::atomic<int64_t> TStats::*f, int slot) {
-    int64_t n = 0;
-    for (TStats* t = tstats_all.load(std::memory_order_acquire); t; t = t->next) {
-        const int64_t v = (t->*f).load(std::memory_order_relaxed);
-        n += v - t->seen[slot], t->seen[slot] = v;
-    }
-    return n;
-}
-int64_t take_kind(int k, int r) {
-    int64_t n = 0;
-    for (TStats* t = tstats_all.load(std::memory_order_acquire); t; t = t->next) {
-        const int64_t v = t->by_kind[k][r].load(std::memory_order_relaxed);
-        n += v - t->seen_by_kind[k][r], t->seen_by_kind[k][r] = v;
-    }
-    return n;
-}
 struct UbUpdates;
 struct GatedDraws;
 ThreadCounters<UbUpdates, 1> st_ub_updates;
@@ -1046,20 +1028,13 @@ void drawlog(List* l, const char* what, const DrawProg* p, const Dyn* d, uint32_
     log_long(b, "direct: drawlog");
 }
 
-std::atomic<bool> scene_seen{false};   // (the first job draw logged once)
-uint64_t tsc_device = 0;
-int64_t t_device = 0;   // (host::NowNs() when the draws' device part was made: the start of the start-time lines)
+int64_t t_device = 0;   // (host::NowNs() when the draws' device part was made)
 void strict_draw(List* l, Reason r);
 void count(List* l, Reason r) {
     // (rendering that the game disabled and a task draw of no workgroup draw nothing on the console either)
     if (r != R_DRAWN && r != R_DISABLED && r != R_EMPTY && strict_on()) strict_draw(l, r);
     if (r != R_DRAWN && l->dl) dlist_skip(l, kReasons[r]);   // (debug.dlist: beside the draw's record)
     if (r == R_DRAWN) l->n_drawn++;
-    if (l->info.kind == ListKind::Job) {   // (the first job draw, the scene's first frame: the start time's end)
-        if (!scene_seen.load(std::memory_order_relaxed) && !scene_seen.exchange(true))
-            logf("direct: start: the first job draw at present %llu, %.2f s after the device", (unsigned long long)present_count(),
-                 (host::NowNs() - t_device) / 1e9);
-    }
     if (r != R_DRAWN && drawlog_on()) {   // (every list's skipped draws in the trace frame, with what was bound)
         char why[512];
         int k = std::snprintf(why, sizeof why, "skipped: %s; ", kReasons[r]);
@@ -1555,7 +1530,7 @@ uint64_t draw_table_null(uint64_t guest) { return null_window - (guest >> kTable
 /// (vk_pool.cpp draw_device_created) the address table: every entry the null window until a region takes it; the zero buffer
 double seconds_since_device() { return (host::NowNs() - t_device) / 1e9; }
 void draw_window_table_init() {
-    t_device = host::NowNs(), tsc_device = __builtin_ia32_rdtsc();
+    t_device = host::NowNs();
     VkBuffer b;
     VkDeviceMemory m;
     uint8_t* map;
@@ -1586,72 +1561,12 @@ void draw_window_table_init() {
     }
 }
 
-/// (draw_log) nanoseconds a time-stamp tick, from the host clock and the counter since the device was made
-double ns_per_tick() {
-    const uint64_t dt = __builtin_ia32_rdtsc() - tsc_device;
-    const int64_t dn = host::NowNs() - t_device;
-    return dt && dn > 0 ? (double)dn / (double)dt : 0.0;
-}
 int64_t draws_recorded() {
     int64_t d = 0;
     for (const TStats* t = tstats_all.load(std::memory_order_acquire); t; t = t->next)
         for (int k = 0; k < kListKinds; k++)
             d += t->by_kind[k][R_DRAWN].load(std::memory_order_relaxed);
     return d;
-}
-void draw_log(double frames) {
-    static char out[8192];
-    const size_t cap = sizeof out;
-    // (the draws drawn since the last line)
-    static int64_t drawn_before;
-    const int64_t drawn = draws_recorded();
-    const double drawn_a_frame = drawn >= drawn_before ? (double)(drawn - drawn_before) / frames : 0.0;
-    drawn_before = drawn;
-    int k = std::snprintf(out, cap, "draws a frame: %.1f drawn (%.3f ms in the draw path, all threads; %.1f bank copies, %.1f address tables, %.1f "
-                          "deferred words copied at submits in %.1f lists, %lld arena chunks)",
-                          drawn_a_frame, take(&TStats::ns, T_NS) * ns_per_tick() / 1e6 / frames, take(&TStats::banks, T_BANKS) / frames, take(&TStats::tables, T_TABLES) / frames,
-                          st_fixups.exchange(0) / frames, st_fixup_lists.exchange(0) / frames, (long long)st_chunks.load());
-    logf("direct: %s; inline uniform updates %.1f a frame, buffer copies with them %.1f (%.1f KB), guest reads for their rest %.1f",
-         out, st_ub_updates.take(0) / frames, take(&TStats::ub_copies, T_UB_COPIES) / frames,
-         take(&TStats::ub_bytes, T_UB_BYTES) / 1024.0 / frames, take(&TStats::ub_reads, T_UB_READS) / frames);
-    static const bool log_all = dbg(SET_DBG_LOGALL);
-    if (log_all) {
-        logf("direct: uniform buffers a program may read past their bound range: %.1f a frame (of the address tables made)",
-             take(&TStats::past_range, T_PAST) / frames);
-    }
-    if (log_all) {
-        logf("direct: direct mesh draws from a first workgroup past 0: %.2f a frame; draws reading a storage buffer slot nothing bound in "
-             "their list: %.2f mesh, %.2f others a frame", take(&TStats::mesh_first, T_MESH_FIRST) / frames,
-             take(&TStats::unbound_mesh, T_UNBOUND_MESH) / frames, take(&TStats::unbound_draws, T_UNBOUND) / frames);
-    }
-    if (log_all) {
-        for (int kind = 0; kind < kListKinds; kind++) {
-            k = std::snprintf(out, cap, "draws a frame in %s lists:", kListKindNames[kind]);
-            bool any = false;
-            for (int r = 0; r < R_COUNT; r++) {
-                const int64_t n = take_kind(kind, r);
-                if (!n) continue;
-                k += std::snprintf(out + k, k < (int)cap ? cap - k : 0, "%s %s %.2f", any ? "," : "", kReasons[r], n / frames);
-                any = true;
-            }
-            if (const int64_t g = st_gated.take(kind))
-                k += std::snprintf(out + k, k < (int)cap ? cap - k : 0, "; of the drawn under a render condition (on the GPU) %.2f", g / frames), any = true;
-            if (any) logf("direct: %s", out);
-        }
-    }
-    shader_stats(out, cap, frames);
-    logf("direct: %s", out);
-    if (log_all) {
-        shader_task_mesh_log(frames);
-        task_stats(out, cap, frames);
-        logf("direct: %s", out);
-    }
-    pool_stats(out, cap);
-    logf("direct: %s", out);
-    if (log_all) {
-        state_stats(out, cap, frames);
-        logf("direct: %s", out);
-    }
 }
 
 // ---- what the dispatches share with the draws (vk_compute.cpp) ----

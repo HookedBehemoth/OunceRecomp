@@ -74,9 +74,7 @@ void init() {
         const VkResult r = vkCreateShadersEXT(dev.device, 1, &ci, nullptr, &prep);
         if (r == VK_SUCCESS) object_made(1, "the task prep shader");
         ready = r == VK_SUCCESS && pDispatch && pDispatchIndirect && pUpdateBuffer;
-        logf("direct: task steps: the task stage of task+mesh programs as a compute step, the mesh stage native; prep step %s (%d); "
-             "a dispatch holds %u task workgroups, a mesh draw %u mesh workgroups", ready ? "made" : "NOT MADE: indirect task+mesh draws are skipped",
-             (int)r, max_tasks, max_groups);
+        if (!ready) logf("direct: task steps: the prep step was not made (%d): indirect task+mesh draws are skipped", (int)r);
     });
 }
 
@@ -86,8 +84,6 @@ bool pool_make(TaskPool& p, uint64_t bytes) {
     p.bytes = bytes;
     std::memset(p.map, 0, kHeader);
     count(T_POOLS);
-    logf("direct: task pool of %llu MB made at present %llu (a recording thread's frame slot)", (unsigned long long)(bytes >> 20),
-         (unsigned long long)present_count());
     return true;
 }
 
@@ -242,15 +238,6 @@ void task_list_end(List* l) {
     if (!l->task_open) return;
     vkEndCommandBuffer(l->task_pre), vkEndCommandBuffer(l->task_cb);
     l->task_open = false;
-}
-
-void task_stats(char* out, size_t cap, double frames) {
-    int k = std::snprintf(out, cap, "task steps a frame:");
-    for (int i = 0; i < T_COUNT; i++)
-        k += std::snprintf(out + k, k < (int)cap ? cap - k : 0, "%s %s %.2f", i ? "," : "", kNames[i],
-                           (i == T_POOLS || i == T_GROWN ? st[i].load() : st[i].exchange(0)) / (i == T_POOLS || i == T_GROWN ? 1.0 : frames));
-    k += std::snprintf(out + k, k < (int)cap ? cap - k : 0, "; direct draws' task workgroups %.1f a frame; a pool's most use %.2f MB",
-                       st_task_groups.exchange(0) / frames, st_pool_most.load() / 1048576.0);
 }
 
 }  // namespace hsd

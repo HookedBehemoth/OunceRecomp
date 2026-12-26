@@ -374,11 +374,6 @@ VkSampler sampler_of(const SamplerKey& k, bool compare) {
     samplers.push_back({k, s});
     return s;
 }
-size_t sampler_count() {
-    std::lock_guard lk(sampler_mu);
-    return samplers.size();
-}
-
 /// One descriptor written: an image view (null: a null descriptor) at binding, array element id
 struct Writes {
     VkDescriptorImageInfo info[2 * kPoolViewTypes + 2];
@@ -691,28 +686,6 @@ int pool_stale(uint32_t id) {
     if (id >= kSlots) return 0;
     std::lock_guard lk(pool_mu);
     return image_stale(slots[id].im) ? 1 : 0;
-}
-
-void pool_stale_census(char* out, size_t cap) {
-    uint64_t ids = 0, shadow = 0;
-    {
-        std::lock_guard lk(pool_mu);
-        for (uint32_t id = 0; id < kSlots; id++)
-            if (const Image* im = slots[id].im; image_stale(im)) ids++, shadow += im->width == im->height && is_depth_format(im->format);
-    }
-    std::snprintf(out, cap, "descriptor ids naming a transient target that is not its range's owner: %llu (%llu square depth maps); "
-                  "they hold an image object each and no memory", (unsigned long long)ids, (unsigned long long)shadow);
-}
-
-void pool_stats(char* out, size_t cap) {
-    std::snprintf(out, cap, "pools (since the start): %lld texture registrations (%lld holding what the id held: nothing written; %lld entries "
-                  "written, %lld nulled, %lld storage), %lld with no image, %lld ids past the pool, %lld sampler registrations (%zu "
-                  "distinct samplers, %lld past the device's count as linear), %lld custom border colours as black, %lld ids nulled "
-                  "with their image, %lld views or samplers not made, %lld views read through a prepared image's channel map",
-                  (long long)st_tex.load(), (long long)st_same.load(), (long long)st_entries.load(), (long long)st_nulls.load(),
-                  (long long)st_storage.load(), (long long)st_no_image.load(), (long long)st_big_id.load(), (long long)st_samp.load(),
-                  sampler_count(), (long long)st_samplers_over.load(), (long long)st_border.load(), (long long)st_gone.load(),
-                  (long long)st_failed.load(), (long long)st_remapped.load());
 }
 
 }  // namespace hsd
