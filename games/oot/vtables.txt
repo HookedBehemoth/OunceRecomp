@@ -175,6 +175,9 @@
 84c1acb8 vt_gpu_pool_range_heap # a ranged heap pool's sead heap of offsets (agl::detail::ConstructPoolRangeHeap): agl::detail::PoolRangeHeap
 84c7a298 vt_bake_data_element   # bkdat DataElement (bake_data_element_parse): +0x70 its record total (+0x84, f_80861430), +0x88 bake_records_fill
 84c7d598 vt_bake_record_source  # the bake-records manager's second base, at its +0x08 (primary vtable 0x84c7d550): +0x00 its record buffer (f_80c4e9e0, +0x10 of the manager), +0x10 bake_records_first_index
+84c7d5d0 vt_bake_record_range   # a slot's records of one element: answers with its file's element
+84c7d680 vt_bake_record_slot    # a file's slot in the bake records (+0x68 the file)
+84b59068 vt_light_probe_points  # the light probes' points (light_probe_interpolator_ctor)
 84bab508 vt_model_manager_lists  # the model manager's second base (model_mgr_ctor; at its +8, a model's +0x80): +0x10 gsys::ModelManagerLink::SubmitShadowListsOwn: gsys::ModelManagerLink
 84b46a68 vt_actor_judge         # the placements' judge (J: [[0x84eb1888]]; +0x48 actor_display_judge, +0x50 game::ActorJudge::CalcSlotOpacity): game::ActorJudge
 84c1f558 vt_smaa_descriptors    # the NDSR network table's ids (its +0xd8; +0x10 a texture's id f_80de87b0, +0x18 one given back, +0x20 a sampler's f_80eb3380): gsys::SmaaDescriptors
@@ -182,3 +185,6 @@
 84c27948 vt_capture_filter      # a capture's "reduce" filter (+0x58 its draw f_835a09c0); the seven other kinds' follow, 0x90 apart: agl::CaptureFilter
 84b590a8 vt_probe_stream_state  # the probes' streaming's wanted levels (+0x10 probe_stream_wanted_levels): gsys::ProbeStreamState
 84c79c00 vt_probe_ahead_state   # the same of a probe stream's own two states (+0x10 f_83ad56f0): gsys::ProbeStreamState
+8489a9a0 vt_skeletal_anim         # nn::g3d::SkeletalAnimObj's
+8489aa90 vt_material_anim         # nn::g3d::MaterialAnimObj's
+8489aa40 vt_bone_visibility_anim  # nn::g3d::BoneVisibilityAnimObj's

@@ -26,13 +26,11 @@ struct PreActorRecord {
 static_assert(sizeof(PreActorRecord) == 0x20);
 static_assert(NN_OFFSETOF(PreActorRecord, probePoint) == 0x18);
 
-/// The points the light probes are sampled at (the slots without a name are not used here)
-struct BakeProbePoints {
-    virtual void unkSlot00() = 0;
-    virtual void unkSlot08() = 0;
-    virtual u32 Allocate() = 0;                                            // +0x10: 0: none
-    virtual void SetPosition(u32 point, const nn::util::Float3& position) = 0;   // +0x18
-    virtual void Free(u32 point) = 0;                                      // +0x20
+/// The points the light probes are sampled at (gsys::LightProbePoints)
+struct GUEST_CLASS(vt_light_probe_points) BakeProbePoints {
+    GUEST_VIRTUAL(0x10) u32 Allocate();   // 0: none
+    GUEST_VIRTUAL(0x18) void SetPosition(u32 point, const nn::util::Float3& position);
+    GUEST_VIRTUAL(0x20) void Free(u32 point);
 };
 
 class PreActorBakes;
@@ -70,16 +68,16 @@ struct BakeEntryPool {
 static_assert(sizeof(BakeEntryPool) == 0x10);
 
 /// Which models get a probe point
-struct PreActorProbeFilter {
-    virtual bool IsAccepted(const gsys::BakeModelObject* pModel);   // (not ported)
+struct GUEST_CLASS() PreActorProbeFilter {
+    GUEST_VIRTUAL(0x0) bool IsAccepted(const gsys::ModelUnit* pModel) const;
+
+    const void* pVtable = nullptr;
 };
 
 extern BakeSystem* const s_pBakeSystem;
-extern const gsys::BakeOptionTable* const s_pBakeOptions;
-extern const bool s_UsesBakeFileIndices;
 
-/// The key of a placement's model: hashes of its id's digits, '_' and the number's digits (f_805d2520)
-gsys::BakeKey MakeBakeKey(u64 id, u32 number);
+/// The key of a placement's model: hashes of its id's digits, '_' and the number's digits
+GUEST_REPLACE() gsys::BakeKey MakeBakeKey(u64 id, u32 number);
 
 /// The bake system's config flags (its files' +0x08, gsys::BakeFiles::configFlags)
 enum class BakeConfigFlag : u32 {
@@ -94,14 +92,10 @@ class PreActorBakes {
 public:
     /// Before the frame's placements
     void BeginFrame(BakeConfigFlag configFlags);
-    /// A displayed placement's words and probe point into the record of the frame's list (the game's)
-    GUEST_CALL() void Update(u32 list, ActorSlot* pSlot, gsys::ModelInstance* pInstance,
-                                                        const gsys::ModelUnit* pModel);
-    /// After the frame's placements: what the placements not updated had is given back (the game's)
-    GUEST_CALL() void EndFrame();
-    /// libs' ports of Update and EndFrame (not connected)
-    void UpdateOwn(u32 list, ActorSlot* pSlot, gsys::ModelInstance* pInstance, const gsys::BakeModelObject* pModel);
-    void EndFrameOwn();
+    /// A displayed placement's words and probe point into the record of the frame's list
+    void Update(u32 list, ActorSlot* pSlot, gsys::ModelInstance* pInstance, const gsys::ModelUnit* pModel);
+    /// After the frame's placements: what the placements not updated had is given back
+    void EndFrame();
 
     gsys::BakeEntry* pSpare = nullptr;                       // +0x00: taken and not yet a placement's
     u32 frame = 0;                                           // +0x08: its parity: the release list
@@ -126,9 +120,9 @@ public:
 private:
     /// The placement's index, a new one when it has none; NoBakeIndex: no room
     u32 AcquireIndex(ActorSlot& slot);
-    void UpdateBake(u32 index, u32 list, gsys::ModelInstance& instance, const gsys::BakeModelObject& model);
-    void WriteWords(u32 index, u32 list, gsys::ModelInstance& instance, const gsys::BakeModelObject& model);
-    void UpdateProbePoint(u32 index, u32 list, const gsys::BakeModelObject& model, BakeSystem& system);
+    void UpdateBake(u32 index, u32 list, gsys::ModelInstance& instance, const gsys::ModelUnit& model);
+    void WriteWords(u32 index, u32 list, gsys::ModelInstance& instance, const gsys::ModelUnit& model);
+    void UpdateProbePoint(u32 index, u32 list, const gsys::ModelUnit& model, BakeSystem& system);
     void ReleaseEntry(gsys::BakeEntry*& rpEntry);
     /// The last one takes the index
     void RemoveAt(u32 index);

@@ -45,6 +45,7 @@ game::ActorUnitFilter::IsLookedAt	0x30	game::UpdateActorModelUnits+0xb18	# the j
 game::GameDataArray::GetCount	0x20	tera::TerrainComponent::UpdateColourWeight+0x2f4
 game::PreActorListCallback::Invoke	0x0	game::PreActorRenderer::Update+0x15a8
 game::PreActorListCallback::IsSet	0x8	game::PreActorRenderer::Update+0x1570	# the callback in the renderer at +0x6a8
+game::PreActorProbeFilter::IsAccepted	0x0	preactor_bakes_update+0x18c
 game::Proc::AfterMadeA	0x18	game::MakeProc+0x1e8
 game::Proc::AfterMadeB	0x20	game::MakeProc+0x1f8
 game::Proc::AfterMadeC	0x28	game::MakeProc+0x208
@@ -55,8 +56,6 @@ game::Proc::Initialize	0x50	game::MakeProc+0x168
 game::Proc::MakeParts	0x60	game::MakeProc+0x150
 game::Proc::OnMade	0x58	game::MakeProc+0x1d0
 game::Proc::Prepare	0x48	game::MakeProc+0x44
-gsys::AnimItem::Apply	0x38	gsys::ModelUnit::StepAnimOwn+0xd0
-gsys::AnimItem::StepOwner	0x18	gsys::ModelUnit::StepAnimOwn+0xbc
 gsys::DecalAoItem::BeginDraw	0x18	pass_decal_ao+0x1b8
 gsys::DecalAoItem::Draw	0x20	pass_decal_ao+0x1d4
 gsys::DepthPickItem::SetDepth	0x28	gsys::DepthPicks::ReadItem+0x80

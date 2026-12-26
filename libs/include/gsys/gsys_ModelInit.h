@@ -92,10 +92,4 @@ void ConstructModelUnit(ModelUnit* pUnit);
 GUEST_REPLACE() void OnModelTextureChanged(RenderPipelineManager* pManager, const agl::TexData& texture,
                                                                 const MaterialTextures& textures);
 
-/// The model's animations made, put on the unit and shown at their first frame (the game's)
-GUEST_CALL() void BindModelAutoAnimsOfGame(AnimController* pController, const ModelAutoAnims* pAnims,
-                                                                   ModelUnit* pUnit, sead::Heap* pAllocator);
-/// The item's per-view submesh runs, one per view of its unit (the game's)
-GUEST_CALL() void AllocShapeItemViewListsOfGame(ShapeListItem* pItem, sead::Heap* pAllocator);
-
 }  // namespace gsys

@@ -4,8 +4,8 @@ namespace gsys {
 
 namespace {
 
-/// Whether the file has the key's model for the object's materials
-bool HasModel(const BakeData& file, const BakeKey& key, const BakeModelObject* pObject, const BakeOptionTable& options) {
+/// Whether the file has the key's model for the model's materials
+bool HasModel(const BakeData& file, const BakeKey& key, const ModelUnit* pUnit) {
     s32 found = 0;
     for (s32 i = 0; i < BakeEntry::ElementCount; ++i) {
         if (i >= file.GetElementCount()) continue;
@@ -16,7 +16,7 @@ bool HasModel(const BakeData& file, const BakeKey& key, const BakeModelObject* p
         BakeModelId id = {};
         id.element = i;
         id.model = model & 0xfffff;
-        if (CheckBakeMaterials(file, pObject, id, options)) ++found;
+        if (CheckBakeMaterials(file, pUnit, id)) ++found;
     }
     return found != 0;
 }
@@ -30,15 +30,14 @@ bool IsCandidate(const BakeEntry& entry, const BakeData& file) {
 
 }  // namespace
 
-bool BakeFileList::Bind(BakeEntry& entry, const BakeModelObject* pObject, const BakeOptionTable& options,
-                        bool usesFileIndices) {
+bool BakeFileList::Bind(BakeEntry& entry, const ModelUnit* pUnit) {
     nn::os::LockMutex(&mutex);
     bool isBound = false;
     if (fileCount > 0) {
         for (const BakeData* pFile : files) {
             if (pFile == nullptr || !IsCandidate(entry, *pFile)) continue;
-            if (!HasModel(*pFile, entry.key, pObject, options)) continue;
-            isBound = entry.Resolve(pFile, options, usesFileIndices);
+            if (!HasModel(*pFile, entry.key, pUnit)) continue;
+            isBound = entry.Resolve(pFile);
             if (isBound) break;
         }
     }
@@ -46,8 +45,7 @@ bool BakeFileList::Bind(BakeEntry& entry, const BakeModelObject* pObject, const 
     return isBound;
 }
 
-bool BakeFileList::IsBindOutdated(const BakeEntry& entry, const BakeModelObject* pObject,
-                                  const BakeOptionTable& options) {
+bool BakeFileList::IsBindOutdated(const BakeEntry& entry, const ModelUnit* pUnit) {
     nn::os::LockMutex(&mutex);
     bool isOutdated = true;
     if (fileCount > 0) {
@@ -56,7 +54,7 @@ bool BakeFileList::IsBindOutdated(const BakeEntry& entry, const BakeModelObject*
         } else {
             for (const BakeData* pFile : files) {
                 if (pFile == nullptr) continue;
-                if (IsCandidate(entry, *pFile) && HasModel(*pFile, entry.key, pObject, options)) break;
+                if (IsCandidate(entry, *pFile) && HasModel(*pFile, entry.key, pUnit)) break;
                 if (entry.pData == pFile) {
                     isOutdated = false;
                     break;

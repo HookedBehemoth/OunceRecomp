@@ -117,6 +117,20 @@ void InitMaterials(ModelUnit& unit, MaterialTextures* pTextures, MaterialTexture
     }
 }
 
+/// The item's per-view submesh runs, one per view of its unit
+void AllocShapeItemViewLists(ShapeListItem& item, sead::Heap* pAllocator) {
+    const s32 views = item.pModel->GetViewCount();
+    item.pSubmeshRuns = static_cast<ItemSubmeshRuns*>(engine::heap_alloc(sizeof(ItemSubmeshRuns) * static_cast<u64>(views), pAllocator,
+                                                                         alignof(ItemSubmeshRuns)));
+    for (s32 v = 0; v < views; ++v) {
+        ItemSubmeshRuns& runs = item.pSubmeshRuns[v];
+        runs.pRuns = nullptr;
+        runs.pSecondRuns = nullptr;
+        runs.lod = ItemSubmeshRuns::kCulledLod;
+        runs.flags = 1u << ItemSubmeshRuns::kBuildBit;
+    }
+}
+
 /// Each shape's item (made when it has none) with its LOD limit and paths, its owner's view caches rebuilt; the unit's
 /// LOD count, then with submesh paths and the record's view lists the items' per-view lists and run buffers
 /// (gsys::InitModelUnit's, after the instance set)
@@ -152,7 +166,7 @@ void InitShapeItems(ModelUnit& unit, const ModelInitRecord& record, SetupAllocCo
     // the per-view lists and run buffers
     unit.cullFlags |= SetupQueryFlag::ViewLists;
     for (u32 k = 0; k < count; ++k) {
-        if (ShapeListItem* pItem = const_cast<ShapeListItem*>(unit.ppShapes[k])) AllocShapeItemViewListsOfGame(pItem, context.pAllocator);
+        if (ShapeListItem* pItem = const_cast<ShapeListItem*>(unit.ppShapes[k])) AllocShapeItemViewLists(*pItem, context.pAllocator);
     }
     for (s32 v = 0; v < unit.GetViewCount(); ++v) {
         SubmeshRun* pRuns = unit.AllocViewRunBuffer(context.pAllocator);
@@ -207,7 +221,7 @@ void InitAnims(ModelUnit& unit, const ModelInitRecord& record, SetupAllocContext
         engine::heap_alloc(sizeof(AnimController), context.pAllocator, alignof(AnimController)));
     pController->Construct();
     unit.pAnim = pController;
-    BindModelAutoAnimsOfGame(pController, &model.autoAnims, &unit, context.pAllocator);
+    BindModelAutoAnims(pController, &model.autoAnims, &unit, context.pAllocator);
 }
 
 }  // namespace

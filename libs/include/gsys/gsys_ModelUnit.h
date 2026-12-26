@@ -242,17 +242,23 @@ static_assert(NN_OFFSETOF(MaterialResource, flags208) == 0x208);
 struct MaterialShading {
     u8 reserved00[0x10] = {};                          // +0x00
     const MaterialParamTable* const* ppTable = nullptr;  // +0x10
-    u8 reserved18[0x48] = {};                          // +0x18
+    u8 reserved18[0x20] = {};                          // +0x18
+    const nn::util::ResDic* pSamplerDic = nullptr;     // +0x38: null without samplers
+    u8 reserved40[0x20] = {};                          // +0x40
     const s32* pBlockOffsets = nullptr;                // +0x60
     u8 reserved68[0x18] = {};                          // +0x68
     const u32* pSharedMask = nullptr;                  // +0x80
     const MaterialResource* pParams = nullptr;        // +0x88
-    u8 reserved90[0x14] = {};                          // +0x90
+    u8 reserved90[0x10] = {};                          // +0x90
+    u16 index = 0;                                     // +0xa0: in the model
+    u8 reserveda2[2] = {};                             // +0xa2
     u16 alwaysWrite = 0;                               // +0xa4
     u8 padA6[2] = {};                                  // +0xa6
 };
 static_assert(NN_OFFSETOF(MaterialShading, ppTable) == 0x10);
+static_assert(NN_OFFSETOF(MaterialShading, pSamplerDic) == 0x38);
 static_assert(NN_OFFSETOF(MaterialShading, pBlockOffsets) == 0x60);
+static_assert(NN_OFFSETOF(MaterialShading, index) == 0xa0);
 static_assert(NN_OFFSETOF(MaterialShading, pSharedMask) == 0x80);
 static_assert(NN_OFFSETOF(MaterialShading, pParams) == 0x88);
 static_assert(NN_OFFSETOF(MaterialShading, alwaysWrite) == 0xa4);
@@ -1448,9 +1454,6 @@ NN_UTIL_ENUM_FLAGS(ItemPathFlag)
 
 struct ItemSubmeshRuns;
 struct SubmeshRun;
-
-/// The item's per-view submesh runs, one per view of its unit (f_8051d980)
-void AllocShapeItemViewLists(SetupShapeItem& item, sead::Heap* pAllocator);
 
 /// A view of a shape's query: the block of its index stream (the draw's arguments first) and where a LOD's indices
 /// begin (GeometryCullingMgr::AllocPart; f_83608670 makes them empty)

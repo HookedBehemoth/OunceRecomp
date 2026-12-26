@@ -70,6 +70,8 @@ IMAGE_ALIAS(0x84eb1940, game::s_pPlacementManager);   /* the placements' manager
 IMAGE_ALIAS(0x84eb8490, game::s_pPreActorEffectLinks);   /* the effect link manager: the pre-actor update's observer at +0x160 */
 IMAGE_ALIAS(0x84c28828, engine::pSetupAllocContextVtable);   /* gsys::SetupAllocContext's (GOT slot 0x84ca15a8 holds 0x84c28818) */
 IMAGE_ALIAS(0x84eb1950, game::s_pBakeSystem);   /* the bake system: +0x120 the instances' bake row (GOT slot 0x84ca75f0) */
+IMAGE_ALIAS(0x84eb0fd0, gsys::s_pBakeOptions);   /* the bakes' material options (GOT slot 0x84cd9270) */
+IMAGE_ALIAS(0x84eb1958, gsys::s_UsesBakeFileIndices);   /* bake_word_format_set */
 IMAGE_ALIAS(0x84994a68, engine::pParamTypeVtable);
 IMAGE_ALIAS(0x84e9f788, engine::s_pRandom);
 IMAGE_ALIAS(0x84e41668, gsys::s_pVfxGsys);
@@ -437,6 +439,9 @@ IMAGE_ALIAS(0x84c288a0, engine::pModelGroupVtable);
 IMAGE_ALIAS(0x84c288e0, engine::pModelGroupSecondaryVtable);
 IMAGE_ALIAS(0x84c28850, engine::pModelInitHeapVtable);
 IMAGE_ALIAS(0x84c289e8, engine::pAnimControllerVtable);
+IMAGE_ALIAS(0x8489a9a0, engine::pSkeletalAnimVtable);
+IMAGE_ALIAS(0x8489aa90, engine::pMaterialAnimVtable);
+IMAGE_ALIAS(0x8489aa40, engine::pBoneVisibilityAnimVtable);
 IMAGE_ALIAS(0x84c29848, engine::pDrawBlockSetVtable);
 IMAGE_ALIAS(0x84c29358, engine::pVfxQueueSetBaseVtable);
 IMAGE_ALIAS(0x84c36d70, engine::pVfxQueueSetVtable);

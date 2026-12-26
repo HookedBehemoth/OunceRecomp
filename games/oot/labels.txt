@@ -693,11 +693,11 @@
 80425950 ubo_shadow_cascade_write  # the camera block's sun shadow members
 80426710 ubo_projection_tex_write  # the camera block's two projection matrices
 8042cd20 agl::DisplayFrame::EndWaitAndGate
-80430d00 bake_entry_bind_check
-80431090 bake_entry_material_check
+80430d00 gsys::BakeFileList::IsBindOutdated
+80431090 gsys::CheckBakeMaterials
 804313a0 bake_entry_resource_take  # when a data element holds its Guid; adds a reference
-80431560 bake_entry_bind
-80431960 bake_entry_resolve
+80431560 gsys::BakeFileList::Bind
+80431960 gsys::BakeEntry::Resolve
 804352d0 module_stage_a_last_job_a  # one of the two that end stage A
 80435300 job_mtx_set
 80435bc0 tera::Drawable::DrawShape
@@ -855,7 +855,7 @@
 8051d530 nn::gfx::MemoryPool::Attach
 8051d560 agl::TextureDataMgr::Acquire
 8051d820 texdata_alloc  # "aglTextureDataMgr::Unit"; evicts the least recently used when full
-8051d980 gsys::AllocShapeItemViewListsOfGame
+8051d980 shape_item_view_lists_alloc
 8051dac0 shape_item_create_default
 8051dba0 shape_item_alloc  # (unit, index, carry, size, allocator) memory only; destroys the old item, keeps its pass slots
 8051dd50 model_unit_shape_item_set  # (unit, item, index, record) rebuilds the visible list
@@ -930,6 +930,7 @@
 805ce4c0 byml_try_get_int  # (iter, out, key) false when absent
 805cf0e0 placement_slot_seed_init  # murmur3_32 of the decimal Hash, when the banc loads
 805d01b0 gsys::TryGetBymlBool  # (iter, &out, key)
+805d2520 game::MakeBakeKey
 805d26b0 u64_to_decimal  # returns the end
 805d3de0 actor_info_fill  # from its ActorInfo row; packs the flags
 805d4680 tagged_file_find  # index of a path among sorted files
@@ -1398,7 +1399,7 @@
 8098aa80 shader_program_locations_free
 8098bff0 bake_light_cube_draw  # the bklight lights into the env cube, culled per face
 8098dc60 agl::record::SetScissor
-809bd550 gsys::BindModelAutoAnimsOfGame
+809bd550 gsys::BindModelAutoAnims
 809bde10 gsys::StepAnimController
 809ca880 gsys::GetEnvObjectE
 809ca980 gsys::CreateProbeCapture  # (, &arg, context)
@@ -2266,10 +2267,13 @@
 814f2860 g3d_material_obj_block_buffer_alignment
 814f28c0 g3d_material_obj_blocks_setup  # the dirty masks and a block per copy
 814f2c80 ubo_param_dirty_write  # a block's changed parameters; also from the next frame's calc jobs
+814f4740 nn::g3d::SkeletalAnimObj::BindModel
 814f9460 anim_blend_apply_records
 814fb980 g3d_play_policy_onetime  # (frame, start, end, arg) clamps; called only through a pointer
 814fb9a0 g3d_play_policy_loop  # (frame, start, end, arg) wraps at both ends; called only through a pointer
+814fcd00 nn::g3d::BoneVisibilityAnimObj::BindModel
 814fd300 g3d_material_anim_bind  # nn::g3d::MaterialAnimObj::Bind(ResModel)
+814fd880 nn::g3d::MaterialAnimObj::BindModel
 814ff8f0 g3d_skeleton_obj_memory_calc
 814ff970 g3d_skeleton_obj_init
 814ffa60 g3d_skeleton_obj_block_buffer_alignment
@@ -3366,9 +3370,9 @@
 83b0dc10 shape_bake_words_reset
 83b0dcd0 gsys::ModelInstance::SetBakeWords
 83b0e050 shape_bake_words_set
-83b0e200 bake_entry_words_build
-83b0ea10 game::PreActorBakes::Update  # (bakes, list, slot, instance, model) a shown placement's bake words and probe point
-83b0ef50 game::PreActorBakes::EndFrame  # frees what the placements not updated had
+83b0e200 gsys::BakeEntry::BuildWords
+83b0ea10 preactor_bakes_update  # (bakes, list, slot, instance, model) a shown placement's bake words and probe point
+83b0ef50 preactor_bakes_end_frame  # frees what the placements not updated had
 83b105e0 bake_texture_atlas_init  # "bake::TextureAtlas", filled at run time
 83b12260 bake_slot_model_lookup  # vtable +0x48
 83b12340 bake_slot_record_ref  # vtable +0x68

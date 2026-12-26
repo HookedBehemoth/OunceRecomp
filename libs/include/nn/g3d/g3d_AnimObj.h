@@ -208,27 +208,20 @@ struct AnimBindTable {
 };
 static_assert(sizeof(AnimBindTable) == 0x10);
 
-/// What the animations of a model have in common
+/// What the animations of a model have in common. Each has ClearResult (the results of a file without curves), Calculate
+/// (the curves at the frame), Bind and BindModel (the parts of the model it drives, found by their names; see
+/// AnimBindResult), BindFast (the parts the file itself names by their numbers) and ApplyTo (the results into the model)
 class ModelAnimObj : public gsys::AnimItem {
 public:
-    ModelAnimObj() { pParam = &m_FrameCtrl; }
-    /// The results of a file without curves (+0x10)
-    virtual void ClearResult() = 0;
-    /// The curves at the frame (+0x18)
-    virtual void Calculate() = 0;
-    /// The parts of the model it drives, found by their names (+0x20, +0x28); see AnimBindResult
-    virtual u32 Bind(const ResModel& res) = 0;
-    virtual u32 BindModel(ModelObj& model) = 0;
-    /// The parts the file itself names by their numbers (+0x30)
-    virtual void BindFast(const ResModel& res) = 0;
-    /// The results into the model (+0x38)
-    virtual void ApplyTo(ModelObj& model) const = 0;
-
     AnimFrameCtrl& GetFrameCtrl() { return m_FrameCtrl; }
     AnimBindTable& GetBind() { return m_Bind; }
     const AnimBindTable& GetBind() const { return m_Bind; }
 
 protected:
+    explicit ModelAnimObj(const unsigned char* pVtable) {
+        pVirtuals = pVtable;
+        pParam = &m_FrameCtrl;
+    }
     static s32 GetBindCount(s32 targets, s32 anims) { return targets > anims ? targets : anims; }
     void InitializeTables(const MemoryBlock& bind, s32 bindCount, const MemoryBlock& context, s32 curveCount, const MemoryBlock& result,
                           void* pMemory);
@@ -249,6 +242,8 @@ protected:
 
 class SkeletalAnimObj : public ModelAnimObj {
 public:
+    SkeletalAnimObj() : ModelAnimObj(engine::pSkeletalAnimVtable) {}
+
     struct InitializeArgument {
         void CalculateMemorySize();
 
@@ -275,13 +270,13 @@ public:
 
     void Initialize(const InitializeArgument& arg, void* pMemory);
     void SetResource(const ResSkeletalAnim& res);
-    void ClearResult() override;
-    void Calculate() override;
-    u32 Bind(const ResModel& res) override;
-    u32 BindModel(ModelObj& model) override;
-    void BindFast(const ResModel& res) override;
+    void ClearResult();
+    void Calculate();
+    u32 Bind(const ResModel& res);
+    GUEST_REPLACE() u32 BindModel(ModelObj& model);
+    void BindFast(const ResModel& res);
     u32 Bind(const BindArgument& arg);
-    void ApplyTo(ModelObj& model) const override;
+    void ApplyTo(ModelObj& model) const;
     void ApplyTo(SkeletonObj& skeleton) const;
     const ResSkeletalAnim* GetResource() const { return m_pRes; }
     /// Not 0: another skeleton's animation (bit 0), or mirrored (bit 1)
@@ -328,6 +323,8 @@ static_assert(sizeof(SkeletalAnimObj) == 0x90);
 
 class MaterialAnimObj : public ModelAnimObj {
 public:
+    MaterialAnimObj() : ModelAnimObj(engine::pMaterialAnimVtable) {}
+
     struct InitializeArgument {
         void CalculateMemorySize();
 
@@ -350,12 +347,12 @@ public:
 
     void Initialize(const InitializeArgument& arg, void* pMemory);
     void SetResource(const ResMaterialAnim& res);
-    void ClearResult() override;
-    void Calculate() override;
-    u32 Bind(const ResModel& res) override;
-    u32 BindModel(ModelObj& model) override;
-    void BindFast(const ResModel& res) override;
-    void ApplyTo(ModelObj& model) const override;
+    void ClearResult();
+    void Calculate();
+    u32 Bind(const ResModel& res);
+    GUEST_REPLACE() u32 BindModel(ModelObj& model);
+    void BindFast(const ResModel& res);
+    void ApplyTo(ModelObj& model) const;
     /// Part way from the model's values to the results; what is not a number, and the textures, at once
     void ApplyTo(ModelObj& model, f32 weight) const;
     const ResMaterialAnim* GetResource() const { return m_pRes; }
@@ -398,6 +395,8 @@ static_assert(sizeof(MaterialAnimObj) == 0xa0);
 
 class BoneVisibilityAnimObj : public ModelAnimObj {
 public:
+    BoneVisibilityAnimObj() : ModelAnimObj(engine::pBoneVisibilityAnimVtable) {}
+
     struct InitializeArgument {
         void CalculateMemorySize();
 
@@ -415,12 +414,12 @@ public:
 
     void Initialize(const InitializeArgument& arg, void* pMemory);
     void SetResource(const ResBoneVisibilityAnim& res);
-    void ClearResult() override;
-    void Calculate() override;
-    u32 Bind(const ResModel& res) override;
-    u32 BindModel(ModelObj& model) override;
-    void BindFast(const ResModel& res) override;
-    void ApplyTo(ModelObj& model) const override;
+    void ClearResult();
+    void Calculate();
+    u32 Bind(const ResModel& res);
+    GUEST_REPLACE() u32 BindModel(ModelObj& model);
+    void BindFast(const ResModel& res);
+    void ApplyTo(ModelObj& model) const;
     const ResBoneVisibilityAnim* GetResource() const { return m_pRes; }
 
 private:
@@ -434,7 +433,5 @@ private:
     const agl::ResAnimCurve* m_pCurves = nullptr;    // +0x78
 };
 static_assert(sizeof(BoneVisibilityAnimObj) == 0x80);
-
-// ---- not ported ----
 
 }  // namespace nn::g3d

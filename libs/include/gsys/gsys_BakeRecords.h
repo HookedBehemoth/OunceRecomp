@@ -3,6 +3,7 @@
 #include "agl/agl_DrawContext.h"
 #include "engine/engine_Boundary.h"
 #include "agl/agl_GPUMemBlock.h"
+#include "gsys/gsys_BakeMaterials.h"
 #include "sead/sead_Buffer.h"
 #include "sead/sead_Delegate1.h"
 
@@ -14,21 +15,8 @@ struct TextureSamplerData;
 
 namespace gsys {
 
-struct BakeData;
+struct BakeFile;   // gsys_BakeFile.h
 struct BakeRecordBuffer;
-
-/// A bake data element (bkdat DataElement, bake_data_element_parse): its models' records
-struct GUEST_CLASS(vt_bake_data_element) BakeDataElement {
-    /// Its textures' count (+0x70)
-    GUEST_VIRTUAL(0x10) s32 GetTextureCount() const;
-    /// A texture's name (+0x78), the empty one out of range
-    GUEST_VIRTUAL(0x18) const char* GetTextureName(s32 index) const;
-    /// Its record total (+0x84)
-    GUEST_VIRTUAL(0x70) s32 GetRecordCount() const;
-    /// bake_records_fill: its records written at *ppCursor, which it moves past them, with the textures' handles;
-    /// whether it could
-    GUEST_VIRTUAL(0x88) bool FillRecords(u8** ppCursor, const nn::gfx::DescriptorHandle* pHandles, s32 handleCount) const;
-};
 
 /// The bake-records manager's second base (at its +0x08): what a slot's ranges reach the buffer by
 struct GUEST_CLASS(vt_bake_record_source) BakeRecordSource {
@@ -84,10 +72,10 @@ struct BakeRecordSlot {
     virtual ~BakeRecordSlot() = default;
 
     BakeRecordRange ranges[ElementCount];        // +0x08
-    const BakeData* pData = nullptr;             // +0x68: null: free
+    const BakeFile* pFile = nullptr;             // +0x68: null: free
     s32 index = -1;                              // +0x70
 };
-static_assert(NN_OFFSETOF(BakeRecordSlot, pData) == 0x68);
+static_assert(NN_OFFSETOF(BakeRecordSlot, pFile) == 0x68);
 static_assert(sizeof(BakeRecordSlot) == 0x78);
 
 struct BakeRecordConfig {

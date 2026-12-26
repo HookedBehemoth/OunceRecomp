@@ -193,6 +193,9 @@ extern unsigned char pModelUnitVtable170[];   // gsys::ModelUnit's at +0x170
 extern unsigned char pModelGroupVtable[];   // gsys::ModelGroup's (gsys::CreateModelGroup)
 extern unsigned char pModelGroupSecondaryVtable[];   // gsys::ModelGroup's second base's
 extern unsigned char pAnimControllerVtable[];   // gsys::AnimController's (gsys::AnimController::Construct)
+extern unsigned char pSkeletalAnimVtable[];   // nn::g3d::SkeletalAnimObj's, MaterialAnimObj's, BoneVisibilityAnimObj's
+extern unsigned char pMaterialAnimVtable[];
+extern unsigned char pBoneVisibilityAnimVtable[];
 extern unsigned char pModelInitHeapVtable[];   // the model unit's making's heap's (gsys::ModelInitHeap)
 extern unsigned char pDrawBlockSetVtable[];   // a view's LOD block's blocks' set's (gsys::DrawBlockSet, the block's +0x90)
 extern unsigned char pVfxQueueSetBaseVtable[];   // the vfx queue set's base's

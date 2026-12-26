@@ -59,9 +59,9 @@ static_assert(NN_OFFSETOF(AnimParam, functionArg) == 0x18);
 GUEST_CODE(g3d_play_policy_onetime, g3d_play_policy_loop)
 f32 CallAnimCurve(engine::GuestCode code, f32 value, f32 start, f32 end, u64 arg);
 
-/// An animation of a model's controller (its class is not known)
-struct GUEST_CLASS() AnimItem {
-    virtual ~AnimItem() = default;
+/// An animation of a model's controller (nn::g3d::ModelAnimObj)
+struct GUEST_CLASS(vt_skeletal_anim, vt_material_anim, vt_bone_visibility_anim) AnimItem {
+    const void* pVirtuals = nullptr;   // +0x00: the game's vtable
     AnimParam* pParam = nullptr;   // +0x08
 
     /// After the owner's step of the frame: the curves at it

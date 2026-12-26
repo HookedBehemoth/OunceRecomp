@@ -1,5 +1,6 @@
 #include "game/game_PreActorBakes.h"
 #include "nn/os/os_Atomic.h"
+#include "nn/util/util_Math.h"
 
 namespace game {
 
@@ -54,18 +55,18 @@ void PreActorBakes::ReleaseEntry(gsys::BakeEntry*& rpEntry) {
     nn::os::UnlockMutex(&releaseMutex);
 }
 
-void PreActorBakes::WriteWords(u32 index, u32 list, gsys::ModelInstance& instance, const gsys::BakeModelObject& model) {
+void PreActorBakes::WriteWords(u32 index, u32 list, gsys::ModelInstance& instance, const gsys::ModelUnit& model) {
     PreActorRecord& record = *slots.get(static_cast<s32>(index))->pRecords[list < 2 ? list : 0];
-    entries.get(static_cast<s32>(index))->BuildWords(record.bakeWords, &model, false, *s_pBakeOptions, s_UsesBakeFileIndices);
+    entries.get(static_cast<s32>(index))->BuildWords(record.bakeWords, &model, false);
     instance.SetBakeWords(record.bakeWords);
 }
 
-void PreActorBakes::UpdateBake(u32 index, u32 list, gsys::ModelInstance& instance, const gsys::BakeModelObject& model) {
+void PreActorBakes::UpdateBake(u32 index, u32 list, gsys::ModelInstance& instance, const gsys::ModelUnit& model) {
     gsys::BakeFileList& files = s_pBakeSystem->files;
     gsys::BakeEntry*& rpEntry = entries.get(static_cast<s32>(index));
     if (rpEntry != nullptr) {
         if (rpEntry->pData != nullptr) {
-            if (files.IsBindOutdated(*rpEntry, &model, *s_pBakeOptions)) {
+            if (files.IsBindOutdated(*rpEntry, &model)) {
                 ReleaseEntry(rpEntry);
             } else {
                 WriteWords(index, list, instance, model);
@@ -92,13 +93,13 @@ void PreActorBakes::UpdateBake(u32 index, u32 list, gsys::ModelInstance& instanc
     }
     entry.key.guid = key.guid;
     entry.key.check = key.check;
-    if (!key.IsValid() || !files.Bind(entry, &model, *s_pBakeOptions, s_UsesBakeFileIndices)) return;
+    if (!key.IsValid() || !files.Bind(entry, &model)) return;
     rpEntry = pSpare;
     pSpare = nullptr;
     WriteWords(index, list, instance, model);
 }
 
-void PreActorBakes::UpdateProbePoint(u32 index, u32 list, const gsys::BakeModelObject& model, BakeSystem& system) {
+void PreActorBakes::UpdateProbePoint(u32 index, u32 list, const gsys::ModelUnit& model, BakeSystem& system) {
     const ActorSlot& slot = *slots.get(static_cast<s32>(index));
     if (!probeFilter.IsAccepted(&model)) return;
     PreActorRecord& record = *slot.pRecords[list < 2 ? list : 0];
@@ -115,16 +116,16 @@ void PreActorBakes::UpdateProbePoint(u32 index, u32 list, const gsys::BakeModelO
         }
         const auto& m = slot.rotation;
         nn::util::Float3 position;
-        position.x = m[0][0] * center.x + m[0][1] * center.y + m[0][2] * center.z + slot.position.x;
-        position.y = m[1][0] * center.x + m[1][1] * center.y + m[1][2] * center.z + slot.position.y;
-        position.z = m[2][0] * center.x + m[2][1] * center.y + m[2][2] * center.z + slot.position.z;
+        using nn::util::math::fma;
+        position.x = fma(m[0][2], center.z, fma(m[0][1], center.y, fma(m[0][0], center.x, slot.position.x)));
+        position.y = fma(m[1][2], center.z, fma(m[1][1], center.y, fma(m[1][0], center.x, slot.position.y)));
+        position.z = fma(m[2][2], center.z, fma(m[2][1], center.y, fma(m[2][0], center.x, slot.position.z)));
         points.SetPosition(rPoint, position);
     }
     record.probePoint = rPoint;
 }
 
-void PreActorBakes::UpdateOwn(u32 list, ActorSlot* pSlot, gsys::ModelInstance* pInstance,
-                           const gsys::BakeModelObject* pModel) {
+void PreActorBakes::Update(u32 list, ActorSlot* pSlot, gsys::ModelInstance* pInstance, const gsys::ModelUnit* pModel) {
     if (pSlot == nullptr || !(isInFrame & 1) || pModel == nullptr || pInstance == nullptr || !(isEnabled & 1)) return;
     nn::os::LockMutex(&mutex);
     const u32 index = AcquireIndex(*pSlot);
@@ -152,7 +153,7 @@ void PreActorBakes::RemoveAt(u32 index) {
     probePoints.get(static_cast<s32>(last)) = 0;
 }
 
-void PreActorBakes::EndFrameOwn() {
+void PreActorBakes::EndFrame() {
     nn::os::LockMutex(&mutex);
     for (s32 i = 0; i < static_cast<s32>(count); ++i) {
         if (serials.get(i) == serial) continue;

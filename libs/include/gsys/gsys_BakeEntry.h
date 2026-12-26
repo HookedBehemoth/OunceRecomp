@@ -20,6 +20,9 @@ struct BakeWords {
 };
 static_assert(sizeof(BakeWords) == 8);
 
+/// Whether the words have the index of a file's place in the records (BakeWords::Flag_FileIndex), not the level's
+extern const u32 s_UsesBakeFileIndices;
+
 /// A model's first record in one data element
 struct BakeRecordRef {
     u8 reserved0[8] = {};
@@ -40,15 +43,13 @@ struct BakeEntry {
     BakeModelId ids[ElementCount];         // +0x38: by element; a negative part: not in it
 
     bool IsInElement(s32 element) const { return ids[element].element >= 0 && ids[element].model >= 0; }
-    /// bake_entry_resolve: the file as its own, and where it is in the file; false: none of it
-    bool Resolve(const BakeData* pFile, const BakeOptionTable& options, bool usesFileIndices);
-    /// bake_entry_words_build. checkMaterials: only of the elements whose materials fit the object's. usesFileIndices:
-    /// the engine's g_84eb1958.
-    void BuildWords(BakeWords& out, const BakeModelObject* pObject, bool checkMaterials, const BakeOptionTable& options,
-                    bool usesFileIndices) const;
+    /// The file as its own, and where it is in the file; false: none of it
+    GUEST_REPLACE() bool Resolve(const BakeData* pFile);
+    /// checkMaterials: only of the elements whose materials fit the model's
+    GUEST_REPLACE() void BuildWords(BakeWords& out, const ModelUnit* pUnit, bool checkMaterials) const;
 
 private:
-    bool TakeFile(const BakeData* pFile, const BakeOptionTable& options);
+    bool TakeFile(const BakeData* pFile);
 };
 static_assert(sizeof(BakeEntry) == 0x40);
 static_assert(NN_OFFSETOF(BakeEntry, records) == 0x18);
@@ -65,10 +66,10 @@ struct BakeFileList {
     nn::os::MutexType mutex;             // +0x20
     sead::Buffer<const BakeData*> files{};   // +0x40: null: a free place
 
-    /// bake_entry_bind: the entry's file becomes the first one that has its model, finer than the one it has
-    bool Bind(BakeEntry& entry, const BakeModelObject* pObject, const BakeOptionTable& options, bool usesFileIndices);
-    /// bake_entry_bind_check: whether the entry's file is gone, or a finer one has its model
-    bool IsBindOutdated(const BakeEntry& entry, const BakeModelObject* pObject, const BakeOptionTable& options);
+    /// The entry's file becomes the first one that has its model, finer than the one it has
+    GUEST_REPLACE() bool Bind(BakeEntry& entry, const ModelUnit* pUnit);
+    /// Whether the entry's file is gone, or a finer one has its model
+    GUEST_REPLACE() bool IsBindOutdated(const BakeEntry& entry, const ModelUnit* pUnit);
 };
 static_assert(NN_OFFSETOF(BakeFileList, fileCount) == 0x14);
 static_assert(NN_OFFSETOF(BakeFileList, mutex) == 0x20);

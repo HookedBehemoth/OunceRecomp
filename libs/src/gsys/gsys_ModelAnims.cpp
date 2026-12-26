@@ -2,7 +2,8 @@
 
 #include <new>
 
-#include "gsys/gsys_ModelItems.h"
+#include "engine/engine_Calls.h"
+#include "gsys/gsys_ModelUnit.h"
 
 namespace gsys {
 
@@ -22,7 +23,7 @@ struct AnimList {
 
     void Allocate(s32 capacity, sead::Heap* pHeap) {
         if (capacity < 1) return;
-        auto** pp = static_cast<AnimItem**>(AllocSetupMemory(pHeap, sizeof(AnimItem*) * static_cast<u64>(capacity), ObjAlignment));
+        auto** pp = static_cast<AnimItem**>(engine::heap_alloc(sizeof(AnimItem*) * static_cast<u64>(capacity), pHeap, ObjAlignment));
         if (pp == nullptr) return;
         rppItems = pp;
         rCount = 0;
@@ -37,17 +38,17 @@ void StartAnim(nn::g3d::ModelAnimObj& anim, bool random) {
     if (!random) return;
     nn::g3d::AnimFrameCtrl& frame = anim.GetFrameCtrl();
     const f32 end = frame.GetEndFrame();
-    frame.SetFrame((end > StartFrameMax ? StartFrameMax : end) * GetAnimRandom().GetF32());
+    frame.SetFrame((end > StartFrameMax ? StartFrameMax : end) * engine::s_pRandom->GetF32());
 }
 
 /// A file's animation on the model
 template <class T, class Res>
 T* MakeAnim(typename T::InitializeArgument& arg, u32 fileFlags, const Res& file, nn::g3d::ModelObj& obj, s32 memoryAlignment,
             sead::Heap* pHeap) {
-    T* pAnim = new (AllocSetupMemory(pHeap, sizeof(T), ObjAlignment)) T;
+    T* pAnim = new (engine::heap_alloc(sizeof(T), pHeap, ObjAlignment)) T;
     arg.contextAllowed = (fileFlags & nn::g3d::AnimFileFlag::Baked) == 0;
     arg.CalculateMemorySize();
-    pAnim->Initialize(arg, AllocSetupMemory(pHeap, arg.layout.size, memoryAlignment));
+    pAnim->Initialize(arg, engine::heap_alloc(arg.layout.size, pHeap, memoryAlignment));
     pAnim->SetResource(file);
     pAnim->BindModel(obj);
     return pAnim;
@@ -55,15 +56,18 @@ T* MakeAnim(typename T::InitializeArgument& arg, u32 fileFlags, const Res& file,
 
 }  // namespace
 
-void BindModelAutoAnims(AnimController& controller, const ModelAutoAnims& anims, ModelUnit& model, nn::g3d::ModelObj& obj,
-                        const nn::g3d::ResModel& res, sead::Heap* pHeap) {
+void BindModelAutoAnims(AnimController* pController, const ModelAutoAnims* pAnims, ModelUnit* pUnit, sead::Heap* pHeap) {
+    AnimController& controller = *pController;
+    const ModelAutoAnims& anims = *pAnims;
+    nn::g3d::ModelObj& obj = pUnit->GetModelObj();
+    const nn::g3d::ResModel& res = *obj.GetResource();
     AnimList skeletal{controller.list0Count, controller.list0Capacity, controller.ppList0};
     AnimList material{controller.list1Count, controller.list1Capacity, controller.ppList1};
     AnimList boneVisibility{controller.list2Count, controller.list2Capacity, controller.ppList2};
     skeletal.Allocate(anims.skeletal.count, pHeap);
     material.Allocate(anims.material.count, pHeap);
     boneVisibility.Allocate(anims.boneVisibility.count, pHeap);
-    controller.pOwner = &model;
+    controller.pOwner = pUnit;
 
     u32 index = 0;
     for (s32 i = 0; i < anims.skeletal.count; ++i, ++index) {
@@ -98,7 +102,7 @@ void BindModelAutoAnims(AnimController& controller, const ModelAutoAnims& anims,
         StartAnim(*pAnim, anims.GetStart(index) == ModelAutoAnims::StartRandom);
         boneVisibility.PushBack(pAnim);
     }
-    StepModelAnim(model, 0.0f);   // (no time passes)
+    StepAnimController(pController, pUnit, 0.0f);   // (no time passes)
 }
 
 }  // namespace gsys

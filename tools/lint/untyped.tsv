@@ -51,7 +51,7 @@ libs/include/game/game_ActorModelState.h	1	0	0
 libs/include/game/game_ActorModelUnits.h	2	0	0
 libs/include/game/game_ActorRandom.h	0	0	3
 libs/include/game/game_MovieRenderer.h	2	2	0
-libs/include/game/game_PreActorBakes.h	5	0	0
+libs/include/game/game_PreActorBakes.h	3	0	0
 libs/include/game/game_PreActorRenderer.h	3	0	0
 libs/include/game/game_PrecomputedCulling.h	4	0	0
 libs/include/game/game_ProcLink.h	5	2	0
@@ -60,7 +60,7 @@ libs/include/game/game_SettingsRows.h	7	0	0
 libs/include/gsys/gsys_Arena.h	3	0	0
 libs/include/gsys/gsys_BakeEntry.h	0	0	2
 libs/include/gsys/gsys_BakeLightDraw.h	0	0	3
-libs/include/gsys/gsys_BakeMaterials.h	40	0	0
+libs/include/gsys/gsys_BakeMaterials.h	1	0	0
 libs/include/gsys/gsys_BakeStream.h	14	2	10
 libs/include/gsys/gsys_CameraAlpha.h	0	0	1
 libs/include/gsys/gsys_ColorCopy.h	4	0	9
@@ -98,7 +98,6 @@ libs/include/gsys/gsys_LocalShadow.h	6	2	0
 libs/include/gsys/gsys_LocalShadowComponent.h	5	0	0
 libs/include/gsys/gsys_MaterialBind.h	0	1	2
 libs/include/gsys/gsys_ModelActorInfo.h	3	0	0
-libs/include/gsys/gsys_ModelAnims.h	0	1	0
 libs/include/gsys/gsys_ModelGroup.h	6	0	0
 libs/include/gsys/gsys_ModelItems.h	3	1	0
 libs/include/gsys/gsys_ModelResource.h	10	0	0

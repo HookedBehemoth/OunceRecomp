@@ -34,11 +34,8 @@ static_assert(NN_OFFSETOF(ModelAutoAnims, boneVisibility) == 0x220);
 static_assert(NN_OFFSETOF(ModelAutoAnims, start) == 0x330);
 static_assert(NN_OFFSETOF(ModelAutoAnims, count) == 0x390);
 
-/// The generator of the random start frames
-sead::Random& GetAnimRandom();
-
-/// gsys::BindModelAutoAnimsOfGame: makes the file's animations, puts them on the model and shows their first frame
-void BindModelAutoAnims(AnimController& controller, const ModelAutoAnims& anims, ModelUnit& model, nn::g3d::ModelObj& obj,
-                        const nn::g3d::ResModel& res, void* pHeap);
+/// Makes the file's animations, puts them on the unit and shows their first frame
+GUEST_REPLACE() void BindModelAutoAnims(AnimController* pController, const ModelAutoAnims* pAnims, ModelUnit* pUnit,
+                                        sead::Heap* pHeap);
 
 }  // namespace gsys

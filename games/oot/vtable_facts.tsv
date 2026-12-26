@@ -45,7 +45,7 @@ vt_texres_retry_call	84ba9af8	5	-	-
 vt_texres_owner_base	84ba9740	5	-	-
 vt_texres_owner	84c79830	5	-	-
 vt_texture_user_delegate	84c28ae8	3	0x20	f_835b3260
-vt_sead_delegate_thread	84c188d0	16	0xe0	agl::TextureDataMgr::InitializeHeap,f_809dd2f0,f_80b15d80,f_80e1f010,f_80ed6a60,f_80ed6f00,f_80ed7a70,f_80ed7dc0,f_80ed86d0,f_80ed87d0,f_80ed8880,f_80ed8a60,f_80ed8ee0,f_80f84710,f_83b7e4d0,f_83b809d0,movie_media_source_client_open,movie_player_init,probe_bake_load,tera::StreamManager::Initialize,agl::TexResMgr::Initialize
+vt_sead_delegate_thread	84c188d0	16	0xe0	agl::TexResMgr::Initialize,agl::TextureDataMgr::InitializeHeap,f_809dd2f0,f_80b15d80,f_80e1f010,f_80ed6a60,f_80ed6f00,f_80ed7a70,f_80ed7dc0,f_80ed86d0,f_80ed87d0,f_80ed8880,f_80ed8a60,f_80ed8ee0,f_80f84710,f_83b7e4d0,f_83b809d0,movie_media_source_client_open,movie_player_init,probe_bake_load,tera::StreamManager::Initialize
 vt_ui_texture_allocator	84c421e0	6	-	-
 vt_ui_texture_registrar	84c41fb0	4	-	-
 vt_ui_font	8489b260	31	-	-
@@ -173,6 +173,9 @@ vt_gpu_pool_heap_ranged	84c1ac50	11	-	-
 vt_gpu_pool_range_heap	84c1acb8	30	-	-
 vt_bake_data_element	84c7a298	25	0x88	f_83ad87f0
 vt_bake_record_source	84c7d598	5	-	-
+vt_bake_record_range	84c7d5d0	20	-	-
+vt_bake_record_slot	84c7d680	13	-	-
+vt_light_probe_points	84b59068	6	-	-
 vt_model_manager_lists	84bab508	3	-	-
 vt_actor_judge	84b46a68	20	-	-
 vt_smaa_descriptors	84c1f558	6	-	-
@@ -180,3 +183,6 @@ vt_render_pipeline_listener	84c847f0	21	0x78	model_scene_create
 vt_capture_filter	84c27948	16	-	-
 vt_probe_stream_state	84b590a8	3	-	-
 vt_probe_ahead_state	84c79c00	3	-	-
+vt_skeletal_anim	8489a9a0	8	-	-
+vt_material_anim	8489aa90	9	-	-
+vt_bone_visibility_anim	8489aa40	8	-	-

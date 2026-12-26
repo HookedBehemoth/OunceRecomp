@@ -206,19 +206,6 @@ namespace {
 constexpr s32 ListAlignment = 8;
 }  // namespace
 
-void AllocShapeItemViewLists(SetupShapeItem& item, sead::Heap* pAllocator) {
-    const s32 views = item.pModel->GetViewCount();
-    auto* pLists = static_cast<ItemSubmeshRuns*>(AllocSetupMemory(pAllocator, sizeof(ItemSubmeshRuns) * static_cast<u64>(views), ListAlignment));
-    item.pViewLists = pLists;
-    for (s32 v = 0; v < views; ++v) {
-        ItemSubmeshRuns& list = pLists[v];
-        list.pRuns = nullptr;
-        list.pSecondRuns = nullptr;
-        list.lod = ItemSubmeshRuns::kCulledLod;
-        list.flags = 1u << ItemSubmeshRuns::kBuildBit;
-    }
-}
-
 SubmeshRun* AllocModelViewRunBuffer(SetupUnit& unit, sead::Heap* pAllocator) {
     u64 runs = 0;
     const s32 shapes = unit.GetShapeItemCount();
