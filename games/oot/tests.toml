@@ -147,7 +147,7 @@ set = ["fs.overlay={golden}/../sword_slash/overlay", "input.fixed_step=60", "deb
 max_presents = 7200
 anchor = "scenario"
 smoke_skip = 0
-smoke_last = 2760
+smoke_last = 3120
 smoke_window = 120
 scenario = "dungeons.txt"
 saves = "{golden}/../sword_slash/user"
