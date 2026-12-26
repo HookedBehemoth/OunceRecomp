@@ -18,6 +18,7 @@
 #include "sead/sead_SafeString.h"
 #include "nn/mem/mem_AlignedAllocate.h"
 #include "nn/util/util_BitUtil.h"
+#include "vk/vk_Assets.h"
 #include "vk/vk_Device.h"
 
 namespace agl {
@@ -106,13 +107,13 @@ void ResetUseRecord(const RenderManager& manager, const TextureObject& object) {
 
 /// A texture object made over the memory, and its id; -1: none is left
 s32 RegisterNewTexture(RenderManager& manager, const GPUMemAddress& memory, const DynamicTextureShape& shape, const vk::TextureView* pView,
-                       const char* pName, const char* pMaker) {
+                       const char* pName, const char* pMaker, const vk::TextureContent& content = {}) {
     TextureHandle* pHandle = TakeTextureHandle(manager, kNoTexture);
     if (pHandle == nullptr) return kNoTexture;
     TextureObject& object = *pHandle->pObject;
     object.nvnTexture = {};
     object.nvnTexture.Initialize(MakeTextureDesc(shape), const_cast<detail::MemoryPool*>(memory.pPool)->GetNativePool(),
-                                 static_cast<s64>(memory.offset), pMaker);
+                                 static_cast<s64>(memory.offset), pMaker, content);
     nn::os::AtomicRef<s32>(manager.textureObjectCount).fetch_add(1);
 
     const s32 id = RegisterTexture(manager, &object.nvnTexture, pView, pName);
@@ -185,8 +186,12 @@ void TextureData::Reregister(const vk::TextureView* pView, bool isForced) {
         ReleaseTexture(manager, oldId);
         return;
     }
-    if (textureId != NoTexture) Unregister();
-    textureId = RegisterNewTexture(manager, memory, shape, pView, nullptr, "agl::TextureData::Reregister");
+    // Over the memory it had, the new object shows the old one's image. The old one goes after it, so the image stays
+    const s32 oldId = textureId;
+    vk::TextureContent content;
+    if (oldId != NoTexture && IsRegistered(memory)) content.pImage = manager.GetTexture(oldId).pHandle->pObject->nvnTexture.GetImage();
+    textureId = RegisterNewTexture(manager, memory, shape, pView, nullptr, "agl::TextureData::Reregister", content);
+    if (oldId != NoTexture) ReleaseTexture(manager, oldId);
     registeredMemory = memory;
     registeredShape = shape;
 }
