@@ -1,82 +1,77 @@
 # In by the door's start and out by its other side, for four dungeons (a child; the names are the doors', docs/testing.md
 # "warp"). What a map brought goes when he leaves it: the effects' files with a radial blur ended the game on the way out
 # of the Fire Temple and of Dodongo's Cavern
-# Three pictures in each, counted from the end of its load. On the trail and in the lake warp leaves the camera
-# right over him, so near that he is not seen: he goes a few steps first. From the Deku Tree he comes out before the Lost
-# Woods: before the tree the light shafts move otherwise in each run (up to 22 of 144 cells between two runs)
+# In each the world stands still from Link's 120th update after the load (as in hyrule_field_still), so its picture is the same however
+# long the load took. It moves again for the next warp
 wait_until in_play 60
+freeze early 120
 warp FireTemple FireTemple
-wait_until in_play 60
+wait_until frozen 120
+wait_until settled 60
+wait_until frozen 600
 anchor
-where
-shot fire_temple_0
-wait 75
-shot fire_temple_1
-wait 75
-shot fire_temple_2
+shot fire_temple
 wait 2
+unfreeze
+wait 2
+freeze early 120
 warp DeathMountainCrater_Child OutsideOfFireTemple Dm_SY_BancChangeArrive_DeathMountainCrater_02
-wait_until in_play 60
-where
-shot crater_0
-wait 75
-shot crater_1
-wait 75
-shot crater_2
+wait_until frozen 120
+wait_until settled 60
+wait_until frozen 600
+shot crater
 wait 2
+unfreeze
+wait 2
+freeze early 120
 warp DodongoCavern DodongoCavern_MountainTrailSide
-wait_until in_play 60
-where
-shot cavern_0
-wait 75
-shot cavern_1
-wait 75
-shot cavern_2
+wait_until frozen 120
+wait_until settled 60
+wait_until frozen 600
+shot cavern
 wait 2
+unfreeze
+wait 2
+freeze early 120
 warp DeathMountainTrail_Child MountainTrail_DodongoCavernSide Dm_SY_BancChangeArrive_DeathMountainTrail_03
-wait_until in_play 60
-stick L 0 1 60
-where
-shot trail_0
-wait 75
-shot trail_1
-wait 75
-shot trail_2
+wait_until frozen 120
+wait_until settled 60
+wait_until frozen 600
+shot trail
 wait 2
+unfreeze
+wait 2
+freeze early 120
 warp InsideTheDekuTree Entrance Dm_SY_BancChangeArrive_InsideTheDekuTree_01
-wait_until in_play 60
-where
-shot deku_tree_0
-wait 75
-shot deku_tree_1
-wait 75
-shot deku_tree_2
+wait_until frozen 120
+wait_until settled 60
+wait_until frozen 600
+shot deku_tree
 wait 2
+unfreeze
+wait 2
+freeze early 120
 warp KokiriForest_Child KokiriForest_FrontOfLostWood Dm_SY_BancChangeArrive_Kokiri
-wait_until in_play 60
-where
-shot forest_0
-wait 75
-shot forest_1
-wait 75
-shot forest_2
+wait_until frozen 120
+wait_until settled 60
+wait_until frozen 600
+shot forest
 wait 2
+unfreeze
+wait 2
+freeze early 120
 warp WaterTemple WaterTemple_FromLakeHylia
-wait_until in_play 60
-where
-shot water_temple_0
-wait 75
-shot water_temple_1
-wait 75
-shot water_temple_2
+wait_until frozen 120
+wait_until settled 60
+wait_until frozen 600
+shot water_temple
 wait 2
+unfreeze
+wait 2
+freeze early 120
 warp HyruleField_Child OutsideOfWaterTemple
-wait_until in_play 60
-stick L 0 1 60
-where
-shot field_0
-wait 75
-shot field_1
-wait 75
-shot field_2
+wait_until frozen 120
+wait_until settled 60
+wait_until frozen 600
+shot field
 wait 2

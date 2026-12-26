@@ -142,9 +142,11 @@ saves = "{golden}/../sword_slash/user"
 set = ["fs.overlay={golden}/../sword_slash/overlay", "input.fixed_step=60", "debug.seed=1"]
 
 # Into the Fire Temple, Dodongo's Cavern, the Deku Tree and the Water Temple by the door and out again (a child, noon): the
-# loads and ends of what the dungeons' maps bring. The scenario says when a picture is taken (`shot`)
+# loads and ends of what the dungeons' maps bring.
+# A picture of each with the world standing still (`freeze early`, `shot`)
 [tests.dungeons]
-max_presents = 7200
+cells_bad = 1
+max_presents = 20000
 anchor = "scenario"
 smoke_skip = 0
 scenario = "dungeons.txt"

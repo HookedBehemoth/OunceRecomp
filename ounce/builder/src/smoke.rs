@@ -362,21 +362,26 @@ fn compare_shot(shot: &Shot, golden: &[&Shot], cells_bad: usize) -> Difference {
     Difference { cells, distance, bad }
 }
 
-/// The presents each `wait_until in_play` of the run's scenario took, in turn: its loads
+/// The presents from each `warp` of the run's scenario until Link is in play, with the warp's line: its loads
 fn loads(run: &Path) -> Vec<(u64, u64)> {
-    let steps: Vec<(u64, u64, bool)> = lines(&run.join("log.txt"))
-        .iter()
-        .filter_map(|l| {
-            let t = l.split_once("] scenario: ")?.1;
-            if let Some(d) = t.strip_prefix("done at present ") {
-                return Some((0, d.split(':').next()?.parse().ok()?, false));
+    let (mut out, mut warp) = (Vec::new(), None);
+    for l in lines(&run.join("log.txt")) {
+        if let Some((line, rest)) = l.split_once("] scenario: line ").and_then(|(_, t)| t.split_once(" at present ")) {
+            let Some((present, command)) = rest.split_once(": ") else { continue };
+            if let (true, Ok(line), Ok(present)) = (command.starts_with("warp "), line.parse::<u64>(), present.parse::<u64>()) {
+                warp = Some((line, present));
             }
-            let (line, rest) = t.strip_prefix("line ")?.split_once(" at present ")?;
-            let (present, command) = rest.split_once(": ")?;
-            Some((line.parse().ok()?, present.parse().ok()?, command.starts_with("wait_until in_play")))
-        })
-        .collect();
-    steps.windows(2).filter(|s| s[0].2).map(|s| (s[0].0, s[1].1 - s[0].1)).collect()
+        } else if let Some((_, t)) = l.split_once("] player: in play (present ") {
+            let present: Option<u64> = t.strip_suffix(')').and_then(|n| n.parse().ok());
+            if let (Some((line, from)), Some(present)) = (warp, present) {
+                if present > from {
+                    out.push((line, present - from));
+                    warp = None;
+                }
+            }
+        }
+    }
+    out
 }
 
 /// A load that takes so much longer than the golden runs' longest is slower, not only another run's
@@ -1147,7 +1152,7 @@ mod tests {
                 std::fs::rename(d.join("shots/vk_000002.png"), d.join(format!("shots/shot_{n}.png"))).unwrap();
             }
             let end = 100 + load;
-            std::fs::write(d.join("log.txt"), format!("[hos 1.0 p100 T] scenario: line 3 at present 100: wait_until in_play 60\n[hos 2.0 p{end} T] scenario: line 4 at present {end}: shot x\n[hos 3.0 p{end} T] scenario: done at present {end}: 0 asserts held, 0 failed\n")).unwrap();
+            std::fs::write(d.join("log.txt"), format!("[hos 0.9 p90 T] player: in play (present 90)\n[hos 1.0 p100 T] scenario: line 3 at present 100: warp A B\n[hos 1.0 p101 T] player: an event plays (present 101)\n[hos 2.0 p{end} T] player: in play (present {end})\n[hos 3.0 p{end} T] scenario: done at present {end}: 0 asserts held, 0 failed\n")).unwrap();
             d
         };
         let gd = tmp.join("golden");
