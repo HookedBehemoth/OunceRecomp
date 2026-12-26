@@ -17,6 +17,7 @@
 #include "vk_pass.h"
 #include "vk_shader.h"
 #include "vk_task.h"
+#include "vk_span.h"
 #include <shaders/task_prep_spv.h>
 
 namespace vk {
@@ -200,25 +201,23 @@ bool task_step(List* l, const DrawProg& p, bool indirect, uint64_t rec, uint32_t
              threads, pw};
         vkCmdBindShadersEXT(pre, 1, &cs, &prep);
         pool_push(pre, &pp, sizeof pp);
-        const uint32_t mk = marks_on() ? mark_before(pre, "task prep step", p.key, l->kind(), 0, 0) : 0;   // 
+        const CommandSpan prep_span = command_begin(pre, "task prep step", p.key, l->kind(), 0, 0, nullptr);
         pDispatch(pre, 1, 1, 1);
-        if (marks_on()) mark_after(pre, mk);
+        command_end(pre, prep_span);
     }
     if (!job) task_barrier(pre, false);
     vkCmdBindShadersEXT(task, 1, &cs, &p.ts);
     pool_push(task, push, p.push_bytes);
-    const uint32_t mk = marks_on() ? mark_before(task, indirect ? "task step indirect" : "task step", p.key, l->kind(), tasks, threads) : 0;
-    uint32_t ps = ~0u;
-    if (pstats_on()) {   // (debug.pstats)
-        PstatWhat w;
+    PstatWhat w;
+    if (pstats_on()) {
         w.what = indirect ? "task step indirect" : "task step", w.key = p.key, w.codes[0] = p.codes[0], w.codes[1] = p.codes[1];
         w.codes[2] = p.task_code, w.kind = l->kind(), w.count = tasks, w.instances = threads;
-        ps = pstat_before(task, w);
     }
+    const CommandSpan span = command_begin(task, indirect ? "task step indirect" : "task step", p.key, l->kind(), tasks, threads,
+                                           pstats_on() ? &w : nullptr);
     if (indirect) pDispatchIndirect(task, hb, ho + 40);
     else pDispatch(task, tasks, 1, 1);
-    if (pstats_on()) pstat_after(task, ps);
-    if (marks_on()) mark_after(task, mk);
+    command_end(task, span);
     if (!job) {
         task_barrier(task, true);
         if (passtime_on()) {

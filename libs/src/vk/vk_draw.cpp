@@ -25,6 +25,7 @@
 #include "vk_needs.h"
 #include "vk_pstats.h"
 #include "vk_draw.h"
+#include "vk_span.h"
 #include "vk_dump.h"
 #include "vk_pool.h"
 #include "vk_image.h"
@@ -1291,17 +1292,15 @@ void draw_emit(List* l, const DrawCmd& dc, bool recording) {
         drawlog(l, gated ? (prog->task ? mesh_ind ? "drawn gated task+mesh indirect" : "drawn gated task+mesh" : mesh_ind ? "drawn gated mesh indirect" : "drawn gated mesh")
                          : (prog->task ? mesh_ind ? "drawn task+mesh indirect" : "drawn task+mesh" : mesh_ind ? "drawn mesh indirect" : "drawn mesh"), prog, &x.dyn,
                 mesh_ind ? nargs : (uint32_t)dc.y);
-        const uint32_t mk = marks_on() ? mark_before(cb, prog->task ? "task+mesh draw" : mesh_ind ? "mesh draw indirect" : "mesh draw", prog->key,
-                                                     l->kind(), mesh_ind ? nargs : (uint32_t)dc.y, 0) : 0;   // (debug.marks)
-        if (marks_on() && prog->task) mark_header(mk, task_last_header);
-        const uint32_t ps = pstats_on() ? pstat_before(cb, pstat_what(l, *prog, prog->task ? "task+mesh draw" : mesh_ind ? "mesh draw indirect" : "mesh draw",
-                                                                      mesh_ind ? nargs : (uint32_t)std::max(dc.y, 0), 1, gated)) : ~0u;   // 
+        const char* what = prog->task ? "task+mesh draw" : mesh_ind ? "mesh draw indirect" : "mesh draw";
+        const PstatWhat stat = pstats_on() ? pstat_what(l, *prog, what, mesh_ind ? nargs : (uint32_t)std::max(dc.y, 0), 1, gated) : PstatWhat{};
+        const CommandSpan span = command_begin(cb, what, prog->key, l->kind(), mesh_ind ? nargs : (uint32_t)dc.y, 0, pstats_on() ? &stat : nullptr);
+        if (marks_on() && prog->task) mark_header(span.mark, task_last_header);
         if (prog->task) vkCmdDrawMeshTasksIndirectEXT(cb, task_hb, task_ho, 1, 16);   // (the groups the task step placed)
         else if (!mesh_ind) vkCmdDrawMeshTasksEXT(cb, (uint32_t)std::max(dc.y, 0), 1, 1);
         else if (cntb) vkCmdDrawMeshTasksIndirectCountEXT(cb, ab, ao, cntb, cnto, nargs, stride);
         else vkCmdDrawMeshTasksIndirectEXT(cb, ab, ao, nargs, stride);
-        if (pstats_on()) pstat_after(cb, ps);
-        if (marks_on()) mark_after(cb, mk);
+        command_end(cb, span);
         l->pass.last_prog = l->last_prog = prog->key;   // (the dump's pass identity)
         count(l, R_DRAWN);
         sub(l, mesh_ind ? R_DRAWN_MESH_INDIRECT : R_DRAWN_MESH);
@@ -1350,13 +1349,11 @@ void draw_emit(List* l, const DrawCmd& dc, bool recording) {
             }
         }
     }
-    const uint32_t mk = marks_on() ? mark_before(cb, ind ? "draw indirect" : indexed ? "draw indexed" : "draw", prog->key, l->kind(),
-                                                 ind ? nargs : (uint32_t)dc.count,
-                                                 ind ? 0 : (uint32_t)std::max(1, dc.instances)) : 0;   // 
-    const uint32_t ps = pstats_on() ? pstat_before(cb, pstat_what(l, *prog, ind ? "draw indirect" : indexed ? "draw indexed" : "draw",
-                                                                  ind ? nargs : (uint32_t)dc.count,
-                                                                  ind ? 0 : (uint32_t)std::max(1, dc.instances), gated))
-                                    : ~0u;   // (debug.pstats)
+    const char* what = ind ? "draw indirect" : indexed ? "draw indexed" : "draw";
+    const PstatWhat stat = pstats_on() ? pstat_what(l, *prog, what, ind ? nargs : (uint32_t)dc.count, ind ? 0 : (uint32_t)std::max(1, dc.instances), gated)
+                                       : PstatWhat{};
+    const CommandSpan span = command_begin(cb, what, prog->key, l->kind(), ind ? nargs : (uint32_t)dc.count,
+                                           ind ? 0 : (uint32_t)std::max(1, dc.instances), pstats_on() ? &stat : nullptr);
     if (ind) {   // (the game's records are VkDrawIndirectCommand / VkDrawIndexedIndirectCommand)
         if (indexed) {
             if (cntb) vkCmdDrawIndexedIndirectCount(cb, ab, ao, cntb, cnto, nargs, stride);
@@ -1370,8 +1367,7 @@ void draw_emit(List* l, const DrawCmd& dc, bool recording) {
     } else {
         vkCmdDraw(cb, (uint32_t)dc.count, (uint32_t)std::max(1, dc.instances), (uint32_t)dc.first, (uint32_t)dc.base_instance);
     }
-    if (pstats_on()) pstat_after(cb, ps);
-    if (marks_on()) mark_after(cb, mk);
+    command_end(cb, span);
     l->pass.last_prog = l->last_prog = prog->key;   // (the dump's pass identity)
     count(l, R_DRAWN);
     if (ind) sub(l, R_DRAWN_INDIRECT);

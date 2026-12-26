@@ -43,6 +43,7 @@
 
 #include "vk_cmd.h"
 #include "vk_compute.h"
+#include "vk_span.h"
 #include "vk_draw.h"
 #include "vk_pool.h"
 #include "vk_shader.h"
@@ -1056,25 +1057,24 @@ void dispatch_impl(List* l, bool indirect, int gx, int gy, int gz, uint64_t args
         c.bound = v->cs;
     }
     pool_push(cb, push, sizeof push);
-    const uint32_t mk = marks_on() ? mark_before(cb, indirect ? "dispatch indirect" : "dispatch", v->key, l->kind(), grid[0], grid[1]) : 0;   // 
-    uint32_t ps = ~0u;
-    if (pstats_on()) {   // (debug.pstats)
-        PstatWhat w;
+    PstatWhat w;
+    if (pstats_on()) {
         w.what = indirect ? "dispatch indirect" : "dispatch", w.key = v->key, w.codes[0] = v->key, w.kind = l->kind();
         w.count = grid[0], w.instances = grid[1], w.extra = grid[2];
-        ps = pstat_before(cb, w);
     }
+    const CommandSpan span = command_begin(cb, indirect ? "dispatch indirect" : "dispatch", v->key, l->kind(), grid[0], grid[1],
+                                           pstats_on() ? &w : nullptr);
     if (indirect) pDispatchIndirect(cb, abuf, aoff);
     else pDispatch(cb, grid[0], grid[1], grid[2]);
     l->after_dispatch = true;
     l->dirty |= List::DIRTY_COMPUTE;
-    if (pstats_on()) pstat_after(cb, ps);
+    command_end(cb, span);
     if (passtime_on()) {
         PassLabel pl;
         pl.what = PT_DISPATCH, pl.kind = l->kind(), pl.w = grid[0], pl.h = grid[1], pl.targets = grid[2], pl.prog = v->key;
         passtime_end(cb, pl);
     }
-    if (marks_on()) mark_after(cb, mk);
+
     draw_push_invalidate(l);   // (the push data is the command buffer's: the next draw pushes its own again)
     tell_first(*v, l, map, v->bank_bytes, grid, indirect);
     const uint32_t dn = draw_number(l);
