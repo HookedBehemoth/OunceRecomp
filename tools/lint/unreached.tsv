@@ -43,11 +43,11 @@ guest::CountCall	the code that ounce generates for the boundary calls it
 guest::FixedAddresses::GetKeyCount	only a libs test looks at it
 guest::Memory::GetFigures	only a libs test looks at it; the monitor reads the memory accounts
 guest::Thread::GetCounts	only a libs test looks at it; the monitor reads the thread counts
-hsd::CacheFile::bytes	only a libs test looks at it
-hsd::CacheFile::records	only a libs test looks at it
-hsd::list_buffers	the renderer's: nobody calls it
-hsd::list_flatten	the renderer's: nobody calls it
-hsd::work::workers	only a libs test looks at it
+vk::CacheFile::bytes	only a libs test looks at it
+vk::CacheFile::records	only a libs test looks at it
+vk::list_buffers	the renderer's: nobody calls it
+vk::list_flatten	the renderer's: nobody calls it
+vk::work::workers	only a libs test looks at it
 nn::audio::detail::Output::IsOpening	only a libs test looks at it
 nn::codec::GetVideoMemorySize	the monitor reads the video pictures' memory
 nn::g3d::BoneVisibilityAnimObj::ApplyTo	not looked at yet: g3d, vfx and sead come after the terrain and the shadows

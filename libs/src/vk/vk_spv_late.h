@@ -44,7 +44,7 @@
 #include <cstdint>
 #include <vector>
 
-namespace hsd {
+namespace vk {
 
 struct LateOptions {
     /// the 32-bit values a block may hold at once: a block within it is not touched, a block past it is brought to it
@@ -69,4 +69,4 @@ struct LateResult {
 /// module is not readable)
 uint32_t spv_schedule_late(std::vector<uint32_t>& words, LateResult* result = nullptr, const LateOptions& options = {});
 
-}  // namespace hsd
+}  // namespace vk

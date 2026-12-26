@@ -16,7 +16,7 @@
 #include "shader_recompiler/backend/spirv/emit_spirv.h"
 #include <shaders/upscale_spv.h>
 
-namespace hsd {
+namespace vk {
 
 namespace {
 
@@ -61,9 +61,9 @@ void upscale_device_created() {
     object_made(1, "the upscale shader");
 }
 
-}  // namespace hsd
+}  // namespace vk
 
-using namespace hsd;
+using namespace vk;
 
 void vk::RecordUpscale(nn::gfx::NativeCommandList* l, const Upscale& u) {
     if (!l->rec || l->secondary) refuse("not in a list that records outside a rendering", u);

@@ -24,16 +24,16 @@ static bool read_words(const std::string& path, std::vector<uint32_t>& words) {
     return true;
 }
 
-static int one(const std::string& in, const std::string& out, const hsd::LateOptions& opt, int reps) {
+static int one(const std::string& in, const std::string& out, const vk::LateOptions& opt, int reps) {
     std::vector<uint32_t> src;
     if (!read_words(in, src)) return std::fprintf(stderr, "no %s\n", in.c_str()), 2;
     std::vector<uint32_t> words;
-    hsd::LateResult r;
+    vk::LateResult r;
     double best = 1e9;
     for (int k = 0; k < reps; k++) {
         words = src;
         const auto t0 = std::chrono::steady_clock::now();
-        hsd::spv_schedule_late(words, &r, opt);
+        vk::spv_schedule_late(words, &r, opt);
         best = std::min(best, std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count());
     }
     FILE* f = std::fopen(out.c_str(), "wb");
@@ -46,7 +46,7 @@ static int one(const std::string& in, const std::string& out, const hsd::LateOpt
 }
 
 int main(int argc, char** argv) {
-    hsd::LateOptions opt;
+    vk::LateOptions opt;
     std::vector<std::string> pos;
     bool dir = false;
     int reps = 1;

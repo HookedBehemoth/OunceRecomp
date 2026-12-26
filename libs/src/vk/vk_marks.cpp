@@ -9,7 +9,7 @@
 #include "vk_marks.h"
 #include "vk_fault.h"
 
-namespace hsd {
+namespace vk {
 
 bool marks_enabled = false;
 
@@ -176,4 +176,4 @@ void marks_report(const char* why) {
     }
 }
 
-}  // namespace hsd
+}  // namespace vk

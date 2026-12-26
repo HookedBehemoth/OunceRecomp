@@ -12,7 +12,7 @@
 #include "vk_pool.h"
 #include "vk_pstats.h"
 
-namespace hsd {
+namespace vk {
 namespace {
 
 #define NEED_GROUP(group, structure, type, value, fields)                                                                                  \
@@ -135,4 +135,4 @@ const VkPhysicalDeviceFeatures2* needs_resolve(const std::vector<VkExtensionProp
     return &on.core;
 }
 
-}  // namespace hsd
+}  // namespace vk

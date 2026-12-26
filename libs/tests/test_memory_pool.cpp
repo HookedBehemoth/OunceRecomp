@@ -47,7 +47,7 @@ u8* AllocatePages(u64 size) {
 
 }  // namespace
 
-namespace hsd {
+namespace vk {
 
 uint8_t* memory_pool_create(uint64_t, uint8_t* storage, uint64_t size, NvnMemoryPoolFlags flags, const nn::gfx::PoolMaker& maker, PoolClass& cls) {
     ++s_Live;
@@ -69,7 +69,7 @@ void memory_pool_destroy(uint64_t, uint64_t size) {
 }
 void memory_upload(uint64_t gpu, uint64_t size) { s_Uploads.push_back({gpu, size}); }
 
-}  // namespace hsd
+}  // namespace vk
 
 namespace {
 

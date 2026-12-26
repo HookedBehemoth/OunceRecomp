@@ -5,7 +5,7 @@
 
 #include <cstdio>
 
-namespace hsd {
+namespace vk {
 
 bool nvn_astc(nvn::Format format) { return format >= nvn::Format::RgbaAstc4x4 && format <= nvn::Format::RgbaAstc12x12Srgb; }
 
@@ -166,4 +166,4 @@ const char* format_name(VkFormat f) {
     return other;
 }
 
-} // namespace hsd
+} // namespace vk

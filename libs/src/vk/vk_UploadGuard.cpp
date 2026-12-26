@@ -180,7 +180,7 @@ void Upload(u64 address, u64 size) {
         const u64 poolBegin = reinterpret_cast<u64>(storage.pStorage);
         const u64 begin = std::max(address, poolBegin);
         const u64 end = std::min(address + size, poolBegin + storage.size);
-        if (storage.size != 0 && begin < end) hsd::memory_upload(storage.gpuAddress + (begin - poolBegin), end - begin);
+        if (storage.size != 0 && begin < end) vk::memory_upload(storage.gpuAddress + (begin - poolBegin), end - begin);
     }
 }
 

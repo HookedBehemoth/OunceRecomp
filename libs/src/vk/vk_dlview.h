@@ -17,7 +17,7 @@
 #include "nn/gfx/gfx_Enum.h"
 #include "vk_dlist.h"
 
-namespace hsd {
+namespace vk {
 
 struct Image;
 
@@ -122,4 +122,4 @@ DlReport dlview_report();
 /// The viewer opened (it holds the next whole frame) or closed (the game goes on); its state after
 bool dlview_toggle();
 
-}  // namespace hsd
+}  // namespace vk

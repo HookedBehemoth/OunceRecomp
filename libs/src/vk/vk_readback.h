@@ -10,7 +10,7 @@
 
 #include "vk_internal.h"
 
-namespace hsd {
+namespace vk {
 
 struct ReadbackItem {
     const uint8_t* src;   // (host-visible memory the GPU writes)
@@ -27,4 +27,4 @@ void readback_then(uint64_t value, std::function<void()>&& fn);
 /// Every item whose submission has completed copied into guest memory
 void readback_drain();
 
-}  // namespace hsd
+}  // namespace vk

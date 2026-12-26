@@ -44,12 +44,12 @@
 #include "vk_readback.h"
 #include "vk_address_map.h"
 
-namespace hsd {
+namespace vk {
 void draw_table_set(uint32_t index, uint64_t value);   // (vk_draw.cpp)
 uint64_t draw_table_null(uint64_t guest);
-}  // namespace hsd
+}  // namespace vk
 
-namespace hsd {
+namespace vk {
 namespace {
 
 using nn::gfx::NvnMemoryPoolFlags;
@@ -925,4 +925,4 @@ void memory_upload(uint64_t gpu, uint64_t size) {
     copies_due.store(true, std::memory_order_release);
 }
 
-}  // namespace hsd
+}  // namespace vk

@@ -14,7 +14,7 @@
 
 #include "os.h"
 
-namespace hsd {
+namespace vk {
 
 class CacheFile {
 public:
@@ -54,4 +54,4 @@ private:
     int64_t end_ = 0;
 };
 
-}  // namespace hsd
+}  // namespace vk

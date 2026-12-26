@@ -3,7 +3,7 @@
 
 #include "vk_internal.h"
 
-namespace hsd {
+namespace vk {
 
 void record_dep(VkCommandBuffer cb, const Dep& d) {
     VkMemoryBarrier2 b{VK_STRUCTURE_TYPE_MEMORY_BARRIER_2};
@@ -14,4 +14,4 @@ void record_dep(VkCommandBuffer cb, const Dep& d) {
     vkCmdPipelineBarrier2(cb, &di);
 }
 
-}  // namespace hsd
+}  // namespace vk

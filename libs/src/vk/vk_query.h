@@ -23,7 +23,7 @@
 #include "vk_lists.h"
 #include "vk_readback.h"
 
-namespace hsd {
+namespace vk {
 
 struct QSlot;   // (a command slot's queries and report records)
 using CmdOf = VkCommandBuffer (*)(List*);
@@ -55,4 +55,4 @@ void query_list_free(List* l);
 /// The reports a submission of l writes (its callees' too): their 16 bytes for guest memory once it completes
 void query_readbacks(const List* l, std::vector<ReadbackItem>& out);
 
-}  // namespace hsd
+}  // namespace vk

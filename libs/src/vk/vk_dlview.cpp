@@ -37,7 +37,7 @@
 #include "vk_CommandList.h"
 #include "vk_address_map.h"
 
-namespace hsd {
+namespace vk {
 
 std::atomic<bool> dlview_armed{false};
 
@@ -354,7 +354,7 @@ HostNames host_names;
 
 /// The NVN procs', the renderer's and the capture's own frames: not who issued the command (as ounce dlist)
 bool plumbing(const std::string& f) {
-    static const char* const P[] = {"hsd::", "vk::", "gpu_", "nvn", "Nvn", "call_", "dlist", "renderer_", "rx_", "backtrace", "hos_",
+    static const char* const P[] = {"vk::", "vk::", "gpu_", "nvn", "Nvn", "call_", "dlist", "renderer_", "rx_", "backtrace", "hos_",
                                     "(anonymous namespace)::call", "std::", "__"};
     for (const char* p : P)
         if (!f.compare(0, std::strlen(p), p)) return true;
@@ -1363,4 +1363,4 @@ bool dlview_toggle() {
     return false;
 }
 
-}  // namespace hsd
+}  // namespace vk

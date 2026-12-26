@@ -11,7 +11,7 @@
 #include "vk_TextureView.h"
 #include "vk_program.h"
 
-namespace hsd {
+namespace vk {
 
 struct PktHdr {
     uint32_t kind;
@@ -54,4 +54,4 @@ T pkt_get(const uint8_t* p) {
     return v;
 }
 
-}  // namespace hsd
+}  // namespace vk

@@ -12,7 +12,7 @@
 
 #include "vk/vk_Program.h"
 
-namespace hsd {
+namespace vk {
 struct GraphicsSlot;   // (vk_shader.cpp)
 struct ComputeSlot;    // (vk_compute.cpp)
 }
@@ -23,11 +23,11 @@ struct vk::Program {
     uint64_t serial = 0;   // (its number among the run's programs, from 1: logs and captures)
     uint32_t nstage = 0;
     nn::gfx::ShaderStageCode stages[6]{};
-    std::atomic<hsd::GraphicsSlot*> graphics{nullptr};   // (made with the program, or by its first draw)
-    std::atomic<hsd::ComputeSlot*> compute{nullptr};
+    std::atomic<vk::GraphicsSlot*> graphics{nullptr};   // (made with the program, or by its first draw)
+    std::atomic<vk::ComputeSlot*> compute{nullptr};
 };
 
-namespace hsd {
+namespace vk {
 
 void program_free(vk::Program* p);
 inline void program_unref(vk::Program* p) {
@@ -66,4 +66,4 @@ private:
 
 inline uint64_t program_serial(const ProgramRef& p) { return p ? p->serial : 0; }
 
-}  // namespace hsd
+}  // namespace vk

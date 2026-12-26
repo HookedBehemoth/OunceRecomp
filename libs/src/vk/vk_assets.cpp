@@ -29,7 +29,7 @@
 #include "vk_dump.h"
 #include "vk_image.h"
 
-namespace hsd {
+namespace vk {
 namespace {
 
 // ---- the store ----
@@ -201,10 +201,10 @@ void name_once(const char* fmt, ...) {
 }  // namespace
 
 // ---- the store, opened by the host ----
-}  // namespace hsd
+}  // namespace vk
 
 void vk::OpenAssets(const char* dir) {
-    using namespace hsd;
+    using namespace vk;
     std::lock_guard lk(open_mu);
     if (S.ok) host::Fatal("the prepared texture store is opened twice: %s after %s", dir, S.dir.c_str());
     S.dir = dir;
@@ -253,7 +253,7 @@ void vk::OpenAssets(const char* dir) {
          S.ntex, ok, S.nfiles, S.npacks, packed / 1073741824.0);
 }
 
-namespace hsd {
+namespace vk {
 namespace {
 /// A BNTX header at data - off (a texture's mip 0 is at off in its file), inside mapped CPU memory
 /// ... and the BRTI at index in its texture table has the name (pointers relocated by the loader, or offsets in the file)
@@ -350,10 +350,10 @@ void same_load(const vk::AssetKey& k) {
 }
 }  // namespace
 
-}  // namespace hsd
+}  // namespace vk
 
 void vk::LoadAsset(const AssetKey& k) {
-    using namespace hsd;
+    using namespace vk;
     if (k.load == AssetLoad::Rebind) return rebind_load(k);
     if (k.load == AssetLoad::Alias) return same_load(k);
     if (k.load == AssetLoad::MadeByGame) {   // (a plain image, which UploadTexels fills)
@@ -428,7 +428,7 @@ void vk::LoadAsset(const AssetKey& k) {
 }
 
 void vk::SetAssetHeap(u64 lo, u64 hi) {
-    using namespace hsd;
+    using namespace vk;
     pool_lo.store(lo, std::memory_order_relaxed);
     pool_hi.store(hi, std::memory_order_release);
     logf("direct: assets: the asset heap's pool %#llx + %llu MB: a texture there with no load seen has no image",
@@ -436,7 +436,7 @@ void vk::SetAssetHeap(u64 lo, u64 hi) {
 }
 
 void vk::UploadTexels(TexelSource source, const Texture& texture, u32 level, u32 layer0, const nn::gfx::CopyRegion& region, const u8* src, u64 row, u64 img) {
-    using namespace hsd;
+    using namespace vk;
     if (source == TexelSource::KeptTile) {
         Image* im = image_find(&texture);
         if (!im || im->written.load(std::memory_order_relaxed)) return void(st_kept_had.fetch_add(1, std::memory_order_relaxed));
@@ -445,7 +445,7 @@ void vk::UploadTexels(TexelSource source, const Texture& texture, u32 level, u32
     image_upload_region(&texture, level, layer0, region, src, row, img, source == TexelSource::Game ? W_TEXELS : W_TERRAIN);
 }
 
-namespace hsd {
+namespace vk {
 
 // ---- the image side ----
 bool assets_created(const vk::Texture* t, AssetRef& a) {
@@ -679,4 +679,4 @@ void assets_present(uint64_t present) {
     if (present == 1) present_tid.store(os_tid(), std::memory_order_relaxed);
 }
 
-}  // namespace hsd
+}  // namespace vk

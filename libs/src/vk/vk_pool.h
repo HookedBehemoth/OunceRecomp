@@ -17,7 +17,7 @@
 #include "nn/gfx/gfx_SamplerState.h"
 #include "vk_internal.h"
 
-namespace hsd {
+namespace vk {
 
 #define GPU_VK_M2B(X)                                                                                                  \
     X(vkCreateShadersEXT) X(vkDestroyShaderEXT) X(vkCmdBindShadersEXT) X(vkCmdSetVertexInputEXT)                       \
@@ -90,4 +90,4 @@ const Image* pool_image(uint32_t id);
 /// its content is that target's)
 int pool_stale(uint32_t id);
 
-}  // namespace hsd
+}  // namespace vk

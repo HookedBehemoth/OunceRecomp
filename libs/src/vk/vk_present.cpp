@@ -39,7 +39,7 @@
 #include "vk_pstats.h"
 #include "vk_present_rect.h"
 
-namespace hsd {
+namespace vk {
 // (vk_sync.cpp: debug.gputime / frames, measurement)
 bool gputime_on();
 void gputime_present_begin(VkCommandBuffer cb, uint32_t& slot);
@@ -510,9 +510,9 @@ void present_run(const vk::Texture& t, const int crop[4]) {   // (vk_sync.cpp's 
     barrier(f.cmd, dst, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT, 0,
             VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT);
     const VkImageSubresourceRange range{VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
-    const hsd::PresentRect rect = src ? hsd::present_rect(src->width, src->height, crop, extent.width, extent.height)
-                                        : hsd::PresentRect{0, 0, 0, 0};
-    const hsd::PresentSourceRect from = src ? hsd::present_source_rect(src->width, src->height, crop) : hsd::PresentSourceRect{};
+    const vk::PresentRect rect = src ? vk::present_rect(src->width, src->height, crop, extent.width, extent.height)
+                                        : vk::PresentRect{0, 0, 0, 0};
+    const vk::PresentSourceRect from = src ? vk::present_source_rect(src->width, src->height, crop) : vk::PresentSourceRect{};
     const bool bars = !src || !from.w || !from.h || rect.x || rect.y || rect.w != extent.width || rect.h != extent.height;
     if (bars) {
         vkCmdClearColorImage(f.cmd, dst, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, &kBlack, 1, &range);
@@ -574,14 +574,14 @@ void present_run(const vk::Texture& t, const int crop[4]) {   // (vk_sync.cpp's 
     }
 }
 
-}  // namespace hsd
+}  // namespace vk
 
-void hsd::shots_init() {
+void vk::shots_init() {
     const vk::ShotOptions& options = vk::GetOptions().shots;
     if (options.folder.empty() || options.interval <= 0) return;
     shot_dir = options.folder, shot_every = options.interval;
     if (options.origin != vk::ShotOrigin::FirstPresent) shot_origin = -1;
 }
 
-void vk::SetShotsAnchor() { hsd::anchor_seen.store(true, std::memory_order_relaxed); }
-bool hsd::shots_anchor_seen() { return anchor_seen.load(std::memory_order_relaxed); }
+void vk::SetShotsAnchor() { vk::anchor_seen.store(true, std::memory_order_relaxed); }
+bool vk::shots_anchor_seen() { return anchor_seen.load(std::memory_order_relaxed); }

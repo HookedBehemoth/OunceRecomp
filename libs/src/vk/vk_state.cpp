@@ -8,7 +8,7 @@
 #include "vk_counters.h"
 #include "vk_state.h"
 
-namespace hsd {
+namespace vk {
 namespace {
 
 enum { ST_DEFERRED, ST_CONDS, ST_COUNT };
@@ -233,4 +233,4 @@ void bank_fill(const DState& s, int bank, int stage, uint8_t* d, uint32_t n, uin
     if (stage == 0) put(0x610, std::bit_cast<uint32_t>(2047.9375f));
 }
 
-}  // namespace hsd
+}  // namespace vk

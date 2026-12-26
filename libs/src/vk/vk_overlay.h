@@ -6,7 +6,7 @@
 
 #include "vk_internal.h"
 
-namespace hsd {
+namespace vk {
 
 /// The viewer holds a frame, or the host has a line for the player
 bool overlay_wanted();
@@ -19,4 +19,4 @@ void overlay_forget();
 /// (the viewer closing; the device idle) the view's images freed and the frame's tree let go
 void overlay_close();
 
-}  // namespace hsd
+}  // namespace vk

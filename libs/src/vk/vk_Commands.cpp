@@ -21,7 +21,7 @@
 #include "vk_pass.h"
 #include "vk_state.h"
 
-namespace hsd {
+namespace vk {
 namespace {
 
 // ---- Direct execution helpers (called directly on per-frame lists, and on packet replay) ----
@@ -255,12 +255,12 @@ const vk::Texture* kept(const vk::Texture* t) {
 }
 
 }  // namespace
-}  // namespace hsd
+}  // namespace vk
 
 // ---- the commands (libs/include/vk/vk_Commands.h), one function each ----
 
 namespace vk {
-using namespace hsd;
+using namespace vk;
 
 void SignalEvent(NativeCommandList* list, vk::EventState* event, u32 value) {
     CMD_ENTER(list, CMD_SIGNAL_EVENT);
@@ -673,7 +673,7 @@ void DispatchComputeIndirect(NativeCommandList* list, u64 addr) {
 
 }  // namespace vk
 
-namespace hsd {
+namespace vk {
 
 void cmd_replay_packet(List* l, const uint8_t* data, size_t size) {
     for (size_t at = 0, k = 0; at + sizeof(PktHdr) <= size; k++) {
@@ -838,4 +838,4 @@ void cmd_replay_packet(List* l, const uint8_t* data, size_t size) {
     }
 }
 
-}  // namespace hsd
+}  // namespace vk

@@ -17,7 +17,7 @@
 #include "vk_program.h"
 #include "nn/gfx/gfx_Enum.h"
 
-namespace hsd {
+namespace vk {
 
 struct DState;
 
@@ -141,4 +141,4 @@ void shader_warm();
 /// pack leaves it out (its archive is unreachable with the game's patches)
 void pack_check_set(uint64_t key, const char* what);
 
-}  // namespace hsd
+}  // namespace vk

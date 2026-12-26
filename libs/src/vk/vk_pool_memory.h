@@ -5,7 +5,7 @@
 
 #include "vk_PoolClass.h"
 
-namespace hsd {
+namespace vk {
 
 /// A pool begins: its class (fatal for a combination that no rule covers), and where the CPU reads and writes it: its
 /// storage, a Vulkan mapping that has the storage's bytes, or null
@@ -16,4 +16,4 @@ void memory_pool_destroy(uint64_t gpu, uint64_t size);
 /// A range of an uploaded pool is copied from its storage before the next submission's work; ignored for the other classes
 void memory_upload(uint64_t gpu, uint64_t size);
 
-}  // namespace hsd
+}  // namespace vk

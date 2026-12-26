@@ -19,7 +19,7 @@
 #include "vk_task.h"
 #include <shaders/task_prep_spv.h>
 
-namespace hsd {
+namespace vk {
 
 /// A recording thread's task pool for one frame slot: the indirect draws' maps and payload areas, taken by the GPU (the prep
 /// step's atomic on word 0); word 1 counts the draws that did not fit. Reset with its slot, when the GPU is past the slot's
@@ -240,4 +240,4 @@ void task_list_end(List* l) {
     l->task_open = false;
 }
 
-}  // namespace hsd
+}  // namespace vk

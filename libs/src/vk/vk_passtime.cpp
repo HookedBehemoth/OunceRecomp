@@ -9,7 +9,7 @@
 #include "vk_passtime.h"
 #include "vk_pstats.h"
 
-namespace hsd {
+namespace vk {
 
 std::atomic<bool> passtime_rec{false};
 
@@ -131,12 +131,12 @@ void passtime_present(uint64_t present) {
     else if (present == s + n + kAfter) read_done = true, read_results(n);
 }
 
-}  // namespace hsd
+}  // namespace vk
 
 /// The next `presents` presents measured by pass (the host's bench, at its measured frames' start); debug.pstats=bench
 /// measures the next present's draws
 void vk::MeasurePasses(s32 presents) {
-    using namespace hsd;
+    using namespace vk;
     pstats_arm(present_count() + 2);
     if (!presents || start_at.load() || !pStamp || !pReset || !pResults) return;
     VkQueryPoolCreateInfo ci{VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO};

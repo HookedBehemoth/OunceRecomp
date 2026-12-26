@@ -8,7 +8,7 @@
 
 #include "nn/gfx/gfx_Enum.h"
 
-namespace hsd {
+namespace vk {
 
 struct LevelSize {
     int width, height;
@@ -45,4 +45,4 @@ inline bool cut_clear(nn::gfx::CopyRegion& region, LevelSize level) {
     return cut_copy(region, level, same, level, false, false);
 }
 
-}  // namespace hsd
+}  // namespace vk

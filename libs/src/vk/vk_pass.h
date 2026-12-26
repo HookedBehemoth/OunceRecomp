@@ -3,7 +3,7 @@
 
 #include "vk_lists.h"
 
-namespace hsd {
+namespace vk {
 
 struct DrawCmd;
 
@@ -49,4 +49,4 @@ void pass_where(const List* l, char* out, size_t cap);
 /// A job begun: its pass key's formats known, it is one rendering secondary of its thread's slot (l->secondary)
 void pass_job_begin(List* l);
 
-}  // namespace hsd
+}  // namespace vk

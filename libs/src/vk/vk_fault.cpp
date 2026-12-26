@@ -10,7 +10,7 @@
 
 #include "vk_internal.h"
 
-namespace hsd {
+namespace vk {
 
 namespace {
 
@@ -41,14 +41,14 @@ struct Blit {
 };
 constexpr uint32_t kBlits = 32;
 /// (fault_submit_note) the queue submissions, newest last
-struct Submit {
+struct SubmitNote {
     std::atomic<uint64_t> seq{0};
     const char* what = "";
     uint64_t present = 0, first = 0, last = 0, cb0 = 0, ns = 0;
     uint32_t chunks = 0, cbs = 0;
 };
 constexpr uint32_t kSubmits = 16;
-Submit submits[kSubmits];
+SubmitNote submits[kSubmits];
 std::atomic<uint64_t> submit_next{0};
 Blit blits[kBlits];
 std::atomic<uint64_t> blit_next{0};
@@ -213,7 +213,7 @@ void fault_report(const char* why) {
         logf("direct: fault: the timeline reached %llu (VkResult %d); the last submissions, oldest first:", (unsigned long long)done, (int)r);
         const uint64_t n = submit_next.load(std::memory_order_acquire);
         for (uint64_t s = n > kSubmits ? n - kSubmits : 0; s < n; s++) {
-            const Submit& b = submits[s % kSubmits];
+            const SubmitNote& b = submits[s % kSubmits];
             if (b.seq.load(std::memory_order_acquire) != s + 1) continue;
             logf("direct: fault: submit %llu (%s, present %llu, %.3f s): values %llu..%llu, %u chunks, %u command buffers (first %#llx)%s",
                  (unsigned long long)s, b.what, (unsigned long long)b.present, (double)b.ns / 1e9, (unsigned long long)b.first,
@@ -252,11 +252,11 @@ bool fault_on() { return on; }
 void fault_submit_note(const char* what, uint64_t first_value, uint64_t last_value, uint32_t chunks, uint32_t cbs, uint64_t cb0) {
     if (!on) return;
     const uint64_t s = submit_next.fetch_add(1, std::memory_order_relaxed);
-    Submit& b = submits[s % kSubmits];
+    SubmitNote& b = submits[s % kSubmits];
     b.seq.store(0, std::memory_order_relaxed);
     b.what = what, b.present = present_count(), b.first = first_value, b.last = last_value, b.chunks = chunks, b.cbs = cbs, b.cb0 = cb0;
     b.ns = (uint64_t)std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now() - t0).count();
     b.seq.store(s + 1, std::memory_order_release);
 }
 
-}  // namespace hsd
+}  // namespace vk

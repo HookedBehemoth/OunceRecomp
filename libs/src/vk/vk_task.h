@@ -22,7 +22,7 @@
 
 #include "vk_lists.h"
 
-namespace hsd {
+namespace vk {
 
 struct DrawProg;
 /// The task step of the task+mesh draw being recorded in l (its program p; push: the draw's push data, which gets the task
@@ -35,4 +35,4 @@ void task_barrier(VkCommandBuffer cb, bool to_draw);
 /// The list's end: its task step's secondaries ended
 void task_list_end(List* l);
 
-}  // namespace hsd
+}  // namespace vk

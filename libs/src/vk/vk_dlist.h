@@ -18,7 +18,7 @@
 #include "vk_Texture.h"
 #include "vk_Queue.h"
 
-namespace hsd {
+namespace vk {
 
 using List = nn::gfx::NativeCommandList;
 struct DlCap;
@@ -118,4 +118,4 @@ struct DlIssuer {
 };
 bool dlist_issuer(uint32_t id, DlIssuer& out);
 
-}  // namespace hsd
+}  // namespace vk

@@ -10,7 +10,7 @@
 #include "nn/gfx/gfx_Enum.h"
 #include "vk_program.h"
 
-namespace hsd {
+namespace vk {
 
 /// NVN's stages: vertex 0, fragment 1, geometry 2, tessellation 3 / 4, compute 5; NVN2's task 6 and mesh 7
 constexpr int kStages = 8;
@@ -102,4 +102,4 @@ uint64_t bank_word_source(const DState& s, int bank, int stage, uint32_t offset)
 /// constants for has the console's blit block there, for a render area of w x h (shader-contract.md, "Banks")
 void bank_fill(const DState& s, int bank, int stage, uint8_t* d, uint32_t n, uint32_t w, uint32_t h);
 
-}  // namespace hsd
+}  // namespace vk

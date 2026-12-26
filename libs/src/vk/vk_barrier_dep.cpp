@@ -4,7 +4,7 @@
 
 #include "nn/gfx/gfx_Enum.h"
 
-namespace hsd {
+namespace vk {
 namespace {
 
 constexpr VkPipelineStageFlags2 kGraphics = VK_PIPELINE_STAGE_2_ALL_GRAPHICS_BIT;
@@ -63,4 +63,4 @@ Dep nvn_barrier_dep(int32_t bits) {
     return d;
 }
 
-}  // namespace hsd
+}  // namespace vk

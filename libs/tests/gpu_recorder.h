@@ -54,7 +54,7 @@ void SetTexelsToCopy(const void* pTexels, u64 size);
 /// What vk::Texture told the renderer, since the start (Reset keeps it)
 struct TextureCounts {
     s32 made = 0, ended = 0;
-    const hsd::Image* pEndedImage = nullptr;   // the last ended one's
+    const vk::Image* pEndedImage = nullptr;   // the last ended one's
 };
 const TextureCounts& GetTextureCounts();
 /// The maker of the last texture made

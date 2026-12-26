@@ -32,7 +32,7 @@
 #include "vk_image.h"
 #include "vk_pool.h"
 
-namespace hsd {
+namespace vk {
 namespace {
 
 using clk = std::chrono::steady_clock;
@@ -1180,12 +1180,12 @@ void overlay_close() {
     panel = Panel{};
 }
 
-}  // namespace hsd
+}  // namespace vk
 
-void vk::ToggleViewer() { hsd::dlview_toggle(); }
-bool vk::IsViewerOpen() { return hsd::dlview_armed.load(std::memory_order_relaxed); }
+void vk::ToggleViewer() { vk::dlview_toggle(); }
+bool vk::IsViewerOpen() { return vk::dlview_armed.load(std::memory_order_relaxed); }
 void vk::SendViewerEvent(const host::media::PanelEvent& event) {
     if (!IsViewerOpen()) return;
-    std::lock_guard lk(hsd::in_mu);
-    if (hsd::inbox.size() < 4096) hsd::inbox.push_back(event);
+    std::lock_guard lk(vk::in_mu);
+    if (vk::inbox.size() < 4096) vk::inbox.push_back(event);
 }

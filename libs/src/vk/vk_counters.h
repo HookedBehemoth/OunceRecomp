@@ -5,7 +5,7 @@
 #include <atomic>
 #include <cstdint>
 
-namespace hsd {
+namespace vk {
 
 /// N counters, a block per thread. Tag makes each set's thread-local block pointer its own (a type of the file that keeps the
 /// set). take(k) is the sum added since the last take (one reader: the log's thread); total(k) the sum since the start
@@ -47,4 +47,4 @@ private:
     }
 };
 
-}  // namespace hsd
+}  // namespace vk

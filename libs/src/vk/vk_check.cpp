@@ -15,7 +15,7 @@
 #include "os.h"
 #include "vk_internal.h"
 
-namespace hsd {
+namespace vk {
 
 // ---- the known list (one place: the checks renderer::strict_* read it) ----
 // Each entry: an event reason (as strict_event names it) or "validation:<message id>", and why strict reports it without
@@ -300,4 +300,4 @@ DebugObjects::~DebugObjects() { debug_objects--; }
 ObjectsFor::ObjectsFor(const char* what) : prev(objects_for) { objects_for = what; }
 ObjectsFor::~ObjectsFor() { objects_for = prev; }
 
-}  // namespace hsd
+}  // namespace vk

@@ -10,7 +10,7 @@
 #include "vk_shader.h"
 #include "vk_address_map.h"
 
-namespace hsd {
+namespace vk {
 namespace {
 
 std::atomic<uint64_t> serials{0};
@@ -25,12 +25,12 @@ void program_free(vk::Program* p) {
     delete p;
 }
 
-}  // namespace hsd
+}  // namespace vk
 
 namespace vk {
 
 Program* CreateProgram(s32 n, const nn::gfx::ShaderStageCode* stages) {
-    using namespace hsd;
+    using namespace vk;
     if (n < 0 || n > 6) return nullptr;
     vk::Program* p = new vk::Program;
     p->serial = serials.fetch_add(1, std::memory_order_relaxed) + 1;
@@ -43,9 +43,9 @@ Program* CreateProgram(s32 n, const nn::gfx::ShaderStageCode* stages) {
 }
 
 void ReleaseProgram(Program* p) {
-    hsd::st_released.fetch_add(1, std::memory_order_relaxed);
+    vk::st_released.fetch_add(1, std::memory_order_relaxed);
     p->released.store(true, std::memory_order_release);
-    hsd::program_unref(p);
+    vk::program_unref(p);
 }
 
 }  // namespace vk

@@ -9,7 +9,7 @@ namespace nn::gfx {
 struct TextureDesc;
 }  // namespace nn::gfx
 
-namespace hsd {
+namespace vk {
 struct Image;   // (the renderer's: libs/src/vk/vk_image.h)
 }
 
@@ -70,7 +70,7 @@ public:
     u64 GetSerial() const { return m_Serial; }
     /// Its image, which it holds one count of from its making to its end; a move keeps it. Null: a buffer texture, or one that
     /// has no image of its own
-    hsd::Image* GetImage() const { return m_pImage; }
+    vk::Image* GetImage() const { return m_pImage; }
 
     /// The object as a list keeps it, which holds no image and is no texture to end or to move
     Texture MakeKeptCopy() const;
@@ -89,7 +89,7 @@ private:
     u32 m_Magic;
     TextureShape m_Shape;
     [[maybe_unused]] u8 m_Reserved2c[4];
-    hsd::Image* m_pImage;
+    vk::Image* m_pImage;
     TextureLayout m_Layout;
     u64 m_GpuAddress;
     const MemoryPool* m_pPool;
@@ -110,7 +110,7 @@ struct TextureLayoutAssert {
 /// What vk::Texture tells of a texture: it is made (for its maker, a string that stays), its storage has moved with its image
 /// the same, or it ends. The record is read before the call returns.
 /// A texture that is made gets its image with one count, which its end gives back (null: it has none)
-hsd::Image* TextureMade(const Texture& texture, const char* pMaker);
+vk::Image* TextureMade(const Texture& texture, const char* pMaker);
 void TextureEnded(const Texture& texture);
 /// agl let go of the texture into its cache (registered still, its texels kept), or took it back: counted, nothing goes
 void TextureCached(const Texture& texture, bool isCached);

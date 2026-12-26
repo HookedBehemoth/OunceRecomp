@@ -35,7 +35,7 @@
 
 #include <vulkan/vulkan.h>
 
-namespace hsd {
+namespace vk {
 
 struct Dep {
     VkPipelineStageFlags2 src = 0, dst = 0;
@@ -65,4 +65,4 @@ extern const Dep kAfterClearDraw;
 
 void record_dep(VkCommandBuffer cb, const Dep& d);
 
-}  // namespace hsd
+}  // namespace vk

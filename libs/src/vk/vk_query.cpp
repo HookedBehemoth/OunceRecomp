@@ -19,7 +19,7 @@
 #include "vk_address_map.h"
 #include <shaders/report_resolve_spv.h>
 
-namespace hsd {
+namespace vk {
 
 constexpr uint32_t kRecs = 4096, kOcc = 4096, kSegs = 4;
 struct Rec {   // (report_resolve.comp's)
@@ -433,4 +433,4 @@ void query_readbacks(const List* l, std::vector<ReadbackItem>& out) {
         if (s.callee) query_readbacks(s.callee, out);
 }
 
-}  // namespace hsd
+}  // namespace vk

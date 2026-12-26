@@ -18,7 +18,7 @@
 #include <mutex>
 #include <vector>
 
-namespace hsd {
+namespace vk {
 
 std::atomic<int64_t> st_objects{0};
 
@@ -284,4 +284,4 @@ uint64_t mem_size(Mem* mem) {
     return info.size;
 }
 
-}  // namespace hsd
+}  // namespace vk

@@ -5,7 +5,7 @@
 
 #include "vk_internal.h"
 
-namespace hsd {
+namespace vk {
 namespace {
 
 constexpr uint64_t kIndexMagic = 0x3258444950445348ull;   // ("HSDPIDX2")
@@ -150,4 +150,4 @@ int64_t CacheFile::bytes() const {
     return end_;
 }
 
-}  // namespace hsd
+}  // namespace vk

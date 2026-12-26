@@ -14,7 +14,7 @@
 #include "vk_internal.h"
 #include "nn/gfx/gfx_Enum.h"
 
-namespace hsd::shader_parts {
+namespace vk::shader_parts {
 
 /// The stage's control section (0xd8 bytes) and code area
 bool read_stage(const nn::gfx::ShaderStageCode& sd, uint8_t ctl[0xd8], std::vector<uint8_t>& area);
@@ -45,4 +45,4 @@ std::string program_dir();
 uint8_t answer_of(uint32_t handle);
 uint8_t answer_canonical(uint8_t type, bool dim_fixed, uint8_t desc_type, bool depth_float);
 
-}  // namespace hsd::shader_parts
+}  // namespace vk::shader_parts

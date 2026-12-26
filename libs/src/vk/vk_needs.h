@@ -5,7 +5,7 @@
 
 #include "vk_internal.h"
 
-namespace hsd {
+namespace vk {
 
 /// The device cannot run the game: the log says why, and the game ends
 [[noreturn]] void device_fatal(const char* fmt, ...) __attribute__((format(printf, 1, 2)));
@@ -14,4 +14,4 @@ namespace hsd {
 /// make the device with: the table's, `pExtra` (more structures, filled here), and the statistics that debug.pstats asks for
 const VkPhysicalDeviceFeatures2* needs_resolve(const std::vector<VkExtensionProperties>& exts, std::vector<const char*>& want, VkBaseOutStructure* pExtra);
 
-}  // namespace hsd
+}  // namespace vk

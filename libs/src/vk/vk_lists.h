@@ -13,7 +13,7 @@
 #include "vk_program.h"
 #include "nn/gfx/gfx_Enum.h"
 
-namespace hsd {
+namespace vk {
 
 struct DlCap;
 
@@ -166,11 +166,11 @@ struct ListState {
     uint64_t made_at = 0;              // (a job: the present count when it ended)
 };
 
-}  // namespace hsd
+}  // namespace vk
 
-struct nn::gfx::NativeCommandList : hsd::ListState {};
+struct nn::gfx::NativeCommandList : vk::ListState {};
 
-namespace hsd {
+namespace vk {
 
 
 void list_ref(List* l);
@@ -199,4 +199,4 @@ void cmd_replay_packet(List* l, const uint8_t* data, size_t size);
 bool list_cmd_timed();
 void list_cmd_ticks(uint32_t kind, uint64_t ticks);
 
-}  // namespace hsd
+}  // namespace vk

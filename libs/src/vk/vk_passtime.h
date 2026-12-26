@@ -15,7 +15,7 @@
 
 #include <vulkan/vulkan.h>
 
-namespace hsd {
+namespace vk {
 
 extern std::atomic<bool> passtime_rec;   // (stamping now)
 inline bool passtime_on() { return passtime_rec.load(std::memory_order_relaxed); }
@@ -41,4 +41,4 @@ void passtime_present(uint64_t present);
 /// After vkCreateDevice
 void passtime_init();
 
-}  // namespace hsd
+}  // namespace vk

@@ -287,7 +287,7 @@ void TestTextures() {
     NN_TEST_CHECK(nn::test::gpu::GetTextureCounts().made == before.made + 1 && std::strcmp(nn::test::gpu::GetTextureMaker(), "a test") == 0);
     // a move keeps the serial; a texture made over one that lives ends it, and has another; an end is told once
     const u64 serial = texture.GetSerial();
-    const hsd::Image* const pImage = texture.GetImage();
+    const vk::Image* const pImage = texture.GetImage();
     texture.Move(&pool, 0x80);
     NN_TEST_CHECK(pImage != nullptr && texture.GetImage() == pImage && texture.GetSerial() == serial && texture.GetGpuAddress() == pool.GetGpuAddress() + 0x80 && texture.GetStorageSize() != 0);
     NN_TEST_CHECK(nn::test::gpu::GetTextureCounts().ended == before.ended);
@@ -484,39 +484,39 @@ void TestRegionsAtTheEdge() {
     const auto is = [](const nn::gfx::CopyRegion& region, int x, int y, int width, int height) {
         return region.xoffset == x && region.yoffset == y && region.width == width && region.height == height;
     };
-    const hsd::LevelSize screen{1920, 1080}, capture{64, 32};
+    const vk::LevelSize screen{1920, 1080}, capture{64, 32};
 
     // A pane at x 1919.7: 0.3 texels of it on the screen, one texel in the region, past the end
     nn::gfx::CopyRegion from = make({1919.7f, 100.0f, 0.3f, 32.0f});
     nn::gfx::CopyRegion to = make({0.0f, 0.0f, 0.3f, 32.0f});
     NN_TEST_CHECK(is(from, 1920, 100, 1, 32) && is(to, 0, 0, 1, 32));
-    NN_TEST_CHECK(!hsd::cut_copy(from, screen, to, capture, false, false));
+    NN_TEST_CHECK(!vk::cut_copy(from, screen, to, capture, false, false));
 
     // The same at the left edge: past the end of the texture it is copied into
     from = make({0.0f, 100.0f, 0.3f, 32.0f});
     to = make({63.7f, 0.0f, 0.3f, 32.0f});
     NN_TEST_CHECK(is(to, 64, 0, 1, 32));
-    NN_TEST_CHECK(!hsd::cut_copy(from, screen, to, capture, false, false));
+    NN_TEST_CHECK(!vk::cut_copy(from, screen, to, capture, false, false));
 
     // One column past the end: both sides lose it. The row before the first too (its row counted from the screen's other side)
     from = {1900, -1, 0, 21, 16, 1}, to = {10, 4, 0, 21, 16, 1};
-    NN_TEST_CHECK(hsd::cut_copy(from, screen, to, capture, false, false));
+    NN_TEST_CHECK(vk::cut_copy(from, screen, to, capture, false, false));
     NN_TEST_CHECK(is(from, 1900, 0, 20, 15) && is(to, 10, 5, 20, 15));
     // Upside down, the first row of the one is the last of the other
     from = {1900, -1, 0, 20, 16, 1}, to = {10, 4, 0, 20, 16, 1};
-    NN_TEST_CHECK(hsd::cut_copy(from, screen, to, capture, false, true));
+    NN_TEST_CHECK(vk::cut_copy(from, screen, to, capture, false, true));
     NN_TEST_CHECK(is(from, 1900, 0, 20, 15) && is(to, 10, 4, 20, 15));
     // Half the size: a column less of the one is a column less of the other, rounded up
     from = {1900, 0, 0, 21, 16, 1}, to = {0, 0, 0, 11, 8, 1};
-    NN_TEST_CHECK(hsd::cut_copy(from, screen, to, capture, false, false));
+    NN_TEST_CHECK(vk::cut_copy(from, screen, to, capture, false, false));
     NN_TEST_CHECK(is(from, 1900, 0, 20, 16) && is(to, 0, 0, 10, 8));
     // Inside: as it was
     from = {0, 0, 0, 1920, 1080, 1}, to = {0, 0, 0, 64, 32, 1};
-    NN_TEST_CHECK(hsd::cut_copy(from, screen, to, capture, false, false));
+    NN_TEST_CHECK(vk::cut_copy(from, screen, to, capture, false, false));
     NN_TEST_CHECK(is(from, 0, 0, 1920, 1080) && is(to, 0, 0, 64, 32));
 
     nn::gfx::CopyRegion cleared{63, 0, 0, 2, 32, 1};
-    NN_TEST_CHECK(hsd::cut_clear(cleared, capture) && is(cleared, 63, 0, 1, 32));
+    NN_TEST_CHECK(vk::cut_clear(cleared, capture) && is(cleared, 63, 0, 1, 32));
 }
 
 }  // namespace

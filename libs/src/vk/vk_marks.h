@@ -13,7 +13,7 @@
 
 #include <vulkan/vulkan.h>
 
-namespace hsd {
+namespace vk {
 
 extern bool marks_enabled;   // (debug.marks and the device has VK_AMD_buffer_marker)
 inline bool marks_on() { return marks_enabled; }
@@ -34,4 +34,4 @@ void marks_report(const char* why);
 /// time: another thread whose submit fails too waits for the first one's abort
 [[noreturn]] void device_lost(const char* why);
 
-}  // namespace hsd
+}  // namespace vk

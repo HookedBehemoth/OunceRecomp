@@ -9,7 +9,7 @@
 
 #include "vk_lists.h"
 
-namespace hsd {
+namespace vk {
 
 struct DState;
 struct DrawCmd {
@@ -72,4 +72,4 @@ void draw_arena_buffer(CmdSlot* slot, uint32_t bytes, uint8_t*& map, VkDeviceAdd
 VkDeviceAddress draw_window_table();
 VkDeviceAddress draw_zero_address();
 
-}  // namespace hsd
+}  // namespace vk

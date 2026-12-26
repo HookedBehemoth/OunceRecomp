@@ -45,7 +45,7 @@ void MemoryPool::Initialize(u8* pStorage, u64 size, NvnMemoryPoolFlags flags, co
     const PoolStorage storage{pStorage, size, m_GpuAddress, flagBits, GetPoolRoleName(maker.role), pName};
     if (poolClass == PoolClass::Uploaded) GuardStorage(storage);
     if (IsOneCopy(poolClass)) SealStorage(storage);
-    m_pCpuAddress = hsd::memory_pool_create(m_GpuAddress, pStorage, size, flags, maker, m_Class);
+    m_pCpuAddress = vk::memory_pool_create(m_GpuAddress, pStorage, size, flags, maker, m_Class);
     if (IsOneCopy(m_Class)) {
         // (the mapping has the storage's bytes: every reader by GPU address goes to it, then the storage goes)
         RetargetAddresses(m_GpuAddress, reinterpret_cast<u64>(m_pCpuAddress));
@@ -77,7 +77,7 @@ void MemoryPool::Finalize() {
         }
         // (the CPU's memory is another pool's as soon as it is given back, the GPU addresses only after the renderer's record)
         ForgetCpuMemory(m_GpuAddress);
-        hsd::memory_pool_destroy(m_GpuAddress, m_Size);   // (a one-copy pool's bytes back into its storage)
+        vk::memory_pool_destroy(m_GpuAddress, m_Size);   // (a one-copy pool's bytes back into its storage)
         if (IsOneCopy(m_Class)) {
             UnsealStorage(m_GpuAddress);
             EndStorageWrite(m_pStorage, m_Size);   // (it may lie in an uploaded pool's)

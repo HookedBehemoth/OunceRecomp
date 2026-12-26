@@ -33,7 +33,7 @@
 #include "vk_address_map.h"
 #include "vk_PoolClass.h"
 
-namespace hsd {
+namespace vk {
 
 constexpr int kHostFrames = 16;
 
@@ -937,6 +937,6 @@ bool dlist_issuer(uint32_t id, DlIssuer& out) {
     return true;
 }
 
-}  // namespace hsd
+}  // namespace vk
 
-void vk::SetFirstInPlay() { hsd::in_play.store(true, std::memory_order_relaxed); }
+void vk::SetFirstInPlay() { vk::in_play.store(true, std::memory_order_relaxed); }

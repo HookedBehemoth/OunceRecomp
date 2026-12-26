@@ -127,7 +127,7 @@ int main(int argc, char** argv) {
     if (!seed::read(argv[1], s)) return std::fprintf(stderr, "cannot read the seed %s\n", argv[1]), 1;
     const char* spv_dir = nullptr;
     bool applies = false;
-    hsd::LateOptions options;
+    vk::LateOptions options;
     std::vector<int> ids;
     for (int i = 2; i < argc; i++) {
         const std::string a = argv[i];
@@ -157,9 +157,9 @@ int main(int argc, char** argv) {
                 continue;
             }
             std::vector<uint32_t> late = spv;
-            hsd::LateResult r;
+            vk::LateResult r;
             const auto start = std::chrono::steady_clock::now();
-            hsd::spv_schedule_late(late, &r, options);
+            vk::spv_schedule_late(late, &r, options);
             const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
             std::fprintf(stderr, "@@object %d %016" PRIx64 "\n", id, key);
             const VkResult made = device.make_object(applies ? late : spv);

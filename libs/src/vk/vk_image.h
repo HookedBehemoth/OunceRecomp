@@ -18,7 +18,7 @@
 
 #include "vk_internal.h"
 
-namespace hsd {
+namespace vk {
 
 // ---- formats (vk_formats.cpp) ----
 struct FormatInfo {
@@ -149,4 +149,4 @@ struct Sub {
 /// console; a region that is not all inside the level ends the run
 bool image_sub(const vk::Texture* t, const vk::TextureView* v, const nn::gfx::CopyRegion& r, Sub& s);
 
-}  // namespace hsd
+}  // namespace vk

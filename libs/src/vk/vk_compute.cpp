@@ -63,7 +63,7 @@ extern thread_local u32 g_nvn2_compute_layout_end;
 #define OUNCE_RENDERER_COMPUTE_STAMP 0ull
 #endif
 
-namespace hsd {
+namespace vk {
 double seconds_since_device();                                         // (vk_draw.cpp)
 
 namespace {
@@ -1231,4 +1231,4 @@ void compute_cache_index() {
     disk.index_now();
 }
 
-}  // namespace hsd
+}  // namespace vk

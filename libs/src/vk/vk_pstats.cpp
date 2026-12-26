@@ -10,7 +10,7 @@
 #include "vk_pool.h"
 #include "vk_pstats.h"
 
-namespace hsd {
+namespace vk {
 
 bool pstats_enabled = false;
 
@@ -145,4 +145,4 @@ void pstats_present(uint64_t present) {
          (unsigned long long)fs, (unsigned long long)cs, (unsigned long long)ms);
 }
 
-}  // namespace hsd
+}  // namespace vk

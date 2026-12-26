@@ -259,10 +259,10 @@ void RegisterTexture(s32 id, const Texture* pTexture, const TextureView* pView) 
     if (id < 0 || id >= kDescriptors || pTexture == nullptr) return;
     s_Descriptors[id] = {pTexture->GetSerial(), pTexture->GetGpuAddress(), pView != nullptr, pView != nullptr ? *pView : TextureView{}};
 }
-hsd::Image* TextureMade(const Texture& texture, const char* pMaker) {
+vk::Image* TextureMade(const Texture& texture, const char* pMaker) {
     nn::test::gpu::s_Textures.made++;
     nn::test::gpu::s_pTextureMaker = pMaker;
-    return reinterpret_cast<hsd::Image*>(texture.GetSerial() << 4);   // (only told apart)
+    return reinterpret_cast<vk::Image*>(texture.GetSerial() << 4);   // (only told apart)
 }
 void Present(NativeQueue*, const Texture& texture, const s32 (&)[4]) { Keep("Present", nullptr, &texture); }
 void TextureEnded(const Texture& texture) {

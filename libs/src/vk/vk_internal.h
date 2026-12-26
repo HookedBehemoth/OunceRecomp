@@ -41,14 +41,14 @@
     X(vkCmdExecuteCommands)
 
 #define GPU_VK_DECLARE(f) extern PFN_##f f;
-namespace hsd::vkfn {
+namespace vk::vkfn {
 GPU_VK_GLOBAL(GPU_VK_DECLARE)
 GPU_VK_INSTANCE(GPU_VK_DECLARE)
 GPU_VK_DEVICE(GPU_VK_DECLARE)
-}  // namespace hsd::vkfn
+}  // namespace vk::vkfn
 #undef GPU_VK_DECLARE
 
-namespace hsd {
+namespace vk {
 using namespace vkfn;
 
 void logf(const char* fmt, ...);
@@ -206,4 +206,4 @@ bool memory_one_copy(uint64_t gpu, uint64_t size);
 VkCommandBuffer memory_prepare_submit(uint64_t timeline_value);
 bool memory_uploads_due();
 
-}  // namespace hsd
+}  // namespace vk

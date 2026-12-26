@@ -37,7 +37,7 @@
 #include "vk_task.h"
 #include "os.h"
 
-namespace hsd {
+namespace vk {
 namespace {
 
 enum {
@@ -889,9 +889,9 @@ void pass_job_begin(List* l) {
     jcount(J_RECORDED);
 }
 
-}  // namespace hsd
+}  // namespace vk
 
-using namespace hsd;
+using namespace vk;
 
 bool vk::KnowsPassFormats(u64 key) {
     const KeySlot* ks = key_slot(key, false);

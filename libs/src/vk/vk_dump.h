@@ -12,7 +12,7 @@
 
 #include "vk_lists.h"
 
-namespace hsd {
+namespace vk {
 
 struct DumpItem {
     VkCommandBuffer cb = VK_NULL_HANDLE;   // (the list's buffer it is recorded in)
@@ -54,4 +54,4 @@ void dump_free(std::vector<DumpItem*>& items);
 /// An RGBA8 picture as a PNG (its alpha left out)
 bool dump_write_png(const char* path, const uint8_t* rgba, uint32_t w, uint32_t h);
 
-}  // namespace hsd
+}  // namespace vk

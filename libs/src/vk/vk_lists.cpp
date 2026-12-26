@@ -22,7 +22,7 @@
 #include "vk_pass.h"
 #include "vk_query.h"
 
-namespace hsd {
+namespace vk {
 
 /// A new list's serial (List::serial)
 static uint32_t list_serial() {
@@ -198,9 +198,9 @@ void list_buffers(const List* l, std::vector<VkCommandBuffer>& out, std::vector<
 }
 
 
-}  // namespace hsd
+}  // namespace vk
 
-using namespace hsd;
+using namespace vk;
 
 nn::gfx::NativeCommandList* vk::BeginList(const nn::gfx::CommandListInfo& info) {
     List* l = new List;
@@ -298,7 +298,7 @@ void vk::EndList(NativeCommandList* l) {
 
 // (a job list is called in the frame that records it, but the present of that frame may come before or after the call:
 // so a job is checked at the second present after it ended, and one not called by then never will be)
-void hsd::lists_present(uint64_t n) {
+void vk::lists_present(uint64_t n) {
     std::vector<List*> check;
     {
         std::lock_guard<std::mutex> g(jobs_mu);

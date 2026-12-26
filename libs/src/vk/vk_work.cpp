@@ -13,7 +13,7 @@
 #include "vk_internal.h"
 #include "os.h"
 
-namespace hsd::work {
+namespace vk::work {
 
 struct Ticket {
     std::function<void()> f;
@@ -170,4 +170,4 @@ bool wait_all(int64_t timeout_ns) {
     return cv_done.wait_for(lk, std::chrono::nanoseconds(timeout_ns), [] { return live[PW] + live[P0] + live[P1] + live[P2] + (size_t)running == 0; });
 }
 
-}  // namespace hsd::work
+}  // namespace vk::work

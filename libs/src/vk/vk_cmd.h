@@ -13,7 +13,7 @@
 
 #include "vk_internal.h"
 
-namespace hsd {
+namespace vk {
 
 struct Arena;   // (vk_draw.cpp)
 struct QSlot;   // (vk_query.cpp)
@@ -62,4 +62,4 @@ uint64_t upload_end(Upload& u);
 /// The newest upload's timeline value (any thread's): a submission after it waits for it 
 uint64_t upload_value();
 
-}  // namespace hsd
+}  // namespace vk

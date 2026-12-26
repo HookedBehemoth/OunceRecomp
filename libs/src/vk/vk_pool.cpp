@@ -21,12 +21,12 @@
 #include "vk_assets.h"
 
 #define GPU_VK_DEFINE(f) PFN_##f f;
-namespace hsd::vkfn {
+namespace vk::vkfn {
 GPU_VK_M2B(GPU_VK_DEFINE)
 }
 #undef GPU_VK_DEFINE
 
-namespace hsd {
+namespace vk {
 
 DrawCaps caps;
 void draw_window_table_init();   // (vk_draw.cpp)
@@ -688,4 +688,4 @@ int pool_stale(uint32_t id) {
     return image_stale(slots[id].im) ? 1 : 0;
 }
 
-}  // namespace hsd
+}  // namespace vk

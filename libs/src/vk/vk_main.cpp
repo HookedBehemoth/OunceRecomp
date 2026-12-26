@@ -34,14 +34,14 @@
 #include "vk_work.h"
 
 #define GPU_VK_DEFINE(f) PFN_##f f;
-namespace hsd::vkfn {
+namespace vk::vkfn {
 GPU_VK_GLOBAL(GPU_VK_DEFINE)
 GPU_VK_INSTANCE(GPU_VK_DEFINE)
 GPU_VK_DEVICE(GPU_VK_DEFINE)
-}  // namespace hsd::vkfn
+}  // namespace vk::vkfn
 #undef GPU_VK_DEFINE
 
-namespace hsd {
+namespace vk {
 
 Device dev;
 
@@ -207,10 +207,10 @@ void register_sampler(int id, const nn::gfx::SamplerState* p) {
     pool_sampler_registered(id, p);
 }
 }  // namespace
-}  // namespace hsd
+}  // namespace vk
 
 void vk::CreateDevice() {
-    using namespace hsd;
+    using namespace vk;
     strict_enabled = dbg(SET_DBG_STRICT);
     shots_init();
     if (!load_global()) device_fatal("%s is not found: install the graphics driver", OS_LIB("libvulkan.so.1", "vulkan-1.dll"));
@@ -227,37 +227,37 @@ void vk::CreateDevice() {
 }
 
 void vk::StartPresents(bool isWindow) {
-    using namespace hsd;
+    using namespace vk;
     sync_init();
     memory_init();
     shader_warm();
     dlview_init();   // (debug.dlist_view)
     present_start(isWindow);
 }
-void vk::ResizePresents(s32 width, s32 height) { hsd::present_resize(width, height); }
-vk::RendererCounts vk::GetRendererCounts() { return {.draws = hsd::draws_recorded(), .shaderJobs = (s64)hsd::work::pending()}; }
-bool vk::WaitShaderJobs(s64 timeoutNs) { return hsd::work::wait_all(timeoutNs); }
+void vk::ResizePresents(s32 width, s32 height) { vk::present_resize(width, height); }
+vk::RendererCounts vk::GetRendererCounts() { return {.draws = vk::draws_recorded(), .shaderJobs = (s64)vk::work::pending()}; }
+bool vk::WaitShaderJobs(s64 timeoutNs) { return vk::work::wait_all(timeoutNs); }
 vk::VideoMemoryUse vk::GetVideoMemoryUse() {
-    return {.textures = hsd::vram_textures_now.load(std::memory_order_relaxed), .heap = hsd::vram_heap_size.load(std::memory_order_relaxed),
-            .process = hsd::vram_usage_now.load(std::memory_order_relaxed), .free = hsd::vram_free_now.load(std::memory_order_relaxed)};
+    return {.textures = vk::vram_textures_now.load(std::memory_order_relaxed), .heap = vk::vram_heap_size.load(std::memory_order_relaxed),
+            .process = vk::vram_usage_now.load(std::memory_order_relaxed), .free = vk::vram_free_now.load(std::memory_order_relaxed)};
 }
 
-void vk::SetTransientRange(u64 begin, u64 end) { hsd::image_pool_range(begin, end); }
-void vk::SetTransientPlace(u64 address, u64 size) { hsd::image_pool_slot(address, size); }
+void vk::SetTransientRange(u64 begin, u64 end) { vk::image_pool_range(begin, end); }
+void vk::SetTransientPlace(u64 address, u64 size) { vk::image_pool_slot(address, size); }
 
-void vk::Present(NativeQueue* pQueue, const Texture& texture, const s32 (&crop)[4]) { hsd::present(pQueue, texture, crop); }
-void vk::TextureCached(const Texture& texture, bool isCached) { hsd::image_texture_cached(&texture, isCached); }
-u64 vk::MeasureImage(const TextureShape& shape, u64* pAlignment) { return hsd::image_need(shape, pAlignment); }
-void vk::TargetGiven(const Texture& texture) { hsd::image_target_given(&texture); }
-hsd::Image* vk::TextureMade(const vk::Texture& texture, const char* pMaker) {
-    hsd::count(hsd::R_TEX_MADE);
-    return hsd::image_texture_created(&texture, pMaker);
+void vk::Present(NativeQueue* pQueue, const Texture& texture, const s32 (&crop)[4]) { vk::present(pQueue, texture, crop); }
+void vk::TextureCached(const Texture& texture, bool isCached) { vk::image_texture_cached(&texture, isCached); }
+u64 vk::MeasureImage(const TextureShape& shape, u64* pAlignment) { return vk::image_need(shape, pAlignment); }
+void vk::TargetGiven(const Texture& texture) { vk::image_target_given(&texture); }
+vk::Image* vk::TextureMade(const vk::Texture& texture, const char* pMaker) {
+    vk::count(vk::R_TEX_MADE);
+    return vk::image_texture_created(&texture, pMaker);
 }
 void vk::TextureEnded(const vk::Texture& texture) {
-    hsd::count(hsd::R_TEX_GONE);
-    hsd::image_texture_released(&texture);
+    vk::count(vk::R_TEX_GONE);
+    vk::image_texture_released(&texture);
 }
-void vk::RegisterTexture(s32 id, const vk::Texture* pTexture, const vk::TextureView* pView) { hsd::register_texture(id, pTexture, pView); }
+void vk::RegisterTexture(s32 id, const vk::Texture* pTexture, const vk::TextureView* pView) { vk::register_texture(id, pTexture, pView); }
 void vk::WriteTexels(const vk::Texture* pTexture, const TextureView* pView, const nn::gfx::CopyRegion& region, const u8* pTexels) {
     if (pView != nullptr && pView->HasFormat() && pView->GetFormat() != pTexture->GetFormat()) {
         host::Fatal("texels written to texture %#llx through a view of format %#x (its own: %#x)", (unsigned long long)pTexture->GetGpuAddress(),
@@ -267,8 +267,8 @@ void vk::WriteTexels(const vk::Texture* pTexture, const TextureView* pView, cons
     const FormatBlock block = GetFormatBlock(pTexture->GetFormat());
     const u64 rowBytes = (u64)((region.width > 0 ? region.width : 0) + block.width - 1) / block.width * (u64)block.bytes;
     const u64 rows = (u64)((region.height > 0 ? region.height : 0) + block.height - 1) / block.height;
-    hsd::count(hsd::R_WRITE_TEXELS);
-    hsd::image_write_texels(pTexture, pView != nullptr ? pView->GetFirstLevel() : 0, pView != nullptr ? pView->GetFirstLayer() : 0, &region, pTexels,
+    vk::count(vk::R_WRITE_TEXELS);
+    vk::image_write_texels(pTexture, pView != nullptr ? pView->GetFirstLevel() : 0, pView != nullptr ? pView->GetFirstLayer() : 0, &region, pTexels,
                             rowBytes, rowBytes * rows);
 }
 void vk::ReadTexels(const vk::Texture* pTexture, const TextureView*, const nn::gfx::CopyRegion& region, u8*) {
@@ -277,4 +277,4 @@ void vk::ReadTexels(const vk::Texture* pTexture, const TextureView*, const nn::g
               static_cast<const void*>(pTexture), d.width, d.height, d.depth, static_cast<u32>(d.format), static_cast<unsigned long long>(pTexture->GetGpuAddress()), region.width,
               region.height, region.depth);
 }
-void vk::RegisterSampler(s32 id, const nn::gfx::SamplerState& sampler) { hsd::register_sampler(id, &sampler); }
+void vk::RegisterSampler(s32 id, const nn::gfx::SamplerState& sampler) { vk::register_sampler(id, &sampler); }

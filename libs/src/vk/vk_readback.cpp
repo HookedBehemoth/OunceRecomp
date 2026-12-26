@@ -9,7 +9,7 @@
 #include "os.h"
 #include "vk_address_map.h"
 
-namespace hsd {
+namespace vk {
 namespace {
 
 struct Pending {
@@ -82,4 +82,4 @@ void readback_drain() {
     drain_locked();
 }
 
-}  // namespace hsd
+}  // namespace vk

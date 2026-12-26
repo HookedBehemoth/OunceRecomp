@@ -6,9 +6,9 @@
 // a temporal one (FSR3, XeSS, DLSS) needs inputs the call does not carry yet: depth, motion vectors and the jitter.
 #pragma once
 
-namespace hsd {
+namespace vk {
 
 /// (after vkCreateDevice, the pools' set made) the shader object
 void upscale_device_created();
 
-}  // namespace hsd
+}  // namespace vk

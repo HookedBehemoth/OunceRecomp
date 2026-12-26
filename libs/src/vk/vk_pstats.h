@@ -14,7 +14,7 @@
 
 #include <vulkan/vulkan.h>
 
-namespace hsd {
+namespace vk {
 
 extern bool pstats_enabled;   // (debug.pstats=<present>, or pstats:bench: the present after bench's measured frames begin)
 inline bool pstats_on() { return pstats_enabled; }
@@ -43,4 +43,4 @@ void pstats_arm(uint64_t present);
 /// At each present: the results written ten presents after the measured one
 void pstats_present(uint64_t present);
 
-}  // namespace hsd
+}  // namespace vk

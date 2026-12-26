@@ -67,7 +67,7 @@
 #define OUNCE_RENDERER_SHADER_STAMP 0ull
 #endif
 
-namespace hsd {
+namespace vk {
 static_assert(kMeshFirstPush == Shader::Backend::SPIRV::MESH_FIRST_PUSH_OFFSET, "the mesh draw's first: Eden's push offset");
 double seconds_since_device();   // (vk_draw.cpp)
 
@@ -1787,10 +1787,10 @@ uint64_t shader_cache_stamp() {
 
 
 
-}  // namespace hsd
+}  // namespace vk
 
 // ---- the pieces compute programs share with these (vk_shader_parts.h; vk_compute.cpp) ----
-namespace hsd::shader_parts {
+namespace vk::shader_parts {
 bool read_stage(const nn::gfx::ShaderStageCode& sd, uint8_t ctl[0xd8], std::vector<uint8_t>& area) { return read_package(sd, ctl, area); }
 const Shader::Profile& stage_profile(VkShaderStageFlags stage) { return profile_graphics(stage); }
 Shader::HostTranslateInfo translate_info() { return host_info(); }
@@ -1802,7 +1802,7 @@ bool info_get(const uint8_t*& p, const uint8_t* end, Shader::Info& i) {
     p = r.p;
     return !r.bad;
 }
-uint64_t device_stamp() { return hsd::device_stamp(); }
+uint64_t device_stamp() { return vk::device_stamp(); }
 uint64_t object_key(const VkShaderCreateInfoEXT& ci, bool size32) {
     sobin::init();
     return sobin::key_of(ci, size32);
@@ -1818,4 +1818,4 @@ uint8_t answer_of(uint32_t handle) { return live_answer(handle); }
 uint8_t answer_canonical(uint8_t type, bool dim_fixed, uint8_t desc_type, bool depth_float) {
     return canonical(type, dim_fixed, desc_type, depth_float);
 }
-}  // namespace hsd::shader_parts
+}  // namespace vk::shader_parts

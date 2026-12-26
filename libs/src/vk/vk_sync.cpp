@@ -42,7 +42,7 @@
 #include "vk_query.h"
 #include "vk_readback.h"
 
-namespace hsd {
+namespace vk {
 std::atomic<int64_t> st_send_ns{0}, st_send_n{0};
 std::unique_lock<std::mutex> lock_mu();   // (below)
 namespace {
@@ -84,7 +84,7 @@ struct Sub {
 struct QueueVal {
     uint64_t seq = 0, gfx = 0, cmp = 0;
 };
-}  // namespace hsd
+}  // namespace vk
 
 /// One of the engine's queues, which nn::gfx::Queue names by pointer (mu held)
 struct nn::gfx::NativeQueue {
@@ -92,11 +92,11 @@ struct nn::gfx::NativeQueue {
     uint64_t seq = 0;        // (submissions handed in)
     uint64_t seq_sent = 0;   // (submissions run and sent)
     uint64_t last_gfx = 0, last_cmp = 0;   // (cumulative newest timeline values submitted on this queue)
-    std::deque<hsd::Sub> subs;    // (not run yet: the first may be held at a wait)
-    std::deque<hsd::QueueVal> values;   // (seq -> timeline values of the recent ones, oldest first)
+    std::deque<vk::Sub> subs;    // (not run yet: the first may be held at a wait)
+    std::deque<vk::QueueVal> values;   // (seq -> timeline values of the recent ones, oldest first)
 };
 
-namespace hsd {
+namespace vk {
 namespace {
 using Queue = vk::NativeQueue;
 std::mutex mu;   // (the queues, their submissions, the event and report writes; queue_mu is taken inside it)
@@ -778,9 +778,9 @@ uint64_t sync_send(uint64_t wait_value, const VkCommandBuffer* cbs, uint32_t n) 
     return v;
 }
 
-}  // namespace hsd
+}  // namespace vk
 
-using namespace hsd;
+using namespace vk;
 
 vk::NativeQueue* vk::CreateQueue() {
     auto* q = new NativeQueue;
@@ -843,7 +843,7 @@ void vk::Submit(NativeQueue* q, s32 count, NativeCommandList* const* ppLists) {
     for (int64_t m = st_submit_max_ns.load(); ns > m && !st_submit_max_ns.compare_exchange_weak(m, ns);) {}
 }
 
-namespace hsd {
+namespace vk {
 /// A present in its queue's order
 void sync_present(vk::NativeQueue* q, const vk::Texture& t, const int crop[4]) {
     Sub s;
@@ -854,5 +854,5 @@ void sync_present(vk::NativeQueue* q, const vk::Texture& t, const int crop[4]) {
     q->subs.push_back(std::move(s));
     progress();
 }
-}  // namespace hsd
+}  // namespace vk
 

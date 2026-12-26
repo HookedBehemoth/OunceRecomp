@@ -22,7 +22,7 @@
 #include "vk_TransientPool.h"
 #include "vk_Storage.h"
 
-namespace hsd {
+namespace vk {
 namespace {
 
 uint64_t mix(uint64_t h, uint64_t v) {
@@ -644,17 +644,17 @@ namespace {
 std::atomic<int64_t> st_storage_moves{0};
 }  // namespace
 
-}  // namespace hsd
+}  // namespace vk
 
 void vk::HoldTile(uint64_t address, uint64_t size) {
-    using namespace hsd;
+    using namespace vk;
     static uint64_t ids = 0;   // (images_mu)
     std::unique_lock lk(images_mu);
     tile_put(tiles.emplace_back(new TileMemory{++ids, size, {}}).get(), address);
 }
 
 void vk::ReleaseTile(uint64_t address) {
-    using namespace hsd;
+    using namespace vk;
     std::unique_lock lk(images_mu);
     uint64_t offset = 0;
     TileMemory* const tile = tile_at(address, &offset);
@@ -668,7 +668,7 @@ void vk::ReleaseTile(uint64_t address) {
 }
 
 void vk::MoveStorage(uint64_t to, uint64_t from, uint64_t size) {
-    using namespace hsd;
+    using namespace vk;
     if (!to && !from) return;   // (memory in no pool: the stream's CPU heap, which no texture lies in)
     if (assets_heap_holds(from) || assets_heap_holds(to)) return;   // (its images are found by their records)
     std::unique_lock lk(images_mu);
@@ -681,7 +681,7 @@ void vk::MoveStorage(uint64_t to, uint64_t from, uint64_t size) {
     st_storage_moves.fetch_add(1, std::memory_order_relaxed);
 }
 
-namespace hsd {
+namespace vk {
 
 VkComponentMapping image_swizzle(const Image* im, VkComponentMapping g) {
     if (!im || !im->asset) return g;
@@ -877,4 +877,4 @@ void image_upload_region(const vk::Texture* t, unsigned level, unsigned layer0, 
     assets_note_upload(source, packed, host::NowNs() - t0);
 }
 
-}  // namespace hsd
+}  // namespace vk

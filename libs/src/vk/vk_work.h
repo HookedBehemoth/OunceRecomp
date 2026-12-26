@@ -9,7 +9,7 @@
 #include <functional>
 #include <memory>
 
-namespace hsd::work {
+namespace vk::work {
 
 enum Class { PW = 0, P0 = 1, P1 = 2, P2 = 3, kClasses = 4 };
 
@@ -39,4 +39,4 @@ size_t pending();
 /// Waits until there are none; false when some are left after the time
 bool wait_all(int64_t timeout_ns);
 
-}  // namespace hsd::work
+}  // namespace vk::work

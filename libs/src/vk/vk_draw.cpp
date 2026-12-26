@@ -37,10 +37,10 @@
 #include <shaders/clear_spv.h>
 #include <shaders/dlist_flat_spv.h>
 
-namespace hsd {
+namespace vk {
 }
 
-namespace hsd {
+namespace vk {
 
 // ---- the frame arena ----
 struct Arena {
@@ -1576,4 +1576,4 @@ void draw_arena_buffer(CmdSlot* slot, uint32_t bytes, uint8_t*& map, VkDeviceAdd
 }
 VkDeviceAddress draw_window_table() { return window_table_address; }
 VkDeviceAddress draw_zero_address() { return zero_address; }
-}  // namespace hsd
+}  // namespace vk

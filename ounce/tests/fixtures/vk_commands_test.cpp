@@ -27,11 +27,11 @@ struct Ended {};
 }  // namespace host
 namespace vk {
 /// (each texture an image of its own: an address that is only compared)
-hsd::Image* TextureMade(const Texture& texture, const char*) { return reinterpret_cast<hsd::Image*>(texture.GetSerial() * 16); }
+vk::Image* TextureMade(const Texture& texture, const char*) { return reinterpret_cast<vk::Image*>(texture.GetSerial() * 16); }
 void TextureEnded(const Texture&) {}
 }  // namespace vk
 
-namespace hsd {
+namespace vk {
 void logf(const char* fmt, ...) { (void)fmt; }
 
 static DState g_state;
@@ -114,7 +114,7 @@ void pass_set_render_enable_conditional(List*, int, uint64_t) {}
 void pass_set_scissor(List*, int, int, int, int) {}
 void pass_set_viewports(List*, int, int, const float (*)[4]) {}
 
-}  // namespace hsd
+}  // namespace vk
 
 template <class F>
 static bool stops(F&& call) {
@@ -130,7 +130,7 @@ using namespace nn::gfx;
 
 int main() {
     /* Direct per-frame list: executes immediately with zero packet buffering */
-    hsd::List direct{};
+    vk::List direct{};
     direct.rec = true;
     direct.packet = false;
     vk::SetRenderTargets(&direct, 0, nullptr, nullptr, nullptr, nullptr);
@@ -142,28 +142,28 @@ int main() {
     vk::DispatchCompute(&direct, 8, 4, 1);
     vk::Barrier(&direct, 0xff);
     assert(direct.pkt.empty());
-    assert(hsd::g_rt_sets == 1);
-    assert(hsd::g_draws == 1 && hsd::g_last_prim == 4 && hsd::g_last_count == 36 && hsd::g_last_ibuf == 0x60000000ull);
-    assert(hsd::g_cuts == 1 && direct.ops.size() == 1 && direct.ops[0].kind == hsd::FrameOpKind::SignalEvent && direct.ops[0].event == &event &&
+    assert(vk::g_rt_sets == 1);
+    assert(vk::g_draws == 1 && vk::g_last_prim == 4 && vk::g_last_count == 36 && vk::g_last_ibuf == 0x60000000ull);
+    assert(vk::g_cuts == 1 && direct.ops.size() == 1 && direct.ops[0].kind == vk::FrameOpKind::SignalEvent && direct.ops[0].event == &event &&
            direct.ops[0].value == 42);
-    assert(hsd::g_dispatches == 1 && hsd::g_barriers == 1);
-    assert(hsd::g_state.scissor[0] == 10 && hsd::g_state.scissor[3] == 400);
-    assert(hsd::g_state.ubo[0][2].addr == 0x50000000ull && hsd::g_state.ubo[0][2].size == 256);
+    assert(vk::g_dispatches == 1 && vk::g_barriers == 1);
+    assert(vk::g_state.scissor[0] == 10 && vk::g_state.scissor[3] == 400);
+    assert(vk::g_state.ubo[0][2].addr == 0x50000000ull && vk::g_state.ubo[0][2].size == 256);
 
     /* Load-time packet list: records typed packet, replays cleanly into a recording list */
-    hsd::List pkt{};
+    vk::List pkt{};
     pkt.packet = true;
     const uint32_t ub_word = 0xdeadbeefu;
     vk::UpdateUniformBuffer(&pkt, 0x80000000ull, 4, &ub_word);
     vk::ClearBuffer(&pkt, 0x90000000ull, 16, 7);
     vk::DrawElements(&pkt, DrawPrimitive::TriangleStrip, IndexType::UnsignedInt, 12, 3, 1, 2, 0xa0000000ull);
     assert(pkt.pkt_ops == 3 && !pkt.pkt.empty());
-    assert(hsd::g_draws == 1 && hsd::g_ub_updates == 0 && hsd::g_buf_clears == 0);
+    assert(vk::g_draws == 1 && vk::g_ub_updates == 0 && vk::g_buf_clears == 0);
 
-    hsd::cmd_replay_packet(&direct, pkt.pkt.data(), pkt.pkt.size());
-    assert(hsd::g_ub_updates == 1 && hsd::g_last_ub_dst == 0x80000000ull && hsd::g_last_ub_word == 0xdeadbeefu);
-    assert(hsd::g_buf_clears == 1);
-    assert(hsd::g_draws == 2 && hsd::g_last_prim == 5 && hsd::g_last_count == 12 && hsd::g_last_ibuf == 0xa0000000ull);
+    vk::cmd_replay_packet(&direct, pkt.pkt.data(), pkt.pkt.size());
+    assert(vk::g_ub_updates == 1 && vk::g_last_ub_dst == 0x80000000ull && vk::g_last_ub_word == 0xdeadbeefu);
+    assert(vk::g_buf_clears == 1);
+    assert(vk::g_draws == 2 && vk::g_last_prim == 5 && vk::g_last_count == 12 && vk::g_last_ibuf == 0xa0000000ull);
 
     /* The arguments no list has a place for stop the game */
     const float rects[17][4] = {};
@@ -181,12 +181,12 @@ int main() {
     a.Initialize(desc, nullptr, 0, "test"), b.Initialize(desc, nullptr, 0, "test");
     assert(a.GetSerial() != b.GetSerial());
     vk::CopyTextureToTexture(&direct, &a, nullptr, nullptr, &b, nullptr, nullptr, nvn::CopyFlags::None);
-    assert(hsd::g_copy_src && hsd::g_copy_src != &a && hsd::g_copy_src == hsd::g_copy_dst && hsd::g_copy_src->GetWidth() == 64);
-    assert(a.GetImage() != b.GetImage() && hsd::g_copy_src->IsKeptCopy() && !hsd::g_copy_src->GetImage() && !a.IsKeptCopy());
+    assert(vk::g_copy_src && vk::g_copy_src != &a && vk::g_copy_src == vk::g_copy_dst && vk::g_copy_src->GetWidth() == 64);
+    assert(a.GetImage() != b.GetImage() && vk::g_copy_src->IsKeptCopy() && !vk::g_copy_src->GetImage() && !a.IsKeptCopy());
     desc.width = 32;
     b.Initialize(desc, nullptr, 0, "test");
     vk::CopyTextureToTexture(&direct, &a, nullptr, nullptr, &b, nullptr, nullptr, nvn::CopyFlags::None);
-    assert(hsd::g_copy_src != hsd::g_copy_dst && hsd::g_copy_src->GetWidth() == 64 && hsd::g_copy_dst->GetWidth() == 32);
+    assert(vk::g_copy_src != vk::g_copy_dst && vk::g_copy_src->GetWidth() == 64 && vk::g_copy_dst->GetWidth() == 32);
     const vk::Texture none{};
     assert(stops([&] { vk::CopyTextureToTexture(&direct, &none, nullptr, nullptr, &a, nullptr, nullptr, nvn::CopyFlags::None); }));
 

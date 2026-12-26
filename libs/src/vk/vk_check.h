@@ -22,7 +22,7 @@
 
 #include <vulkan/vulkan.h>
 
-namespace hsd {
+namespace vk {
 
 // ---- validation ----
 /// Before vkCreateInstance: VK_EXT_debug_utils enabled if the loader has it, the instance's own messenger (and, with
@@ -68,4 +68,4 @@ struct ObjectsFor {
     ~ObjectsFor();
 };
 
-}  // namespace hsd
+}  // namespace vk

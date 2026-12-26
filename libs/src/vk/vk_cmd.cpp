@@ -10,7 +10,7 @@
 #include "vk_draw.h"
 #include "vk_lists.h"
 
-namespace hsd {
+namespace vk {
 namespace {
 
 using clk = std::chrono::steady_clock;
@@ -282,4 +282,4 @@ uint64_t upload_end(Upload& u) {
     return s->value;
 }
 
-}  // namespace hsd
+}  // namespace vk

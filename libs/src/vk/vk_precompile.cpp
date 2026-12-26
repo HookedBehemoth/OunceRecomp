@@ -26,7 +26,7 @@
 #include "vk_shader_parts.h"
 #include "vk_work.h"
 
-namespace hsd {
+namespace vk {
 namespace {
 
 /// The pack, mapped: its programs' stages (the seed format: "HKSEED01", u32 programs, u32 stages; each stage {u64 key,
@@ -196,7 +196,7 @@ void shader_warm() {
         });
 }
 
-}  // namespace hsd
+}  // namespace vk
 
 /// The game's --precompile: the device made (no window, no game), then every program of the pack beside the executable
 /// on every core; "@@shaders <done> <of> <translated> <kept> <failed>" on stdout as they finish (the builder's progress).
@@ -206,7 +206,7 @@ static void progress(int done, int of, int made, int kept, int failed) {
     std::fflush(stdout);
 }
 int vk::PrecompileShaders() {
-    using namespace hsd;
+    using namespace vk;
     CreateDevice();
     const uint64_t size = pack_size();
     if (!size) return logf("direct: precompile: no shader pack %s", pack_path().c_str()), 1;

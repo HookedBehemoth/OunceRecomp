@@ -18,7 +18,7 @@
 #include "vk_internal.h"
 #include "vk_address_map.h"
 
-namespace hsd {
+namespace vk {
 namespace {
 
 constexpr uint32_t kDumpWidth = 320;   // (the pictures' largest)
@@ -389,4 +389,4 @@ void dump_free(std::vector<DumpItem*>& items) {
 
 bool dump_write_png(const char* path, const uint8_t* rgba, uint32_t w, uint32_t h) { return write_png(path, rgba, w, h); }
 
-}  // namespace hsd
+}  // namespace vk

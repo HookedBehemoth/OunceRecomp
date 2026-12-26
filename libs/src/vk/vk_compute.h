@@ -18,7 +18,7 @@
 
 #include "vk_lists.h"
 
-namespace hsd {
+namespace vk {
 
 /// Direct typed compute state updates
 void compute_bind_program(List* l, vk::Program* prog, nn::gfx::ProgramStageBit stages);
@@ -48,4 +48,4 @@ void compute_slot_free(ComputeSlot* s);
 struct DlStageUse;
 bool compute_uses(const vk::Program& p, DlStageUse& out, uint64_t& key);
 
-}  // namespace hsd
+}  // namespace vk

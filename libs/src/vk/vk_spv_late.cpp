@@ -6,7 +6,7 @@
 #include <algorithm>
 #include <cstdio>
 
-namespace hsd {
+namespace vk {
 namespace {
 
 struct Inst {
@@ -861,4 +861,4 @@ uint32_t spv_schedule_late(std::vector<uint32_t>& words, LateResult* result, con
     return res.moved;
 }
 
-}  // namespace hsd
+}  // namespace vk

@@ -11,7 +11,7 @@
 
 #include "vk_internal.h"
 
-namespace hsd {
+namespace vk {
 
 struct Image;
 
@@ -52,4 +52,4 @@ void assets_note_upload(uint8_t source, uint64_t bytes, int64_t ns);
 /// A present (the Presentation Thread): the load's end found, the debug checks run
 void assets_present(uint64_t present);
 
-}  // namespace hsd
+}  // namespace vk

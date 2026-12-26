@@ -11,7 +11,7 @@
 
 #include <vulkan/vulkan.h>
 
-namespace hsd {
+namespace vk {
 
 /// Before the device's features query and vkCreateDevice: the two extensions and their feature structs (the query fills
 /// them), when on and the device has them. The instance needs VK_EXT_debug_utils (vk_check.cpp enables it when present)
@@ -40,4 +40,4 @@ void mem_fault_snapshot();
 /// (vk_sync.cpp) The queue's timeline semaphore
 VkSemaphore timeline_semaphore();
 
-}  // namespace hsd
+}  // namespace vk
