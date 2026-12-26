@@ -71,6 +71,7 @@ VfxCounts& GetVfxCounts();
 ///   code game|ports               (test-only, a twin build) the frames from the next on run the game's bodies of the replaced
 ///                                 functions that debug.orig names, or libs' ports again (ounce_Twin.cpp)
 ///   anchor                        the shots' anchor (shots_from=scenario): the first that a run reaches counts
+///   shot <name>                   a picture of the next present, compared with the golden runs' of that name
 ///   anything else                 a command of the game's patches (OoT: games/oot/patches/scenario.cpp), which take it on their
 ///                                 own thread and answer; the scenario waits for that, at most 600 presents
 ///
@@ -78,7 +79,7 @@ VfxCounts& GetVfxCounts();
 /// P: <command>", each assert, "scenario: FAIL line N: <why>", and at the end "scenario: done at present P: <a> asserts held, <f>
 /// failed", which ounce test's verdict requires (ounce/builder/src/smoke.rs)
 struct ScenarioScript {
-    enum class Command { WaitUntil, Wait, Press, Hold, Release, Stick, Repeat, End, Mark, Assert, Log, Effects, Anchor, Code, Game };
+    enum class Command { WaitUntil, Wait, Press, Hold, Release, Stick, Repeat, End, Mark, Assert, Log, Effects, Anchor, Shot, Code, Game };
     enum class Until { InPlay, Settled, Frozen };
     enum class Compare { More, AtLeast, Less, AtMost, Equal, Different };
 

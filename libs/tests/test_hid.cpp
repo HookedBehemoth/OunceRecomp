@@ -86,6 +86,7 @@ int game_textures_settled(void) { return 1; }
 }
 namespace vk {
 void SetShotsAnchor() {}
+void TakeShot(std::string) {}
 }  // namespace vk
 
 namespace {

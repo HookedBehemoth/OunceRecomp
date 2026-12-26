@@ -79,7 +79,7 @@ bool ReadAssert(std::string_view what, std::string_view compare, std::string_vie
 /// A line's words into its step, whose text is set; false: it is not understood
 bool ReadStep(const std::vector<std::string_view>& words, VfxCounts& counts, Step* pOut) {
     constexpr std::string_view kCommands[] = {"wait_until", "wait", "press", "hold", "release", "stick", "repeat", "end",
-                                              "mark", "assert", "log", "effects", "anchor", "code"};
+                                              "mark", "assert", "log", "effects", "anchor", "shot", "code"};
     constexpr std::string_view kUntil[] = {"in_play", "settled", "frozen"};
     const int found = Find(kCommands, words[0]);
     const size_t count = words.size() - 1;
@@ -111,6 +111,10 @@ bool ReadStep(const std::vector<std::string_view>& words, VfxCounts& counts, Ste
         case Command::Mark:
         case Command::Effects:
         case Command::Anchor: return count == 0;
+        case Command::Shot: {
+            constexpr std::string_view kLetters = "abcdefghijklmnopqrstuvwxyz0123456789_";
+            return count == 1 && get(1).find_first_not_of(kLetters) == std::string_view::npos;
+        }
         case Command::Log:
         case Command::Game: break;
     }

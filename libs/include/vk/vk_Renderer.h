@@ -2,6 +2,8 @@
 // vk_Options.h, which is set before
 #pragma once
 
+#include <string>
+
 #include "nn/types.h"
 
 namespace vk {
@@ -14,6 +16,8 @@ void StartPresents(bool isWindow);
 void ResizePresents(s32 width, s32 height);
 /// From the next present on the shots count (vk_Options.h's ShotOrigin)
 void SetShotsAnchor();
+/// The next present's picture under the name (ShotOptions)
+void TakeShot(std::string name);
 /// The player is in play for the first time: debug.dlist's @k counts from here in a run whose shots have no scenario's anchor
 void SetFirstInPlay();
 

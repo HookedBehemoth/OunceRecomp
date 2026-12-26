@@ -7,8 +7,10 @@
 #include <cstdio>
 #include <cstring>
 #include <memory>
+#include <mutex>
 #include <string>
 #include <thread>
+#include <utility>
 #include <vector>
 
 #include "vk_Options.h"
@@ -81,6 +83,7 @@ struct Frame {
     void* shot_map = nullptr;
     int64_t shot_present = 0;   // (0: none waiting)
     int64_t map_present = 0;   // (the waiting brightness map's present, 0: none)
+    std::string shot_name;             // (the waiting shot's, when it was asked for by name)
     uint32_t shot_w = 0, shot_h = 0;   // (the waiting shot's size: the presented image's shape, its long side kShotMax)
 };
 
@@ -93,7 +96,9 @@ struct Frame {
 // from the top (the smoke test counts single-present glitches in it).
 constexpr uint32_t kShotMax = 1280;   // (a shot's long side; the shot image and buffers hold kShotMax x kShotMax)
 std::string shot_dir;
-int shot_every = 0;
+int shot_every = 0;   // (0: only those asked for by name, vk::TakeShot)
+std::mutex shot_asked_mu;
+std::string shot_asked;   // (the name of the shot that the next present takes)
 VkImage shot_image = VK_NULL_HANDLE;
 Mem* shot_image_mem = nullptr;
 bool shot_failed = false;
@@ -145,7 +150,7 @@ bool create_swapchain(uint32_t width, uint32_t height) {
     ci.imageExtent = {width, height};
     ci.imageArrayLayers = 1;
     ci.imageUsage = VK_IMAGE_USAGE_TRANSFER_DST_BIT;
-    if (shot_every && (caps.supportedUsageFlags & VK_IMAGE_USAGE_TRANSFER_SRC_BIT)) ci.imageUsage |= VK_IMAGE_USAGE_TRANSFER_SRC_BIT;   // (shots)
+    if (!shot_dir.empty() && (caps.supportedUsageFlags & VK_IMAGE_USAGE_TRANSFER_SRC_BIT)) ci.imageUsage |= VK_IMAGE_USAGE_TRANSFER_SRC_BIT;   // (shots)
     swap_src = (ci.imageUsage & VK_IMAGE_USAGE_TRANSFER_SRC_BIT) != 0;
     if (caps.supportedUsageFlags & VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT) ci.imageUsage |= VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT;   // (F9's panel)
     swap_panel = (ci.imageUsage & VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT) != 0;
@@ -265,7 +270,7 @@ bool shots_ready() {
             return false;
         }
     shot_failed = false;
-    logf("direct: shots of the presented frame every %d presents, the presented shape at %u on its long side, into %s", shot_every, kShotMax, shot_dir.c_str());
+    logf("direct: shots of the presented frame every %d presents (0: those asked for), the presented shape at %u on its long side, into %s", shot_every, kShotMax, shot_dir.c_str());
     return true;
 }
 
@@ -315,14 +320,15 @@ void map_write(const Frame& f) {
 }
 
 void shot_write(Frame& f) {   // (its fence has passed)
-    if (!f.shot_present && !f.map_present) return;
+    if (!f.shot_present && f.shot_name.empty() && !f.map_present) return;
     mem_invalidate(f.shot_mem);
     if (f.map_present) map_write(f), f.map_present = 0;
-    if (!f.shot_present) return;
+    if (!f.shot_present && f.shot_name.empty()) return;
     auto px = std::make_shared<std::vector<uint8_t>>((const uint8_t*)f.shot_map, (const uint8_t*)f.shot_map + (size_t)f.shot_w * f.shot_h * 4);
     char path[1200];
-    std::snprintf(path, sizeof path, "%s/vk_%06lld.png", shot_dir.c_str(), (long long)f.shot_present);
-    f.shot_present = 0;
+    if (f.shot_name.empty()) std::snprintf(path, sizeof path, "%s/vk_%06lld.png", shot_dir.c_str(), (long long)f.shot_present);
+    else std::snprintf(path, sizeof path, "%s/shot_%s.png", shot_dir.c_str(), f.shot_name.c_str());
+    f.shot_present = 0, f.shot_name.clear();
     struct Job { std::shared_ptr<std::vector<uint8_t>> px; std::string p; uint32_t w, h; };
     Job* job = new Job{px, path, f.shot_w, f.shot_h};
     os_thread* t = os_thread_start([](void* arg) {
@@ -474,7 +480,12 @@ void present_run(const vk::Texture& t, const int crop[4]) {   // (vk_sync.cpp's 
     }
     const int64_t shot_n = shot_origin < 0 ? 0 : number - shot_origin;   // (the shot's number)
     const bool shot = shot_every && shot_n > 0 && shot_n % shot_every == 0 && (dev.offscreen || swap_src) && shots_ready();
-    const int64_t map_from = shot_every ? vk::GetOptions().shots.flickerFrom : 0;
+    std::string asked;
+    if (!shot_dir.empty() && (dev.offscreen || swap_src) && shots_ready()) {
+        std::lock_guard lk(shot_asked_mu);
+        asked = std::exchange(shot_asked, {});
+    }
+    const int64_t map_from = !shot_dir.empty() ? vk::GetOptions().shots.flickerFrom : 0;
     const bool map = map_from && number >= map_from && number < map_from + vk::GetOptions().shots.flickerPresents && (dev.offscreen || swap_src) && shots_ready();
     uint32_t index = 0;
     VkImage dst = offscreen;
@@ -537,8 +548,9 @@ void present_run(const vk::Texture& t, const int crop[4]) {   // (vk_sync.cpp's 
     if (overlay_wanted() && (dev.offscreen || swap_panel)) overlay_draw(f.cmd, dst, format, extent, (uint32_t)(&f - frames));
     fault_present_note((uint64_t)number, src && from.w && from.h && rect.w && rect.h ? (uint64_t)src->image : 0, src ? src->width : 0,
                        src ? src->height : 0, (uint64_t)dst);   // (HOOKSHOT_GPU_FAULT: what this present reads)
-    if (shot || map) shot_record(f, dst);
+    if (shot || map || !asked.empty()) shot_record(f, dst);
     if (shot) f.shot_present = shot_n;
+    f.shot_name = std::move(asked);
     if (map) f.map_present = number;
     if (!dev.offscreen)
         barrier(f.cmd, dst, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_PRESENT_SRC_KHR, VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT,
@@ -583,9 +595,14 @@ void present_run(const vk::Texture& t, const int crop[4]) {   // (vk_sync.cpp's 
 
 void vk::shots_init() {
     const vk::ShotOptions& options = vk::GetOptions().shots;
-    if (options.folder.empty() || options.interval <= 0) return;
+    if (options.folder.empty()) return;
     shot_dir = options.folder, shot_every = options.interval;
     if (options.origin != vk::ShotOrigin::FirstPresent) shot_origin = -1;
+}
+
+void vk::TakeShot(std::string name) {
+    std::lock_guard lk(shot_asked_mu);
+    shot_asked = std::move(name);
 }
 
 void vk::SetShotsAnchor() { vk::anchor_seen.store(true, std::memory_order_relaxed); }

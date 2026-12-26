@@ -268,10 +268,19 @@ type Shot = (Option<u64>, f64, String);
 
 /// present -> its shot's signature
 fn shots(run: &Path) -> BTreeMap<u64, Shot> {
+    shot_files(run, "vk_").into_iter().filter_map(|(n, s)| Some((n.parse().ok()?, s))).collect()
+}
+
+/// The shots the run's scenario asked for, by name (its `shot` commands)
+fn named_shots(run: &Path) -> BTreeMap<String, Shot> {
+    shot_files(run, "shot_")
+}
+
+fn shot_files(run: &Path, start: &str) -> BTreeMap<String, Shot> {
     let mut out = BTreeMap::new();
     for e in std::fs::read_dir(run.join("shots")).into_iter().flatten().flatten() {
         let name = e.file_name().to_string_lossy().into_owned();
-        let Some(n) = name.strip_prefix("vk_").and_then(|r| r.strip_suffix(".png")).and_then(|n| n.parse().ok()) else { continue };
+        let Some(n) = name.strip_prefix(start).and_then(|r| r.strip_suffix(".png")) else { continue };
         let sig = match rgb(&e.path()) {
             Ok((px, w, h)) => {
                 let (hash, mean) = hash_of(&grey(&px), w, h);
@@ -279,9 +288,126 @@ fn shots(run: &Path) -> BTreeMap<u64, Shot> {
             }
             Err(_) => (None, 0.0, String::new()),
         };
-        out.insert(n, sig);
+        out.insert(n.to_string(), sig);
     }
     out
+}
+
+/// The shots a scenario asked for against the golden runs' of the same names, and whether one is bad or missing
+fn compare_named(named: &BTreeMap<String, Shot>, golden: &[BTreeMap<String, Shot>], cells_bad: usize) -> (Vec<String>, bool) {
+    if golden.is_empty() {
+        return (vec!["pictures: no golden run has the scenario's shots (ounce test <game> --golden records one)".into()], true);
+    }
+    let (mut compared, mut bad) = (0, Vec::new());
+    let (mut worst, mut cworst) = ((0, "-"), (0, "-"));
+    for (name, shot) in named {
+        let known: Vec<&Shot> = golden.iter().filter_map(|g| g.get(name)).collect();
+        let d = compare_shot(shot, &known, cells_bad);
+        let Some(distance) = d.distance else {
+            bad.push(format!("  shot {name}: no golden run has it"));
+            continue;
+        };
+        compared += 1;
+        if distance < 98 && distance >= worst.0 {
+            worst = (distance, name);
+        }
+        if let Some(cells) = d.cells.filter(|c| *c >= cworst.0) {
+            cworst = (cells, name);
+        }
+        bad.extend(d.bad.into_iter().map(|w| format!("  shot {name}: {w}")));
+    }
+    let wanted: std::collections::BTreeSet<&String> = golden.iter().flat_map(|g| g.keys()).collect();
+    bad.extend(wanted.into_iter().filter(|n| !named.contains_key(*n)).map(|n| format!("  shot {n}: missing")));
+    let mut out = vec![
+        format!("pictures: {compared} of the scenario's compared against {} golden run(s), worst distance {} (shot {}), {} bad", golden.len(), worst.0, worst.1, bad.len()),
+        format!("colours: {compared} compared, worst {} of {} cells off (shot {}); bad from {cells_bad}", cworst.0, THUMB_W * THUMB_H, cworst.1),
+    ];
+    let failed = !bad.is_empty();
+    out.extend(bad);
+    (out, failed)
+}
+
+/// How a shot differs from the golden ones it may look like: the cells off, the hash's distance (None: no golden shot) and
+/// what makes it bad
+struct Difference {
+    cells: Option<usize>,
+    distance: Option<u32>,
+    bad: Vec<String>,
+}
+
+fn compare_shot(shot: &Shot, golden: &[&Shot], cells_bad: usize) -> Difference {
+    let (h, m, t) = shot;
+    let mut bad = Vec::new();
+    let cells = golden.iter().filter_map(|g| cells_off(t, &g.2)).min();
+    if let Some(off) = cells.filter(|off| *off >= cells_bad) {
+        bad.push(format!("colours: {off} of {} cells off", THUMB_W * THUMB_H));
+    }
+    let mut best: Option<(u32, Option<String>)> = None;
+    for (gh, gm, _) in golden {
+        let why = match (h, gh) {
+            (None, _) | (_, None) => (99, Some("unreadable".to_string())),
+            _ if *m < DARK && *gm < DARK => (0, None),
+            _ if (*m < DARK) != (*gm < DARK) => (98, Some(format!("black vs not (mean {m:.0} vs {gm:.0})"))),
+            (Some(a), Some(b)) => {
+                let d = (a ^ b).count_ones();
+                (d, (d > HASH_BAD).then(|| format!("hash distance {d}")))
+            }
+        };
+        if best.as_ref().is_none_or(|b| why.0 < b.0) {
+            best = Some(why);
+        }
+    }
+    let distance = best.as_ref().map(|b| b.0);
+    bad.extend(best.and_then(|b| b.1));
+    Difference { cells, distance, bad }
+}
+
+/// The presents each `wait_until in_play` of the run's scenario took, in turn: its loads
+fn loads(run: &Path) -> Vec<(u64, u64)> {
+    let steps: Vec<(u64, u64, bool)> = lines(&run.join("log.txt"))
+        .iter()
+        .filter_map(|l| {
+            let t = l.split_once("] scenario: ")?.1;
+            if let Some(d) = t.strip_prefix("done at present ") {
+                return Some((0, d.split(':').next()?.parse().ok()?, false));
+            }
+            let (line, rest) = t.strip_prefix("line ")?.split_once(" at present ")?;
+            let (present, command) = rest.split_once(": ")?;
+            Some((line.parse().ok()?, present.parse().ok()?, command.starts_with("wait_until in_play")))
+        })
+        .collect();
+    steps.windows(2).filter(|s| s[0].2).map(|s| (s[0].0, s[1].1 - s[0].1)).collect()
+}
+
+/// A load that takes so much longer than the golden runs' longest is slower, not only another run's
+const LOAD_SLOWER: f64 = 1.1;
+
+/// The run's loads against the golden runs' (None: neither has any), and whether one is slower
+fn compare_loads(now: &[(u64, u64)], gruns: &[Value]) -> Option<(Vec<String>, bool)> {
+    let golden: Vec<Vec<(u64, u64)>> = gruns.iter().filter_map(|r| serde_json::from_value(r.get("loads")?.clone()).ok()).collect();
+    if now.is_empty() || golden.is_empty() {
+        return None;
+    }
+    let (mut changed, mut slower) = (Vec::new(), Vec::new());
+    for (i, (line, n)) in now.iter().enumerate() {
+        let known: Vec<u64> = golden.iter().filter_map(|g| g.get(i)).filter(|g| g.0 == *line).map(|g| g.1).collect();
+        let (Some(least), Some(most)) = (known.iter().min(), known.iter().max()) else { continue };
+        if *n as f64 > *most as f64 * LOAD_SLOWER {
+            slower.push(format!("  LOAD line {line}: {n} presents (golden {least}-{most})"));
+        } else if n < least || n > most {
+            changed.push(format!("line {line}: {n} (golden {least}-{most})"));
+        }
+    }
+    let total: u64 = now.iter().map(|l| l.1).sum();
+    let mut out = vec![format!(
+        "loads: {} of {total} presents, {} slower{}",
+        now.len(),
+        slower.len(),
+        if changed.is_empty() { String::new() } else { format!("; not as in any golden run: {}", changed.join(", ")) }
+    )];
+    let failed = !slower.is_empty();
+    out.extend(slower);
+    Some((out, failed))
 }
 
 /// The run's single-present glitches (see GLITCH_FRAME): (presents mapped, the glitches' presents). None: no map.
@@ -635,6 +761,8 @@ pub fn verdict(run: &Path, gd: &Path, span: Span, record: bool, reset: bool) -> 
     let num = numbers(&p, run, upto);
     let cnt = counts(&p, run, upto);
     let sh = shots(run);
+    let named = named_shots(run);
+    let took = loads(run);
     let Groups { g, ex, fatal, crash, crash_lines } = groups(&p, run);
     let build = lines(&run.join("log.txt")).iter().find_map(|l| p.build.captures(l).map(|c| c[1].to_string()));
     // (how the run ended, from run.out: a test's run must run to its last present)
@@ -668,6 +796,12 @@ pub fn verdict(run: &Path, gd: &Path, span: Span, record: bool, reset: bool) -> 
         let mut runs = if reset { Vec::new() } else { golden_runs(gd) };
         let shots: Map<String, Value> = sh.iter().map(|(k, (h, m, t))| (k.to_string(), json!([h, m, t]))).collect();
         let mut r = json!({ "numbers": num, "counts": cnt, "shots": shots });
+        if !named.is_empty() {
+            r["named"] = json!(named);
+        }
+        if !took.is_empty() {
+            r["loads"] = json!(took);
+        }
         if let Some(b) = &build {
             r["build"] = json!(b);
         }
@@ -691,7 +825,7 @@ pub fn verdict(run: &Path, gd: &Path, span: Span, record: bool, reset: bool) -> 
         std::fs::OpenOptions::new().create(true).append(true).open(gd.join("known.txt")).and_then(|mut f| f.write_all(add.as_bytes())).map_err(|e| e.to_string())?;
         out.push(format!(
             "golden recorded ({n} golden run(s) now): {} shots, {}{} warning groups as known; {}",
-            sh.len(),
+            sh.len() + named.len(),
             flicker.map_or(String::new(), |f| format!("{f} single-present glitches, ")),
             g.len(),
             Value::Object(num)
@@ -735,7 +869,14 @@ pub fn verdict(run: &Path, gd: &Path, span: Span, record: bool, reset: bool) -> 
             Some((k.parse().ok()?, (v.get(0).and_then(Value::as_u64), v.get(1).and_then(Value::as_f64).unwrap_or(0.0), t)))
         }).collect()
     };
-    if !gruns.is_empty() {
+    let gnamed: Vec<BTreeMap<String, Shot>> = gruns.iter().filter_map(|r| serde_json::from_value(r.get("named")?.clone()).ok()).collect();
+    if !named.is_empty() || !gnamed.is_empty() {
+        let (lines, failed) = compare_named(&named, &gnamed, span.cells_bad);
+        out.extend(lines);
+        if failed {
+            fails.push("pictures");
+        }
+    } else if !gruns.is_empty() {
         // (several golden runs, and the golden shots within span.window presents: a shot passes when it is close to
         // any of them, so a scene's own motion is in the set)
         let gsets: Vec<_> = gruns.iter().map(set_of).collect();
@@ -749,43 +890,23 @@ pub fn verdict(run: &Path, gd: &Path, span: Span, record: bool, reset: bool) -> 
         // thumbnails have none)
         let (mut ccount, mut cworst) = (0usize, (0usize, None::<u64>));
         for &pr in &common {
-            let (h, m, ref t) = sh[&pr];
-            let off = near(pr).filter_map(|g| cells_off(t, &g.2)).min();
-            if let Some(off) = off {
+            let golden: Vec<&Shot> = near(pr).collect();
+            let d = compare_shot(&sh[&pr], &golden, span.cells_bad);
+            if let Some(off) = d.cells {
                 ccount += 1;
                 if cworst.1.is_none() || off > cworst.0 {
                     cworst = (off, Some(pr));
                 }
-                if off >= span.cells_bad {
-                    bad.push((pr, format!("colours: {off} of {} cells off", THUMB_W * THUMB_H)));
-                }
-            }
-            let mut best: Option<(u32, Option<String>)> = None;
-            for &(gh, gm, _) in near(pr) {
-                let why = match (h, gh) {
-                    (None, _) | (_, None) => (99, Some("unreadable".to_string())),
-                    _ if m < DARK && gm < DARK => (0, None),
-                    _ if (m < DARK) != (gm < DARK) => (98, Some(format!("black vs not (mean {m:.0} vs {gm:.0})"))),
-                    (Some(a), Some(b)) => {
-                        let d = (a ^ b).count_ones();
-                        (d, (d > HASH_BAD).then(|| format!("hash distance {d}")))
-                    }
-                };
-                if best.as_ref().is_none_or(|b| why.0 < b.0) {
-                    best = Some(why);
-                }
             }
             // (no golden shot near it: not compared, and said so)
-            let Some((d, why)) = best else {
+            let Some(distance) = d.distance else {
                 alone += 1;
                 continue;
             };
-            if d < 98 && (worst.1.is_none() || d > worst.0) {
-                worst = (d, Some(pr));
+            if distance < 98 && (worst.1.is_none() || distance > worst.0) {
+                worst = (distance, Some(pr));
             }
-            if let Some(w) = why {
-                bad.push((pr, w));
-            }
+            bad.extend(d.bad.into_iter().map(|w| (pr, w)));
         }
         bad.sort();
         let missing = expected.iter().filter(|p| !sh.contains_key(p)).count();
@@ -827,6 +948,12 @@ pub fn verdict(run: &Path, gd: &Path, span: Span, record: bool, reset: bool) -> 
         }
     } else {
         out.push("pictures: no golden run (ounce test <game> --golden records one)".into());
+    }
+    if let Some((lines, failed)) = compare_loads(&took, &gruns) {
+        out.extend(lines);
+        if failed {
+            fails.push("loads");
+        }
     }
     if let Some((n, g)) = glitches(run) {
         let most = gruns.iter().filter_map(|r| r.get("flicker").and_then(Value::as_u64)).max();
@@ -1003,6 +1130,36 @@ mod tests {
         // (without the window, the same present only: the moved scene is bad)
         let (l3, ok3) = verdict(&tmp.join("r1"), &gd, Span { window: 0, ..span }, false, false).unwrap();
         assert!(!ok3 && l3[1].contains("3 bad"), "{l3:?}");
+        let _ = std::fs::remove_dir_all(&tmp);
+    }
+
+    /// a scenario's shots are compared by name whatever present they came at; a load a little longer is told, a slow one fails
+    #[test]
+    fn a_scenarios_shots_and_loads_are_compared() {
+        let tmp = std::env::temp_dir().join(format!("ounce-named-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&tmp);
+        let (a, b) = ([40, 90, 30], [200, 40, 30]);
+        let run = |dir: &str, shots: &[(&str, [u8; 3])], load: u64| {
+            let d = tmp.join(dir);
+            run_of(&d, &[(1, a)]);
+            for (n, c) in shots {
+                run_of(&d, &[(2, *c)]);
+                std::fs::rename(d.join("shots/vk_000002.png"), d.join(format!("shots/shot_{n}.png"))).unwrap();
+            }
+            let end = 100 + load;
+            std::fs::write(d.join("log.txt"), format!("[hos 1.0 p100 T] scenario: line 3 at present 100: wait_until in_play 60\n[hos 2.0 p{end} T] scenario: line 4 at present {end}: shot x\n[hos 3.0 p{end} T] scenario: done at present {end}: 0 asserts held, 0 failed\n")).unwrap();
+            d
+        };
+        let gd = tmp.join("golden");
+        verdict(&run("g", &[("x", a), ("y", b)], 174), &gd, Span::default(), true, false).unwrap();
+        let (l, ok) = verdict(&run("later", &[("x", a), ("y", b)], 177), &gd, Span::default(), false, false).unwrap();
+        assert!(ok && l.iter().any(|l| l.contains("line 3: 177 (golden 174-174)")), "{l:?}");
+        let (l, ok) = verdict(&run("slow", &[("x", a), ("y", b)], 220), &gd, Span::default(), false, false).unwrap();
+        assert!(!ok && l.last().unwrap().contains("loads"), "{l:?}");
+        let (l, ok) = verdict(&run("other", &[("x", b), ("y", b)], 174), &gd, Span::default(), false, false).unwrap();
+        assert!(!ok && l.iter().any(|l| l.starts_with("  shot x: ")), "{l:?}");
+        let (l, ok) = verdict(&run("less", &[("x", a)], 174), &gd, Span::default(), false, false).unwrap();
+        assert!(!ok && l.iter().any(|l| l == "  shot y: missing"), "{l:?}");
         let _ = std::fs::remove_dir_all(&tmp);
     }
 

@@ -24,7 +24,7 @@ enum class ShotOrigin : uint8_t {
 /// Pictures of the presented frame: every `interval` presents a 1280x720 PNG of what is shown, <folder>/vk_<present>.png
 struct ShotOptions {
     std::string folder;
-    int interval = 0;              ///< (0: none)
+    int interval = 0;              ///< (0: only those of vk::TakeShot, <folder>/shot_<name>.png)
     ShotOrigin origin = ShotOrigin::FirstPresent;
     int64_t flickerFrom = 0;       ///< from this present on, each one's brightness map in the folder's flicker.txt (0: none)
     int64_t flickerPresents = 0;   ///< how many presents it maps

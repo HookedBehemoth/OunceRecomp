@@ -60,7 +60,7 @@ extern "C" {
     /* ---- runs, tests and input scripts */                                                                                  \
     B(HEADLESS, "headless", DEV, 0, "no window: the frames drawn offscreen")                                                  \
     S(SHOTS, "shots", DEV, "", "a folder: screenshots of the presented frames")                                               \
-    I(SHOT_EVERY, "shot_every", DEV, 300, 1, 1000000000, "a screenshot every this many presents")                             \
+    I(SHOT_EVERY, "shot_every", DEV, 300, 0, 1000000000, "a screenshot every this many presents (0: only a scenario's)")                             \
     E(SHOTS_FROM, "shots_from", DEV, 0, "start|in_play|scenario", "with shots: their presents counted from the first present, from the first after Link is in play (the game's patches say when: OoT), or from the first after the scenario's anchor command; none taken before it") \
     I(FLICKER_FROM, "flicker_from", DEV, 0, 0, 1000000000, "with shots: from this present on, every present's brightness map in the shots folder's flicker.txt") \
     I(FLICKER_PRESENTS, "flicker_presents", DEV, 600, 1, 100000, "how many presents flicker_from maps")                        \

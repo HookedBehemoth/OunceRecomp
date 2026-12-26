@@ -13,6 +13,7 @@
 #include "ounce_Player.h"
 #include "ounce_PresentNumber.h"
 #include "ounce_Scene.h"
+#include "vk_Renderer.h"
 
 extern "C" {
 volatile int hos_code_game;   // (ounce_Twin.cpp: this frame runs the game's bodies)
@@ -239,6 +240,7 @@ Scenario::Progress Scenario::Run(const Step& step, const World& world) {
         case Command::Anchor:
             if (GetShotsFrom() == ShotsFrom::Scenario) SetShotsAnchor(world.present);
             break;
+        case Command::Shot: vk::TakeShot(step.text.substr(step.text.find_last_of(" \t") + 1)); break;
         case Command::Code: m_IsGameCodeAsked.store(step.isGame, std::memory_order_relaxed); break;
         case Command::Game: return RunGame(step, world);
     }

@@ -94,6 +94,8 @@ The tests and the meaning of their keys are in `games/oot/tests.toml`. Golden da
   frame has made something, which then needs a `WaitForRound` (`games/oot/patches/frame_time.cpp`).
 - A scene that moves from its load's end on takes `anchor = "in_play"`; a scenario's last stand `anchor = "scenario"`, with the
   scenario's `anchor` line after the last `wait_until in_play`.
+- A scenario with several loads says itself when a picture is taken: `shot <name>`, some presents after each `wait_until in_play`. A
+  load's length differs by a few presents from run to run, and what follows it does not. The verdict's `loads:` line has the lengths.
 
 Open: in `hyrule_field_return` the second load takes two presents more in some runs, and Navi's path differs, so it can
 fail; `hyrule_field_tiles_moved` shows the same change of her path. The cause is unknown.
@@ -111,6 +113,7 @@ fail; `hyrule_field_tiles_moved` shows the same change of her path. The cause is
 | `stall (few shots)`, `stall (presents)` | The game stopped presenting, or hung or was given up before its last present; a slow run is no stall |
 | `counts` | Draws a frame (0.8 to 1.25 of the goldens') or the vfx totals (their power of ten) out of the golden runs' range |
 | `pictures` | A screenshot differs from every golden run's: its hash, or its colours in 8 or more of 144 cells |
+| `loads` | A load of the scenario (`wait_until in_play`) took over 10 % more presents than any golden run's |
 | `flicker` | More presents that jump and come back than any golden run had |
 | `glyph uploads` | More glyph uploads a frame than the test's `max_glyph_up` |
 | `new errors` | Warning groups not in the test's `known.txt` |

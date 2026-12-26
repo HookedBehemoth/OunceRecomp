@@ -652,11 +652,13 @@ pub(crate) fn test_options(game: &Game, name: &str, t: &games::Test, gd: &Path, 
         }
         settings.push(("input.scenario".into(), f.to_string_lossy().into_owned()));
     }
+    // (a scenario that says when its pictures are taken has no others)
+    let text = t.scenario.as_ref().and_then(|s| std::fs::read_to_string(game.dir.join("scenarios").join(s)).ok()).unwrap_or_default();
+    let has_shots = text.lines().any(|l| l.trim_start().starts_with("shot "));
     match t.anchor {
         Some(games::Anchor::InPlay) => settings.push(("shots_from".into(), "in_play".into())),
         Some(games::Anchor::Scenario) => {
             // (its scenario's anchor command: without one no shot is taken)
-            let text = t.scenario.as_ref().and_then(|s| std::fs::read_to_string(game.dir.join("scenarios").join(s)).ok()).unwrap_or_default();
             if !text.lines().any(|l| l.split('#').next().unwrap_or("").trim() == "anchor") {
                 fail(format!("test: {name}: anchor = \"scenario\" wants a scenario with an anchor command"));
             }
@@ -673,7 +675,7 @@ pub(crate) fn test_options(game: &Game, name: &str, t: &games::Test, gd: &Path, 
         max_presents: Some(t.max_presents),
         stop: Some(test_stop(t, gd)),
         name: Some(run_name),
-        shot_every: Some(120),
+        shot_every: Some(if has_shots { 0 } else { 120 }),
         set: settings,
         core,
         saves: t.saves.as_ref().map(|s| std::path::PathBuf::from(golden_path(s, gd))),

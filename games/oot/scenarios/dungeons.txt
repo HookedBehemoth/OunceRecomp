@@ -1,7 +1,7 @@
 # In by the door's start and out by its other side, for four dungeons (a child; the names are the doors', docs/testing.md
 # "warp"). What a map brought goes when he leaves it: the effects' files with a radial blur ended the game on the way out
 # of the Fire Temple and of Dodongo's Cavern
-# He stays long enough in each for a picture (one each 120 presents). On the trail and in the lake warp leaves the camera
+# Three pictures in each, counted from the end of its load. On the trail and in the lake warp leaves the camera
 # right over him, so near that he is not seen: he goes a few steps first. From the Deku Tree he comes out before the Lost
 # Woods: before the tree the light shafts move otherwise in each run (up to 22 of 144 cells between two runs)
 wait_until in_play 60
@@ -9,34 +9,74 @@ warp FireTemple FireTemple
 wait_until in_play 60
 anchor
 where
-wait 150
+shot fire_temple_0
+wait 75
+shot fire_temple_1
+wait 75
+shot fire_temple_2
+wait 2
 warp DeathMountainCrater_Child OutsideOfFireTemple Dm_SY_BancChangeArrive_DeathMountainCrater_02
 wait_until in_play 60
 where
-wait 150
+shot crater_0
+wait 75
+shot crater_1
+wait 75
+shot crater_2
+wait 2
 warp DodongoCavern DodongoCavern_MountainTrailSide
 wait_until in_play 60
 where
-wait 150
+shot cavern_0
+wait 75
+shot cavern_1
+wait 75
+shot cavern_2
+wait 2
 warp DeathMountainTrail_Child MountainTrail_DodongoCavernSide Dm_SY_BancChangeArrive_DeathMountainTrail_03
 wait_until in_play 60
 stick L 0 1 60
 where
-wait 150
+shot trail_0
+wait 75
+shot trail_1
+wait 75
+shot trail_2
+wait 2
 warp InsideTheDekuTree Entrance Dm_SY_BancChangeArrive_InsideTheDekuTree_01
 wait_until in_play 60
 where
-wait 150
+shot deku_tree_0
+wait 75
+shot deku_tree_1
+wait 75
+shot deku_tree_2
+wait 2
 warp KokiriForest_Child KokiriForest_FrontOfLostWood Dm_SY_BancChangeArrive_Kokiri
 wait_until in_play 60
 where
-wait 150
+shot forest_0
+wait 75
+shot forest_1
+wait 75
+shot forest_2
+wait 2
 warp WaterTemple WaterTemple_FromLakeHylia
 wait_until in_play 60
 where
-wait 150
+shot water_temple_0
+wait 75
+shot water_temple_1
+wait 75
+shot water_temple_2
+wait 2
 warp HyruleField_Child OutsideOfWaterTemple
 wait_until in_play 60
 stick L 0 1 60
 where
-wait 150
+shot field_0
+wait 75
+shot field_1
+wait 75
+shot field_2
+wait 2

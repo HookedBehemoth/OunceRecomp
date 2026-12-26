@@ -46,6 +46,7 @@ uint64_t a64_guest_of(uint64_t value) { return value == 0x123456789 ? 0x80000500
 }
 namespace vk {
 void SetShotsAnchor() {}
+void TakeShot(std::string) {}
 }  // namespace vk
 
 static uint64_t g_Pool[4] = {1, 2, 3, 4};   ///< (behind a Vulkan mapping)
