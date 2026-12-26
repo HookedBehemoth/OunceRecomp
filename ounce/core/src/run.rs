@@ -18,7 +18,7 @@ pub struct Options {
     /// stop the game after this long, by the clock
     pub seconds: Option<u64>,
     /// the run is hung, and ended, after this many seconds without a present or a file read of the game's (its
-    /// `progress:` lines). A slow run is not: it goes on to its `stop`
+    /// `progress:` lines), or twice as many without a present alone. A slow run is not: it goes on to its `stop`
     pub hang: Option<u64>,
     /// end the run at this present when its `stop` has not come by then (an anchor or a scenario's end that never comes)
     pub max_presents: Option<u64>,
@@ -296,6 +296,7 @@ pub fn run(layout: &Layout, config: &Config, game: &Game, o: &Options) -> Result
     let (mut pos, mut presents, mut peak) = (0u64, 0u64, 0u64);
     let (mut how, mut reached) = (None, None);
     let (mut progress, mut moved_at, mut given_up) = (Progress::default(), Instant::now(), None::<String>);
+    let (mut last_present, mut present_at) = (0, Instant::now());
     // (the log looked at every 100 ms, for the stop_at line; the timeline and memory sampled once a second, counted
     // from the start)
     let mut sampled = 0u64;
@@ -322,8 +323,16 @@ pub fn run(layout: &Layout, config: &Config, game: &Game, o: &Options) -> Result
         if std::mem::take(&mut progress.moved) {
             moved_at = Instant::now();
         }
+        if progress.present != last_present {
+            (last_present, present_at) = (progress.present, Instant::now());
+        }
         if let Some(n) = o.hang.filter(|n| moved_at.elapsed().as_secs() >= *n) {
             given_up = Some(format!("hung: no present and no file read for {n} s after present {}", progress.present));
+            break;
+        }
+        // (the music of a hung game is still read from its files)
+        if let Some(n) = o.hang.map(|n| 2 * n).filter(|n| last_present > 0 && present_at.elapsed().as_secs() >= *n) {
+            given_up = Some(format!("hung: no present for {n} s after present {last_present}, though files are read"));
             break;
         }
         if o.max_presents.is_some_and(|n| progress.present >= n) {
