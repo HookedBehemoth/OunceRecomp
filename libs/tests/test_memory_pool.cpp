@@ -165,7 +165,9 @@ void TestOneCopy() {
     u8* const pCpu = pool.GetCpuAddress();
     NN_TEST_CHECK(pool.IsInitialized() && !pool.IsVirtual() && pool.GetSize() == kSize && pool.GetFlags() == kCached);
     NN_TEST_CHECK(pCpu != nullptr && pCpu != pStorage && pCpu[5] == 7);
-    NN_TEST_CHECK(vk::GetCpuPointer(pool.GetGpuAddress() + 5) == pCpu + 5 && vk::GetGpuAddress(reinterpret_cast<u64>(pCpu)) == pool.GetGpuAddress());
+    vk::AddressRange range;
+    NN_TEST_CHECK(vk::GetCpuPointer(pool.GetGpuAddress() + 5) == pCpu + 5);
+    NN_TEST_CHECK(vk::FindAddressRange(reinterpret_cast<u64>(pCpu), &range) && range.gpu == pool.GetGpuAddress());
     NN_TEST_CHECK(EndsProcess([&] { static_cast<void>(*static_cast<volatile u8*>(pStorage)); }));
     pCpu[6] = 9;
     const u64 gpu = pool.GetGpuAddress();
