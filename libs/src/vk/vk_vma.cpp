@@ -44,7 +44,7 @@ void account_vma(VmaAllocation a, int sign, uint64_t alignment = 0) {
     if (!info.pUserData) return;
     const MemOwner owner = (MemOwner)((uintptr_t)info.pUserData - 1);
     mem_account(owner, info.memoryType, sign * (int64_t)info.size);
-    memlog::NoteBlockPiece(a, owner, info.memoryType, sign * (int64_t)info.size, alignment);
+    memlog::NoteBlockPiece((const Mem*)a, owner, info.memoryType, sign * (int64_t)info.size, alignment);
 }
 }  // namespace
 

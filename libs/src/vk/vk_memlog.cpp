@@ -32,7 +32,7 @@ void NoteUse(std::atomic<int64_t>& most, std::atomic<int64_t>& used, int64_t byt
     for (int64_t m = most.load(std::memory_order_relaxed); bytes > m && !most.compare_exchange_weak(m, bytes, std::memory_order_relaxed);) {}
 }
 
-void NoteBlockPiece(const void* piece, int owner, uint32_t type, int64_t bytes, uint64_t alignment) {
+void NoteBlockPiece(const Mem* piece, int owner, uint32_t type, int64_t bytes, uint64_t alignment) {
     if (!IsOn()) return;
     static std::mutex s_Mutex;
     const std::lock_guard lock(s_Mutex);
@@ -43,7 +43,7 @@ void NoteBlockPiece(const void* piece, int owner, uint32_t type, int64_t bytes, 
         std::fprintf(pFile, "present\tpiece\towner\ttype\tbytes\talignment\n");
         return pFile;
     }();
-    std::fprintf(s_pFile, "%llu\t%p\t%s\t%u\t%lld\t%llu\n", static_cast<unsigned long long>(present_count()), piece, kOwners[owner], type,
+    std::fprintf(s_pFile, "%llu\t%p\t%s\t%u\t%lld\t%llu\n", static_cast<unsigned long long>(present_count()), static_cast<const void*>(piece), kOwners[owner], type,
                  static_cast<long long>(bytes), static_cast<unsigned long long>(alignment));
 }
 
