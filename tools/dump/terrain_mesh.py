@@ -1,4 +1,4 @@
-"""The terrain tile meshes (the hiatus seams: docs/graphics/terrain.md "The seams hr did not draw"): the generator, checked against a capture's 'I'/'V' records.
+"""The terrain tile meshes (the hiatus seams too): the generator, checked against a capture's 'I'/'V' records.
 
 work/venv/bin/python -I tools/dump/terrain_mesh.py <run> <prog> <index addr> <vertex addr> <N>
     e.g. terrain_mesh_kokiri c03eaa16b910a708 0x15e797640 0x15e27b740 32

@@ -1,4 +1,4 @@
-/* Game patch: the 2D layouts of the translated frame (docs/graphics/ui.md): libs' code (libs/src/ui2d) draws
+/* Game patch: the 2D layouts of the translated frame (libs/docs/ui2d.md): libs' code (libs/src/ui2d) draws
    them instead of the game's. Off: the game's own functions */
 #include "hos.h"
 #include "os.h"

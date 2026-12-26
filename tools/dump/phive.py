@@ -1,5 +1,5 @@
 """Phive static collision (Phive/StaticCompoundBody/<map>/<map>_X<i>_Z<j>.Nin_Ounce_NVN2.bphsc.zs): the Havok tagfiles
-inside a tile, its mesh shapes as world-space triangles, and a vertical ray against them (docs/graphics/vfx-sim.md "EmissionSettings").
+inside a tile, its mesh shapes as world-space triangles, and a vertical ray against them.
 
   work/venv/bin/python tools/dump/phive.py info <tile.bphsc[.zs]>        tagfiles, root types, compound instances
   work/venv/bin/python tools/dump/phive.py ray <romfs> <map> <prefix> X Y Z

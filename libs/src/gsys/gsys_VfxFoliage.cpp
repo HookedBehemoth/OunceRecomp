@@ -1,6 +1,5 @@
 // gsys' foliage module (custom module 2): new particles take the place, rotation, texture, scale and age of the
 // leaves the GPU cut (FoliageGatherList::cutItems); without foliage they start with no rotation and no spin
-// (docs/graphics/vfx-sim.md "Foliage")
 #include "gsys/gsys_VfxFoliage.h"
 #include "nn/util/util_MinMax.h"
 

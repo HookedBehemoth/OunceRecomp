@@ -187,7 +187,7 @@ PATCH_AT(0x83ad7b60, word(0xf9402c08), before, none, diag_trace_83ad7b60, x0, x1
 }
 
 static long long diag_dump_present(void);
-/* (injection.md "Unknowns": f_8029fef0, the instanced shape item's draw (x0, w4 the count), and draw_set_render_targets
+/* (f_8029fef0, the instanced shape item's draw (x0, w4 the count), and draw_set_render_targets
    (x0 the render buffer): pacibsp; only from debug.dump's present on, for six presents) */
 static int trace_dump_window(void) {
     const long long d = diag_dump_present();
@@ -234,7 +234,7 @@ static uint64_t guest_of(uint64_t v) {
     const uint64_t lo = hos_img_addr(hos_image_base), hi = hos_img_addr(hos_image_end);
     return v != ~0ull && v >= lo && v < hi ? v - lo + hos_image_base : v;   /* (else as is: a guest or heap address) */
 }
-/* (the model's shape items and their cull bounds (shadows.md "Recipe: the per-cascade CPU cull"), once per model:
+/* (the model's shape items and their cull bounds, once per model:
    item = [[model+0x158] + 8 x h[[model+0x30] + 2k]] for k < h[model+0x24] (0x800a033c..0x800a0360); per item h+0x18, h+0x1a, [item]'s vfuncs +0x30 / +0x38 / +0x40, byte [[item+0x68]+8]+0x5b; the entry
    [model+0x100] + h18 x 0x70: S = [entry], rec [entry+0x38] (+0, +4, +8, +0x10), the part boxes [entry+0x40], n =
    h[[S+0x18]+0x34], S's local sphere S+0x40, h[S+0x54]; the model's matrix buffer [[model+0xf8]+0x20] and its first
@@ -318,8 +318,7 @@ static void walk_unnamed(uint64_t m) {
                 (unsigned long long)(rd(S + 0x54, 2) & 0xffff), rf(S + 0x40), rf(S + 0x44), rf(S + 0x48), rf(S + 0x4c));
     }
 }
-/* ---- the per-view instance cull's state (debug.modelwalk, at debug.dump's present; shadows.md "Recipe: the per-view
-   instance cull"): raw dumps under the run folder's cullwalk/, each named in a "cullwalk: file" log line ---- */
+/* ---- the per-view instance cull's state (debug.modelwalk, at debug.dump's present): raw dumps under the run folder's cullwalk/, each named in a "cullwalk: file" log line ---- */
 #ifdef _WIN32
 #include <direct.h>
 static void cw_mkdir(void) { _mkdir("cullwalk"); }
@@ -382,7 +381,7 @@ static void cw_instances(uint64_t m, const char *name, uint64_t X) {
                 ok ? "" : " (unreadable)", cnt);
         for (int b = 0; b < 16; b++) fprintf(f, " %02x", r[b]);
         fprintf(f, "\n");
-        /* (the entries: 0x28 bytes each at [list+8] (shadows.md "Instanced models"): w e+0x1c, w e+0x20, b e+0x26, and
+        /* (the entries: 0x28 bytes each at [list+8]: w e+0x1c, w e+0x20, b e+0x26, and
            the raw 0x28 bytes) */
         for (uint32_t j = 0; ok && j < cnt && j < 4096 && q8 && q8 != ~0ull; j++) {
             uint8_t e[0x28];
@@ -504,7 +503,7 @@ static void cw_views_dump(uint64_t l, uint64_t L) {
     }
 }
 
-/* (foliage.md "Recipe: the spruce trees' crowns (model LOD)", its run request: for the three tree models and
+/* (for the three tree models and
    Land_Kokiri_OuterTree_A_01, once per model and node: b[m+0x17] (the LOD count), [m+0x88] (the owner) and its vtable
    with vfuncs 0 / 1, the 0x50 bytes at [m+0x40] (view 0's LOD table T), and when the owner is read as the scene S its
    w +0xe20, w +0xe30, b +0xe36 and f +0xd84..+0xd90; Q read as [[m+0x78]+0x18] (I: the model taken as the unit U)
@@ -720,7 +719,7 @@ static float rf(uint64_t a) {
     return f;
 }
 
-/* ---- debug.modelwalk's load and draw sites (shadows.md "Recipe: instanced models", "The per-instance draw test") ---- */
+/* ---- debug.modelwalk's load and draw sites ---- */
 
 /* (the return addresses: x30, then the frames through x29, n deep) */
 static int lr_chain(char *out, size_t size, uint64_t fp, uint64_t lr, int n) {

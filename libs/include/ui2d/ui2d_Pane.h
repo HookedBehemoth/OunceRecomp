@@ -4,7 +4,7 @@
 #include "nn/gfx/gfx_GpuAddress.h"
 #include "nn/types.h"
 
-// The 2D library of the game: layouts of panes (docs/graphics/ui.md). The image has no name for it and its classes: the
+// The 2D library of the game: layouts of panes (libs/docs/ui2d.md). The image has no name for it and its classes: the
 // names here are plain ones
 
 namespace ui2d {

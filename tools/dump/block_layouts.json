@@ -1,5 +1,5 @@
 {
- "description": "Uniform block member layouts recovered from the game's agl::UniformBlock member lists (ubo_object_add_member). Offsets are bytes from the block start; field offsets are relative to their member. conf: C confirmed (writer + shader), W writer disassembly only, I inferred. See docs/graphics/blocks-camera.md and blocks-environment.md. A \"bytes\" key records what the debug.blockdump capture (blocks_sage, blocks_kokiri) showed; a C on such a field means the bytes agree.",
+ "description": "Uniform block member layouts recovered from the game's agl::UniformBlock member lists (ubo_object_add_member). Offsets are bytes from the block start; field offsets are relative to their member. conf: C confirmed (writer + shader), W writer disassembly only, I inferred. A \"bytes\" key records what the debug.blockdump capture (blocks_sage, blocks_kokiri) showed; a C on such a field means the bytes agree.",
  "types": {
   "1": "int",
   "2": "uint",
@@ -709,7 +709,7 @@
        "type": "float4x4",
        "name": "static_depth_shadow_proj",
        "conf": "C",
-       "note": "c3 0x3170 (mStaticDepthShadowProj): world -> (u, v, depth, 1) of the static depth shadow, an orthographic fit of GameBancParam ManualStaticDepthShadowAABBMin/Max along the sun travel, each 0..1 (open words in shadows.md STOPGAP(static-bias); C to 1e-8, sample_kokiri_day)"
+       "note": "c3 0x3170 (mStaticDepthShadowProj): world -> (u, v, depth, 1) of the static depth shadow, an orthographic fit of GameBancParam ManualStaticDepthShadowAABBMin/Max along the sun travel, each 0..1 (C to 1e-8, sample_kokiri_day)"
       }
      ]
     }
@@ -992,14 +992,14 @@
        "type": "float",
        "name": "static_shadow_fade_start",
        "conf": "C",
-       "note": "env 0x3c8: the Model FS fades the mask A (the static depth shadow) out from here: X - SsaoDistDampWidth, X = [[scene+0xcf8]+0x528] (25 in both captures; I: the SSAO max view Z) (open words in shadows.md STOPGAP(static-bias); was fog_a_start)"
+       "note": "env 0x3c8: the Model FS fades the mask A (the static depth shadow) out from here: X - SsaoDistDampWidth, X = [[scene+0xcf8]+0x528] (25 in both captures; I: the SSAO max view Z) (was fog_a_start)"
       },
       {
        "offset": 444,
        "type": "float",
        "name": "static_shadow_fade_end",
        "conf": "C",
-       "note": "env 0x3cc: X (25) (open words in shadows.md STOPGAP(static-bias); was fog_a_end)"
+       "note": "env 0x3cc: X (25) (was fog_a_end)"
       },
       {
        "offset": 448,
@@ -1020,35 +1020,35 @@
        "type": "float",
        "name": "sun_shadow_fade_start",
        "conf": "C",
-       "note": "env 992 (0x3e0): the dynamic sun shadow fades out from here (shadows.md STOPGAP(static-shadow-gate); was fog_c_start)"
+       "note": "env 992 (0x3e0): the dynamic sun shadow fades out from here (was fog_c_start)"
       },
       {
        "offset": 468,
        "type": "float",
        "name": "sun_shadow_fade_end",
        "conf": "C",
-       "note": "env 0x3e4 (shadows.md STOPGAP(static-shadow-gate))"
+       "note": "env 0x3e4"
       },
       {
        "offset": 472,
        "type": "float",
        "name": "bake_shadow_fade_start",
        "conf": "C",
-       "note": "env 1000 (0x3e8): the baked shadow fades in from here (shadows.md STOPGAP(static-shadow-gate); was fog_d_start)"
+       "note": "env 1000 (0x3e8): the baked shadow fades in from here (was fog_d_start)"
       },
       {
        "offset": 476,
        "type": "float",
        "name": "bake_shadow_fade_end",
        "conf": "C",
-       "note": "env 0x3ec (shadows.md STOPGAP(static-shadow-gate))"
+       "note": "env 0x3ec"
       },
       {
        "offset": 480,
        "type": "float2",
        "name": "static_shadow_fine_radius",
        "conf": "C",
-       "note": "env 0x3f0 / 0x3f4: the fine map taps' radius in uv, [sobj+0xb88] x g_83e60944 (1/8192 each in Kokiri; sobj = [env+0xba8]) (open words in shadows.md STOPGAP(static-bias))"
+       "note": "env 0x3f0 / 0x3f4: the fine map taps' radius in uv, [sobj+0xb88] x g_83e60944 (1/8192 each in Kokiri; sobj = [env+0xba8])"
       },
       {
        "offset": 488,
@@ -1342,7 +1342,6 @@
    "declared_size": 14816,
    "bound_size": 14848,
    "layout_source": "f_80b64d80 (ubo_object_add_member 0x14, 1, 0x39e0, 0x10 at fog+0x11c8); members from the sharcb reflection",
-   "doc": "docs/graphics/fog.md",
    "members": [
     {
      "index": 0,
@@ -2994,7 +2993,7 @@
    ]
   },
   "dummies": {
-   "source": "CPU-uploaded (T) 4x4 textures the engine binds where a feature is absent. A-D are agl_primitive_texture's (f_809e9300) White2D/Zero2D/Black2D/Black2DArray: descriptor ids 256+i and images #(4+i) for primitive index i, dimensions matching (I, strong); fills read from the code (C). E is texdata_water_volume_dummy (f_80c5f1e0, C by format, size and fill). docs/graphics/texture-fallback.md",
+   "source": "CPU-uploaded (T) 4x4 textures the engine binds where a feature is absent. A-D are agl_primitive_texture's (f_809e9300) White2D/Zero2D/Black2D/Black2DArray: descriptor ids 256+i and images #(4+i) for primitive index i, dimensions matching (I, strong); fills read from the code (C). E is texdata_water_volume_dummy (f_80c5f1e0, C by format, size and fill).",
    "0x63571800": "White2D (primitive 7, id 263, image #11): RGBA8 (255,255,255,255). projection0/1, gbuffer_albedo, static_depth_shadow in some programs",
    "0x63571a00": "Zero2D (primitive 10, id 266, image #14): RGBA8 (0,0,0,0). normal_modify (Sage)",
    "0x41cb1a00": "Black2D (primitive 2, id 258, image #6): RGBA8 (0,0,0,255). gbuffer_shadow, sssss (Kokiri)",
@@ -3003,7 +3002,7 @@
   }
  },
  "must_fill": {
-  "note": "one sun + constant ambient, no fog, no GI; see blocks-environment.md",
+  "note": "one sun + constant ambient, no fog, no GI",
   "context": {
    "0x000": "view 3x4",
    "0x030": "view_proj",
@@ -3021,8 +3020,8 @@
    "0x050": "sun colour*intensity",
    "0x060": "same",
    "0x170": "sun travel dir (world) C",
-   "0x384": "2^-EV (see 0x380..0x38c in blocks-environment.md); fixed exposure E: 0x380 = 0x384 = E, 0x388 = 1, 0x38c = -log2 E",
-   "0x3c8..0x3f0": "distance fades (shadows.md STOPGAP(static-shadow-gate), 6b): 0x3c8/0x3cc the static shadow A fade, 0x3d0/0x3d4 the cloud shadow, 0x3e0..0x3ec the sun / bake fades",
+   "0x384": "2^-EV; fixed exposure E: 0x380 = 0x384 = E, 0x388 = 1, 0x38c = -log2 E",
+   "0x3c8..0x3f0": "distance fades: 0x3c8/0x3cc the static shadow A fade, 0x3d0/0x3d4 the cloud shadow, 0x3e0..0x3ec the sun / bake fades",
    "0x440": "0",
    "0x444": "1 (captured 1.0; 0 only when x = 0)",
    "0x490": "sky ambient RGB",
@@ -3361,7 +3360,7 @@
  "tonemap": {
   "program": "e3e07e0e75b0b6ca (VS 7429ff0f03692b43, FS 73320e720a317817)",
   "c3": {
-   "0x00": "float3x4 colour matrix rows: white balance of palette WhiteBalanceTemperature/Tint (color_white_balance_update f_80355d20 -> [scene+0xc68]+0x98, copied by f_831f25a0 to [scene+0xb98]+0x08), C: exact in both captures; docs/graphics/palette-chain.md",
+   "0x00": "float3x4 colour matrix rows: white balance of palette WhiteBalanceTemperature/Tint (color_white_balance_update f_80355d20 -> [scene+0xc68]+0x98, copied by f_831f25a0 to [scene+0xb98]+0x08), C: exact in both captures",
    "0x34": "p: bloom exponent",
    "0x38": "k: scale before the tone curve",
    "0x30": "0 (unused, captured)",
@@ -3458,8 +3457,7 @@
    "0x90": "0"
   },
   "writer": "exposure_light_readback f_80357060 (+0x10/+0x20, zeroes +0x30..+0x8f each frame); the GPU adds +0x30..+0x6c (sky_analyze 499dbfd0721d2858) and +0x80..+0x8c (cube_map_probe_analyze ab7699ee7f536755)",
-  "binding": "gsys_user1 storage buffer (0xc0 bound), one address in both captures",
-  "doc": "docs/graphics/ambient-probe.md"
+  "binding": "gsys_user1 storage buffer (0xc0 bound), one address in both captures"
  },
  "reference_sage_room": {
   "source": "debug.blockdump=1500 (bridge commit 8c13f19c), a static Sage Room scene, work/oot/runs/blocks_sage; checked word for word against blockdump.bin; floats rounded, other words as hex",
@@ -4773,7 +4771,7 @@
    "exposure (env 0x380; gsys_user1 +0x10..+0x2c)": 0.125,
    "env 0x384 (2^-[0x38c])": 0.125,
    "env 0x388 ([0x380]/[0x384])": 1.0,
-   "sun_intensity note": "= BgDifIntensity 18 x env 0x384 (2^-EV'); colour = Planckian 7500 K at Y=1 (C, palette-chain.md)",
+   "sun_intensity note": "= BgDifIntensity 18 x env 0x384 (2^-EV'); colour = Planckian 7500 K at Y=1 (C)",
    "hemisphere view vector (env 0x030)": [
     0.0,
     0.984808,
@@ -4804,7 +4802,6 @@
   }
  },
  "palette_chain": {
-  "doc": "docs/graphics/palette-chain.md",
   "white_balance": "M = XYZ2sRGB * Bradford^-1 * diag(LMS_D65/LMS_src) * Bradford * sRGB2XYZ; src = daylight(T*1.4388/1.438) (Planckian if T<4000) + tint isotherm offset (UE4 WhiteBalance)",
   "exposure": {
    "env_0x380": "2^-ExposureValue",
@@ -4830,7 +4827,6 @@
   }
  },
  "sun_direction": {
-  "source": "open questions in docs/graphics/palette-chain.md",
   "formula": "v = (sin A cos E, max(sin E, sin Emin), cos A cos E) with A = MainLightAzimuth, E = MainLightElevation, Emin = MainLightMinElevation (degrees x 0.01745329424738884f); m5 = -v/|v| (float32). C: bit-exact in both captures",
   "asset": "romfs WorldMgr/WorldParam/<world>.game__wm__WorldParam.bgyml ($parent chain); MainLightAzimuth/MainLightElevation/MainLightMinElevation",
   "min_elevation_default_deg": -90.0,
@@ -4861,7 +4857,6 @@
   }
  },
  "sky": {
-  "source": "docs/graphics/sky.md",
   "c12_c15": "not sky blocks: for the non-archive (agl/vfx/sky) programs sysbind_system binds the view's gsys_context at c12 (UBO location 9) and gsys_environment at c15 (location 12), c7 the per-view small block (location 4). C: same GPU addresses as model c3 / c6 in both captures",
   "lut_pass": {
    "program": "37178ba042499af8",
@@ -4916,7 +4911,6 @@
   "producer": "not found (the blocks are not written by sysbind_system; the LUT sets come from texdata_model_procedural / sky_lut_scene_load)"
  },
  "sun_shadow": {
-  "source": "docs/graphics/shadows.md",
   "cascade_map": {
    "format": "D16 (NVN 0x32, Vk D16_UNORM)",
    "size": [
@@ -4948,7 +4942,7 @@
    "conf": "C (both scenes, all cascades; max err 2e-5 / 1e-3 / 8e-3 on ~250 translations)"
   },
   "ssao": {
-   "doc": "pass_ssao_chain (docs/graphics/frame-passes.md)",
+   "doc": "pass_ssao_chain",
    "chain": [
     {
      "program": "ssao_compute_detect var 1",
@@ -5790,7 +5784,6 @@
   }
  },
  "ambient_probe": {
-  "doc": "docs/graphics/ambient-probe.md",
   "sky_analyze_light_block": {
    "where": "exposure object +0x150 (64 B), c3 of sky_analyze; written by exposure_light_readback 0x80357a38..0x80357a64 from P = [scene+0xc98]",
    "fields": {

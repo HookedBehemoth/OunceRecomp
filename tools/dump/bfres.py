@@ -132,8 +132,7 @@ class Bfres:
     def vertex_buffer(self, o):
         b = self.b
         if b[o:o + 4] == bytes(4):
-            # all-zero FVTX: the shapes using it have flag 0x10 (packed meshlet geometry in the GPU section;
-            # decoded by tools/dump/meshlet.py, see docs/graphics/meshlets.md)
+            # all-zero FVTX: the shapes using it have flag 0x10 (packed meshlet geometry in the GPU section)
             return {'off': o, 'zeroed': True, 'attributes': [], 'buffers': [], 'vertex_count': 0, 'skin_count': 0}
         assert b[o:o + 4] == b'FVTX', hex(o)
         v = {'off': o, 'zeroed': False}
@@ -174,7 +173,7 @@ class Bfres:
         s['encoded'] = bool(s['flags'] & 0x10)
         if s['encoded']:
             # flag 0x10: index/count fields are zero, the FVTX is zeroed and the mesh record is a meshlet LOD header;
-            # geometry lives in the GPU section and is decoded by tools/dump/meshlet.py (see docs/graphics/meshlets.md).
+            # geometry lives in the GPU section.
             return s
         for i in range(nmesh):
             m = meshes + 0x38 * i

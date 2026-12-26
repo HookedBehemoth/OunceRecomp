@@ -2,15 +2,14 @@
    randomness is fed from the seed, and the creations whose time matters are logged:
 
    - The boot tick: sead_random_init_tick 0x80fd7080 seeds a sead::Random from (u32)GetSystemTick (the call at
-     0x80fd7094); every such seeding takes the seed instead (docs/graphics/fluid.md "Determinism and the capture patch").
+     0x80fd7094); every such seeding takes the seed instead.
    - The fluid's phase draws: fluid_update loads the global sead::Random's slot at 0x8048c7cc (x10 = [0x84c9df08] =
      0x84e9f788, the slot of the sead::Random*); its two xorshift128 draws (0x8048cd68, 0x8048cdbc) are the only users
      of x10 until 0x8048c9bc. Here x10 is a private slot whose sead::Random state is the seed's expansion as
      sead_random_init_tick makes it (0x80fd7098..0x80fd70d4), so no other user of the global generator shifts the
      fluid's draws. The fluid's first update and its update count (the step count n) are logged.
    - The Vfx3 seeds: vfx_eset_create 0x8126f440 draws the eset's seed (+0x3b4) from the system TinyMT at 0x8126f500, and
-     vfx_random_property_init 0x8127e430 draws a RandomType 0 module's seed at 0x8127e494 (docs/graphics/vfx-sim.md
-     "Inputs a code-only run needs"). The system TinyMT's stream depends on every creation since boot, so each is
+     vfx_random_property_init 0x8127e430 draws a RandomType 0 module's seed at 0x8127e494. The system TinyMT's stream depends on every creation since boot, so each is
      replaced, after the game's draw (which still advances the stream), by MurmurHash3_x86_32 of the name with the
      seed as its seed: "<eset>" for the eset, "<eset>/<emitter>" for a module.
      The names: an eset resource's +0x48 is its binary record, whose +0 is the name (vfx_eset_create's resource x23;
@@ -22,8 +21,7 @@
 
    Check that it applies: the line "determinism: debug.seed ..." at the first seeding.
 
-   Start states for the hot stages (docs/graphics/run-requests.md "Start states"; off by default:
-   they change game state):
+   Start states for the hot stages (off by default: they change game state):
    - debug.start_tunic (recipe A): player_equip_load_slot 0x82e16c80 reads PlayerStatus.EquipArmor for slot 8 (body
      armour) with gamedata_struct_get_string at 0x82e17390 and loads the string into x1 at 0x82e17394 (w20 the slot); an
      empty string unequips. When it is empty, x1 is the image's "Armor_Adult_Goron" (0x83cd2497) instead, so the game's

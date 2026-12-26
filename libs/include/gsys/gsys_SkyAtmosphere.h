@@ -6,7 +6,7 @@
 
 namespace gsys {
 
-// ---- The sky's uniform blocks (docs/graphics/sky.md) ------------------------------------------------------------------
+// ---- The sky's uniform blocks ------------------------------------------------------------------
 
 /// A table's size and its inverse
 struct SkyTableSize {

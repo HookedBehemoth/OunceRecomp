@@ -1,6 +1,6 @@
 // gsys' event link module (custom module 3): the set follows the bone of its actor (the one its animation names, else
 // "Spine_1", else "Root"; VfxActorBone as the blur module finds it), and an emitter that ran and has no particles left
-// stops (docs/graphics/vfx-sim.md "Event link")
+// stops
 #include "gsys/gsys_VfxEventLink.h"
 
 #include <cstring>

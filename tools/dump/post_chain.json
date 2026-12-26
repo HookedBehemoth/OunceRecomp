@@ -1,5 +1,4 @@
 {
- "doc": "docs/graphics/post-chain.md",
  "captures": {
   "sage": "work/oot/runs/blocks_sage (present 1500)",
   "kokiri": "work/oot/runs/blocks_kokiri (present 1500)",
@@ -8,7 +7,7 @@
   "gpu_order": "work/oot/runs/manifest/pstats.csv (Kokiri, GPU timestamps)"
  },
  "conventions": {
-  "block_slot": "uniform block at location L = constant buffer c(3+L); sampler at location L = texture word c2+0x20+8L (docs/graphics/pass-manifest.md)",
+  "block_slot": "uniform block at location L = constant buffer c(3+L); sampler at location L = texture word c2+0x20+8L",
   "formats": "vk = VkFormat number (122 B10G11R11_UFLOAT, 97 R16G16B16A16_SFLOAT, 37 R8G8B8A8_UNORM, 43 R8G8B8A8_SRGB, 81 R16G16_UINT, 16 R8G8_UNORM, 100 R32_SFLOAT, 126 D32_SFLOAT)",
   "samplers": {
    "lin_mip_clamp": "min LINEAR_MIPMAP_LINEAR(5) mag LINEAR(1) wrap CLAMP_TO_EDGE(7)",
@@ -252,7 +251,7 @@
      },
      "size": 13568,
      "read": "vs 296, fs 3060",
-     "source": "the camera (context) block, docs/graphics/blocks-camera.md; a second copy 0x10000 after the main 0x124c93500"
+     "source": "the camera (context) block; a second copy 0x10000 after the main 0x124c93500"
     },
     {
      "slot": "c4",
@@ -273,7 +272,7 @@
       "cSkyNormalFogParam": "0x670",
       "cSkyNormalFogColor": "0x680"
      },
-     "source": "the environment block, docs/graphics/blocks-environment.md"
+     "source": "the environment block"
     }
    ]
   },
@@ -950,7 +949,7 @@
       "sage": "53bd7b3fac71c9bcb03c91bb00000000cad8983a2eb1803f3bb3d5ba000000005fa2063b3f62f23b35858a3f00000000000000000000803f0000803f0000803f",
       "kokiri": "e39e763f909462bdc42225bc0000000011c82b3bd9af813fa94f74bb000000000167993b8f558a3c472f983f00000000000000000000803f0000803f0000803f"
      },
-     "source": "rows: white balance of the palette (docs/graphics/palette-chain.md); cBaseParam (0, p 1, k 1, 1)"
+     "source": "rows: white balance of the palette; cBaseParam (0, p 1, k 1, 1)"
     }
    ]
   },
@@ -1130,7 +1129,6 @@
   "env cube: sky_postfx_sky 92d275bc43ace7ba, 9664d94c983793cd, bake_light_resource 1db60f10018f042b, texture_cube_map refilter 1edafd4859845f24 128->1 (11 + 16 draws)"
  ],
  "volume_fog_chain": {
-  "doc": "docs/graphics/fog.md",
   "archive": "AglShader.sharcb",
   "program": "volume_fog",
   "options": [
@@ -1418,7 +1416,6 @@
   "sage_check": "texdump2_sage per-froxel volumes integrated with 889 (irpy) + composite: rock band A = (0.0096, 0.0192, 0.0315) vs fitted floor (game minus old renderer) (0.0113, 0.0213, 0.0340); T = (0.88, 0.85, 0.82)"
  },
  "ambient_probe_chain": {
-  "doc": "docs/graphics/ambient-probe.md",
   "record": "block_layouts.json exposure_record (gsys_user1, 0xc0 B): CPU zeroes +0x30..+0x8f, then the two dispatches add",
   "dispatches": [
    {

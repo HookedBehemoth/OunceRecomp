@@ -1,4 +1,4 @@
-# CDLOD tile selection (docs/graphics/terrain.md STOPGAP(terrain-lod)) against a capture's terrain tiles: work/venv/bin/python -I tools/dump/terrain_select.py <run> <tscb> [3d|2d] [max level] [--near]
+# CDLOD tile selection against a capture's terrain tiles: work/venv/bin/python -I tools/dump/terrain_select.py <run> <tscb> [3d|2d] [max level] [--near]
 # Lists the tiles only one side has, then every modelled tile with its clip-space extent (cap = captured, xtr = not drawn).
 import sys, os, struct, collections, numpy as np
 HERE = os.path.dirname(os.path.abspath(__file__))

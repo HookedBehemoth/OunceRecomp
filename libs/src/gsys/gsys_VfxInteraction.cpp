@@ -1,5 +1,5 @@
 // gsys' interaction module (custom module 1): each frame a particle pushes the water's surface and the wind's fluid
-// with its scale and alpha, and posts its position for the confetti repulsion (docs/graphics/vfx-sim.md "Interaction")
+// with its scale and alpha, and posts its position for the confetti repulsion
 #include "gsys/gsys_VfxInteraction.h"
 
 #include <cstring>

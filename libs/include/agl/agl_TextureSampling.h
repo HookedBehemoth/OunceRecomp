@@ -188,7 +188,7 @@ struct SystemTextureTable {
 static_assert(NN_OFFSETOF(SystemTextureTable, slots) == 0x180);
 static_assert(NN_OFFSETOF(SystemTextureTable, pTables) == 0x450);
 
-/// The engine's primitive textures, one fill value each (agl_primitive_texture; docs/graphics/texture-fallback.md)
+/// The engine's primitive textures, one fill value each (agl_primitive_texture)
 enum class PrimitiveTexture : s32 {
     Black1D, Black1DArray, Black2D, Black2DArray, Black3D, BlackCube, BlackCubeArray,
     White2D, WhiteCube, WhiteCubeArray,

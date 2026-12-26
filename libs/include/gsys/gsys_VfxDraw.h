@@ -20,7 +20,7 @@ namespace gsys {
 struct RenderPassConfig;
 using VfxGfxContext = agl::JobHolder;
 
-// The effect draw methods (the renderers' DrawPass values, tools/dump/ptcl.py's names; docs/graphics/vfx.md)
+// The effect draw methods (the renderers' DrawPass values, tools/dump/ptcl.py's names; libs/docs/vfx.md)
 enum VfxDrawMethod : u32 {
     VfxDrawMethod_SceneTranslucent = 1,
     VfxDrawMethod_MidFogHalf = 3,

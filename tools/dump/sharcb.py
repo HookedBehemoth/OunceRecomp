@@ -4,7 +4,7 @@ the reflection each stage record carries (uniform blocks, uniforms with offsets,
     work/venv/bin/python -I tools/dump/sharcb.py <file.sharcb> [--program NAME] [--key STAGEKEY] [--dump DIR]
 
 The archives live inside Lib/{agl,gsys,Terrain}/*_resource.*.sarc.zs and Shader/ApplicationPackage.*.sarc.zs
-(AglShader.sharcb, FoliageShader.sharcb); unpack those with tools/dump/sarc.py first (docs/graphics/sharcb.md). Layout:
+(AglShader.sharcb, FoliageShader.sharcb); unpack those with tools/dump/sarc.py first. Layout:
 
   header   +0x00 "BAHS", +0x04 u32 11, +0x08 u32 file size, +0x14 u32 data start D, +0x18 u32 code blob size,
            +0x1c u32 code blob start B; +0x150 the string pool (NUL-terminated names; reflection refers to them by

@@ -962,7 +962,7 @@ void blockdump_write(const List* l, const char* what, uint64_t prog, int stage, 
                  (unsigned long long)(l->info.kind == GPU_LIST_JOB ? l->info.pass_key : l->pass.set_rt_at), what, (unsigned long long)prog,
                  stage, type, slot, (unsigned long long)addr, (unsigned long long)size, (unsigned long long)(bytes ? own.first : it->second.first),
                  (unsigned long long)(bytes ? own.second : it->second.second), l->serial, blockdump_dn);
-    // (the baked light probes' pointer table, docs/graphics/light-probes.md: a storage buffer whose qwords hold five
+    // (the baked light probes' pointer table: a storage buffer whose qwords hold five
     // ascending addresses, the second 0x40 after the first. Each buffer they name is written once as type 'P' (slot = its
     // index in the table), up to the next one's address (the last: kProbeLast bytes))
     static std::unordered_map<uint64_t, bool> probe_tables;

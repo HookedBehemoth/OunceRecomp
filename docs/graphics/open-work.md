@@ -1,24 +1,31 @@
-# Open work: questions without a topic page
+# Open work
 
-Each topic page ends with its open questions; the open STOPGAP ids are in [stand-in-values.md](stand-in-values.md) and the
-questions that need a game run in [run-requests.md](run-requests.md). This page lists what has neither.
+Graphics questions that are still open. What the game's functions are that libs still calls is in
+[libs-cpp-plan.md](../libs-cpp-plan.md#the-calls-into-the-game-that-are-left), where libs differs on purpose in
+`games/oot/deviations.tsv`.
 
-## Model LOD
+## Memory
 
-The rule and the numbers are in [gsys: models](../../libs/docs/gsys-models.md); the screen-size path is
-`gsys::EvalSceneLodRule`. What is not found yet is listed under `lod-table` in [stand-in-values.md](stand-in-values.md),
-plus the writer of byte +0x2e9 of the graphics system.
+- **Large GPU data in system memory.** Their pools' flags put culling object a (about 93 MB), the probe block (150 MB), job
+  scratch (16.5 MB) and Vfx3's pools (88 MB) in memory that the GPU reads over PCIe. Fine on an RX 6950 XT, not measured on
+  NVIDIA. The follow-up: a small host-cached header and a device-local payload.
+- **The address heap maps more than the console allows** (Market: 4.1 GB against 2.8 GB), so its free size reads 0. Why is
+  not known.
+- **`f_800ac5d0` writes every copy of a block** (loop at 0x800ac66c), the one the GPU may be reading included. When it runs
+  is unknown. The console would have the same race.
 
-## RE question
+## Textures
 
-- How the file system finds a versioned name: `gfx_module_unifytex_load` `f_831dca20` asks for
-  `System/Gfx/UnifyTex.%s.byml` with "Product"; the romfs has `UnifyTex.Product.100.byml.zs`.
+- **A name in neither `Tex` nor `UnifyTex`** (known: `Mt_Body_Item_Navigation_DestinationPoint_Rgh`).
+  `texres_request_retry_dummy` gives `DummyTextureForEvent` (grey) only when the bind argument's byte +0x1d is set;
+  otherwise `g3d_res_bind_textures` stops at that name and every later texture of the file stays unbound. Who sets the byte
+  for model files is not read.
 
-## Capture questions (checks only)
+## Windows
 
-- **Light probes:** the interpolator's ResultBuffer (0x146630000 + 0xafc80) and inputs in sample_dekutree; whether its
-  PointsBuffer equals ProbeReference's C buffer records there.
-- **Bake records:** a dump of the whole 0x580020-byte block (the dump stops at 1 MB), for element 1 (0x16001 on) and
-  slot 0's d1; a texdump of handle 0x102007b1 in sample_kokiri_day; the `[mgr+0x80]` table against the probe C buffer.
-- **Volume fog:** SceneContext +0x18c in a scene with cascades, +0x1c8 after a camera cut; F1-F3 in [fog.md](fog.md).
-- **Water:** a capture with an actor in the water (the ripple blocks u1 / u2, zero so far); id872 over two frames.
+- The builder turns `spine` off there ([the translated frame](hr-in-process.md)).
+
+## The game's code
+
+- Which files set `DofStage::type`, and whether the game ever uses the second depth of field. No capture reaches it.
+- Placements, program selection and ELink: at the end of their pages.

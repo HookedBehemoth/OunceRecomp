@@ -3,7 +3,7 @@
     python tools/dump/ptcl.py <file.vsetb.byml.zs> [-v] [--names ids.txt] [--extract DIR]
     python tools/dump/ptcl.py --census <romfs Effect dir>
 
-Layout (docs/graphics/vfx.md has the details and what is inferred):
+Layout:
   outer BYML: Esets [names], Textures [{name, guid}], PtclBin (BYML type 0xA2: u32 size, u32 align, data)
   PtclBin = 'BFFH' binary file: +0x08 u32 size, +0x0c u32 align, +0x10 u32 first section header, +0x18 u32 section
             count, +0x1c u32 type-name offset ("Nintendo.Vfx3.ResourceModel.Core.Vfx3ResData")

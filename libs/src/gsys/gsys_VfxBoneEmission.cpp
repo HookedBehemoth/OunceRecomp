@@ -1,6 +1,5 @@
 // gsys' bone emission module (custom module 5): new particles put on bones of the set's actor's models, a model
 // for each particle in turn and a bone for each round of the models, kept there while they live when the resource asks
-// (docs/graphics/vfx-sim.md "BoneEmission")
 #include "gsys/gsys_VfxBoneEmission.h"
 #include "nn/util/util_MinMax.h"
 

@@ -1,6 +1,6 @@
 # ELink2 (romfs ELink2/elink2.Product.110.belnk.zs, magic XLNK, version 0x24): per user (an actor name, e.g.
 # EftLoc_Hyrule_Fog_DeathMountain_00), its asset call tables and the effect (eset) names their asset params give.
-# Layout read from the file (docs/graphics/vfx-sim.md "The ELink"); C for the bytes, I for the field names:
+# Layout read from the file (what it means at run time: docs/graphics/vfx-sim.md); C for the bytes, I for the field names:
 #   header: +0x48 u32 user count; +0x60 the users' CRC32 name hashes (sorted u32), then (8-aligned) u64 offsets
 #   user (at its offset): +0x08 u32 call-table count, +0x0c u32 asset count; the call tables (0x30 bytes each) start
 #     at the first entry whose key is a name-table string (+0x40 / +0x48 / +0x4c in the users seen)
@@ -64,7 +64,7 @@ class ELink:
         return bool(st) and st[0] == self.name(key)
 
     def params(self, pos):
-        """the asset param set at pos (docs/graphics/vfx-sim.md "The eset's matrix", Asset params): [(name, type, value)];
+        """the asset param set at pos: [(name, type, value)];
         value: the direct value (float for type 1), the name-table string, or 'ref<k>:<index>' for a reference"""
         defs = getattr(self, '_defs', None)
         if defs is None:

@@ -1,4 +1,4 @@
-# The fluid (2dVolume) area parameters of a VolumeRenderer emitter (docs/graphics/fluid.md, "Areas"): the values
+# The fluid (2dVolume) area parameters of a VolumeRenderer emitter: the values
 # `fluid_area_param_init` 0x80ebd5d0 reads into the area record, from the Vfx3 effect file's channels.
 # The renderer's getter (vtable +0x18, f_81252f10) joins "<prefix>/<Name>" and looks the channel up by FarmHash64;
 # the channels match "<emitter>/VolumeRenderer/<Name>" (ptcl.cityhash64). Absent names keep the constructor's
@@ -9,7 +9,7 @@ import os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import ptcl
 
-# (name, record offset, how the cUBO uses it)  -- fluid.md "Areas" and "Update"
+# (name, record offset, how the cUBO uses it)
 PARAMS = [
     ('MainLightIntensity', 0x0, 'cMainLightColor scale'), ('ViewCorrectionFactor', 0x4, 'cViewCorrectionFactor'),
     ('DensityCorrection', 0x8, 'cInvDensityCorrection = 1/(x + g_83e6138c)'), ('MaxAlpha', 0xc, 'cMaxAlpha'),

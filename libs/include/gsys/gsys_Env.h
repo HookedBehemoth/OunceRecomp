@@ -109,7 +109,7 @@ struct GameBancParamResource;
 // ---- The environment update (scene_env_procedural_update) -----------------------------------------------
 //
 // UpdateSceneEnv fills the per-view environment item of the model scene's environment (RmScene: the item's
-// procedural part is c6 gsys_environment's tail, docs/graphics/blocks-environment.md) and the scene / model scene state
+// procedural part is c6 gsys_environment's tail) and the scene / model scene state
 // around it, by phase: 0 the item (the sky copy and fog, the scalar inputs, the light slots, the stage section, the
 // water fog and the fog sets, the caustics, the player and wind words, the shadow / camera / view tail), 1 the lights
 // and the view record's light set and split distances, 2 frame and view record flags, 3 and 4 engine calls. A word
@@ -356,7 +356,7 @@ enum class EnvFluidFlag : u32 {
 };
 NN_UTIL_ENUM_FLAGS(EnvFluidFlag)
 
-/// The fluid ([scene+0xb68], docs/graphics/fluid.md).
+/// The fluid ([scene+0xb68]).
 struct EnvFluid {
     static constexpr u32 AreaCount = 4;
     static constexpr u32 ForceCount = 5;
@@ -2167,7 +2167,7 @@ struct RmB88 {
 };
 
 // A view's environment item ([scene+0x990] + view * 0x8d0): its procedural part (+0x20..+0x650) is copied into c6
-// gsys_environment's tail (item +X is env +X + 0x1f0; docs/graphics/blocks-environment.md).
+// gsys_environment's tail (item +X is env +X + 0x1f0).
 /// A light in the item: its colour times its intensity (0 when off) and its direction (up when off)
 struct EnvItemLight {
     nn::util::Float4 color{};

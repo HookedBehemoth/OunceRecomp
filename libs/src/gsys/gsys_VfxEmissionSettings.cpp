@@ -1,6 +1,6 @@
 // gsys' EmissionSettings module (custom module 0): new particles put on the ground below them or at a fixed height,
 // dropped under cover, given their actor's velocity, and killed when they fall through the ground, with an XLink event
-// there (docs/graphics/vfx-sim.md "EmissionSettings")
+// there
 #include "gsys/gsys_VfxEmissionSettings.h"
 
 #include <bit>
@@ -24,7 +24,7 @@
 namespace gsys {
 namespace {
 
-// The physics world's query layers and the layers a ray hits (docs/graphics/vfx-sim.md "The collision filter")
+// The physics world's query layers and the layers a ray hits
 constexpr u32 kLayerPlayer = 3;
 constexpr u32 kLayerCharacter = 4;
 constexpr u64 kMaskGround = 0x364;          // GroundObject, Water, GroundHighRes, GroundHighResRough, GroundStaticTree

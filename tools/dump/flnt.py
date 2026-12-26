@@ -1,4 +1,4 @@
-"""Foliage placement files (romfs Foliage/Placement/Scene/<folder>/*.flnt.zs) and their shape files (docs/graphics/foliage.md).
+"""Foliage placement files (romfs Foliage/Placement/Scene/<folder>/*.flnt.zs) and their shape files.
 
     work/venv/bin/python -I tools/dump/flnt.py <file.flnt[.zs]> [--records N]
     work/venv/bin/python -I tools/dump/flnt.py --check <romfs>        (every placement file: the grid invariants)
