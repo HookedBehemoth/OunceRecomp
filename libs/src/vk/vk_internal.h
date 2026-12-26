@@ -27,6 +27,8 @@ bool sync_wait_value(uint64_t value, uint64_t timeout_ns, bool on_compute = fals
 uint64_t sync_send(uint64_t wait_value, const VkCommandBuffer* cbs = nullptr, uint32_t n = 0);
 /// The work handed to the sender and not submitted yet, submitted now (queue_mu held): before any other use of the queue
 void sync_send_handed();
+/// The fills that are ready sent without other work (vk_fill.h)
+void sync_send_fills();
 /// The host's present, run in its queue's order (present_run)
 void sync_present(vk::NativeQueue* queue, const vk::Texture& t, const int crop[4]);
 

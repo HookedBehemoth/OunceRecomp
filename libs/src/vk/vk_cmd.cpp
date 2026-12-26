@@ -21,6 +21,11 @@ struct UploadSlot {
     Staging staging;      // (the open upload's)
     uint64_t value = 0;
 };
+/// An upload's command buffer that waits for a submission: used again by its thread once the GPU is done with it
+struct LaterSlot {
+    VkCommandBuffer cb = VK_NULL_HANDLE;
+    std::atomic<uint64_t> sent{0};   // (its timeline value; UINT64_MAX: not sent yet)
+};
 struct Thread {
     // (its slots, at fixed addresses: kSlots of them in rotation, one more made whenever none can be reset because lists of
     // more than kSlots frames ago are still alive on all the others; index 0 = graphics, 1 = async compute)
@@ -28,6 +33,7 @@ struct Thread {
     CmdSlot* cur[2] = {nullptr, nullptr};   // (the slot of the frame it recorded in last)
     VkCommandPool upload_pool = VK_NULL_HANDLE;
     UploadSlot uploads[kUploads];
+    std::vector<std::unique_ptr<LaterSlot>> later;
     int next = 0;
     UploadSlot* open = nullptr;
     int64_t aside[2] = {0, 0};   // (its part of st_aside_now)
@@ -229,6 +235,35 @@ void cmd_slot_sent(CmdSlot* s, uint64_t v) {
     for (uint64_t m = s->value.load(std::memory_order_relaxed); v > m && !s->value.compare_exchange_weak(m, v);) {}
 }
 
+namespace {
+void begin_upload(VkCommandBuffer cb, uint64_t bytes) {
+    vkResetCommandBuffer(cb, 0);
+    VkCommandBufferBeginInfo bi{VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};
+    bi.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
+    vkBeginCommandBuffer(cb, &bi);
+    st_upload_bytes.fetch_add((int64_t)bytes, std::memory_order_relaxed);
+}
+/// Ended with a barrier that makes its writes visible to all later work on the queue
+void end_upload(VkCommandBuffer cb, const Staging& staging) {
+    VkMemoryBarrier2 b{VK_STRUCTURE_TYPE_MEMORY_BARRIER_2};
+    b.srcStageMask = VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT;
+    b.srcAccessMask = VK_ACCESS_2_TRANSFER_WRITE_BIT;
+    b.dstStageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT;
+    b.dstAccessMask = VK_ACCESS_2_MEMORY_READ_BIT | VK_ACCESS_2_MEMORY_WRITE_BIT;
+    VkDependencyInfo d{VK_STRUCTURE_TYPE_DEPENDENCY_INFO};
+    d.memoryBarrierCount = 1;
+    d.pMemoryBarriers = &b;
+    vkCmdPipelineBarrier2(cb, &d);
+    vkEndCommandBuffer(cb);
+    if (staging.block) staging_written(staging);
+}
+std::atomic<uint64_t> newest_upload{0};
+void note_upload(uint64_t value) {
+    st_uploads.fetch_add(1, std::memory_order_relaxed);
+    for (uint64_t m = newest_upload.load(std::memory_order_relaxed); value > m && !newest_upload.compare_exchange_weak(m, value);) {}
+}
+}  // namespace
+
 Upload upload_begin(uint64_t bytes) {
     Thread& t = me();
     UploadSlot& u = t.uploads[t.next];
@@ -239,38 +274,43 @@ Upload upload_begin(uint64_t bytes) {
     }
     if (!u.cb) u.cb = alloc_buffer(t.upload_pool), st_upload_bufs.fetch_add(1, std::memory_order_relaxed);
     u.staging = bytes ? staging_take(bytes) : Staging{};
-    vkResetCommandBuffer(u.cb, 0);
-    VkCommandBufferBeginInfo bi{VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};
-    bi.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
-    vkBeginCommandBuffer(u.cb, &bi);
+    begin_upload(u.cb, bytes);
     t.open = &u;
-    st_upload_bytes.fetch_add((int64_t)bytes, std::memory_order_relaxed);
     return {u.cb, u.staging};
 }
 
-std::atomic<uint64_t> newest_upload{0};
 uint64_t upload_value() { return newest_upload.load(std::memory_order_acquire); }
 
 uint64_t upload_end(Upload& u) {
     UploadSlot* s = self ? self->open : nullptr;
     if (!s || s->cb != u.cb) return 0;
     self->open = nullptr;
-    VkMemoryBarrier2 b{VK_STRUCTURE_TYPE_MEMORY_BARRIER_2};
-    b.srcStageMask = VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT;
-    b.srcAccessMask = VK_ACCESS_2_TRANSFER_WRITE_BIT;
-    b.dstStageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT;
-    b.dstAccessMask = VK_ACCESS_2_MEMORY_READ_BIT | VK_ACCESS_2_MEMORY_WRITE_BIT;
-    VkDependencyInfo d{VK_STRUCTURE_TYPE_DEPENDENCY_INFO};
-    d.memoryBarrierCount = 1;
-    d.pMemoryBarriers = &b;
-    vkCmdPipelineBarrier2(u.cb, &d);
-    vkEndCommandBuffer(u.cb);
-    if (s->staging.block) staging_written(s->staging);
+    end_upload(u.cb, s->staging);
     s->value = sync_send(0, &u.cb, 1);
     if (s->staging.block) staging_sent(s->staging, s->value);
-    st_uploads.fetch_add(1, std::memory_order_relaxed);
-    for (uint64_t m = newest_upload.load(std::memory_order_relaxed); s->value > m && !newest_upload.compare_exchange_weak(m, s->value);) {}
+    note_upload(s->value);
     return s->value;
+}
+
+Upload upload_begin_later(uint64_t bytes) {
+    Thread& t = me();
+    const uint64_t done = sync_completed();
+    LaterSlot* slot = nullptr;
+    for (const auto& s : t.later)
+        if (s->sent.load(std::memory_order_acquire) <= done) slot = s.get();
+    if (!slot) {
+        slot = t.later.emplace_back(std::make_unique<LaterSlot>()).get();
+        slot->cb = alloc_buffer(t.upload_pool), st_upload_bufs.fetch_add(1, std::memory_order_relaxed);
+    }
+    slot->sent.store(UINT64_MAX, std::memory_order_relaxed);
+    begin_upload(slot->cb, bytes);
+    return {slot->cb, staging_take(bytes), &slot->sent};
+}
+void upload_end_later(Upload& u) { end_upload(u.cb, u.staging); }
+void upload_sent(const Upload& u, uint64_t value) {
+    staging_sent(u.staging, value);
+    note_upload(value);
+    u.sent->store(value, std::memory_order_release);
 }
 
 }  // namespace vk

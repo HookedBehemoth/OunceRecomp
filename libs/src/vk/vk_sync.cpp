@@ -32,6 +32,7 @@
 #include "vk_compute.h"
 #include "vk_draw.h"
 #include "vk_fault.h"
+#include "vk_fill.h"
 #include "vk_dump.h"
 #include "vk_internal.h"
 #include "vk_Queue.h"
@@ -161,6 +162,7 @@ std::mutex& fifo_mu = *new std::mutex;    // (handed; held only to push or take)
 std::condition_variable& fifo_cv = *new std::condition_variable;
 struct Handed {
     bool on_compute = false;
+    uint64_t fills = 0;   // (it needs the first so many: vk_fill.h)
     std::vector<Chunk> chunks;
     std::vector<VkCommandBuffer> cbs;
 };
@@ -181,6 +183,11 @@ const BarrierBuffers& barrier_buffers();
 /// One handed-over batch as one vkQueueSubmit2 (graphics: queue_mu held; compute: compute_queue_mu taken here)
 void submit_handed(Handed& h) {
     if (!h.on_compute && !h.chunks.empty()) {
+        std::vector<VkCommandBuffer> filled;
+        fills_take(h.fills, h.chunks[0].value, filled);
+        h.cbs.insert(h.cbs.begin() + (long)h.chunks[0].first, filled.begin(), filled.end());
+        h.chunks[0].n += filled.size();
+        for (size_t i = 1; i < h.chunks.size(); i++) h.chunks[i].first += filled.size();
         const VkCommandBuffer sync_cb = memory_prepare_submit(h.chunks.back().value);
         if (sync_cb) {
             h.cbs.insert(h.cbs.begin() + (long)h.chunks[0].first, sync_cb);
@@ -254,10 +261,10 @@ void send_handed() {
     }
 }
 /// The work of values just given handed over (order_mu held: pushed in value order)
-void hand_over(bool on_compute, std::vector<Chunk>&& chunks, std::vector<VkCommandBuffer>&& cbs) {
+void hand_over(bool on_compute, std::vector<Chunk>&& chunks, std::vector<VkCommandBuffer>&& cbs, uint64_t fills = fills_begun()) {
     {
         std::lock_guard fl(fifo_mu);
-        handed.push_back({on_compute, std::move(chunks), std::move(cbs)});
+        handed.push_back({on_compute, fills, std::move(chunks), std::move(cbs)});
     }
     fifo_cv.notify_one();
 }
@@ -481,14 +488,15 @@ void batch_flush() {
         batch.cbs.insert(batch.cbs.begin() + (long)(batch.chunks[k - 1].first + batch.chunks[k - 1].n), slot.end);
         batch.chunks[k - 1].n++;
     }
-    if (k && batch.on_compute && memory_uploads_due()) {
-        // Pending CPU uploads run on the graphics queue; queue an upload-only graphics batch first (in strict sent order)
+    if (k && batch.on_compute && (memory_uploads_due() || fills_due())) {
+        // Pending CPU uploads and fills run on the graphics queue; queue an upload-only graphics batch first (in strict sent order)
         // and make the async-compute batch wait on it via timeline semaphore.
         const uint64_t uv = sent.load(std::memory_order_relaxed) + 1;
         sent.store(uv, std::memory_order_release);
         hand_over(false, {Chunk{0, 0, uv, 0, 0}}, {});
         batch.chunks[0].wait_gfx = std::max(batch.chunks[0].wait_gfx, uv);
     }
+    if (k && batch.on_compute) batch.chunks[0].wait_gfx = std::max(batch.chunks[0].wait_gfx, upload_value());   // (fills taken since)
     if (k) hand_over(batch.on_compute, std::move(batch.chunks), std::move(batch.cbs));
     batch.chunks.clear(), batch.cbs.clear(), batch.ends_in_barrier = false;
     batch.lk.unlock();
@@ -777,6 +785,12 @@ uint64_t sync_send(uint64_t wait_value, const VkCommandBuffer* cbs, uint32_t n) 
     sent.store(v, std::memory_order_release);
     hand_over(false, {Chunk{wait_value, 0, v, 0, n}}, std::vector<VkCommandBuffer>(cbs, cbs + n));
     return v;
+}
+void sync_send_fills() {
+    std::lock_guard ok(order_mu);
+    const uint64_t v = sent.load(std::memory_order_relaxed) + 1;
+    sent.store(v, std::memory_order_release);
+    hand_over(false, {Chunk{0, 0, v, 0, 0}}, {}, 0);
 }
 
 }  // namespace vk

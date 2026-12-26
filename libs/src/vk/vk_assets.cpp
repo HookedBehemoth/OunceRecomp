@@ -504,7 +504,7 @@ bool read_range(const Rec& r, uint64_t a, uint64_t b, uint8_t* dst, int64_t& zby
 
 }  // namespace
 
-void assets_fill(Image& im, uint32_t rec) {
+void assets_fill(Image& im, uint32_t rec, std::vector<Upload>& out) {
     const int64_t t0 = host::NowNs();
     Rec r;
     rec_at(rec - 1, r);
@@ -529,7 +529,7 @@ void assets_fill(Image& im, uint32_t rec) {
             ok = false;
             break;
         }
-        Upload u = upload_begin(b - a);
+        Upload& u = out.emplace_back(upload_begin_later(b - a));
         for (int64_t m = st_staging_max.load(); (int64_t)(b - a) > m && !st_staging_max.compare_exchange_weak(m, (int64_t)(b - a));) {}
         const int64_t z0 = host::NowNs();
         ok = read_range(r, a, b, u.staging.map, zbytes);
@@ -566,7 +566,7 @@ void assets_fill(Image& im, uint32_t rec) {
                 }
             }
         }
-        upload_end(u);
+        upload_end_later(u);
         uploads++;
         m0 = m1;
     }

@@ -56,11 +56,16 @@ void cmd_slot_sent(CmdSlot* s, uint64_t v);
 struct Upload {
     VkCommandBuffer cb = VK_NULL_HANDLE;
     Staging staging;   // (none for 0 bytes)
+    std::atomic<uint64_t>* sent = nullptr;   // (upload_begin_later's: the value it is sent with)
 };
 /// This thread's next upload: a begun command buffer and room for bytes (0: none)
 Upload upload_begin(uint64_t bytes);
 /// Ends it with a barrier that makes its writes visible to all later work on the queue, and sends it: its timeline value
 uint64_t upload_end(Upload& u);
+/// An upload that a later submission takes along (vk_fill.h): begun, ended with the same barrier, and sent with the value
+Upload upload_begin_later(uint64_t bytes);
+void upload_end_later(Upload& u);
+void upload_sent(const Upload& u, uint64_t value);
 /// The newest upload's timeline value (any thread's): a submission after it waits for it 
 uint64_t upload_value();
 

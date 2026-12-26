@@ -59,9 +59,9 @@ struct Image {
     bool block_views = false;   // (a compressed image the GPU writes: uncompressed views of its blocks are attachments)
     std::atomic<uint8_t> written{0};   // (W_* bits: what has written it)
     // an image of a prepared texture (vk_assets): made in the store's format, shared by every texture of the
-    // same content, filled once by the thread that made it (fill: 0 not an asset, 1 being filled, 2 filled)
+    // same content, filled once (vk_fill.h)
     uint32_t asset = 0;                // (its texture record + 1)
-    std::atomic<uint8_t> fill{0};
+    bool filled = false;               // (its fill is begun; images_mu held)
     VkImageViewType asset_view = VK_IMAGE_VIEW_TYPE_2D;
     uint8_t chan_map[4] = {VK_COMPONENT_SWIZZLE_R, VK_COMPONENT_SWIZZLE_G, VK_COMPONENT_SWIZZLE_B, VK_COMPONENT_SWIZZLE_A};
     bool no_data = false;   // (TextureContent::isOwn: what writes it is counted)

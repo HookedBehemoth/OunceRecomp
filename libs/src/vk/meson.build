@@ -39,6 +39,7 @@ vk_sources = files(
   'vk_Options.cpp',
   'vk_marks.cpp',
   'vk_fault.cpp',
+  'vk_fill.cpp',
   'vk_pass.cpp',
   'vk_memory.cpp',
   'vk_needs.cpp',
