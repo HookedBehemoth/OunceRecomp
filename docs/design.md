@@ -14,7 +14,7 @@ image: modules loaded at 0x80000000 and relocated, imports bound, replaced SDK f
 lifter: AArch64 -> typed SSA IR -> LLVM IR, one module per partition                          (ounce/lift)
       |  ounce build: LLVM and clang in one process, then lld
       v
-<exe>     the lifted game + runtime/ and its patches (games/<game>/patches)
+<exe>     the lifted game + its patches (games/<game>/patches)
           + the engine's code rebuilt as typed C++ (libs/, connected by hrhost/) with the renderer (libs/src/vk/)
 ```
 

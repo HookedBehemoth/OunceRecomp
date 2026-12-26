@@ -7,18 +7,11 @@ ported. The renderer it builds on is described in [architecture.md](direct/archi
 
 ## Where we are
 
-No function of OoT's own code calls NVN any more (`ounce nvn oot`: 0 in the coverage runs). A command that libs records is two calls:
+No function of OoT's own code calls NVN any more (`ounce nvn oot`: 0 in the coverage runs). libs records a command with one
+call of the renderer's (`vk::DrawArrays` in `libs/src/vk/vk_cmd_api.cpp`). Its pools, buffers, textures, programs and syncs
+are the renderer's classes, and the device's questions are a table (`vk_Device.cpp`).
 
-| Step | Where |
-|---|---|
-| 1. `CommandBuffer::Draw` asks for the open list (`nvn_cmd_record`, which counts the console's command bytes) | `libs/src/gfx/gfx_CommandBuffer.cpp`, `runtime/nvn_native.c` |
-| 2. `vk::DrawArrays` records the Vulkan commands | `libs/src/vk/vk_cmd_api.cpp`, `vk_draw.cpp` |
-
-Everything else that libs asks of the GPU still goes through the NVN layer: `nvn::X` in `gfx_NvnBackend.cpp`, a stub that
-packs the arguments into an emulated ARM register block (`games/oot/patches/frame_spine.c`), and `runtime/nvn_native.c`,
-which unpacks them.
-
-What makes the layer more than a pass-through is its objects. Pools, buffers, textures, programs and syncs live in the
+What is left of NVN is the room of its objects. Pools, buffers, textures, programs and syncs live in the
 game's memory in NVN's sizes, and the renderer reads some of those structs (`vk::Texture` above all) directly.
 
 ## Decided
@@ -46,8 +39,6 @@ a recorder of those functions (`libs/tests/gpu_recorder.h`). Of what the layer d
 
 - **The checks of the arguments** and the copies of texture objects that a list keeps are the renderer's
   (`libs/src/vk/vk_cmd_api.cpp`).
-- **Asked per bind or write, still through the stub:** `GetTextureHandle`, `GetImageHandle`, `BufferGetAddress` and the
-  flushes of mapped ranges.
 
 ### 2. Lists, submission, sync, present
 
@@ -74,8 +65,7 @@ the guard on uploaded pools included. GPU addresses stay NVN-style until nothing
 
 The largest one. Texture loading is libs', the files used in place and the terrain
 tiles included, and nothing asks any more which texture lives at an address. No game function calls a texture proc
-(`ounce nvn oot`), so what remains is between libs and the renderer. `runtime/nvn_native.c` holds
-the device's procs alone.
+(`ounce nvn oot`), so what remains is between libs and the renderer.
 
 | # | Step | Procs that go | Who asks for them | Waits on |
 |---|---|---|---|---|
@@ -83,7 +73,7 @@ the device's procs alone.
 | 2 | (done) A view is a value, `vk::TextureView`, in NVN's 16 bytes (the game keeps it on its stack and in `nn::gfx::TextureView`) | the 11 `nvnTextureView*`, the view offsets, `ReadTexels`, `WriteTexels` and their empty flushes | `nn::gfx::TextureView`, `agl_TextureTexels`, `agl_WindowBlit`, `gsys_Smaa*`, `vfx_System`; the renderer reads it | nothing |
 | 3 | (done) A texture's description is libs' (`nn::gfx::TextureDesc`), its storage size, alignment and classes are functions of it | the 36 `nvnTextureBuilder*` | `gfx_Texture`, `agl_RenderManagerInit`, `agl_RenderTarget`, `agl_TextureRegistry`, `agl_WindowBlit`, `gsys_SmaaSetup`, `ui2d_GlyphTexture` | nothing; `agl_TextureData.cpp` calls stay as they are |
 | 4 | (done) The object is `vk::Texture` in NVN's 0x80 bytes: made, ended, moved and asked directly; a move keeps the serial, and the maker's name is an argument | `nvnTextureInitialize`, `Finalize`, the getters | `nn::gfx::Texture`, `agl_TextureRegistry`, `agl_TextureData` (rebind, move) | 3; the texture data manager's commits (wt/textures), which touch `agl_TextureData` |
-| 5 | (done) The renderer takes `vk::Texture` and `vk::TextureView`; its shape and storage layout are `vk::TextureShape` and `vk::TextureLayout`, in place of `nvn_tex` and `nvn_texdesc`. (To come with it: `nvn_native.c` and `texwatch.c` in C++) | none | `libs/src/vk`, `ounce_NvnTexels`, `ounce_TransientPool`, `texwatch.c` | 2, 4 |
+| 5 | (done) The renderer takes `vk::Texture` and `vk::TextureView`; its shape and storage layout are `vk::TextureShape` and `vk::TextureLayout`, in place of `nvn_tex` and `nvn_texdesc`. | none | `libs/src/vk`, `ounce_NvnTexels`, `ounce_TransientPool` | 2, 4 |
 | 6 | (done) A texture holds a counted reference to its image, beside the image's key (storage address and shape); `debug.image_refs` compares both | none | `vk_image`, `vk_pool`, `vk_pass`, the lists' kept textures | 5 |
 | 7 | The key goes. Each case of "the same storage and shape has the same content" gets an owner: transient targets made again each frame, terrain normal maps, tiles made again over storage nobody writes | none | `vk_image`, `ounce_TransientPool`, `tera_TileUpload` | 6 |
 | 8 | A render target's slot owns its images; SMAA's edge data, a texture read as a buffer, gets a buffer | none | `agl::DynamicTextureAllocator`, `gsys_Smaa` | 7 |
@@ -146,8 +136,7 @@ of 2 and 3 itself where a function under the twin needs them.
 `gpu_cmd_api.h`, `vk_list_api.h`, `nvn_api.h` and `rx_nvn.h` end here: no `extern "C"`, no `void *` for an object, no
 NVN type between libs and the renderer.
 
-The proc list, the object storage types, the table of 735 procs (`gfx_GameProcs.cpp`) and `runtime/nvn_native.c` leave
-OoT's build.
+The object storage types and the table of 735 procs (`gfx_GameProcs.cpp`) leave OoT's build.
 
 ## Why commands before memory
 

@@ -39,7 +39,7 @@ The [development guide](docs/development.md) has the build and run loop and the 
 
 1. `ounce` (`ounce/`) translates the game's AArch64 code to LLVM IR and compiles it to native code
    ([the lifter](docs/lifter.md)).
-2. `runtime/` and the game's patches (`games/oot/patches`) connect the translated code to the PC.
+2. The game's patches (`games/oot/patches`) connect the translated code to the PC.
 3. `libs/` is the game's engine and the console's SDK rebuilt as typed C++, in place of the translated code; its renderer
    (`libs/src/vk`) draws with Vulkan.
 4. A fork of Eden's shader recompiler (`third_party/eden`) translates the Switch 2 shaders to SPIR-V.

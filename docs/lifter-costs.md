@@ -9,7 +9,7 @@ difference was explained still hung it at the boot.
 |---|---|---|
 | Stores before calls to code that reads the context | Unknown callees, indirect calls, the exclusive monitor, setjmp stubs and replaced functions read registers from the context | Needed at those sites; elsewhere unproven |
 | A register the callee preserves does not make the caller's store before the call dead | The callee writes it back as it found it in the context: with the store gone, a later reader gets the stale value | Keep: without it the game hung in the SDK's static initializers |
-| Frame pointer chains and guest frames | Some `NV` procs walk the caller's `x29` chain to name the caller (`reads(x29, ...)` in `runtime/nvn_native.c`); guest calls from host code run below the SP they are given | Needed in those functions; elsewhere unproven. Experiment: delete the pairs of full-summary functions |
+| Frame pointer chains and guest frames | Some host functions walk the caller's `x29` chain to name the caller in a log line (`guest::CallFrames`); guest calls from host code run below the SP they are given | Needed in those functions; elsewhere unproven. Experiment: delete the pairs of full-summary functions |
 | The cycle barrier | The SDK has count-bounded spin-waits on a plain byte load; a hoisted load would wait out the count instead of seeing the flag | Keep |
 | STLR as `xchg` | An STLR followed by an LDAR of another address keeps ARM's order only so | Unproven. Experiment: a release store behind a lift-time switch, then the smoke test and a benchmark |
 | Unprovable jump tables switch on the offset | An index switch needs the table's facts | Keep until discovery proves more tables |
