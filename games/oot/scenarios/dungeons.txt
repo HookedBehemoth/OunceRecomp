@@ -2,7 +2,8 @@
 # "warp"). What a map brought goes when he leaves it: the effects' files with a radial blur ended the game on the way out
 # of the Fire Temple and of Dodongo's Cavern
 # He stays long enough in each for a picture (one each 120 presents). On the trail and in the lake warp leaves the camera
-# right over him, so near that he is not seen: he goes a few steps first
+# right over him, so near that he is not seen: he goes a few steps first. From the Deku Tree he comes out before the Lost
+# Woods: before the tree the light shafts move otherwise in each run (up to 22 of 144 cells between two runs)
 wait_until in_play 60
 warp FireTemple FireTemple
 wait_until in_play 60
@@ -26,7 +27,7 @@ warp InsideTheDekuTree Entrance Dm_SY_BancChangeArrive_InsideTheDekuTree_01
 wait_until in_play 60
 where
 wait 150
-warp KokiriForest_Child FrontDekuTree Dm_SY_BancChangeArrive_KokiriForest_01
+warp KokiriForest_Child KokiriForest_FrontOfLostWood Dm_SY_BancChangeArrive_Kokiri
 wait_until in_play 60
 where
 wait 150
