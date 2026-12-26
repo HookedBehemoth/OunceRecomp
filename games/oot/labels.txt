@@ -53,6 +53,7 @@
 8003bf90 vfx_gsys_renderer_pass_switch
 8003c3e0 vfx_emitter_translation  # linear in the scalar, fused per lane
 8003d240 vfx_emitter_rotation  # as vfx_emitter_translation, for the angles
+80041530 vfx_eset_shown_bit_set  # (set, bit, on) drawn only while every bit is set
 8004aae0 thread_baseproc_executor_calc
 8004ab40 actor_baseproc_executor  # actors, physics, animation
 8004fa40 actor_baseproc_job_ready  # queues a node whose predecessors are done

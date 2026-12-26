@@ -359,7 +359,7 @@ void System::BuildDrawList(s32 group, u64 methodMask, u64 groupMask, const DrawC
         if (!pEset || !pEset->IsAlive() || pEset->IsFinished()) continue;
         if ((pEset->GetGroupMask() & groupMask) == 0) continue;
         if ((pEset->GetMethodMask() & methodMask) == 0) continue;
-        if (pEset->GetHandle() != -1) continue;
+        if (!pEset->IsShown()) continue;
 
         DrawEntry& entry = pList->Add({});
         entry.pEmitterSet = pEset;

@@ -1405,7 +1405,6 @@ public:
     u8 GetFadingValue() const { return m_IsFading; }
     u64 GetGroupMask() const { return m_GroupMask; }
     u64 GetMethodMask() const { return m_MethodMask; }
-    s64 GetHandle() const { return m_Handle; }
     f32 GetSortBias() const { return m_SortBias; }
     f32 GetSortOffset() const { return m_pSortOffset ? *m_pSortOffset : 0.0f; }
     const f32* GetSortAxis() const { return m_SortAxis; }
@@ -1438,11 +1437,13 @@ public:
     u64 GetValue360() const { return m_Value360; }
     void SetValue368(u64 value) { m_Value368 = value; }   // f_80041520
     f32 GetTime() const { return m_Time; }
-    /// f_80041530: a bit of the method mask
-    void SetMethodBit(s32 bit, bool isOn) {
+    /// The set is drawn while nobody hides it: a bit for each who may (vfx_eset_shown_bit_set)
+    void SetShownBit(s32 bit, bool isShown) {
         const u64 mask = u64{1} << (bit & 63);
-        m_MethodMask = isOn ? (m_MethodMask | mask) : (m_MethodMask & ~mask);
+        m_ShownMask = isShown ? (m_ShownMask | mask) : (m_ShownMask & ~mask);
     }
+    bool IsShown() const { return m_ShownMask == ~u64{0}; }
+    bool IsShownBit(s32 bit) const { return (m_ShownMask >> bit & 1) != 0; }
     f32 GetEmissionRateScale() const { return m_EmissionRateScale; }
     f32 GetEmissionIntervalScale() const { return m_EmissionIntervalScale; }
     f32 GetLifeScale() const { return m_LifeScale; }
@@ -1530,7 +1531,7 @@ private:
     u8 m_Reserved02c[4] = {};
     u64 m_GroupMask = 0;
     u64 m_MethodMask = 0;
-    s64 m_Handle = -1;
+    u64 m_ShownMask = ~0ull;            // +0x40: SetShownBit's
     u64* m_pCalcedSetBits = nullptr;    // +0x48: one bit per set: calculated, not drawn since (?)
     const f32* m_pSortOffset = nullptr;
     s32 m_Number = 0;                   // +0x58: how many sets were made before

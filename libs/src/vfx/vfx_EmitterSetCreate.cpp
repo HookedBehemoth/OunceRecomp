@@ -255,7 +255,7 @@ void EmitterSet::ResetValues() {
     m_Value368 = 0;
     m_GroupMask = ~0ull;
     m_MethodMask = 0;
-    m_Handle = -1;
+    m_ShownMask = ~u64{0};
     m_MatrixAxisX = AxisX;
     m_MatrixAxisY = AxisY;
     m_MatrixAxisZ = AxisZ;

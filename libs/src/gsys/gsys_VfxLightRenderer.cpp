@@ -732,7 +732,7 @@ void LightRenderer::OnParticleCalc(f32, nn::vfx::ParticleAccessor& particle, nn:
     auto* pLight = reinterpret_cast<VfxLight*>(info.userData);
     if (pLight == nullptr) return;
     const u8 lightFlags = pLight->flags132;
-    if ((set.GetHandle() & 1) == 0) {
+    if (!set.IsShownBit(0)) {
         pLight->intensity130 = 0;
         pLight->flags132 = lightFlags & ~Flag132_Shown;
         return;

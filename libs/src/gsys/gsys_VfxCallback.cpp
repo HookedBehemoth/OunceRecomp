@@ -710,7 +710,7 @@ nn::vfx::EmitterState VfxSystemCallback::OnEmitterSetState(f32, nn::vfx::Emitter
             }
         }
         result |= nn::util::ToUnderlying(flags) >> 11 & 4;   // Culled
-        pSet->SetMethodBit(0, (result & 4) == 0);
+        pSet->SetShownBit(0, (result & 4) == 0);
     }
 
     // The motion: from the base position along the velocity, the time since the start to the exponent
