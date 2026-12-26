@@ -73,54 +73,16 @@ struct HeightRangeRecord {
 };
 static_assert(NN_OFFSETOF(HeightRangeRecord, height_min) == 0x20);
 
-// The range job's arguments: when the memory was not freed, the owner is given back.
-class RangeJobOwner;
-
-// Takes back the owners it handed out.
-class RangeJobOwnerPool {
-public:
-    virtual void Virtual0();
-    virtual void Virtual1();
-    virtual void Virtual2();
-    virtual void Virtual3();
-    virtual void Virtual4();
-    virtual void Virtual5();
-    virtual void Virtual6();
-    virtual void Free(RangeJobOwner* owner) = 0;
-};
-
-class RangeJobOwner {
-public:
-    virtual ~RangeJobOwner();
-
-    u64 offset;               // +0x08
-    u64 unk_10;
-    RangeJobOwnerPool* pool;  // +0x18: null: the owner is deleted
-};
-static_assert(NN_OFFSETOF(RangeJobOwner, offset) == 0x08);
-static_assert(NN_OFFSETOF(RangeJobOwner, pool) == 0x18);
-
-struct RangeJobArgs {
-    u64 base;              // +0x00
-    u32 unk_08;            // +0x08
-    u32 unk_0c;            // +0x0c
-    u64 pending;           // +0x10: 0: no job
-    RangeJobOwner* owner;  // +0x18
-};
-static_assert(sizeof(RangeJobArgs) == 0x20);
-
-struct HeightBounds {
-    // Gives the job's owner back (to its pool, or deletes it) and clears the job
-    static void ReleaseRangeJob(RangeJobArgs& job);
-};
-
-void HeightBoundsLayout(HeightBoundsInfo* info, BoundsLayout* layout, const Descriptor* desc);
+GUEST_REPLACE() void HeightBoundsLayout(HeightBoundsInfo* info, BoundsLayout* layout, const Descriptor* desc);
 u32 CpuImageHeader(CpuImage* image, const ResourceData* data, const Descriptor* desc);
-void HeightBoundsHeader(const HeightBoundsInfo* info, CpuImage* image, const ResourceData* data, const Descriptor* desc);
-u32 HeightBoundsBuild(const HeightBoundsInfo* info, u8* out, u32 size, const u8* texels, u32 cpuSize,
-                      const Descriptor* desc);
-u32 HeightRangeFromRecord(Resource* res, const HeightRangeRecord* record);
-void HeightRangeMerge(const HeightBoundsInfo* info, Node* node, const Descriptor* desc, const RangeJobArgs* job);
+GUEST_REPLACE() void HeightBoundsHeader(const HeightBoundsInfo* info, CpuImage* image, const ResourceData* data,
+                                       const Descriptor* desc);
+GUEST_REPLACE() u32 HeightBoundsBuild(const HeightBoundsInfo* info, u8* out, u32 size, const u8* texels, u32 cpuSize,
+                                      const Descriptor* desc);
+GUEST_REPLACE() u32 HeightRangeFromRecord(const HeightBoundsInfo* info, Resource* res, const HeightRangeRecord* record);
+/// The resource's height range from its bounds and its children's; the memory it was read into, when there is one, goes
+GUEST_REPLACE() void HeightRangeMerge(const HeightBoundsInfo* info, Node* node, const Descriptor* desc,
+                                      const agl::GPUMemAddress* pMemory);
 
 // ---- View Mask ----
 
@@ -489,8 +451,6 @@ static_assert(sizeof(DrawViewEntry) == 0xf8);
 
 // ---- Precull ----
 
-struct PrecullArgs;
-
 struct DrawArgs;
 
 struct DrawerTexture {
@@ -509,20 +469,10 @@ struct Drawable {
     DrawerTexture textures[3];  // +0xa8: bound until a patch's own (the texture slots 6, 7 and 8)
 
     GUEST_REPLACE() void DrawShape(u32 viewIndex, const DrawArgs& args);
+    /// The ground's mask for a camera, made before the draws that need it; no camera: the masks made are let go
+    void Precull(u32 drawerView, u32 teraView, u32 cameraIndex, const u32* pStamp, const MaskCamera* pCamera);
 };
 static_assert(NN_OFFSETOF(Drawable, textures) == 0xa8);
 static_assert(NN_OFFSETOF(Drawable, cache) == 0x90);
-
-struct PrecullArgs {
-    u32 drawer_view;
-    u32 tera_view;
-    u32 camera_index;
-    const u32* stamp;
-    const MaskCamera* camera;
-    const CascadeSystem* cascades;
-};
-
-void DrawablePrecull(Drawable* d, const PrecullArgs& a);   // (the drawable's virtual +0x38, the one its class has)
-void ScenePrecull(Scene* scene, const PrecullArgs& a);
 
 }  // namespace tera

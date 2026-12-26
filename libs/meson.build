@@ -538,7 +538,6 @@ nn_sources = files(
     'src/tera/tera_StreamInit.cpp',
   'src/tera/tera_ViewRanges.cpp',
     'src/tera/tera_Height.cpp',
-    'src/tera/tera_HeightJob.cpp',
     'src/tera/tera_GridMesh.cpp',
     'src/tera/tera_MaskCache.cpp',
     'src/tera/tera_NormalMap.cpp',

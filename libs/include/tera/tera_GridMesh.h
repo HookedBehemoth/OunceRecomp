@@ -66,7 +66,7 @@ void GridWriteVertices(u8* dst, u32 offU, u32 offV, u32 stride, u32 divU, u32 di
                        u32 chunk);
 void StripIndices(u16* dst, u32 a, u32 b, u32 c, u32 d, u32 flag, u32 base, u32 chunk, u8 lead);
 void GridIndices(const GridMesh* m, u16* dst, u32 x0, u32 x1, u32 y0, u32 y1, u32 base);
-void GridMeshFill(GridMesh* m, u8* vertices, u16* indices);
+GUEST_REPLACE() void GridMeshFill(GridMesh* m, u8* vertices, u16* indices);
 
 // ---- Mask Cache ----
 

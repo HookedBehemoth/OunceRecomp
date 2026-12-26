@@ -275,7 +275,7 @@
 8019bf90 gamedata_struct_get_enum  # gives the value's name hash
 8019c540 camera_component_layer_update  # requests its camera slot by layer name
 8019d000 elink_set_float_prop_by_hash  # (value, component, MurmurHash3 of the name)
-8019d4f0 tera_scene_hidden_views_reset  # for the views not drawn, then a stream refresh
+8019d4f0 tera::Scene::ResetHiddenViews
 8019d5e0 tera_scene_stream_refresh  # the scene's pending requests, when tera_scene_request_levels asks for it
 8019d870 tera_dirty_set_visit  # (set, visitor, level, word) a refused bit stays
 8019d9e0 tera_stream_refresh_visit  # posts a dirty resource's load or lets go of it
@@ -563,7 +563,7 @@
 802f9e20 tera::ResourceData::Construct
 802fa070 tera::ResourceData::Setup
 802fa780 tera_cpu_image_header  # (header, , data, desc) level 0; returns the size
-802fa900 tera_height_bounds_header  # HeightMapResource's vfunc +0x30: also the pyramid levels
+802fa900 tera::HeightBoundsHeader
 802fd650 vfx_render_state_bind
 802fd6a0 vfx_renderer_program_bind
 8034b0c0 tera_node_heap_sort  # pointer list, by a comparator
@@ -1308,7 +1308,7 @@
 80900580 tera_strip_indices  # u16 triangle strips
 809014a0 tera_grid_write_vertices  # through a functor, in chunks
 80902060 tera_grid_index_count
-80902210 tera_grid_mesh_fill  # vertices and indices; virtual
+80902210 tera::GridMeshFill
 809022f0 tera_grid_cells_x
 80902300 tera_grid_cells_y
 809023c0 tera_grid_vertices
@@ -1501,9 +1501,9 @@
 80a33960 tera_node_ids_at_level  # depth-first from a counter
 80a33a00 tera_node_levels  # level and path of each node, and the maximum
 80a33ad0 tera::Scene::ViewRefresh
-80a34330 tera_scene_unload  # lets go of the nodes and their textures
+80a34330 tera::Scene::Unload
 80a34640 tera_scene_request_levels  # (scene, levels, request) requests or drops the top levels
-80a34ab0 tera_scene_set_folder  # (scene, &path, strip)
+80a34ab0 tera::Scene::SetFolder
 80a34dd0 tera_tscb_format_map  # a tscb format to the descriptor's
 80a34fa0 tera_scene_load_tscb  # byte-swaps; world scale, root size, areas
 80a36390 tera_descriptor_get_or_add  # (list, &kind) null when full
@@ -3304,11 +3304,11 @@
 83a6d8f0 agl::WriteTexels
 83a6fec0 tera_height_bounds_rebuild  # through the resource type; 0 without one
 83a70b20 tera_descriptor_copy  # clones the resource type too
-83a71270 tera_height_bounds_layout  # HeightMapResource, vtable +0x48
-83a71300 tera_height_bounds_build  # the {max, min} u16 pyramid; HeightMapResource, vtable +0x50
-83a72a40 tera_height_range_merge  # from its own pyramid top and its children; ? caller not found
-83a72dc0 tera_height_range_from_record  # HeightMapResource, vtable +0xa0
-83a741c0 tera_scene_precull
+83a71270 tera::HeightBoundsLayout
+83a71300 tera::HeightBoundsBuild
+83a72a40 tera::HeightRangeMerge
+83a72dc0 tera::HeightRangeFromRecord
+83a741c0 tera::Scene::Precull
 83a79610 tera_scene_mark_second_folder
 83a7a220 tera_deformable_flip  # swaps the current and the other record
 83ab6450 tera_height_sample_bounded  # (args, u, v) the eye's height clamped by one texel's bounds

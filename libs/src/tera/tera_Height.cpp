@@ -1,5 +1,8 @@
+#include "agl/agl_GameLayer.h"
+#include "agl/agl_GPUMemBlock.h"
 #include "nn/util/util_Math.h"
 #include "nn/util/util_MinMax.h"
+#include "tera/tera_GroundDraw.h"
 #include "tera/tera_Height.h"
 #include "tera/tera_System.h"
 
@@ -465,13 +468,14 @@ u32 HeightBoundsBuild(const HeightBoundsInfo* info, u8* out, u32 size, const u8*
     return 1;
 }
 
-u32 HeightRangeFromRecord(Resource* res, const HeightRangeRecord* record) {
+u32 HeightRangeFromRecord(const HeightBoundsInfo*, Resource* res, const HeightRangeRecord* record) {
     res->height_lo = HeightToQ14Floor(record->height_min);
     res->height_hi = HeightToQ14Ceil(record->height_max);
     return 1;
 }
 
-void HeightRangeMerge(const HeightBoundsInfo* info, Node* node, const Descriptor* desc, const RangeJobArgs* job) {
+void HeightRangeMerge(const HeightBoundsInfo* info, Node* node, const Descriptor* desc,
+                      const agl::GPUMemAddress* pMemory) {
     const u32 slot = desc->slot;
     const u32 bit = 1u << (slot & 31u);
     Resource* own = node->resources[ResourceIndex(node->resource_mask, slot)];
@@ -489,14 +493,10 @@ void HeightRangeMerge(const HeightBoundsInfo* info, Node* node, const Descriptor
     }
     own->height_lo = HeightToQ14Floor(lo);
     own->height_hi = HeightToQ14Ceil(hi);
-    if (job->pending == 0) return;
-    if (System::GetInstance().streams->FreeMemory(job->base + job->owner->offset)) return;
-    RangeJobArgs post{};
-    post.base = job->base;
-    post.unk_08 = job->unk_08;
-    post.pending = job->pending;
-    post.owner = job->owner;
-    HeightBounds::ReleaseRangeJob(post);
+    if (pMemory->pPool == nullptr) return;
+    if (s_pSystem->streams->FreeMemory(pMemory->offset + reinterpret_cast<u64>(pMemory->pBlock->GetMemory()))) return;
+    agl::GPUMemAddress released(*pMemory);
+    agl::ReleaseGpuMemory(&released);
 }
 
 // ---- View Mask ----
@@ -690,9 +690,8 @@ void ViewMaskBuild(u64* mask, const ViewMaskArgs& a) {
 
 // ---- Precull ----
 
-void DrawablePrecull(Drawable* d, const PrecullArgs& a) {
-    MaskCache& cache = d->cache;
-    if (a.camera == nullptr) {
+void Drawable::Precull(u32 drawerView, u32 teraView, u32 cameraIndex, const u32* pStamp, const MaskCamera* pCamera) {
+    if (pCamera == nullptr) {
         // (both walks only skip a count of 0, as the engine's: a negative count runs on past the array)
         for (MaskCacheEntry& e : cache.entries) e.key = kReleased;
         return;
@@ -706,8 +705,8 @@ void DrawablePrecull(Drawable* d, const PrecullArgs& a) {
     }
     if (entry == nullptr) return;
 
-    const Scene* s = d->drawer;
-    const u32 view = a.drawer_view < static_cast<u32>(s->views.size()) ? a.drawer_view : 0u;
+    const Scene* s = drawer;
+    const u32 view = drawerView < static_cast<u32>(s->views.size()) ? drawerView : 0u;
     const DrawViewEntry& ve = s->views[static_cast<s32>(view)];
     void* stage = nullptr;
     for (s32 i = 0; i < ve.view->stages.size(); i++) {   // (a count below 1 finds no stage)
@@ -721,28 +720,28 @@ void DrawablePrecull(Drawable* d, const PrecullArgs& a) {
     GroundStage* g = GroundStage::CastFrom(stage);
     if (g == nullptr) return;
 
-    const gsys::GridOccluder* occluder = a.camera_index == 0 ? ve.occluder : nullptr;
+    const gsys::GridOccluder* occluder = cameraIndex == 0 ? ve.occluder : nullptr;
 
-    entry->key = (a.tera_view << 8) | (a.drawer_view << 16) | a.camera_index;
-    entry->stamp = *a.stamp;
+    entry->key = (teraView << 8) | (drawerView << 16) | cameraIndex;
+    entry->stamp = *pStamp;
     ViewMaskArgs m;
     m.deformables = &s->deformables;
-    m.tera_view = a.tera_view;
-    m.camera_index = a.camera_index;
-    m.camera = a.camera;
+    m.tera_view = teraView;
+    m.camera_index = cameraIndex;
+    m.camera = pCamera;
     m.occluder = occluder;
     m.record_count = g->records.size();
     m.records = g->records.data();
     m.mask_records = static_cast<u32>(g->records.size());
     m.far_override = kNoFarOverride;
-    m.cascade_pass = a.camera_index - kCascadeFirst < kCascadeCount;
+    m.cascade_pass = cameraIndex - kCascadeFirst < kCascadeCount;
     m.deformable_group = 0;
-    m.cascades = a.cascades;
+    m.cascades = m.cascade_pass ? s_pSystem->graphics->cascades : nullptr;
     ViewMaskBuild(entry->mask, m);
 }
 
-void ScenePrecull(Scene* scene, const PrecullArgs& a) {
-    for (Drawable* d : scene->drawables) DrawablePrecull(d, a);
+void Scene::Precull(u32 drawerView, u32 teraView, u32 cameraIndex, const u32* pStamp, const MaskCamera* pCamera) {
+    for (Drawable* d : drawables) d->Precull(drawerView, teraView, cameraIndex, pStamp, pCamera);
 }
 
 // ---- The ground stage as the game holds it ----

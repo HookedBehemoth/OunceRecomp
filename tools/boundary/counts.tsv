@@ -66,12 +66,12 @@ replace	agl	377
 replace	engine	107
 replace	font	2
 replace	g3d	8
-replace	game	34
+replace	game	36
 replace	gfx	45
-replace	gsys	307
+replace	gsys	315
 replace	mem	5
 replace	sead	26
-replace	tera	20
+replace	tera	30
 replace	ui2d	17
 replace	vfx	21
 sdk	account	7

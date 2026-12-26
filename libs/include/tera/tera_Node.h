@@ -529,6 +529,7 @@ static_assert(NN_OFFSETOF(SceneView, active) == 0x10);
 
 struct Drawable;
 struct DrawViewEntry;
+struct MaskCamera;
 struct Deformable;
 
 // The terrain settings of the scene.
@@ -663,7 +664,11 @@ struct Scene {
     void StreamRefresh(bool wait, bool notify);
     void UpdateView(f32 rangeScale, u32 viewIndex, u32 changeMask);
     void ResetViews(bool locked);
-    void ResetHiddenViews();
+    /// The residencies of the views not drawn, let go; then a stream refresh
+    GUEST_REPLACE() void ResetHiddenViews();
+    /// Each drawable's ground mask for a camera of a view
+    GUEST_REPLACE() void Precull(u32 drawerView, u32 teraView, u32 cameraIndex, const u32* pStamp,
+                                 const MaskCamera* pCamera);
     void SelectViewDescriptors();
     void MarkViewBlocks();
     // The descriptors' texture sizes and their dependencies' slots, after a change
@@ -672,7 +677,7 @@ struct Scene {
     void SetOffset(const nn::util::Float3& offset);
     void SetNormalMapScale(f32 scale);
     // The folder of the texture files
-    void SetFolder(const char* const& path, bool normalize);
+    GUEST_REPLACE() void SetFolder(const char* const& path, bool normalize);
     void SetSecondFolder(const char* path);
     // The path of a texture's file in the folder that its resource's flags say
     void MakeFileName(char* top, s32 size, const Node& node, const Descriptor& desc) const;
@@ -686,7 +691,7 @@ struct Scene {
     void FinishLoad();
     void UpdateMaterials();
     // Takes all nodes away
-    void Unload();
+    GUEST_REPLACE() void Unload();
     // The tree's root, with the node table and the list by serial
     void SetRoot(Node* newRoot, u32 maxLevel);
     void UpdateNodeTable();
