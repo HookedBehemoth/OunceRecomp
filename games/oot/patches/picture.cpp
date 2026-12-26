@@ -24,16 +24,6 @@ PATCH_AT(0x81222ee4, word(0xf2c0b408), after, x8, window_size, as(x8, size)) { r
 PATCH_AT(0x832139f8, word(0xf2c0b408), after, x8, picture_size, as(x8, size)) { return Choose(ounce::GetWidePicture(), size); }
 PATCH_AT(0x83213a04, word(0xf2c08708), after, x8, scene_size, as(x8, size)) { return Choose(ounce::GetWideScene(), size); }
 
-// ---- movies, in the middle 16:9 of a wider picture (the movie layer's viewport in its draw's stack frame)
-
-PATCH_AT(0x83b7c758, word(0xa941a269), after, none, movie_viewport, as(x29, frame)) {
-    const float margin = ounce::GetFrameShape().margin;
-    if (margin <= 0) return;
-    float &left = At<float>(frame - 32), &right = At<float>(frame - 24);
-    const float inset = (right - left) * margin;
-    left += inset, right -= inset;
-}
-
 // ---- the HUD (ui_pane_build, a pane's translate about to be stored)
 
 PATCH_AT(0x81549918, word(0xfc06c260), before, q0, pane_place, as(x19, pane), as(x21, index), as(q0, translate)) {

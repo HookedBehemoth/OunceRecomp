@@ -306,6 +306,33 @@ void FrameRateController::UpdateFixed(DisplayFrame& frame) {
     frame.SetPresentInterval(interval);
 }
 
+void FrameRateController::SetLocked(bool isOn) {
+    if (isLocked == static_cast<u8>(isOn)) return;
+    isLocked = static_cast<u8>(isOn);
+    if (isOn) return;
+    if (minInterval < interval) {
+        nextInterval = interval - 1;
+        cooldown = fixedCooldown;
+    }
+    if (rate < maxRate) {
+        nextRate = GetNextRate(rate);
+        cooldown = fixedCooldown;
+    }
+}
+
+void FrameRateController::SetInterval(s32 newInterval) {
+    constexpr s32 kDisplayRate = 60;
+    interval = nextInterval = newInterval;
+    slowCount = cooldown = 0;
+    rate = nextRate = newInterval != 0 ? kDisplayRate / newInterval : 0;
+}
+
+s32 FrameRateController::SetRate(s32 value) {
+    rate = nextRate = FloorRate(value < minRate ? minRate : value < maxRate ? value : maxRate);
+    slowCount = cooldown = 0;
+    return rate;
+}
+
 s32 FrameRateController::GetNextRate(s32 current) const {
     if (rates.data() == nullptr) return current + rateStep < maxRate ? current + rateStep : maxRate;
     return rates.get(FindRateEnd(rates, current));

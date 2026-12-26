@@ -9,6 +9,10 @@ enum class HoldGroup : u32 {   // (the hash of the group's name)
     Physics = 0x51897502,
     World = 0x5f00fb18,        // the world manager's update
     WorldApplied = 0xc67e547e, // the world's values are not in the scene, and are applied anew when the hold ends (the name is not known)
+    // what the scene's task goes by (gsys::SystemTask::heldBy; the names are not known)
+    TaskA = 0x278b1c12,
+    TaskB = 0xefcd53e4,
+    TaskC = 0xe57eb13e,
 };
 
 /// A set of them: a bit for each, by a table that every set shares

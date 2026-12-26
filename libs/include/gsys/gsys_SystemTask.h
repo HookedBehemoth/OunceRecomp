@@ -136,7 +136,6 @@ struct DisplayConfig {
     u8 cropsToLast;                                         // +0x28c
     u8 reserved28d[3];
     DisplaySize lastSizes[ProfileCount][DisplayCount];      // +0x290: the output 4's
-    u8 reserved310[0x368 - 0x310];
 };
 static_assert(NN_OFFSETOF(DisplayConfig, virtualSizes) == 0x88);
 static_assert(NN_OFFSETOF(DisplayConfig, scales) == 0xc8);
@@ -144,7 +143,7 @@ static_assert(NN_OFFSETOF(DisplayConfig, outputSizes) == 0xf8);
 static_assert(NN_OFFSETOF(DisplayConfig, values) == 0x278);
 static_assert(NN_OFFSETOF(DisplayConfig, cropsToLast) == 0x28c);
 static_assert(NN_OFFSETOF(DisplayConfig, lastSizes) == 0x290);
-static_assert(sizeof(DisplayConfig) == 0x368);
+static_assert(sizeof(DisplayConfig) == 0x310);
 
 /// The system task's flags (+0x61c)
 enum class SystemTaskFlag : u8 {
@@ -158,6 +157,13 @@ enum class SystemTaskHostPc : u8 {
     Enabled = 1u << 0,
 };
 NN_UTIL_ENUM_FLAGS(SystemTaskHostPc)
+
+/// Which holds the game's module found this frame (engine::HoldGroup)
+enum class SystemTaskHold : u32 {
+    None = 0,
+    C = 1,
+    AOrB = 2,
+};
 
 /// gsys's system task: the set-up arguments of the systems it makes at boot
 struct GUEST_CLASS(vt_gsys_system_task) SystemTask : sead::TaskBase {
@@ -195,6 +201,9 @@ struct GUEST_CLASS(vt_gsys_system_task) SystemTask : sead::TaskBase {
     s64 layerControlSize;               // +0x630: and control memory
     agl::RenderManagerArg renderManager;   // +0x638
     DisplayConfig displayConfig;        // +0x708
+    u8 reserveda18[0xa48 - 0xa18];
+    SystemTaskHold heldBy;              // +0xa48: as the game's module says each frame
+    u8 reserveda4c[0xa70 - 0xa4c];
     void* pArenaMemory;                 // +0xa70: the arenas' memory (0x40 aligned)
     u8 reservedA78[0xaa8 - 0xa78];
     u8 secondDisplayBuffer;             // +0xaa8: the layer renderer's second display's frame buffer (an object; its size
@@ -205,6 +214,7 @@ struct GUEST_CLASS(vt_gsys_system_task) SystemTask : sead::TaskBase {
     GUEST_REPLACE() void Prepare();
 };
 static_assert(NN_OFFSETOF(SystemTask, primaryHeap) == 0xa4);
+static_assert(NN_OFFSETOF(SystemTask, heldBy) == 0xa48);
 static_assert(NN_OFFSETOF(SystemTask, pSettings) == 0xd0);
 static_assert(NN_OFFSETOF(SystemTask, pSetupHeap) == 0x590);
 static_assert(NN_OFFSETOF(SystemTask, workHeapSize) == 0x5a8);

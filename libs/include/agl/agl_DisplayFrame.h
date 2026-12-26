@@ -94,6 +94,12 @@ struct FrameRateController {
     GUEST_REPLACE() void UpdateVariable(DisplayFrame& frame);
     /// The fixed interval's step, the window's interval and the frame limiter set to it
     GUEST_REPLACE() void UpdateFixed(DisplayFrame& frame);
+    /// The game's rate no longer follows the frames' times (isOn), or does again, one step up at a time (f_83b6f2e0)
+    GUEST_REPLACE() void SetLocked(bool isOn);
+    /// The fixed rate's interval from now on, and the rate it is at 60 Hz (f_83b6f370)
+    GUEST_REPLACE() void SetInterval(s32 newInterval);
+    /// The rate from now on: the step at most the value; it (f_83b6f390)
+    GUEST_REPLACE() s32 SetRate(s32 value);
     /// The rate after this one, at most maxRate
     GUEST_REPLACE() s32 GetNextRate(s32 current) const;
     /// The rate asked of the display (agl::DisplayFrame::RequestRefreshRate), down to one it gives, until it takes one

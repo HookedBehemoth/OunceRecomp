@@ -92,9 +92,9 @@
 8006ff50 gsys::CopyTurnedView
 800700a0 gsys::ViewWorkEnd::WriteView
 80070350 layer_scene_layers
-80070b20 job_graph_run_and_join  # main thread runs its share, then waits for every worker
+80070b20 game::RunJobGraph
 80070d30 job_graph_kick  # virtual
-80070ea0 job_graph_build  # (pool, graph, desc) the frame's task graph
+80070ea0 game::BuildJobGraph
 800711c0 job_workers_post
 800715e0 draw_bind_object_ubo
 80072960 layer_jobs_build  # the layer phase's job arrays
@@ -1106,7 +1106,7 @@
 80701fa0 depth_pick_commands_drain  # kind 2 unlinks an item
 80706610 gpu_result_block_b_read_all  # every pending item of three objects, then flips the copy
 807068e0 gsys::DepthPicks::ReadItem
-80706be0 module_calc  # moduleCalc_: a frame's stages, game logic, jobs, layer lists
+80706be0 game::GameModule::Calc  # moduleCalc_
 80709560 nv_graphics_free  # (memory, user) the graphics library's free
 80709580 engine::heap_free  # free
 8070ac00 engine::res::FindFactory
@@ -1282,6 +1282,7 @@
 80861440 draw_visible_list_loop  # the view's visible list
 8086e790 gsys::FilterCubeMap
 8086ee30 agl::env::CubeTarget::ShowCube
+80877eb0 game::TakeHolds
 8087a760 gsys::RegisterVfxCallbacks
 8087b9b0 gsys_vfx_mgr_init  # "gsysVfxMgr": the "EffectModel" heap and vfx3's system
 8087c1d0 vfx_manager_init  # constructor
@@ -3408,7 +3409,7 @@
 83b525b0 module_stage_a_last_job_b  # the other job that ends stage A; light events
 83b5e5c0 event_movie_component_start  # plays the movie with its NDVE resource
 83b6b870 event_settings
-83b6e300 frame_seconds_from_ratio  # ratio / 60; also fills the frame-time object
+83b6e300 gsys::SetFrameStep
 83b6e7b0 frame_step_getter_a
 83b6e9c0 frame_step_getter_b
 83b6ea90 agl::DisplayFrame::RunFrame
@@ -3416,6 +3417,9 @@
 83b6ef60 agl::FrameRateController::UpdateFixed
 83b6f160 agl::FrameRateController::ApplyRate
 83b6f250 agl::FrameRateController::GetNextRate
+83b6f2e0 agl::FrameRateController::SetLocked
+83b6f370 agl::FrameRateController::SetInterval
+83b6f390 agl::FrameRateController::SetRate
 83b70320 layer_suspend_mask_collect  # SeqExecuteSuspend3DLayer and others
 83b71360 game::CalcPlacementRandom
 83b73dc0 lyr_hook_table_ctor_b  # takes the hook vtable
@@ -3429,11 +3433,13 @@
 83b7bc70 module_system_task_draw
 83b7bff0 movie_module_update  # feeds the game's frame time to movie_frame_chooser
 83b7c020 game::PlayMovie  # a null NDVE resource: no upscaling
-83b7c710 movie_player_update
+83b7c710 game::MovieScreen::Draw
 83b7c940 movie_player_create
 83b7ca00 movie_player_stop_request
 83b7ca60 movie_frame_chooser  # how many movie frames to advance by the game's frame time
 83b7cbd0 movie_player_open_file  # (.., name, loop, fps, ...)
+83b7cd70 game::DrawMovieFrame
+83b7ce80 game::IsMovieRunning
 83b7cec0 movie_player_init
 83b7d200 movie_player_message_handler  # player thread: 8 open and start, 9 close, 10 restart
 83b7e180 movie_player_advance  # open, close, restart requests; then pops n frames and shows the last
@@ -3452,6 +3458,8 @@
 83b82cd0 movie_ndve_renderer_ctor
 83b82ea0 movie_ndve_renderer_setup  # NDVE stays off when its memory is above 70 MB
 83b83360 movie_renderer_draw_ndve  # with NDVE; vtable only
+83b89870 game::SetPhysicsStep
+83b899c0 game::SetPhysicsRate
 83badcb0 engine::res::ResourceListener::FindOwnSource
 83bb1520 zstd_dict_free
 83bb15b0 zstd_dict_load

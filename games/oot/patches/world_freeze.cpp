@@ -4,7 +4,6 @@
 
 #include <cstring>
 
-#include "engine/engine_HoldSet.h"
 #include "hos.h"
 #include "patches.h"
 
@@ -28,17 +27,6 @@ PATCH_AT(0x805241c0, word(0xfd449661), before, none, freeze_terrain_time, as(x19
 PATCH_AT(0x8036c8b0, word(0x1e202008), before, s0, freeze_preactor_timer, as(s0, timer), as(x19, state)) {
     return Freeze().StopsClocks() ? At<float>(state + 0xd0) : timer;
 }
-
-// ---- the physics (module_calc), held as the game's own pauses hold it. A step of 0 is no pause to Havok: the worlds went on with 1 / step = inf,
-// and the first step after the freeze crashed in the contact solver. The set is made anew after it was handed over, so the bit is set where it is made
-// and where it is used
-
-PATCH_AT(0x80706de0, word(0x91120261), before, none, freeze_physics, as(x19, module)) {
-    if (Freeze().IsFrozen()) At<engine::HoldSet>(module + 0x480).Hold(engine::HoldGroup::Physics);
-}
-PATCH_AT_SITE(0x80707100, word(0x91120261), before, none, freeze_physics, as(x19, module));
-PATCH_AT_SITE(0x807070c4, word(0xb9048e6b), after, none, freeze_physics, as(x19, module));
-PATCH_AT_SITE(0x80707350, word(0xb9048e6b), after, none, freeze_physics, as(x19, module));
 
 // ---- what a frame takes from the one before: the count of frames that the plants sway by, and a shadow block that the game uploads with bytes of its
 // stack that it never wrote

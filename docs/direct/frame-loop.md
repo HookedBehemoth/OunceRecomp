@@ -15,12 +15,12 @@ Labels are in `games/oot/labels.txt`; the frame object is `agl::DisplayFrame`
 | Step | What | Whose |
 |---|---|---|
 | `agl::DisplayFrame::RunFrame` | refresh rate, the global step, system messages, then the body | libs `RunFrame`; the rate update (vt +0x128) and `agl::HandleAppMessages` are the game's |
-| calc: `agl::DisplayFrame::ProcCalc` | the task manager's tasks and the root task's calc tree; its centre is `module_calc` | game |
+| calc: `agl::DisplayFrame::ProcCalc` | the task manager's tasks and the root task's calc tree; its centre is `game::GameModule::Calc` | game |
 | `WaitPresentAcquire` | waits for the previous present, acquires the window texture; the host's pacing acts here | libs |
 | draw: `ProcDraw` | records the gate primary, calls the layer lists, composes; sends the frame to the Presentation Thread | libs |
 | `EndWaitAndGate` | the frame-end callback, the previous frame's fence, the window or vsync, then the gate's signal | libs; the callback (`frame_end_stage_kick`) is the game's |
 
-`module_calc` runs the module job graph on the main thread and the workers and joins each stage
+`game::GameModule::Calc` runs the module's job graphs on the main thread and the workers and joins each stage
 (`job_graph_run_and_join`), all the game's:
 
 - **Stage A:** game logic. The frame-end callback starts it, and it runs on into the next frame. The player's calc runs

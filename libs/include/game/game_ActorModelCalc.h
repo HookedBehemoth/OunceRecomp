@@ -826,7 +826,9 @@ static_assert(NN_OFFSETOF(ActorPartFlags, isSet) == 0x1f4);
 
 /// The frame of the game
 struct GameFrame {
-    u8 reserved000[0x1c4];
+    u8 reserved000[0x170];
+    nn::os::LightEventType event;                       // +0x170: signalled at a frame's start
+    u8 reserved17c[0x1c4 - 0x170 - sizeof(nn::os::LightEventType)];
     u32 frame;                                          // +0x1c4: counts the game's frames
 };
 static_assert(NN_OFFSETOF(GameFrame, frame) == 0x1c4);

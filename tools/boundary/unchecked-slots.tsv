@@ -48,6 +48,8 @@ game::ActorRigidObject::GetSpeed	0x68	game::UpdateActorModelUnits+0x1e4c	# compa
 game::ActorTouch::Reset	0x20	game::CalcActorPost+0x688,game::CalcActorPost+0x6e8
 game::ActorUnitFilter::IsLookedAt	0x30	game::UpdateActorModelUnits+0xb18	# the job's +0x950, compared with the default
 game::GameDataArray::GetCount	0x20	tera::TerrainComponent::UpdateColourWeight+0x2f4
+game::LateSwitch::Target::Switch	0x90	game::GameModule::Calc+0x974,game::GameModule::Calc+0x988
+game::ModuleListener::OnFrame	0x30	game::GameModule::Calc+0x258,game::GameModule::Calc+0x578
 game::PreActorListCallback::Invoke	0x0	game::PreActorRenderer::Update+0x15a8
 game::PreActorListCallback::IsSet	0x8	game::PreActorRenderer::Update+0x1570	# the callback in the renderer at +0x6a8
 game::PreActorProbeFilter::IsAccepted	0x0	preactor_bakes_update+0x18c

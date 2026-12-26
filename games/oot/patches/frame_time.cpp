@@ -5,20 +5,7 @@
 #include "ounce/ounce_FrameTime.h"
 #include "ounce/ounce_FrameWhole.h"
 #include "ounce/ounce_SettingKeys.h"
-#include "ounce/ounce_WorldFreeze.h"
 #include "patches.h"
-
-// (module_calc's divide, whose module has the game's clock; the engine's other step is libs': agl::DisplayFrame::RunFrame. Both or neither
-// take the frame's time, or the game's two clocks run apart)
-PATCH_AT(0x80706cc4, word(0x1e201828), after, s8, frame_step, as(s1, base), as(s8, quotient), as(x19, module)) {
-    ounce::SetGameClock(&At<const double>(module + 0xd58));
-    return ounce::GetWorldFreeze().Step(base, quotient);
-}
-
-// (movie_player_update: its count after the add of one)
-PATCH_AT(0x83b7c7c8, word(0x11000508), after, w8, movie_count, as(w8, count), as(x20, player)) {
-    return count - 1 + ounce::TakeMovieFrames(player);
-}
 
 // (the rupees shown, which go to the wallet's count by a part of the step cut to whole ones: above 60 fps that was always 0)
 PATCH_AT(0x80a88300, word(0x1e38000c), instead, w12, rupee_count, as(add(x19, 864), counter), as(s0, amount)) {

@@ -43,7 +43,7 @@ struct FrameTimer {
     u8 reserved004[4] = {};
     f32 seconds = 0.0f;               // +0x008
     u8 reserved00c[4] = {};
-    f32 stepRatio = 0.0f;             // +0x010: the step over 1/60 s (frame_seconds_from_ratio): the foliage's and the actors' step rate
+    f32 stepRatio = 0.0f;             // +0x010: the step over 1/60 s (gsys::SetFrameStep): the foliage's and the actors' step rate
     u8 reserved014[4] = {};
     f32 frameTime = 0.0f;             // +0x018: the frame's time: the stars' step, an actor calc's second step, the
                                       // resolution control's frame time
@@ -163,6 +163,9 @@ struct FrameTimer;
 extern ThreadSystem* const s_pThreadSystem;
 extern const ThreadRegistry* const s_pThreadRegistry;
 extern FrameTimer* const s_pFrameTimer;
+
+/// The frame's step, 1 at 60 Hz, and what follows from it for every core and time group
+GUEST_CALL() void SetFrameStep(FrameTimer* pTimer, f32 step);
 
 /// The time step of the calling thread: the main thread and the job threads read their core's record
 f32 GetFrameStep();

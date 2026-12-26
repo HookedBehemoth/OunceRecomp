@@ -316,6 +316,10 @@ IMAGE_ALIAS(0x84eb6888, gsys::s_pParamFileModule);   /* GOT slot 0x84ca0d18 */
 IMAGE_ALIAS(0x84e8c088, gsys::s_TagIndices);   /* GOT slot 0x84c9f6c0 */
 IMAGE_ALIAS(0x84eb1920, game::s_pGameFrame);   /* the game's frame counter's object (GOT slot 0x84ca40d0) */
 IMAGE_ALIAS(0x84e40c08, game::s_pActorFadeGameState);
+IMAGE_ALIAS(0x84eb5fe0, game::s_pPhysicsSystem);
+IMAGE_ALIAS(0x84eb2f10, game::s_pHoldsTaker);
+IMAGE_ALIAS(0x84eb5f40, game::s_pModuleListener);
+IMAGE_ALIAS(0x84eb8250, game::s_pLateSwitch);
 IMAGE_ALIAS(0x84e3f7a8, game::pActorModelLinkType);   /* the model units' step: the cast of the unit's model link */
 IMAGE_ALIAS(0x84b301a0, game::pActorModelLinkTypeVtable);
 IMAGE_ALIAS(0x84df2ab0, game::pActorType);   /* what a proc link's handle casts the proc to */
