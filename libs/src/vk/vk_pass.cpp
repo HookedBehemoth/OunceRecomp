@@ -28,6 +28,7 @@
 #include "vk_dlist.h"
 #include "vk_draw.h"
 #include "vk_dump.h"
+#include "vk_region.h"
 #include "vk_fence.h"
 #include "vk_image.h"
 #include "vk_pass.h"
@@ -508,6 +509,13 @@ void suspend_for_transfer(List* l) {
     if (l->dirty & List::DIRTY_GFX) l->wait |= kBeforeTransfer;
 }
 
+/// The size of the level that a copy or a clear names (a 1D array's rows are its layers: image_sub's to check)
+LevelSize level_size(const vk::Texture* t, const vk::TextureView* v) {
+    const int level = v ? (int)v->GetFirstLevel() & 31 : 0;
+    const vk::TextureShape shape = t->GetShape();
+    return {std::max(1, (int)(shape.width >> level)), shape.target == nvn::TextureTarget::Target1dArray ? INT32_MAX : std::max(1, (int)(shape.height >> level))};
+}
+
 void copy_bt(List* l, uint64_t buf_addr, const vk::Texture* tex, const vk::TextureView* view, const NVNcopyRegion& region, int flags, bool to_image) {
     Sub s;
     const bool ok = image_sub(tex, view, region, s);
@@ -550,8 +558,9 @@ void copy_bt(List* l, uint64_t buf_addr, const vk::Texture* tex, const vk::Textu
     count(S_COPIES);
 }
 
-void copy_tt(List* l, const vk::Texture* src, const vk::TextureView* sv, const NVNcopyRegion& sr,
-             const vk::Texture* dst, const vk::TextureView* dv, const NVNcopyRegion& dr, int flags) {
+void copy_tt(List* l, const vk::Texture* src, const vk::TextureView* sv, NVNcopyRegion sr,
+             const vk::Texture* dst, const vk::TextureView* dv, NVNcopyRegion dr, int flags) {
+    if (!cut_copy(sr, level_size(src, sv), dr, level_size(dst, dv), flags & NVN_COPY_FLAGS_MIRROR_X_BIT, flags & NVN_COPY_FLAGS_MIRROR_Y_BIT)) return;
     Sub s, d;
     if (!image_sub(src, sv, sr, s) || !image_sub(dst, dv, dr, d)) return;
     if (s.im == d.im && s.level == d.level && s.layer == d.layer) copy_refused("onto itself", src, dst, sr, s, d);
@@ -567,7 +576,7 @@ void copy_tt(List* l, const vk::Texture* src, const vk::TextureView* sv, const N
         };
         if (!fits(s) || !fits(d)) copy_refused("off the 4x4 blocks", src, dst, sr, s, d);
     }
-    s.layers = d.layers = std::min(s.layers, d.layers);
+    if (s.layers != d.layers) copy_refused("other numbers of layers", src, dst, sr, s, d);
     const bool mirrored = flags & ~kCopyHints;
     const bool same = s.w == d.w && s.h == d.h && s.d == d.d && !mirrored;
     const VkImageSubresourceLayers sl{s.aspect, s.level, s.layer, s.layers}, dl{d.aspect, d.level, d.layer, d.layers};
@@ -635,8 +644,8 @@ void clear_tex_part(List* l, const vk::Texture* tex, const vk::TextureView* view
     l->dirty |= List::DIRTY_GFX;
 }
 
-void clear_tex(List* l, const vk::Texture* tex, const vk::TextureView* view, const NVNcopyRegion& region, const void* color, uint32_t channels) {
-    if (!channels) return;
+void clear_tex(List* l, const vk::Texture* tex, const vk::TextureView* view, NVNcopyRegion region, const void* color, uint32_t channels) {
+    if (!channels || !cut_clear(region, level_size(tex, view))) return;
     Sub s;
     if (!image_sub(tex, view, region, s)) return;
     if (!(s.im->aspect & VK_IMAGE_ASPECT_COLOR_BIT) || s.im->compressed) copy_refused("a clear of a depth or a compressed texture", nullptr, tex, region, s, s);
