@@ -75,8 +75,10 @@ void TaskGraph::Run(TaskWorker& worker) {
     nn::os::AtomicRef<u32> graphFlags(flags);
     nn::os::AtomicRef<u64> pending(worker.pending);
     worker.AddLoad(false);
-    s32 polls = 0;   // ... in vain, since the last task
-    while ((graphFlags.load() & IsDone) == 0 && (polls != 0 || (workerFlags.load() & TaskWorker::Flag_Stops) == 0)) {
+    s32 polls = 0;           // ... in vain, since the last task
+    bool mayStop = true;     // (only before a first task and after each: not while it looks for one)
+    while (!(mayStop && (workerFlags.load() & TaskWorker::Flag_Stops) != 0) && (graphFlags.load() & IsDone) == 0) {
+        mayStop = false;
         TaskNode* pNode = nullptr;
         s32 queued = 0;
         if (pending.load() > TaskWorker::Pending_Idle) {
@@ -126,6 +128,7 @@ void TaskGraph::Run(TaskWorker& worker) {
             worker.RemoveLoad(isSecond);
         }
         Finish(*pNode);
+        mayStop = true;
     }
     workerFlags.fetch_and(~static_cast<u32>(TaskWorker::Flag_Runs));
     worker.RemoveLoad(false);
