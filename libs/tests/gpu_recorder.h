@@ -57,6 +57,13 @@ struct TextureCounts {
     const vk::Image* pEndedImage = nullptr;   // the last ended one's
 };
 const TextureCounts& GetTextureCounts();
+/// The last vk::PrepareProgram, since the start: its attributes' formats by location
+struct PreparedProgram {
+    s32 count = 0;   // of all calls
+    const void* pProgram = nullptr;
+    u8 formats[16] = {};
+};
+const PreparedProgram& GetPreparedProgram();
 /// The maker of the last texture made
 const char* GetTextureMaker();
 /// What an id was registered with last: the renderer reads the texture then, and copies the view

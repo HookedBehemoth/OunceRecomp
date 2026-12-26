@@ -100,6 +100,9 @@ constexpr uint32_t kMeshFirstPush = 56;   // (a mesh draw's first workgroup, a u
 
 /// (the thread that makes the program) its stages read and its kept variants made, on a worker
 void graphics_program_made(vk::Program* p);
+/// (any thread) its variant for float targets and vertex attributes of these types (Shader::AttributeType) is made on a
+/// worker, once it is read; nothing for a program that is not drawn with vertices
+void graphics_program_prepare(vk::Program* p, const uint8_t attr_types[16]);
 void graphics_slot_free(GraphicsSlot* s);
 /// The variant for the bound program and state; null: none ready (why says, the translation queued where it is one)
 const DrawProg* shader_pick(const DState& s, const uint8_t color_types[8], const uint8_t attr_types[16], ShaderMiss& why);

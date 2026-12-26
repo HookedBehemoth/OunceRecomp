@@ -8,6 +8,7 @@
 #include "gsys/gsys_ModelUnit.h"
 #include "gsys/gsys_RenderJob.h"
 #include "sead/sead_Heap.h"
+#include "vk/vk_Program.h"
 
 #include <new>
 #include <utility>
@@ -106,7 +107,19 @@ u64 ShapeResource::CalcDrawListSize() const {
     return static_cast<u64>(lodLimit) + recordedVertexLists;
 }
 
+void ShapeResource::PreparePrograms() const {
+    for (s32 slot = 0; slot < ShapeProgramSlots; ++slot) {
+        const ShapeProgramSlot& programSlot = slots[slot];
+        if (programSlot.pProgramObject == nullptr || programSlot.owner != slot) continue;
+        const auto& program = *static_cast<const DrawProgram*>(programSlot.pProgramObject);
+        if (program.pProgram == nullptr) continue;
+        const ShapeVertexInput& input = *ppVertexInputs[programSlot.vertexInput];
+        vk::PrepareProgram(program.pProgram->Get(), input.state.attributeCount, input.state.pAttributes);
+    }
+}
+
 void ShapeResource::SetupVertexLists(const ShapeSetupArg& arg) {
+    PreparePrograms();   // (wherever the game chooses a shape's programs it calls this next)
     u32 recordedCount = 0;
     u32 ownerCount = 0;
     for (s32 slot = 0; slot < ShapeProgramSlots; ++slot) {

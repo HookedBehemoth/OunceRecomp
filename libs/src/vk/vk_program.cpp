@@ -6,6 +6,7 @@
 #include "os.h"
 #include "ounce/ounce_Settings.h"
 #include "vk_compute.h"
+#include "vk_draw.h"
 #include "vk_internal.h"
 #include "vk_shader.h"
 #include "vk_address_map.h"
@@ -40,6 +41,12 @@ Program* CreateProgram(s32 n, const nn::gfx::ShaderStageCode* stages) {
     graphics_program_made(p);
     compute_program_made(p);
     return p;
+}
+
+void PrepareProgram(Program* p, s32 n, const nn::gfx::VertexAttribState* attributes) {
+    uint8_t types[16]{};
+    vk::vertex_attribute_types(attributes, n, types);
+    vk::graphics_program_prepare(p, types);
 }
 
 void ReleaseProgram(Program* p) {

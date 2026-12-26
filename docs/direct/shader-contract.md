@@ -7,10 +7,13 @@ What a translated program may rely on, and what decides a translation. The defin
 
 - **A stage is translated from its code, the numeric class of the color targets it writes and that of the vertex attributes
   it reads.** Which generics the stage before the fragment stage writes is data that the draw pushes.
-- Those codes and classes are a graphics variant's key. A program made ahead of its draws gets float targets and float
-  attributes. The targets are right for all of the model archive's programs in the cache; the attributes are wrong for
-  skinned models, whose bone indices (`_i0`, `_i1`: locations 6 and 7) are UINT, so their first draw waits for a second
-  variant. The model's vertex format has the class: the asset loader passes it on once it is libs'.
+- Those codes and classes are a graphics variant's key. What makes the variant before the first draw:
+  - A model's shape names both a program and its vertex data when it is set up (`gsys::ShapeResource::PreparePrograms`), at the
+    load. The program itself is made just before that, and is shared by shapes, whose formats may differ: each shape asks
+    for its own. The targets are taken as float, as every model program's are.
+  - The precompile has the shader files alone. They name an attribute (`_i0`) but not its class, so it makes the variant for
+    float attributes; a skinned model's, whose bone indices are UINT, is made at its first load.
+  - Any other program's variant is made by its first draw, which waits for it.
 - A texture's type is its instruction's. A bound integer, rectangle or buffer texture, or another type at a size query, is
   an error: logged once, counted, and it fails the test.
 - A geometry stage is translated for triangle input only. Tessellation is not translated.

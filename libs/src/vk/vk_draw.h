@@ -32,6 +32,9 @@ bool blockdump_frame();
 /// A dispatch's number in its list (List::logged, shared with the draws): the blockdump's and the drawlog's dn
 uint32_t draw_number(const List* l);
 void blockdump_buffer(const List* l, const char* what, uint64_t prog, int stage, char type, int slot, uint64_t addr, uint64_t size);
+/// The attributes' numeric classes as a shader reads them (Shader::AttributeType), by location; a location without one keeps
+/// what types has
+void vertex_attribute_types(const nn::gfx::VertexAttribState* attributes, int count, uint8_t types[16]);
 /// Direct access to the list's draw state (allocated on first use)
 DState& draw_state_mut(List* l);
 void draw_update_uniform_buffer(List* l, uint64_t dst, uint64_t size, const void* data);

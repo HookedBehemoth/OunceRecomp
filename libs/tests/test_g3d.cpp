@@ -440,7 +440,7 @@ void TestShaderSelector() {
     NN_TEST_CHECK(selector.UpdateProgram(nullptr) && selector.pProgram == &programs[1]);
 }
 
-/// A shape's vertex data at the locations of the shading model
+/// A shape's vertex data at the locations of the shading model, and its programs prepared for the formats
 void TestShapeVertexInput() {
     TestDic<3> modelNames({"_p0", "_n0", "_i0"});
     TestDic<3> infoNames({"_i0", "_p0", "_n0"});
@@ -487,6 +487,23 @@ void TestShapeVertexInput() {
     reader.attributeBits = 1u << 2;
     input.Setup(&material, &shape, &model, &reader);
     NN_TEST_CHECK(input.attributeCount == 1 && input.bufferCount == 1 && input.attributes[0].location == 6);
+
+    static gsys::ShapeResource s_Shape{};
+    gsys::ShapeVertexInput* inputs[] = {&input};
+    s_Shape.ppVertexInputs = inputs, s_Shape.vertexInputCount = 1;
+    nn::gfx::Program program;
+    const nn::gfx::ShaderStageCode stages[2] = {};
+    program.Create(2, stages);
+    gsys::DrawProgram draw = {};
+    draw.pProgram = &program;
+    s_Shape.slots[4].pProgramObject = &draw, s_Shape.slots[4].owner = 4;
+    s_Shape.slots[5].pProgramObject = &draw, s_Shape.slots[5].owner = 4;
+    const s32 before = nn::test::gpu::GetPreparedProgram().count;
+    s_Shape.PreparePrograms();
+    const nn::test::gpu::PreparedProgram& prepared = nn::test::gpu::GetPreparedProgram();
+    NN_TEST_CHECK(prepared.count == before + 1 && prepared.pProgram == program.Get());
+    NN_TEST_CHECK(prepared.formats[6] == static_cast<u8>(nvn::Format::Rgba8ui));
+    program.Destroy();
 }
 
 }  // namespace

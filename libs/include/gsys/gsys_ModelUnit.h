@@ -1358,6 +1358,8 @@ struct ShapeResource {
     static constexpr s32 NoVertexListSlot = 10;   // a slot that records no vertex list (meaning unknown)
     /// What a slot's vertex list holds: its vertex input and buffers, its blocks
     GUEST_CALL() void RecordVertexList(agl::DrawHolder& holder, s32 slot) const;
+    /// The renderer makes what the slots' programs need to draw the shape's vertex formats
+    void PreparePrograms() const;
 };
 static_assert(NN_OFFSETOF(ShapeResource, slotEntries) == 0x5d0);
 static_assert(NN_OFFSETOF(ShapeResource, vertexInputCount) == 0x5e8);

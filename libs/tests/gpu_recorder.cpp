@@ -21,6 +21,7 @@ const char* s_pTextureMaker = nullptr;
 constexpr s32 kDescriptors = 64;
 Descriptor s_Descriptors[kDescriptors];
 s32 s_Programs = 0;
+PreparedProgram s_Prepared;
 constexpr Call s_None = {};
 struct {
     const void* pTexels = nullptr;
@@ -51,6 +52,7 @@ void Keep(const char* pName, const void* pList, Args... args) {
 
 s32 GetProgramCount() { return s_Programs; }
 s32 GetTextureRegistrations() { return s_TextureRegistrations; }
+const PreparedProgram& GetPreparedProgram() { return s_Prepared; }
 const TextureCounts& GetTextureCounts() { return s_Textures; }
 const char* GetTextureMaker() { return s_pTextureMaker; }
 const Descriptor& GetDescriptor(s32 id) { return s_Descriptors[id]; }
@@ -276,6 +278,10 @@ Program* CreateProgram(s32 count, const nn::gfx::ShaderStageCode*) {
     if (count < 0 || count > 6) return nullptr;
     nn::test::gpu::s_Programs++;
     return reinterpret_cast<Program*>(static_cast<uptr>(0x1000 + count));
+}
+void PrepareProgram(Program* pProgram, s32 count, const nn::gfx::VertexAttribState* pAttributes) {
+    nn::test::gpu::s_Prepared = {.count = nn::test::gpu::s_Prepared.count + 1, .pProgram = pProgram};
+    for (s32 i = 0; i < count && i < 16; ++i) nn::test::gpu::s_Prepared.formats[i] = pAttributes[i].format;
 }
 void ReleaseProgram(Program* pProgram) { nn::test::gpu::s_Programs -= pProgram != nullptr; }
 

@@ -1,6 +1,7 @@
 // The programs (libs/src/vk/vk_program.cpp), which nn::gfx::Program holds
 #pragma once
 
+#include "nn/gfx/gfx_FixedState.h"
 #include "nn/gfx/gfx_Program.h"
 #include "nn/types.h"
 
@@ -13,5 +14,8 @@ struct Program;
 /// it; what recorded it keeps it as long as it needs. Null may be released
 Program* CreateProgram(s32 count, const nn::gfx::ShaderStageCode* pStages);
 void ReleaseProgram(Program* pProgram);
+/// The program will be drawn with these vertex attributes, by location, into targets that are not integers: what its first
+/// such draw needs is made on the workers
+void PrepareProgram(Program* pProgram, s32 attributeCount, const nn::gfx::VertexAttribState* pAttributes);
 
 }  // namespace vk

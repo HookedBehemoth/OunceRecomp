@@ -1042,6 +1042,13 @@ void draw_list_free(List* l) {
     l->dctx = nullptr;
 }
 
+void vertex_attribute_types(const nn::gfx::VertexAttribState* attributes, int count, uint8_t types[16]) {
+    for (int i = 0; i < count && i < 16; i++) {
+        uint8_t t = 0;
+        if (attributes[i].stream < 15 && vertex_format(attributes[i].format, t) != VK_FORMAT_UNDEFINED) types[i] = t;
+    }
+}
+
 void draw_emit(List* l, const DrawCmd& dc, bool recording) {
     // (the draw path's own timer on the time-stamp counter, converted at draw_log: two host clock calls a draw were 5% of it)
     struct Timer {
@@ -1071,15 +1078,7 @@ void draw_emit(List* l, const DrawCmd& dc, bool recording) {
     if (records)
         for (int i = 0; i < 8; i++) ct[i] = i < p.n && p.color[i].format != VK_FORMAT_UNDEFINED ? color_type(p.color[i].format) : 0;
     uint8_t at[16]{};
-    if (!mesh) {
-        for (int i = 0; i < s.nvattr && i < 16; i++) {
-            const nn::gfx::VertexAttribState& a = s.vattr[i];
-            if (a.stream < 15) {
-                uint8_t t = 0;
-                if (vertex_format(a.format, t) != VK_FORMAT_UNDEFINED) at[i] = t;
-            }
-        }
-    }
+    if (!mesh) vertex_attribute_types(s.vattr, s.nvattr, at);
     ShaderMiss why = SM_NONE;
     const DrawProg* prog;
     uint64_t ctw;

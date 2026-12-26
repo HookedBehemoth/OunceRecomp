@@ -488,6 +488,7 @@ struct GraphicsSlot {
     uint64_t task_key = 0;      // (its task stage's code key)
     const char* why = "";
     Family* fam = nullptr;   // (set before state 1)
+    std::vector<std::array<uint8_t, 16>> wanted;   // (wanted_mu: the attribute types it is prepared for once it is drawable)
     TaskMesh* tm = nullptr;  // (state 4)
     work::TicketRef scan;    // (its reading, queued at P1 when the game set it: bumped when a draw needs it first)
     uint64_t keys[6]{};      // (logs: each stage's code key and NVN stage, set before the state)
@@ -497,6 +498,7 @@ namespace {
 using Slot = GraphicsSlot;
 
 std::mutex slots_mu;   // (a slot made)
+std::mutex wanted_mu;  // (a slot's wanted, and its state 1)
 std::atomic<double> last_miss_s{0};
 std::atomic<int64_t> st_object_ns{0}, st_disk_ns{0}, st_ubos_max{0}, st_ubos_sum{0}, st_ubos_variants{0}, st_game_words{0}, st_multi_inputs{0}, st_contradicted{0}, st_slots{0}, st_gone{0}, st_translated{0}, st_failed{0}, st_from_disk{0}, st_objects_made{0}, st_late_stages{0}, st_late_changed{0}, st_late_moved{0}, st_late_ns{0},
     st_object_failed{0}, st_translate_ns{0}, st_queued{0}, st_misses{0}, st_scan_failed{0}, st_bumped{0}, st_read_here{0},
@@ -1336,6 +1338,105 @@ bool translate_task_mesh_variant(Variant& v, const Code& tc, const Code& mc, con
 
 // </stamp graphics>
 
+uint64_t variant_key(const Slot& s, const uint8_t color_types[8], const uint8_t attr_types[16]) {
+    const uint8_t* fs = s.has_fs ? s.fs.sph : nullptr;
+    const uint8_t* prim = s.has_prim ? s.prim.sph : nullptr;
+    if (s.task) return task_mesh_key(s.task_key, s.vs.key, s.fs.key, fs, prim, color_types);
+    if (s.mesh) return mesh_key(s.vs.key, s.fs.key, fs, prim, color_types);
+    return graphics_key(s.vs.key, s.vs.sph, s.fs.key, fs, color_types, attr_types) ^ (s.has_gs ? hash_bytes("geom", 4, s.gs.key) : 0);
+}
+const DrawProg* find_variant(const Family& f, uint64_t key) {
+    for (const Variant* v = f.variants.load(std::memory_order_acquire); v; v = v->next)
+        if (v->d.key == key) return &v->d;
+    return nullptr;
+}
+
+/// The job (not queued) that translates the program's variant of a key: its colour and vertex attribute types
+work::TicketRef translation(const ProgramRef& program, uint64_t key, const uint8_t color_types[8], const uint8_t attr_types[16]) {
+    struct Job {
+        ProgramRef program;
+        uint64_t key;
+        uint8_t ct[8];
+        uint8_t at[16];
+    };
+    auto job = std::make_shared<Job>();
+    job->program = program, job->key = key;
+    std::memcpy(job->ct, color_types, 8);
+    std::memcpy(job->at, attr_types, 16);
+    return work::make([job] {
+        const auto t0 = clk::now();
+        Slot& sl = *job->program->graphics.load(std::memory_order_acquire);
+        Code vsc, fsc;
+        bool ok = false;
+        auto v = std::make_unique<Variant>();
+        v->d.key = job->key;
+        int vs = -1, fs = -1, ms = -1, prim = -1, ts = -1, gs = -1;
+        Code codes[6];
+        bool gone = false;   // (the program was released since, and its code is not there any more)
+        for (uint32_t i = 0; i < sl.prog->nstage; i++)
+            if (parse_code(sl.prog->stages[i], codes[i])) {
+                gone |= codes[i].key != sl.keys[i];
+                if (codes[i].header_only) prim = codes[i].stage != 6 ? (int)i : prim;
+                else if (codes[i].stage == 0) vs = (int)i;
+                else if (codes[i].stage == 1) fs = (int)i;
+                else if (codes[i].stage == 7) ms = (int)i;
+                else if (codes[i].stage == 6) ts = (int)i;
+                else if (codes[i].stage == 2 && gs < 0) gs = (int)i;
+            }
+        gone |= job->program->released.load(std::memory_order_acquire);
+        // (a task stage only where the slot found one, and then always)
+        const bool made = !gone && (ts >= 0) == sl.task && (fs >= 0) == sl.has_fs && (gs >= 0) == sl.has_gs &&
+                          (sl.task ? ms >= 0 && translate_task_mesh_variant(*v, codes[ts], codes[ms], prim >= 0 ? &codes[prim] : nullptr,
+                                                                            fs >= 0 ? &codes[fs] : nullptr, job->ct)
+                           : sl.mesh ? ms >= 0 && translate_mesh_variant(*v, codes[ms], prim >= 0 ? &codes[prim] : nullptr, fs >= 0 ? &codes[fs] : nullptr, job->ct)
+                                     : vs >= 0 && translate_variant(*v, codes[vs], gs >= 0 ? &codes[gs] : nullptr, fs >= 0 ? &codes[fs] : nullptr, job->ct, job->at));
+        if (made) {
+            v->d.codes[0] = sl.vs.key, v->d.codes[1] = sl.has_fs ? sl.fs.key : 0, v->d.codes[2] = sl.has_prim ? sl.prim.key : sl.has_gs ? sl.gs.key : 0;
+            v->d.task_code = sl.task ? sl.task_key : 0;
+            ok = finish(*v);
+            if (ok && !(sl.has_fs && fs_probed(sl.fs.key))) disk_save(*v, slot_pair(sl));   // (debug.fsprobe: not kept)
+            if (ok) drop_spirv(*v);
+        }
+        st_translate_ns.fetch_add(std::chrono::duration_cast<std::chrono::nanoseconds>(clk::now() - t0).count(), std::memory_order_relaxed);
+        if (ok) {
+            st_translated.fetch_add(1, std::memory_order_relaxed);
+            count_code(*v);
+            publish(*sl.fam, v.release());
+        } else {
+            (gone ? st_gone : st_failed).fetch_add(1, std::memory_order_relaxed);
+        }
+        std::lock_guard lk(sl.fam->mu);
+        sl.fam->pending.erase(job->key);
+        if (!ok && !gone) sl.fam->failed.insert(job->key);
+    });
+}
+/// The drawable program's variant for float targets and the attribute types, translated on a background worker unless it is
+/// there or on its way. A draw that needs it before joins the job
+void prepare(const ProgramRef& program, const uint8_t attr_types[16]) {
+    const Slot& slot = *program->graphics.load(std::memory_order_acquire);
+    static constexpr uint8_t kFloat[8]{};
+    const uint64_t key = variant_key(slot, kFloat, attr_types);
+    work::TicketRef ticket;
+    {
+        std::lock_guard lk(slot.fam->mu);
+        if (slot.fam->failed.count(key) || slot.fam->pending.count(key) || find_variant(*slot.fam, key)) return;
+        ticket = translation(program, key, kFloat, attr_types);
+        slot.fam->pending.emplace(key, ticket);
+    }
+    work::push(ticket, work::P1);
+}
+/// The program is drawable: prepared for what was asked of it before
+void slot_ready(const ProgramRef& program) {
+    Slot& slot = *program->graphics.load(std::memory_order_acquire);
+    std::vector<std::array<uint8_t, 16>> wanted;
+    {
+        std::lock_guard lk(wanted_mu);
+        slot.state.store(1, std::memory_order_release);
+        wanted.swap(slot.wanted);
+    }
+    for (const auto& types : wanted) prepare(program, types.data());
+}
+
 /// (a worker) the program's stages read, and its kept variants made
 void scan_slot(const ProgramRef& program) {
     Slot* const s = program->graphics.load(std::memory_order_acquire);
@@ -1413,9 +1514,11 @@ void scan_slot(const ProgramRef& program) {
              s->task ? "task+mesh" : "mesh-only", s->task ? "task " : "", s->task ? hex16(s->task_key).c_str() : "", s->task ? " (a compute step) " : "",
              (unsigned long long)s->vs.key, (unsigned long long)(s->has_fs ? s->fs.key : 0), (unsigned long long)(s->has_prim ? s->prim.key : 0));
     if (!fresh) {   // (the code's variants are made by the slot that saw it first: this one is drawable when they are)
-        std::lock_guard lk(s->fam->mu);
-        if (!s->fam->loaded.load(std::memory_order_acquire)) return s->fam->waiting.push_back(program);
-        return s->state.store(1, std::memory_order_release);
+        {
+            std::lock_guard lk(s->fam->mu);
+            if (!s->fam->loaded.load(std::memory_order_acquire)) return s->fam->waiting.push_back(program);
+        }
+        return slot_ready(program);
     }
     disk_init();
     for (const CacheFile::Rec& d : (s->has_fs && fs_probed(s->fs.key) ? std::vector<CacheFile::Rec>{} : disk.find(pair))) {   // (debug.fsprobe: not from the cache)
@@ -1440,8 +1543,8 @@ void scan_slot(const ProgramRef& program) {
         s->fam->loaded.store(true, std::memory_order_release);
         waiting.swap(s->fam->waiting);
     }
-    for (const ProgramRef& w : waiting) w->graphics.load(std::memory_order_acquire)->state.store(1, std::memory_order_release);
-    s->state.store(1, std::memory_order_release);
+    for (const ProgramRef& w : waiting) slot_ready(w);
+    slot_ready(program);
 }
 
 /// The program's slot, made the first time (null: a program with no stage)
@@ -1487,6 +1590,17 @@ void check_textures(const DState& s, const DrawProg& p) {
 }  // namespace
 
 void graphics_program_made(vk::Program* p) { slot_of(*p); }
+void graphics_program_prepare(vk::Program* p, const uint8_t attr_types[16]) {
+    Slot* const slot = slot_of(*p);
+    if (!slot) return;
+    {
+        std::lock_guard lk(wanted_mu);
+        const int state = slot->state.load(std::memory_order_acquire);
+        if (state == 0) std::memcpy(slot->wanted.emplace_back().data(), attr_types, 16);
+        if (state != 1) return;
+    }
+    prepare(ProgramRef(p), attr_types);
+}
 void graphics_slot_free(GraphicsSlot* s) { delete s; }
 
 void shader_describe(const DState& s, char* out, size_t cap) {
@@ -1608,101 +1722,34 @@ const DrawProg* shader_pick(const DState& s, const uint8_t color_types[8], const
     }
     if (state == 4) return why = SM_TASK_MESH, nullptr;
     if (state != 1) return why = SM_NOT_GRAPHICS, nullptr;
-    const uint64_t key = slot->task ? task_mesh_key(slot->task_key, slot->vs.key, slot->fs.key, slot->has_fs ? slot->fs.sph : nullptr,
-                                                    slot->has_prim ? slot->prim.sph : nullptr, color_types)
-                         : slot->mesh ? mesh_key(slot->vs.key, slot->fs.key, slot->has_fs ? slot->fs.sph : nullptr, slot->has_prim ? slot->prim.sph : nullptr, color_types)
-                                      : graphics_key(slot->vs.key, slot->vs.sph, slot->fs.key, slot->has_fs ? slot->fs.sph : nullptr, color_types, attr_types) ^
-                                            (slot->has_gs ? hash_bytes("geom", 4, slot->gs.key) : 0);
-    for (const Variant* v = slot->fam->variants.load(std::memory_order_acquire); v; v = v->next)
-        if (v->d.key == key) return check_textures(s, v->d), why = SM_NONE, &v->d;
+    const uint64_t key = variant_key(*slot, color_types, attr_types);
+    if (const DrawProg* v = find_variant(*slot->fam, key)) return check_textures(s, *v), why = SM_NONE, v;
     // (none: translated on a worker, once for these colour and vertex attribute types, and waited for. The console draws
     // every draw, and a draw left out is not always made up for in the next frame: the scene behind the pause menu and the
     // interface's kept pictures are drawn once)
     st_misses.fetch_add(1, std::memory_order_relaxed);
     last_miss_s.store(seconds_since_device(), std::memory_order_relaxed);
-    struct Job {
-        ProgramRef program;
-        uint64_t key;
-        uint8_t ct[8];
-        uint8_t at[16];
-    };
-    auto job = std::make_shared<Job>();
-    job->program = s.prog, job->key = key;
-    std::memcpy(job->ct, color_types, 8);
-    std::memcpy(job->at, attr_types, 16);
-    work::TicketRef ticket = work::make([job] {
-        const auto t0 = clk::now();
-        Slot& sl = *job->program->graphics.load(std::memory_order_acquire);
-        Code vsc, fsc;
-        bool ok = false;
-        auto v = std::make_unique<Variant>();
-        v->d.key = job->key;
-        int vs = -1, fs = -1, ms = -1, prim = -1, ts = -1, gs = -1;
-        Code codes[6];
-        bool gone = false;   // (the program was released since, and its code is not there any more)
-        for (uint32_t i = 0; i < sl.prog->nstage; i++)
-            if (parse_code(sl.prog->stages[i], codes[i])) {
-                gone |= codes[i].key != sl.keys[i];
-                if (codes[i].header_only) prim = codes[i].stage != 6 ? (int)i : prim;
-                else if (codes[i].stage == 0) vs = (int)i;
-                else if (codes[i].stage == 1) fs = (int)i;
-                else if (codes[i].stage == 7) ms = (int)i;
-                else if (codes[i].stage == 6) ts = (int)i;
-                else if (codes[i].stage == 2 && gs < 0) gs = (int)i;
-            }
-        gone |= job->program->released.load(std::memory_order_acquire);
-        // (a task stage only where the slot found one, and then always)
-        const bool made = !gone && (ts >= 0) == sl.task && (fs >= 0) == sl.has_fs && (gs >= 0) == sl.has_gs &&
-                          (sl.task ? ms >= 0 && translate_task_mesh_variant(*v, codes[ts], codes[ms], prim >= 0 ? &codes[prim] : nullptr,
-                                                                            fs >= 0 ? &codes[fs] : nullptr, job->ct)
-                           : sl.mesh ? ms >= 0 && translate_mesh_variant(*v, codes[ms], prim >= 0 ? &codes[prim] : nullptr, fs >= 0 ? &codes[fs] : nullptr, job->ct)
-                                     : vs >= 0 && translate_variant(*v, codes[vs], gs >= 0 ? &codes[gs] : nullptr, fs >= 0 ? &codes[fs] : nullptr, job->ct, job->at));
-        if (made) {
-            v->d.codes[0] = sl.vs.key, v->d.codes[1] = sl.has_fs ? sl.fs.key : 0, v->d.codes[2] = sl.has_prim ? sl.prim.key : sl.has_gs ? sl.gs.key : 0;
-            v->d.task_code = sl.task ? sl.task_key : 0;
-            ok = finish(*v);
-            if (ok && !(sl.has_fs && fs_probed(sl.fs.key))) disk_save(*v, slot_pair(sl));   // (debug.fsprobe: not kept)
-            if (ok) drop_spirv(*v);
-        }
-        st_translate_ns.fetch_add(std::chrono::duration_cast<std::chrono::nanoseconds>(clk::now() - t0).count(), std::memory_order_relaxed);
-        if (ok) {
-            st_translated.fetch_add(1, std::memory_order_relaxed);
-            count_code(*v);
-            publish(*sl.fam, v.release());
-        } else {
-            (gone ? st_gone : st_failed).fetch_add(1, std::memory_order_relaxed);
-        }
-        std::lock_guard lk(sl.fam->mu);
-        sl.fam->pending.erase(job->key);
-        if (!ok && !gone) sl.fam->failed.insert(job->key);
-    });
-    const auto find = [&]() -> const DrawProg* {
-        for (const Variant* v = slot->fam->variants.load(std::memory_order_acquire); v; v = v->next)
-            if (v->d.key == key) return &v->d;
-        return nullptr;
-    };
+    const auto t0 = clk::now();
     const DrawProg* found = nullptr;
-    bool is_new = false;
-    {
-        std::lock_guard lk(slot->fam->mu);
-        if (slot->fam->failed.count(key)) return why = SM_FAILED, nullptr;
-        // (made between the look above and this lock: a translation leaves pending after its variant is published)
-        found = find();
-        if (!found) {
+    // (a job already on its way may be of another program of the code, which was released before it ran: then this one's own)
+    for (bool is_own = false; !found && !is_own;) {
+        work::TicketRef ticket = translation(s.prog, key, color_types, attr_types);
+        {
+            std::lock_guard lk(slot->fam->mu);
+            if (slot->fam->failed.count(key)) return why = SM_FAILED, nullptr;
+            // (made between the look above and this lock: a translation leaves pending after its variant is published)
+            if ((found = find_variant(*slot->fam, key))) return check_textures(s, *found), why = SM_NONE, found;
             const auto [it, made] = slot->fam->pending.try_emplace(key, ticket);
-            ticket = it->second, is_new = made;
+            ticket = it->second, is_own = made;
         }
-    }
-    if (!found) {
-        const auto t0 = clk::now();
-        if (is_new) st_queued.fetch_add(1, std::memory_order_relaxed), work::push(ticket, work::PW);
+        if (is_own) st_queued.fetch_add(1, std::memory_order_relaxed), work::push(ticket, work::PW);
         // (another thread's, put in pending a moment ago, may not be queued yet)
         while (!work::wait(ticket)) std::this_thread::yield();
-        const int64_t ns = std::chrono::duration_cast<std::chrono::nanoseconds>(clk::now() - t0).count();
-        st_waits.fetch_add(1, std::memory_order_relaxed), st_wait_ns.fetch_add(ns, std::memory_order_relaxed);
-        for (int64_t most = st_wait_max_ns.load(std::memory_order_relaxed); ns > most && !st_wait_max_ns.compare_exchange_weak(most, ns, std::memory_order_relaxed);) {}
-        found = find();
+        found = find_variant(*slot->fam, key);
     }
+    const int64_t ns = std::chrono::duration_cast<std::chrono::nanoseconds>(clk::now() - t0).count();
+    st_waits.fetch_add(1, std::memory_order_relaxed), st_wait_ns.fetch_add(ns, std::memory_order_relaxed);
+    for (int64_t most = st_wait_max_ns.load(std::memory_order_relaxed); ns > most && !st_wait_max_ns.compare_exchange_weak(most, ns, std::memory_order_relaxed);) {}
     if (found) return check_textures(s, *found), why = SM_NONE, found;
     std::lock_guard lk(slot->fam->mu);
     return why = slot->fam->failed.count(key) ? SM_FAILED : SM_RELEASED, nullptr;
