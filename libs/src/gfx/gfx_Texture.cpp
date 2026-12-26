@@ -205,12 +205,12 @@ void TextureView::Finalize(const Device* /*pDevice*/) {
 
 void Texture::WriteTexels(const vk::Texture* pNativeTexture, const vk::TextureView* pView, const CopyRegion* pRegion, const u8* pTexels) {
     if (g_pBeforeCommand != nullptr) g_pBeforeCommand();
-    vk::WriteTexels(pNativeTexture, pView, reinterpret_cast<const NVNcopyRegion&>(*pRegion), pTexels);
+    vk::WriteTexels(pNativeTexture, pView, *pRegion, pTexels);
 }
 
 void Texture::ReadTexels(const vk::Texture* pNativeTexture, const vk::TextureView* pView, const CopyRegion* pRegion, u8* pTexels) {
     if (g_pBeforeCommand != nullptr) g_pBeforeCommand();
-    vk::ReadTexels(pNativeTexture, pView, reinterpret_cast<const NVNcopyRegion&>(*pRegion), pTexels);
+    vk::ReadTexels(pNativeTexture, pView, *pRegion, pTexels);
 }
 
 void RegisterTexture(s32 id, const vk::Texture* pTexture, const vk::TextureView* pView) {

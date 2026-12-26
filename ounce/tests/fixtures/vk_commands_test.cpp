@@ -58,7 +58,7 @@ void state_set_viewports(DState& s, int first, int n, const float (*rects)[4]) {
 }
 void state_set_scissor(DState& s, int x, int y, int w, int h) { s.scissor[0] = x, s.scissor[1] = y, s.scissor[2] = w, s.scissor[3] = h; }
 void state_set_depth_range(DState& s, float n, float f) { s.depth_near = n, s.depth_far = f; }
-void state_bind_program(DState& s, vk::Program* p, int) { s.prog.set(p), s.has_prog = p != nullptr; }
+void state_bind_program(DState& s, vk::Program* p, nn::gfx::ProgramStageBit) { s.prog.set(p), s.has_prog = p != nullptr; }
 void program_free(vk::Program* p) { delete p; }
 void state_bind_blend(DState&, const nn::gfx::BlendTargetState&) {}
 void state_bind_color(DState&, const nn::gfx::ColorState&) {}
@@ -68,7 +68,7 @@ void state_bind_polygon(DState&, const nn::gfx::PolygonState&) {}
 void state_bind_depth_stencil(DState&, const nn::gfx::DepthStencilTestState&) {}
 void state_bind_vertex_attribs(DState&, int, int, const nn::gfx::VertexAttribState*) {}
 void state_bind_vertex_streams(DState&, int, int, const nn::gfx::VertexStreamState*) {}
-void state_bind_vertex_buffers(DState&, int, int, const NVNbufferRange*) {}
+void state_bind_vertex_buffers(DState&, int, int, const nn::gfx::BufferRange*) {}
 void state_bind_uniform_buffer(DState& s, int st, int sl, uint64_t a, uint64_t sz) { s.ubo[st][sl] = {a, sz}; }
 void state_bind_storage_buffer(DState& s, int st, int sl, uint64_t a, uint64_t sz) { s.ssbo[st][sl] = {a, sz}; }
 void state_bind_textures(DState&, int, int, int, uint64_t, const uint64_t*) {}
@@ -83,7 +83,7 @@ void state_set_rasterizer_discard(DState&, bool) {}
 void state_set_render_enable(DState& s, bool en) { s.render_enabled = en; }
 void state_set_render_enable_conditional(DState& s) { s.conditional = true; }
 
-void compute_bind_program(List*, vk::Program*, int) {}
+void compute_bind_program(List*, vk::Program*, nn::gfx::ProgramStageBit) {}
 void compute_bind_uniform_buffer(List*, int, uint64_t, uint64_t) {}
 void compute_bind_storage_buffer(List*, int, uint64_t, uint64_t) {}
 void compute_bind_textures(List*, int, int, uint64_t, const uint64_t*) {}
@@ -95,20 +95,20 @@ void pass_cut(List*) { g_cuts++; }
 void pass_set_render_targets(List*, int, const vk::Texture* const*, const vk::TextureView* const*, const vk::Texture*, const vk::TextureView*) { g_rt_sets++; }
 void pass_clear_color(List*, int, const float[4], int) {}
 void pass_clear_depth_stencil(List*, float, int, int, int) {}
-void pass_clear_texture(List*, const vk::Texture*, const vk::TextureView*, const NVNcopyRegion*, const void*, int) {}
+void pass_clear_texture(List*, const vk::Texture*, const vk::TextureView*, const nn::gfx::CopyRegion*, const void*, int) {}
 void pass_barrier(List*, uint32_t) { g_barriers++; }
-void pass_copy_buffer_to_texture(List*, uint64_t, const vk::Texture*, const vk::TextureView*, const NVNcopyRegion*, int) {}
-void pass_copy_texture_to_buffer(List*, const vk::Texture*, const vk::TextureView*, const NVNcopyRegion*, uint64_t, int) {}
+void pass_copy_buffer_to_texture(List*, uint64_t, const vk::Texture*, const vk::TextureView*, const nn::gfx::CopyRegion*, nvn::CopyFlags) {}
+void pass_copy_texture_to_buffer(List*, const vk::Texture*, const vk::TextureView*, const nn::gfx::CopyRegion*, uint64_t, nvn::CopyFlags) {}
 static const vk::Texture *g_copy_src, *g_copy_dst;
-void pass_copy_texture_to_texture(List*, const vk::Texture* src, const vk::TextureView*, const NVNcopyRegion*, const vk::Texture* dst, const vk::TextureView*, const NVNcopyRegion*, int) {
+void pass_copy_texture_to_texture(List*, const vk::Texture* src, const vk::TextureView*, const nn::gfx::CopyRegion*, const vk::Texture* dst, const vk::TextureView*, const nn::gfx::CopyRegion*, nvn::CopyFlags) {
     g_copy_src = src, g_copy_dst = dst;
 }
-void pass_draw(List*, const DrawCmd& dc) { g_draws++, g_last_prim = dc.prim, g_last_count = dc.count, g_last_ibuf = dc.ibuf; }
+void pass_draw(List*, const DrawCmd& dc) { g_draws++, g_last_prim = (int)dc.prim, g_last_count = dc.count, g_last_ibuf = dc.ibuf; }
 void pass_dispatch(List*, int, int, int) { g_dispatches++; }
 void pass_dispatch_indirect(List*, uint64_t) { g_dispatches++; }
 void pass_clear_buffer(List*, uint64_t, uint64_t, uint32_t) { g_buf_clears++; }
-void pass_report_counter(List*, uint64_t, uint64_t) {}
-void pass_reset_counter(List*, uint64_t) {}
+void pass_report_counter(List*, nn::gfx::CounterType, uint64_t) {}
+void pass_reset_counter(List*, nn::gfx::CounterType) {}
 void pass_set_render_enable(List*, bool) {}
 void pass_set_render_enable_conditional(List*, int, uint64_t) {}
 void pass_set_scissor(List*, int, int, int, int) {}
@@ -180,15 +180,15 @@ int main() {
     vk::Texture a{}, b{};
     a.Initialize(desc, nullptr, 0, "test"), b.Initialize(desc, nullptr, 0, "test");
     assert(a.GetSerial() != b.GetSerial());
-    vk::CopyTextureToTexture(&direct, &a, nullptr, nullptr, &b, nullptr, nullptr, 0);
+    vk::CopyTextureToTexture(&direct, &a, nullptr, nullptr, &b, nullptr, nullptr, nvn::CopyFlags::None);
     assert(hsd::g_copy_src && hsd::g_copy_src != &a && hsd::g_copy_src == hsd::g_copy_dst && hsd::g_copy_src->GetWidth() == 64);
     assert(a.GetImage() != b.GetImage() && hsd::g_copy_src->IsKeptCopy() && !hsd::g_copy_src->GetImage() && !a.IsKeptCopy());
     desc.width = 32;
     b.Initialize(desc, nullptr, 0, "test");
-    vk::CopyTextureToTexture(&direct, &a, nullptr, nullptr, &b, nullptr, nullptr, 0);
+    vk::CopyTextureToTexture(&direct, &a, nullptr, nullptr, &b, nullptr, nullptr, nvn::CopyFlags::None);
     assert(hsd::g_copy_src != hsd::g_copy_dst && hsd::g_copy_src->GetWidth() == 64 && hsd::g_copy_dst->GetWidth() == 32);
     const vk::Texture none{};
-    assert(stops([&] { vk::CopyTextureToTexture(&direct, &none, nullptr, nullptr, &a, nullptr, nullptr, 0); }));
+    assert(stops([&] { vk::CopyTextureToTexture(&direct, &none, nullptr, nullptr, &a, nullptr, nullptr, nvn::CopyFlags::None); }));
 
     puts("PASS: direct recording and load-time packet replay");
     return 0;

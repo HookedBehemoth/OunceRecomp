@@ -78,9 +78,9 @@ void TestNvnEnums() {
     NN_TEST_CHECK(static_cast<u32>(nn::gfx::CompareFunc::Never) == 1u);
     NN_TEST_CHECK(static_cast<u32>(nn::gfx::CompareFunc::Always) == 8u);
     NN_TEST_CHECK(static_cast<u32>(nn::gfx::Face::FrontAndBack) == 3u);
-    NN_TEST_CHECK(nvn::BarrierBits_OrderFragments == 0x2u);
-    NN_TEST_CHECK(nvn::BarrierBits_InvalidateTexture == 0x10u);
-    NN_TEST_CHECK(nvn::BarrierBits_InvalidateL2Cache == 0x100u);
+    NN_TEST_CHECK(nn::gfx::BarrierBit_OrderFragments == 0x2u);
+    NN_TEST_CHECK(nn::gfx::BarrierBit_InvalidateTexture == 0x10u);
+    NN_TEST_CHECK(nn::gfx::BarrierBit_InvalidateL2Cache == 0x100u);
     NN_TEST_CHECK(static_cast<u32>(nvn::TextureTarget::Target1dArray) == 3u);
     NN_TEST_CHECK(nn::util::ToUnderlying(nn::gfx::NvnMemoryPoolFlags::CpuCached) == 4u);
     // nn::gfx's stages to a program's

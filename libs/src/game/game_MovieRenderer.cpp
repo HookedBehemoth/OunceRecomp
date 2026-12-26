@@ -31,7 +31,7 @@ void CopyPlane(agl::DrawHolder& holder, const vk::Buffer& buffer, const agl::Dyn
                const nn::gfx::CopyRegion& region) {
     const vk::Texture* pTexture = agl::GetRenderManager().GetTexture(texture.textureId).pNvnTexture;
     nn::gfx::CommandBuffer(holder.pCommands)
-        .CopyBufferToTexture(nn::gfx::Buffer::GetAddress(&buffer), pTexture, nullptr, &region, 0);
+        .CopyBufferToTexture(nn::gfx::Buffer::GetAddress(&buffer), pTexture, nullptr, &region, nn::gfx::NvnCopyFlags::None);
 }
 
 }  // namespace

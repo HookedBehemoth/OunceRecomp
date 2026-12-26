@@ -14,7 +14,7 @@
 
 #include <vulkan/vulkan.h>
 
-#include "nvn_api.h"
+#include "nn/gfx/gfx_Enum.h"
 #include "vk_dlist.h"
 
 namespace hsd {

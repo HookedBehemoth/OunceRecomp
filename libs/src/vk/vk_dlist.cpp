@@ -282,7 +282,7 @@ static_assert(offsetof(PSetRT, color) == 8 && offsetof(PSetRT, cview) == 72 && o
               offsetof(PSetRT, dview) == 216 && offsetof(PSetRT, has_dview) == 232);   // (the views' own fields: vk_TextureView.h)
 static_assert(offsetof(PBindProg, serial) == 8 && offsetof(PBindProg, stages) == 16);
 static_assert(sizeof(PBindHandles) == 24 && offsetof(PBindHandles, src) == 16 && sizeof(PPushConst) == 12 &&
-              sizeof(PUpdateUb) == 16 && sizeof(PViewports) == 8 && sizeof(PSlice) == 8 && sizeof(NVNbufferRange) == 16);
+              sizeof(PUpdateUb) == 16 && sizeof(PViewports) == 8 && sizeof(PSlice) == 8 && sizeof(nn::gfx::BufferRange) == 16);
 static_assert(offsetof(PDrawElements, ibuf) == 24 && offsetof(PDrawIndirect, ibuf) == 24 && offsetof(PDrawMesh, indirect) == 24 && sizeof(DlPacket) == 16 &&
               offsetof(PCond, addr) == 8 && offsetof(PEvent, value) == 12);
 static_assert(sizeof(nn::gfx::BlendTargetState) == 8 && offsetof(nn::gfx::BlendTargetState, colorEquation) == 5 && sizeof(nn::gfx::ColorState) == 4 &&
@@ -667,7 +667,7 @@ struct MemoryReads {
     // (the state)
     nn::gfx::VertexAttribState attribs[16]{};
     nn::gfx::VertexStreamState streams[16]{};
-    NVNbufferRange buffers[16]{};
+    nn::gfx::BufferRange buffers[16]{};
     PBindBuf storage[8][16]{};
     const vk::Program* graphics = nullptr;
     const vk::Program* compute = nullptr;
@@ -781,10 +781,10 @@ struct MemoryReads {
             break;
         }
         case CMD_BIND_PROGRAM: {
-            constexpr int kComputeStage = 1 << 5;
+            constexpr nn::gfx::ProgramStageBit kComputeStage = nn::gfx::ProgramStageBit::Compute;
             const auto r = pkt_get<PBindProg>(p);
-            if (r.stages & kComputeStage) compute = r.prog;
-            if (r.stages & ~kComputeStage) graphics = r.prog;
+            if (nn::util::HasAny(r.stages, kComputeStage)) compute = r.prog;
+            if (nn::util::HasAny(r.stages, ~kComputeStage)) graphics = r.prog;
             break;
         }
         case CMD_DRAW_ARRAYS: {

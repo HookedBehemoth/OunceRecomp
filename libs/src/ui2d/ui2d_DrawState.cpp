@@ -104,7 +104,7 @@ void CopyTexture(NvnCommandBufferObject* pNvnCommands, const vk::Texture* pToTex
     const nn::gfx::CopyRegion fromRegion = ToNvnRegion(from, pFromTexture);
     const vk::TextureView toView = MakeLevelView(to.level);
     const vk::TextureView fromView = MakeLevelView(from.level);
-    nn::gfx::CommandBuffer(pNvnCommands).CopyTextureToTexture(pFromTexture, &fromView, &fromRegion, pToTexture, &toView, &toRegion, 0);
+    nn::gfx::CommandBuffer(pNvnCommands).CopyTextureToTexture(pFromTexture, &fromView, &fromRegion, pToTexture, &toView, &toRegion, nn::gfx::NvnCopyFlags::None);
 }
 
 void ClearView(NvnCommandBufferObject* pNvnCommands, const ColorView& view, const f32 color[4]) {

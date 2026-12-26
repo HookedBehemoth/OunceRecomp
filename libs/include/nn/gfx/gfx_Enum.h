@@ -412,7 +412,7 @@ enum class DepthMode : u32 {
     NearIsZero = 1,
 };
 
-/// What a device is asked (vk::GetDeviceInteger; NVN's device info numbers, as libs/include/vk/nvn_api.h names them)
+/// What a device is asked (vk::GetDeviceInteger; NVN's device info numbers, as tools/re/nvn_api.h names them)
 enum class DeviceInfo : u32 {
     ApiMajorVersion = 0x0,
     ApiMinorVersion = 0x1,
@@ -443,7 +443,7 @@ enum class DeviceInfo : u32 {
     SupportsDebugLayer = 0x5a,
     QueueControlMemoryMinSize = 0x5b,      // the settings' control memory
     QueueControlMemoryDefaultSize = 0x5c,  // sead's queue's control memory when its argument says -1
-    // (past libs/include/vk/nvn_api.h's list: named by what nn::gfx's buffer alignment asks them for)
+    // (past tools/re/nvn_api.h's list: named by what nn::gfx's buffer alignment asks them for)
     ConditionalRenderAlignment = 0x6f,
     TransformFeedbackAlignment = 0x71,
     TransformFeedbackControlAlignment = 0x72,

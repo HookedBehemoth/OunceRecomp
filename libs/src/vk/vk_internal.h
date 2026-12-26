@@ -11,7 +11,7 @@
 
 #include <vulkan/vulkan.h>
 
-#include "nvn_api.h"
+#include "nn/gfx/gfx_Enum.h"
 #include "vk_Queue.h"
 #include "ounce/ounce_Settings.h"   // (the settings, the host's)
 #include "vk_PoolClass.h"

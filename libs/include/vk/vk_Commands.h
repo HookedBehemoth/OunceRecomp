@@ -9,7 +9,7 @@
 #include "nn/gfx/gfx_CommandList.h"
 #include "nn/gfx/gfx_FixedState.h"
 #include "nn/types.h"
-#include "nvn_api.h"
+#include "nn/gfx/gfx_Enum.h"
 #include "vk_Queue.h"
 #include "vk_TextureView.h"
 
@@ -32,15 +32,15 @@ void SetRenderEnableConditional(NativeCommandList* pList, nn::gfx::ConditionalRe
 // Copies and clears
 void ClearBuffer(NativeCommandList* pList, u64 address, u64 size, u32 value);
 void UpdateUniformBuffer(NativeCommandList* pList, u64 address, u64 size, const void* pData);
-void CopyBufferToTexture(NativeCommandList* pList, u64 from, const Texture* pTo, const TextureView* pToView, const NVNcopyRegion* pToRegion,
-                         s32 flags);
-void CopyTextureToBuffer(NativeCommandList* pList, const Texture* pFrom, const TextureView* pFromView, const NVNcopyRegion* pFromRegion,
-                         u64 to, s32 flags);
-void CopyTextureToTexture(NativeCommandList* pList, const Texture* pFrom, const TextureView* pFromView, const NVNcopyRegion* pFromRegion,
-                          const Texture* pTo, const TextureView* pToView, const NVNcopyRegion* pToRegion, s32 flags);
+void CopyBufferToTexture(NativeCommandList* pList, u64 from, const Texture* pTo, const TextureView* pToView, const nn::gfx::CopyRegion* pToRegion,
+                         nvn::CopyFlags flags);
+void CopyTextureToBuffer(NativeCommandList* pList, const Texture* pFrom, const TextureView* pFromView, const nn::gfx::CopyRegion* pFromRegion,
+                         u64 to, nvn::CopyFlags flags);
+void CopyTextureToTexture(NativeCommandList* pList, const Texture* pFrom, const TextureView* pFromView, const nn::gfx::CopyRegion* pFromRegion,
+                          const Texture* pTo, const TextureView* pToView, const nn::gfx::CopyRegion* pToRegion, nvn::CopyFlags flags);
 void ClearColor(NativeCommandList* pList, s32 index, const f32 rgba[4], s32 mask);
 void ClearDepthStencil(NativeCommandList* pList, f32 depth, bool clearsDepth, s32 stencil, s32 stencilMask);
-void ClearTexture(NativeCommandList* pList, const Texture* pTexture, const TextureView* pView, const NVNcopyRegion* pRegion,
+void ClearTexture(NativeCommandList* pList, const Texture* pTexture, const TextureView* pView, const nn::gfx::CopyRegion* pRegion,
                   const f32 rgba[4], s32 mask);
 
 // Render targets, viewports, the scissor
@@ -69,7 +69,7 @@ void SetPrimitiveRestart(NativeCommandList* pList, bool enable, s32 index);
 // Vertices and resources
 void BindVertexAttribs(NativeCommandList* pList, s32 first, s32 count, const nn::gfx::VertexAttribState* pAttribs);
 void BindVertexStreams(NativeCommandList* pList, s32 first, s32 count, const nn::gfx::VertexStreamState* pStreams);
-void BindVertexBuffers(NativeCommandList* pList, s32 first, s32 count, const NVNbufferRange* pRanges);
+void BindVertexBuffers(NativeCommandList* pList, s32 first, s32 count, const nn::gfx::BufferRange* pRanges);
 void BindUniformBuffer(NativeCommandList* pList, nn::gfx::ProgramStage stage, s32 slot, u64 address, u64 size);
 void BindStorageBuffer(NativeCommandList* pList, nn::gfx::ProgramStage stage, s32 slot, u64 address, u64 size);
 /// pDeferred: null, or where the handles are read again when the list is submitted (they are pHandles then)

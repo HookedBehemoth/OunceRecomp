@@ -35,7 +35,7 @@ void CopyTextureToBuffer(void* /*pSerializer*/, const GPUMemAddress& memory, con
     rm.BeginImmediate(holder);
     const vk::Texture* pTexture = rm.GetTexture(texture.textureId).pNvnTexture;
     nn::gfx::CommandBuffer(holder.pCommands)
-        .CopyTextureToBuffer(pTexture, nullptr, &region, buffer.GetGpuAddress(), 0);
+        .CopyTextureToBuffer(pTexture, nullptr, &region, buffer.GetGpuAddress(), nn::gfx::NvnCopyFlags::None);
     if (holder.pCommands == device.pImmediateCommands) device.SignalPrimaryEvent();
     GetDriverQueues().Submit(holder, false, true);
     holder.EndImmediate(nullptr, nullptr, false);

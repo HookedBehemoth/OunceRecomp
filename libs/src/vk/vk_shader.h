@@ -15,7 +15,7 @@
 
 #include "vk_internal.h"
 #include "vk_program.h"
-#include "nvn_api.h"
+#include "nn/gfx/gfx_Enum.h"
 
 namespace hsd {
 

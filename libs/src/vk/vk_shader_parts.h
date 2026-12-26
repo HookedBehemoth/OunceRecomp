@@ -12,7 +12,7 @@
 #include "shader_recompiler/shader_info.h"
 
 #include "vk_internal.h"
-#include "nvn_api.h"
+#include "nn/gfx/gfx_Enum.h"
 
 namespace hsd::shader_parts {
 

@@ -384,10 +384,11 @@ std::string issuer_text(uint32_t id, std::unordered_map<uint32_t, std::string>& 
     return s;
 }
 
-const char* prim_name(int p) {
+const char* prim_name(nn::gfx::DrawPrimitive primitive) {
+    const size_t p = (size_t)primitive;
     static const char* const n[] = {"points", "lines", "lineloop", "linestrip", "tris", "tristrip", "trifan", "quads", "quadstrip",
                                     "polygon", "linesadj", "linestripadj", "trisadj", "tristripadj", "patches"};
-    return p >= 0 && p < (int)(sizeof n / sizeof *n) ? n[p] : "prim?";
+    return p < sizeof n / sizeof *n ? n[p] : "prim?";
 }
 std::string tex_brief(const vk::Texture& t) {
     char b[96];

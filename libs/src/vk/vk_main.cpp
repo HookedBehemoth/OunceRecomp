@@ -287,7 +287,7 @@ void vk::TextureEnded(const vk::Texture& texture) {
     hsd::image_texture_released(&texture);
 }
 void vk::RegisterTexture(s32 id, const vk::Texture* pTexture, const vk::TextureView* pView) { hsd::register_texture(id, pTexture, pView); }
-void vk::WriteTexels(const vk::Texture* pTexture, const TextureView* pView, const NVNcopyRegion& region, const u8* pTexels) {
+void vk::WriteTexels(const vk::Texture* pTexture, const TextureView* pView, const nn::gfx::CopyRegion& region, const u8* pTexels) {
     if (pView != nullptr && pView->HasFormat() && pView->GetFormat() != pTexture->GetFormat()) {
         host::Fatal("texels written to texture %#llx through a view of format %#x (its own: %#x)", (unsigned long long)pTexture->GetGpuAddress(),
                   (unsigned)pView->GetFormat(), (int)pTexture->GetFormat());
@@ -300,7 +300,7 @@ void vk::WriteTexels(const vk::Texture* pTexture, const TextureView* pView, cons
     hsd::image_write_texels(pTexture, pView != nullptr ? pView->GetFirstLevel() : 0, pView != nullptr ? pView->GetFirstLayer() : 0, &region, pTexels,
                             rowBytes, rowBytes * rows);
 }
-void vk::ReadTexels(const vk::Texture* pTexture, const TextureView*, const NVNcopyRegion& region, u8*) {
+void vk::ReadTexels(const vk::Texture* pTexture, const TextureView*, const nn::gfx::CopyRegion& region, u8*) {
     const TextureShape& d = pTexture->GetShape();
     host::Fatal("texels are read back from texture %p (%ux%ux%u, format %#x, at GPU %#llx), %dx%dx%d of them: the renderer has no such read",
               static_cast<const void*>(pTexture), d.width, d.height, d.depth, static_cast<u32>(d.format), static_cast<unsigned long long>(pTexture->GetGpuAddress()), region.width,

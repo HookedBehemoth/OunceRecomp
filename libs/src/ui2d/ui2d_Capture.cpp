@@ -100,7 +100,7 @@ void CaptureTexture::CopyFrom(DrawState& state, const RenderTargetInfo& target, 
     toView.SetLevels(0, 1);
     nn::gfx::CommandBuffer cmd(state.GetNvn());
     cmd.CopyTextureToTexture(target.pNvnTexture, &fromView, &fromRegion, pTo, &toView, &toRegion,
-                             nn::util::ToUnderlying(nn::gfx::NvnCopyFlags::MirrorY));
+                             nn::gfx::NvnCopyFlags::MirrorY);
     static constexpr f32 Opaque[4] = {0.0f, 0.0f, 0.0f, 1.0f};
     cmd.ClearTexture(pTo, &toView, &toRegion, Opaque, nn::gfx::ClearColorMask_A);
 }

@@ -34,8 +34,8 @@ void query_device_created();
 void query_slot_reset(QSlot* q);
 
 /// Direct typed counter & conditional rendering calls of a list that records
-void query_reset_counter(List* l, uint64_t type);
-void query_report_counter(List* l, uint64_t type, uint64_t addr, bool rendering, CmdOf cmd);
+void query_reset_counter(List* l, nn::gfx::CounterType type);
+void query_report_counter(List* l, nn::gfx::CounterType type, uint64_t addr, bool rendering, CmdOf cmd);
 void query_set_render_enable_conditional(List* l, int mode, uint64_t addr);
 void query_set_render_enable(List* l);
 /// Before a draw or a clear inside the list's rendering (or a job's secondary): the counter's query and the condition begun

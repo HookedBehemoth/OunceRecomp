@@ -436,7 +436,7 @@ void vk::SetAssetHeap(u64 lo, u64 hi) {
          (unsigned long long)lo, (unsigned long long)((hi - lo) >> 20));
 }
 
-void vk::UploadTexels(TexelSource source, const Texture& texture, u32 level, u32 layer0, const NVNcopyRegion& region, const u8* src, u64 row, u64 img) {
+void vk::UploadTexels(TexelSource source, const Texture& texture, u32 level, u32 layer0, const nn::gfx::CopyRegion& region, const u8* src, u64 row, u64 img) {
     using namespace hsd;
     if (source == TexelSource::KeptTile) {
         Image* im = image_find(&texture);

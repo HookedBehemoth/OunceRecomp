@@ -160,24 +160,24 @@ void ClearBuffer(NativeCommandList* pList, u64 address, u64 size, u32 value) { K
 void UpdateUniformBuffer(NativeCommandList* pList, u64 address, u64 size, const void* pData) {
     Keep("UpdateUniformBuffer", pList, address, size, pData);
 }
-void CopyBufferToTexture(NativeCommandList* pList, u64 from, const Texture* pTo, const TextureView* pToView, const NVNcopyRegion* pToRegion,
-                         s32 flags) {
+void CopyBufferToTexture(NativeCommandList* pList, u64 from, const Texture* pTo, const TextureView* pToView, const nn::gfx::CopyRegion* pToRegion,
+                         nvn::CopyFlags flags) {
     Keep("CopyBufferToTexture", pList, from, pTo, pToView, pToRegion, flags);
 }
-void CopyTextureToBuffer(NativeCommandList* pList, const Texture* pFrom, const TextureView* pFromView, const NVNcopyRegion* pFromRegion,
-                         u64 to, s32 flags) {
+void CopyTextureToBuffer(NativeCommandList* pList, const Texture* pFrom, const TextureView* pFromView, const nn::gfx::CopyRegion* pFromRegion,
+                         u64 to, nvn::CopyFlags flags) {
     Keep("CopyTextureToBuffer", pList, pFrom, pFromView, pFromRegion, to, flags);
     if (nn::test::gpu::s_TexelCopy.pTexels != nullptr) nn::test::gpu::s_TexelCopy.to = to;
 }
-void CopyTextureToTexture(NativeCommandList* pList, const Texture* pFrom, const TextureView* pFromView, const NVNcopyRegion* pFromRegion,
-                          const Texture* pTo, const TextureView* pToView, const NVNcopyRegion* pToRegion, s32 flags) {
+void CopyTextureToTexture(NativeCommandList* pList, const Texture* pFrom, const TextureView* pFromView, const nn::gfx::CopyRegion* pFromRegion,
+                          const Texture* pTo, const TextureView* pToView, const nn::gfx::CopyRegion* pToRegion, nvn::CopyFlags flags) {
     Keep("CopyTextureToTexture", pList, pFrom, pFromView, pFromRegion, pTo, pToView, pToRegion, flags);
 }
 void ClearColor(NativeCommandList* pList, s32 index, const f32 rgba[4], s32 mask) { Keep("ClearColor", pList, index, rgba, mask); }
 void ClearDepthStencil(NativeCommandList* pList, f32 depth, bool clearsDepth, s32 stencil, s32 stencilMask) {
     Keep("ClearDepthStencil", pList, depth, clearsDepth, stencil, stencilMask);
 }
-void ClearTexture(NativeCommandList* pList, const Texture* pTexture, const TextureView* pView, const NVNcopyRegion* pRegion,
+void ClearTexture(NativeCommandList* pList, const Texture* pTexture, const TextureView* pView, const nn::gfx::CopyRegion* pRegion,
                   const f32 rgba[4], s32 mask) {
     Keep("ClearTexture", pList, pTexture, pView, pRegion, rgba, mask);
 }
@@ -217,7 +217,7 @@ void BindVertexAttribs(NativeCommandList* pList, s32 first, s32 count, const nn:
 void BindVertexStreams(NativeCommandList* pList, s32 first, s32 count, const nn::gfx::VertexStreamState* pStreams) {
     Keep("BindVertexStreams", pList, first, count, pStreams);
 }
-void BindVertexBuffers(NativeCommandList* pList, s32 first, s32 count, const NVNbufferRange* pRanges) {
+void BindVertexBuffers(NativeCommandList* pList, s32 first, s32 count, const nn::gfx::BufferRange* pRanges) {
     Keep("BindVertexBuffers", pList, first, count, pRanges[0].address, pRanges[0].size);  // (the first's: the array is the caller's local)
 }
 void BindUniformBuffer(NativeCommandList* pList, nn::gfx::ProgramStage stage, s32 slot, u64 address, u64 size) {
@@ -270,8 +270,8 @@ void TextureEnded(const Texture& texture) {
     nn::test::gpu::s_Textures.pEndedImage = texture.GetImage();
 }
 void RegisterSampler(s32, const nn::gfx::SamplerState&) {}
-void WriteTexels(const Texture*, const TextureView*, const NVNcopyRegion&, const u8*) {}
-void ReadTexels(const Texture*, const TextureView*, const NVNcopyRegion&, u8*) {}
+void WriteTexels(const Texture*, const TextureView*, const nn::gfx::CopyRegion&, const u8*) {}
+void ReadTexels(const Texture*, const TextureView*, const nn::gfx::CopyRegion&, u8*) {}
 Program* CreateProgram(s32 count, const nn::gfx::ShaderStageCode*) {
     if (count < 0 || count > 6) return nullptr;
     nn::test::gpu::s_Programs++;

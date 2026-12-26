@@ -6,7 +6,7 @@
 #include <cstdint>
 #include <utility>
 
-#include "nvn_api.h"
+#include "nn/gfx/gfx_Enum.h"
 
 namespace hsd {
 
@@ -35,13 +35,13 @@ inline bool cut_axis(int& from, int& from_size, int from_limit, int& to, int& to
 }
 
 /// Both sides of a copy; false: nothing is left of it
-inline bool cut_copy(NVNcopyRegion& from, LevelSize from_level, NVNcopyRegion& to, LevelSize to_level, bool mirror_x, bool mirror_y) {
+inline bool cut_copy(nn::gfx::CopyRegion& from, LevelSize from_level, nn::gfx::CopyRegion& to, LevelSize to_level, bool mirror_x, bool mirror_y) {
     return cut_axis(from.xoffset, from.width, from_level.width, to.xoffset, to.width, to_level.width, mirror_x) &&
            cut_axis(from.yoffset, from.height, from_level.height, to.yoffset, to.height, to_level.height, mirror_y);
 }
 /// A clear's region; false: nothing is left of it
-inline bool cut_clear(NVNcopyRegion& region, LevelSize level) {
-    NVNcopyRegion same = region;
+inline bool cut_clear(nn::gfx::CopyRegion& region, LevelSize level) {
+    nn::gfx::CopyRegion same = region;
     return cut_copy(region, level, same, level, false, false);
 }
 

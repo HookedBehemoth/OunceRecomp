@@ -15,7 +15,8 @@ struct DState;
 struct DrawCmd {
     enum Kind : uint8_t { Arrays, Elements, Indirect, Mesh } kind = Arrays;
     bool indexed = false;
-    int prim = 0, itype = 0;
+    nn::gfx::DrawPrimitive prim = nn::gfx::DrawPrimitive::Points;
+    int itype = 0;
     int first = 0, count = 0, base_vertex = 0, base_instance = 0, instances = 0;
     int max_draws = 0, stride = 0;
     int mesh_kind = 0, x = 0, y = 0, z = 0;

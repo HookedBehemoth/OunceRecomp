@@ -2,7 +2,7 @@
 // Vulkan function: hr links it too). vk_barrier.cpp records them.
 #include "vk_barrier.h"
 
-#include "nvn_api.h"
+#include "nn/gfx/gfx_Enum.h"
 
 namespace hsd {
 namespace {
@@ -35,30 +35,30 @@ const Dep kAfterClearDraw{VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, kGrap
 
 Dep nvn_barrier_dep(int32_t bits) {
     Dep d;
-    if (bits & NVN_BARRIER_ORDER_PRIMITIVES_BIT) {
+    if (bits & nn::gfx::BarrierBit_OrderPrimitives) {
         d.src |= kGraphics | kCompute, d.dst |= kGraphics | kCompute | kCopies;
         d.src_access |= kAttachmentWrites | kStorageWrite;
         d.dst_access |= kAttachments | kStorageWrite | kTransfers | VK_ACCESS_2_VERTEX_ATTRIBUTE_READ_BIT | VK_ACCESS_2_INDEX_READ_BIT;
     }
-    if (bits & (NVN_BARRIER_ORDER_FRAGMENTS_BIT | NVN_BARRIER_ORDER_FRAGMENTS_TILED_BIT)) {
+    if (bits & (nn::gfx::BarrierBit_OrderFragments | nn::gfx::BarrierBit_OrderFragmentsTiled)) {
         d.src |= kFragments, d.dst |= kFragments | kCompute | kCopies;
         d.src_access |= kAttachmentWrites | kStorageWrite;
         d.dst_access |= kAttachments | kStorageWrite | kTransfers;
     }
-    if (bits & NVN_BARRIER_ORDER_INDIRECT_DATA_BIT) {
+    if (bits & nn::gfx::BarrierBit_OrderIndirectData) {
         d.src |= kGraphics | kCompute, d.dst |= VK_PIPELINE_STAGE_2_DRAW_INDIRECT_BIT;
         d.src_access |= kAttachmentWrites | kStorageWrite;
         d.dst_access |= VK_ACCESS_2_INDIRECT_COMMAND_READ_BIT;
     }
     if (d.empty()) return d;
     VkAccessFlags2 reads = 0;
-    if (bits & NVN_BARRIER_INVALIDATE_TEXTURE_BIT) reads |= VK_ACCESS_2_SHADER_SAMPLED_READ_BIT | VK_ACCESS_2_SHADER_STORAGE_READ_BIT;
-    if (bits & NVN_BARRIER_INVALIDATE_SHADER_BIT)
+    if (bits & nn::gfx::BarrierBit_InvalidateTexture) reads |= VK_ACCESS_2_SHADER_SAMPLED_READ_BIT | VK_ACCESS_2_SHADER_STORAGE_READ_BIT;
+    if (bits & nn::gfx::BarrierBit_InvalidateShader)
         reads |= VK_ACCESS_2_UNIFORM_READ_BIT | VK_ACCESS_2_SHADER_STORAGE_READ_BIT | VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT;
     if (reads && !(d.dst & (kGraphics | kCompute) & ~VK_PIPELINE_STAGE_2_DRAW_INDIRECT_BIT)) d.dst |= kGraphics | kCompute;
     d.dst_access |= reads;
     // (by region: the tiled order alone)
-    if ((bits & (NVN_BARRIER_ORDER_PRIMITIVES_BIT | NVN_BARRIER_ORDER_FRAGMENTS_BIT | NVN_BARRIER_ORDER_INDIRECT_DATA_BIT)) == 0)
+    if ((bits & (nn::gfx::BarrierBit_OrderPrimitives | nn::gfx::BarrierBit_OrderFragments | nn::gfx::BarrierBit_OrderIndirectData)) == 0)
         d.flags = VK_DEPENDENCY_BY_REGION_BIT;
     return d;
 }

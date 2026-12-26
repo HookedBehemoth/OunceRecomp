@@ -245,7 +245,6 @@ libs/include/ui2d/ui2d_Resources.h	3	0	8
 libs/include/ui2d/ui2d_TextBox.h	0	0	6
 libs/include/ui2d/ui2d_TextureFile.h	0	1	0
 libs/include/vk/vk_Commands.h	0	2	0
-libs/include/vk/nvn_api.h	0	16	0
 libs/src/agl/agl_CompactibleHeap.cpp	4	0	0
 libs/src/agl/agl_CompressedCopy.cpp	0	0	1
 libs/src/agl/agl_ComputeList.cpp	0	0	2

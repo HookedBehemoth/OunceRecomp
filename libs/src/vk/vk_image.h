@@ -25,12 +25,12 @@ struct FormatInfo {
     VkFormat format;
     int block_w, block_h;
 };
-FormatInfo vk_format(int nvn_format);
-bool nvn_astc(int nvn_format);   // (its image is BC7, the game's bytes ASTC: they never go into it)
+FormatInfo vk_format(nvn::Format format);
+bool nvn_astc(nvn::Format format);   // (its image is BC7, the game's bytes ASTC: they never go into it)
 bool is_depth_format(VkFormat f);
 bool has_stencil(VkFormat f);
 const char* format_name(VkFormat f);   // (without VK_FORMAT_: R16G16B16A16_SFLOAT)
-int nvn_block_size(int format, int* bw, int* bh);
+int nvn_block_size(nvn::Format format, int* bw, int* bh);
 
 struct TileMemory;   // (vk_image.cpp)
 /// What textures share an image by: its storage and shape, or the content of a prepared texture
@@ -50,7 +50,8 @@ struct Image {
     VkImageAspectFlags aspect = VK_IMAGE_ASPECT_COLOR_BIT;
     VkSampleCountFlagBits samples = VK_SAMPLE_COUNT_1_BIT;
     uint32_t width = 1, height = 1, depth = 1, levels = 1, layers = 1;
-    int nvn_format = 0, bpb = 0, bw = 1, bh = 1;
+    nvn::Format nvn_format = nvn::Format::None;
+    int bpb = 0, bw = 1, bh = 1;
     uint64_t gpu = 0;
     uint32_t id = 0;
     bool compressed = false;
@@ -112,20 +113,20 @@ Image* image_find(const vk::Texture* t);
 void image_key_describe(const vk::Texture* t, char* out, size_t cap);
 /// A view of one level and layer (a 3D image's slice) as an attachment, in the view's format; null when none can be
 /// made (a compressed format, a level or layer outside the image)
-VkImageView image_attachment_view(Image* im, int nvn_format, uint32_t level, uint32_t layer, VkFormat* format_out);
+VkImageView image_attachment_view(Image* im, nvn::Format nvn_format, uint32_t level, uint32_t layer, VkFormat* format_out);
 /// (the pools' set) A view of im as vi describes it (its image, type, format, swizzle and range), for `usage`: the image's
 /// own, made the first time; null when none can be made. It lives as long as the image
 VkImageView image_pool_view(Image* im, const VkImageViewCreateInfo& vi, VkImageUsageFlags usage);
 /// The format of a view of t (its view's, or its own)
-int image_view_format(const vk::Texture* t, const vk::TextureView* v);
+nvn::Format image_view_format(const vk::Texture* t, const vk::TextureView* v);
 /// A sampled view's format for an ASTC NVN format: the image's own (the store's BC7, BC5 for a normal map, or an older
 /// store's choice), in its sRGB or UNORM twin as the NVN format says
-VkFormat image_astc_view_format(const Image* im, int nvn_format);
+VkFormat image_astc_view_format(const Image* im, nvn::Format nvn_format);
 /// WriteTexels: the linear texels copied into the image at the call (the calling thread's upload, sent at once)
-void image_write_texels(const vk::Texture* t, unsigned level, unsigned layer0, const NVNcopyRegion* r, const uint8_t* src,
+void image_write_texels(const vk::Texture* t, unsigned level, unsigned layer0, const nn::gfx::CopyRegion* r, const uint8_t* src,
                         uint64_t row, uint64_t img);
 /// The same for the texels of a terrain tile (W_TERRAIN: vk::UploadTexels)
-void image_upload_region(const vk::Texture* t, unsigned level, unsigned layer0, const NVNcopyRegion& r, const uint8_t* src,
+void image_upload_region(const vk::Texture* t, unsigned level, unsigned layer0, const nn::gfx::CopyRegion& r, const uint8_t* src,
                          uint64_t row, uint64_t img, uint8_t source);
 /// A view's swizzle on an image: the guest's (R..A, ZERO, ONE as VkComponentSwizzle) composed with an asset
 /// image's channel map (final[c] = map[guest[c] - R]); identity map for every other image
@@ -148,6 +149,6 @@ struct Sub {
 };
 /// The part of t's image that a copy, a clear or an upload reads or writes. false: the region is empty, nothing to do, as on the
 /// console; a region that is not all inside the level ends the run
-bool image_sub(const vk::Texture* t, const vk::TextureView* v, const NVNcopyRegion& r, Sub& s);
+bool image_sub(const vk::Texture* t, const vk::TextureView* v, const nn::gfx::CopyRegion& r, Sub& s);
 
 }  // namespace hsd

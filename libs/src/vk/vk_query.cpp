@@ -163,11 +163,10 @@ void stretch_end(ListQuery& x, VkCommandBuffer cb, bool keep) {
     x.open = -1, x.open_q = nullptr;
 }
 
-void report(List* l, ListQuery& x, uint64_t type_in, uint64_t addr, bool rendering, CmdOf cmd) {
-    const uint32_t type = (uint32_t)type_in;
+void report(List* l, ListQuery& x, nn::gfx::CounterType type, uint64_t addr, bool rendering, CmdOf cmd) {
     count(Q_REPORTS);
-    count(type == NVN_COUNTER_TYPE_SAMPLES_PASSED ? Q_SAMPLES : type == NVN_COUNTER_TYPE_TIMESTAMP ? Q_TIMESTAMP
-                                                  : type == NVN_COUNTER_TYPE_TIMESTAMP_TOP ? Q_TOP : Q_OTHER);
+    count(type == nn::gfx::CounterType::SamplesPassed ? Q_SAMPLES : type == nn::gfx::CounterType::Timestamp ? Q_TIMESTAMP
+                                                  : type == nn::gfx::CounterType::TimestampTop ? Q_TOP : Q_OTHER);
     if (l->secondary) count(Q_IN_JOB);
     if (!l->rec) return;   // (a job with no secondary: pass_call says so)
     if (addr & 7) host::Fatal("a counter is reported to %#llx, which is not aligned to 8 bytes", (unsigned long long)addr);
@@ -175,9 +174,9 @@ void report(List* l, ListQuery& x, uint64_t type_in, uint64_t addr, bool renderi
     QSlot* q = slot_of(l);
     const uint32_t ri = q->recs++;
     Rec& r = q->rec()[ri];
-    r.addr = addr, r.kind = type | (memory_holds(addr, 16) ? kInRegion : 0), r.n = 0;
+    r.addr = addr, r.kind = (uint32_t)type | (memory_holds(addr, 16) ? kInRegion : 0), r.n = 0;
     Pend p{q, ri, 0, {}};
-    if (type == NVN_COUNTER_TYPE_SAMPLES_PASSED) {
+    if (type == nn::gfx::CounterType::SamplesPassed) {
         stretch_end(x, cb, true);   // (the counter goes on: the next draw opens the next stretch)
         if (!x.counting) count(Q_NO_RESET);
         if (x.nsegs > 1) count(Q_SUMMED);
@@ -186,7 +185,7 @@ void report(List* l, ListQuery& x, uint64_t type_in, uint64_t addr, bool renderi
         r.n = p.n = x.nsegs;
         std::copy_n(x.segs, x.nsegs, p.occ);
     }
-    const VkPipelineStageFlags2 stage = type == NVN_COUNTER_TYPE_TIMESTAMP_TOP ? VK_PIPELINE_STAGE_2_TOP_OF_PIPE_BIT : VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT;
+    const VkPipelineStageFlags2 stage = type == nn::gfx::CounterType::TimestampTop ? VK_PIPELINE_STAGE_2_TOP_OF_PIPE_BIT : VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT;
     pWriteTimestamp2(cb, stage, q->ts, ri);
     x.pend.push_back(p);
     if (!rendering && !l->secondary) query_flush(l, cmd);   // (outside a rendering: written here, in the list's order)
@@ -252,18 +251,18 @@ void query_slot_reset(QSlot* q) {
     }
 }
 
-void query_reset_counter(List* l, uint64_t type) {
+void query_reset_counter(List* l, nn::gfx::CounterType type) {
     ListQuery& x = qx(l);
-    if ((uint32_t)type != NVN_COUNTER_TYPE_SAMPLES_PASSED) return count(Q_RESETS_OTHER);
+    if (type != nn::gfx::CounterType::SamplesPassed) return count(Q_RESETS_OTHER);
     count(Q_RESETS);
     x.has_ops = true;
     if (x.open >= 0) stretch_end(x, l->cur, false);   // (its samples are not counted)
     x.counting = true, x.nsegs = 0, x.over = false, x.clobbered = false;
 }
 
-void query_report_counter(List* l, uint64_t type, uint64_t addr, bool rendering, CmdOf cmd) {
+void query_report_counter(List* l, nn::gfx::CounterType type, uint64_t addr, bool rendering, CmdOf cmd) {
     ListQuery& x = qx(l);
-    if ((uint32_t)type == NVN_COUNTER_TYPE_SAMPLES_PASSED) x.has_ops = true;
+    if (type == nn::gfx::CounterType::SamplesPassed) x.has_ops = true;
     report(l, x, type, addr, rendering, cmd);
 }
 

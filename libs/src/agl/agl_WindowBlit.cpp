@@ -332,7 +332,7 @@ void WindowFrameBuffer::CopyToWindow(DrawHolder& holder, BlitWindow& window) con
     from.height = static_cast<s32>(physicalArea[3] - physicalArea[1]);
     from.depth = 1;
     nn::gfx::CommandBuffer(holder.pCommands).CopyTextureToTexture(pColorTexture, nullptr, &from, *window.GetTexture(), nullptr, &to,
-                                                                  nn::util::ToUnderlying(nn::gfx::NvnCopyFlags::LinearFilter));
+                                                                  nn::gfx::NvnCopyFlags::LinearFilter);
 }
 
 void WindowFrameBuffer::Clear(DrawHolder& holder, sead::FrameBufferClear flags, const f32* pColor, f32 depth, s32 stencil) {

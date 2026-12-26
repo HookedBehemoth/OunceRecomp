@@ -12,21 +12,21 @@ void pass_set_render_targets(List* l, int n, const vk::Texture* const* colors, c
                              const vk::Texture* depth, const vk::TextureView* dview);
 void pass_clear_color(List* l, int index, const float rgba[4], int mask);
 void pass_clear_depth_stencil(List* l, float depth, int depth_mask, int stencil, int stencil_mask);
-void pass_clear_texture(List* l, const vk::Texture* tex, const vk::TextureView* view, const NVNcopyRegion* region,
+void pass_clear_texture(List* l, const vk::Texture* tex, const vk::TextureView* view, const nn::gfx::CopyRegion* region,
                         const void* color, int mask);
 void pass_barrier(List* l, uint32_t bits);
 void pass_copy_buffer_to_texture(List* l, uint64_t buf, const vk::Texture* tex, const vk::TextureView* view,
-                                 const NVNcopyRegion* region, int flags);
+                                 const nn::gfx::CopyRegion* region, nvn::CopyFlags flags);
 void pass_copy_texture_to_buffer(List* l, const vk::Texture* tex, const vk::TextureView* view,
-                                 const NVNcopyRegion* region, uint64_t buf, int flags);
-void pass_copy_texture_to_texture(List* l, const vk::Texture* src, const vk::TextureView* sv, const NVNcopyRegion* sr,
-                                  const vk::Texture* dst, const vk::TextureView* dv, const NVNcopyRegion* dr, int flags);
+                                 const nn::gfx::CopyRegion* region, uint64_t buf, nvn::CopyFlags flags);
+void pass_copy_texture_to_texture(List* l, const vk::Texture* src, const vk::TextureView* sv, const nn::gfx::CopyRegion* sr,
+                                  const vk::Texture* dst, const vk::TextureView* dv, const nn::gfx::CopyRegion* dr, nvn::CopyFlags flags);
 void pass_draw(List* l, const DrawCmd& dc);
 void pass_dispatch(List* l, int x, int y, int z);
 void pass_dispatch_indirect(List* l, uint64_t addr);
 void pass_clear_buffer(List* l, uint64_t dst, uint64_t size, uint32_t value);
-void pass_report_counter(List* l, uint64_t type, uint64_t addr);
-void pass_reset_counter(List* l, uint64_t type);
+void pass_report_counter(List* l, nn::gfx::CounterType type, uint64_t addr);
+void pass_reset_counter(List* l, nn::gfx::CounterType type);
 void pass_set_render_enable(List* l, bool enable);
 void pass_set_render_enable_conditional(List* l, int mode, uint64_t addr);
 void pass_set_scissor(List* l, int x, int y, int w, int h);

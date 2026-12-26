@@ -3,32 +3,10 @@
 #include "nn/types.h"
 #include "nn/util/util_EnumFlags.h"
 
-// The NVN state values the engine passes to the nvn* procs and keeps in its state objects (the C API's NVN_* enums,
-// named as in NVN's C++ headers). The values are NVN's.
+// NVN's enums that the engine keeps in its objects and descriptions, named as in NVN's C++ headers (tools/re/nvn_api.h has the
+// C ones). The renderer takes them as they are. What nn::gfx has an enum of its own for is there (gfx_Enum.h, gfx_CommandEnum.h)
 
 namespace nvn {
-
-/// nvnCommandBufferBarrier bits.
-enum BarrierBits : u32 {
-    BarrierBits_OrderPrimitives = 1u << 0,
-    BarrierBits_OrderFragments = 1u << 1,
-    BarrierBits_OrderFragmentsTiled = 1u << 2,
-    BarrierBits_OrderIndirectData = 1u << 3,
-    BarrierBits_InvalidateTexture = 1u << 4,
-    BarrierBits_InvalidateShader = 1u << 5,
-    BarrierBits_InvalidateTextureDescriptor = 1u << 6,
-    BarrierBits_InvalidateZcull = 1u << 7,
-    BarrierBits_InvalidateL2Cache = 1u << 8,
-};
-
-/// nvnCommandBufferClearColor / ClearDepthStencil and the copy calls' masks.
-enum ClearColorMask : u32 {
-    ClearColorMask_R = 1u << 0,
-    ClearColorMask_G = 1u << 1,
-    ClearColorMask_B = 1u << 2,
-    ClearColorMask_A = 1u << 3,
-    ClearColorMask_Rgba = 0xfu,
-};
 
 enum class TextureTarget : u32 {
     Target1d = 0,

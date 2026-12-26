@@ -897,8 +897,8 @@ void trace_dispatch(const Variant& v, const List* l, const uint8_t* bank, uint32
 
 }  // namespace
 
-void compute_bind_program(List* l, vk::Program* prog, int stages) {
-    if (!(stages & NVN_SHADER_STAGE_COMPUTE_BIT)) return;
+void compute_bind_program(List* l, vk::Program* prog, nn::gfx::ProgramStageBit stages) {
+    if (!nn::util::HasAny(stages, nn::gfx::ProgramStageBit::Compute)) return;
     ListComp& c = ctx(l);
     c.prog.set(prog);
     c.has_prog = prog && prog->nstage > 0;

@@ -21,7 +21,7 @@
 namespace hsd {
 
 /// Direct typed compute state updates
-void compute_bind_program(List* l, vk::Program* prog, int stages);
+void compute_bind_program(List* l, vk::Program* prog, nn::gfx::ProgramStageBit stages);
 void compute_bind_uniform_buffer(List* l, int slot, uint64_t addr, uint64_t size);
 void compute_bind_storage_buffer(List* l, int slot, uint64_t addr, uint64_t size);
 void compute_bind_textures(List* l, int first, int n, uint64_t src, const uint64_t* handles);

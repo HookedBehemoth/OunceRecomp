@@ -54,9 +54,9 @@ const char* const kNames[S_COUNT] = {
     "jobs' task steps executed", "of them in a begun rendering (ended and begun again)", "renderings ended for an inline task step",
     "jobs' task steps run again (a job called again)"};
 struct PassStats;
-struct BarrierBits;
+struct BarrierSlots;
 ThreadCounters<PassStats, S_COUNT> st;
-ThreadCounters<BarrierBits, 16> st_bits;   // (barriers by NVN bit)
+ThreadCounters<BarrierSlots, 16> st_bits;   // (barriers by NVN bit)
 thread_local const List* tl_list = nullptr;   // (the list pass_emit, pass_call or a job's begin is handling: strict's where)
 struct Handling {   // (tl_list for the scope of one call)
     const List* prev;
@@ -463,7 +463,7 @@ void barrier_impl(List* l, int32_t bits) {
 }
 
 /// A copy or a clear that the renderer cannot make: the end, as a picture without it is wrong
-[[noreturn]] void copy_refused(const char* why, const vk::Texture* src, const vk::Texture* dst, const NVNcopyRegion& region, const Sub& s, const Sub& d) {
+[[noreturn]] void copy_refused(const char* why, const vk::Texture* src, const vk::Texture* dst, const nn::gfx::CopyRegion& region, const Sub& s, const Sub& d) {
     const auto describe = [](const vk::Texture* t, const Sub& part) {
         char b[256] = "a buffer or a value";
         if (t)
@@ -477,7 +477,7 @@ void barrier_impl(List* l, int32_t bits) {
 }
 
 /// The flags of a copy that change no texel's place
-constexpr int kCopyHints = NVN_COPY_FLAGS_LINEAR_FILTER_BIT | NVN_COPY_FLAGS_ENGINE_2D_BIT;
+constexpr nvn::CopyFlags kCopyHints = nvn::CopyFlags::LinearFilter | nvn::CopyFlags::Engine2d;
 
 /// The rendering ended, for a copy or a clear after its draws
 void suspend_for_transfer(List* l, const Dep& after_draws = kBeforeTransfer) {
@@ -492,11 +492,11 @@ LevelSize level_size(const vk::Texture* t, const vk::TextureView* v) {
     return {std::max(1, (int)(shape.width >> level)), shape.target == nvn::TextureTarget::Target1dArray ? INT32_MAX : std::max(1, (int)(shape.height >> level))};
 }
 
-void copy_bt(List* l, uint64_t buf_addr, const vk::Texture* tex, const vk::TextureView* view, const NVNcopyRegion& region, int flags, bool to_image) {
+void copy_bt(List* l, uint64_t buf_addr, const vk::Texture* tex, const vk::TextureView* view, const nn::gfx::CopyRegion& region, nvn::CopyFlags flags, bool to_image) {
     Sub s;
     const bool ok = image_sub(tex, view, region, s);
     if (!ok) return;
-    const char* why = flags & ~kCopyHints ? "mirrored"
+    const char* why = nn::util::HasAny(flags, ~kCopyHints) ? "mirrored"
                       : to_image && s.im->aspect == (VK_IMAGE_ASPECT_DEPTH_BIT | VK_IMAGE_ASPECT_STENCIL_BIT) ? "into depth and stencil"
                       : nvn_astc(s.im->nvn_format) ? "the buffer's bytes are ASTC blocks, the image BC7" : nullptr;
     if (why) copy_refused(why, to_image ? nullptr : tex, to_image ? tex : nullptr, region, s, s);
@@ -525,9 +525,9 @@ void copy_bt(List* l, uint64_t buf_addr, const vk::Texture* tex, const vk::Textu
     count(S_COPIES);
 }
 
-void copy_tt(List* l, const vk::Texture* src, const vk::TextureView* sv, NVNcopyRegion sr,
-             const vk::Texture* dst, const vk::TextureView* dv, NVNcopyRegion dr, int flags) {
-    if (!cut_copy(sr, level_size(src, sv), dr, level_size(dst, dv), flags & NVN_COPY_FLAGS_MIRROR_X_BIT, flags & NVN_COPY_FLAGS_MIRROR_Y_BIT)) return;
+void copy_tt(List* l, const vk::Texture* src, const vk::TextureView* sv, nn::gfx::CopyRegion sr,
+             const vk::Texture* dst, const vk::TextureView* dv, nn::gfx::CopyRegion dr, nvn::CopyFlags flags) {
+    if (!cut_copy(sr, level_size(src, sv), dr, level_size(dst, dv), nn::util::HasAny(flags, nvn::CopyFlags::MirrorX), nn::util::HasAny(flags, nvn::CopyFlags::MirrorY))) return;
     Sub s, d;
     if (!image_sub(src, sv, sr, s) || !image_sub(dst, dv, dr, d)) return;
     if (s.im == d.im && s.level == d.level && s.layer == d.layer) copy_refused("onto itself", src, dst, sr, s, d);
@@ -544,7 +544,7 @@ void copy_tt(List* l, const vk::Texture* src, const vk::TextureView* sv, NVNcopy
         if (!fits(s) || !fits(d)) copy_refused("off the 4x4 blocks", src, dst, sr, s, d);
     }
     if (s.layers != d.layers) copy_refused("other numbers of layers", src, dst, sr, s, d);
-    const bool mirrored = flags & ~kCopyHints;
+    const bool mirrored = nn::util::HasAny(flags, ~kCopyHints);
     const bool same = s.w == d.w && s.h == d.h && s.d == d.d && !mirrored;
     const VkImageSubresourceLayers sl{s.aspect, s.level, s.layer, s.layers}, dl{d.aspect, d.level, d.layer, d.layers};
     suspend_for_transfer(l);
@@ -560,11 +560,11 @@ void copy_tt(List* l, const vk::Texture* src, const vk::TextureView* sv, NVNcopy
         b.srcSubresource = sl, b.dstSubresource = dl;
         b.srcOffsets[0] = {s.x, s.y, s.z}, b.srcOffsets[1] = {s.x + (int32_t)s.w, s.y + (int32_t)s.h, s.z + (int32_t)s.d};
         b.dstOffsets[0] = {d.x, d.y, d.z}, b.dstOffsets[1] = {d.x + (int32_t)d.w, d.y + (int32_t)d.h, d.z + (int32_t)d.d};
-        if (flags & NVN_COPY_FLAGS_MIRROR_X_BIT) std::swap(b.srcOffsets[0].x, b.srcOffsets[1].x);
-        if (flags & NVN_COPY_FLAGS_MIRROR_Y_BIT) std::swap(b.srcOffsets[0].y, b.srcOffsets[1].y);
-        if (flags & NVN_COPY_FLAGS_MIRROR_Z_BIT) std::swap(b.srcOffsets[0].z, b.srcOffsets[1].z);
+        if (nn::util::HasAny(flags, nvn::CopyFlags::MirrorX)) std::swap(b.srcOffsets[0].x, b.srcOffsets[1].x);
+        if (nn::util::HasAny(flags, nvn::CopyFlags::MirrorY)) std::swap(b.srcOffsets[0].y, b.srcOffsets[1].y);
+        if (nn::util::HasAny(flags, nvn::CopyFlags::MirrorZ)) std::swap(b.srcOffsets[0].z, b.srcOffsets[1].z);
         vkCmdBlitImage(cb, s.im->image, VK_IMAGE_LAYOUT_GENERAL, d.im->image, VK_IMAGE_LAYOUT_GENERAL, 1, &b,
-                       flags & NVN_COPY_FLAGS_LINEAR_FILTER_BIT ? VK_FILTER_LINEAR : VK_FILTER_NEAREST);
+                       nn::util::HasAny(flags, nvn::CopyFlags::LinearFilter) ? VK_FILTER_LINEAR : VK_FILTER_NEAREST);
     } else {
         copy_refused(mirrored ? "mirrored" : "sizes or block shapes differ, a compressed side", src, dst, sr, s, d);
     }
@@ -582,7 +582,7 @@ void copy_tt(List* l, const vk::Texture* src, const vk::TextureView* sv, NVNcopy
 }
 
 /// A part of a level, or some of its channels: a rendering on each of its layers or slices
-void clear_tex_part(List* l, const vk::Texture* tex, const vk::TextureView* view, const NVNcopyRegion& region, const Sub& s, const VkClearColorValue& color,
+void clear_tex_part(List* l, const vk::Texture* tex, const vk::TextureView* view, const nn::gfx::CopyRegion& region, const Sub& s, const VkClearColorValue& color,
                     uint32_t channels) {
     const VkCommandBuffer cb = cmd(l);
     PassRec p;
@@ -611,7 +611,7 @@ void clear_tex_part(List* l, const vk::Texture* tex, const vk::TextureView* view
     l->dirty |= List::DIRTY_GFX;
 }
 
-void clear_tex(List* l, const vk::Texture* tex, const vk::TextureView* view, NVNcopyRegion region, const void* color, uint32_t channels) {
+void clear_tex(List* l, const vk::Texture* tex, const vk::TextureView* view, nn::gfx::CopyRegion region, const void* color, uint32_t channels) {
     if (!channels || !cut_clear(region, level_size(tex, view))) return;
     Sub s;
     if (!image_sub(tex, view, region, s)) return;
@@ -648,11 +648,11 @@ void pass_set_scissor(List* l, int x, int y, int w, int h) {
 void pass_set_viewports(List* l, int first, int n, const float (*rects)[4]) {
     if (first == 0 && n > 0 && rects) std::memcpy(l->pass.viewport, rects[0], sizeof l->pass.viewport);
 }
-void pass_report_counter(List* l, uint64_t type, uint64_t addr) {
+void pass_report_counter(List* l, nn::gfx::CounterType type, uint64_t addr) {
     const Handling handling(l);
     query_report_counter(l, type, addr, l->pass.begun || l->secondary, &cmd);
 }
-void pass_reset_counter(List* l, uint64_t type) {
+void pass_reset_counter(List* l, nn::gfx::CounterType type) {
     const Handling handling(l);
     query_reset_counter(l, type);
 }
@@ -738,7 +738,7 @@ void pass_clear_depth_stencil(List* l, float depth, int depth_mask, int stencil,
     if (bits) clear(l, bits, aspect, 0, v);
     if (stencil_bits && stencil_bits != 0xFF) clear_stencil_bits(l, (uint32_t)stencil & 0xFF, stencil_bits);
 }
-void pass_clear_texture(List* l, const vk::Texture* tex, const vk::TextureView* view, const NVNcopyRegion* region,
+void pass_clear_texture(List* l, const vk::Texture* tex, const vk::TextureView* view, const nn::gfx::CopyRegion* region,
                         const void* color, int mask) {
     const Handling handling(l);
     outside_op(l, "a texture clear");
@@ -750,19 +750,19 @@ void pass_barrier(List* l, uint32_t bits) {
     barrier_impl(l, (int32_t)bits);
 }
 void pass_copy_buffer_to_texture(List* l, uint64_t buf, const vk::Texture* tex, const vk::TextureView* view,
-                                 const NVNcopyRegion* region, int flags) {
+                                 const nn::gfx::CopyRegion* region, nvn::CopyFlags flags) {
     const Handling handling(l);
     outside_op(l, "a copy");
     copy_bt(l, buf, tex, view, *region, flags, true);
 }
 void pass_copy_texture_to_buffer(List* l, const vk::Texture* tex, const vk::TextureView* view,
-                                 const NVNcopyRegion* region, uint64_t buf, int flags) {
+                                 const nn::gfx::CopyRegion* region, uint64_t buf, nvn::CopyFlags flags) {
     const Handling handling(l);
     outside_op(l, "a copy");
     copy_bt(l, buf, tex, view, *region, flags, false);
 }
-void pass_copy_texture_to_texture(List* l, const vk::Texture* src, const vk::TextureView* sv, const NVNcopyRegion* sr,
-                                  const vk::Texture* dst, const vk::TextureView* dv, const NVNcopyRegion* dr, int flags) {
+void pass_copy_texture_to_texture(List* l, const vk::Texture* src, const vk::TextureView* sv, const nn::gfx::CopyRegion* sr,
+                                  const vk::Texture* dst, const vk::TextureView* dv, const nn::gfx::CopyRegion* dr, nvn::CopyFlags flags) {
     const Handling handling(l);
     outside_op(l, "a copy");
     copy_tt(l, src, sv, *sr, dst, dv, *dr, flags);

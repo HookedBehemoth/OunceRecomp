@@ -31,8 +31,8 @@ void state_set_depth_range(DState& s, float near_z, float far_z) {
     s.dyn_gen++;
     s.depth_near = near_z, s.depth_far = far_z;
 }
-void state_bind_program(DState& s, vk::Program* prog, int stages) {
-    if ((stages & NVN_SHADER_STAGE_COMPUTE_BIT) && !(stages & ~NVN_SHADER_STAGE_COMPUTE_BIT)) return;
+void state_bind_program(DState& s, vk::Program* prog, nn::gfx::ProgramStageBit stages) {
+    if (stages == nn::gfx::ProgramStageBit::Compute) return;
     s.has_prog = prog && prog->nstage > 0;
     if (s.prog.set(prog)) s.prog_gen++;
 }
@@ -77,7 +77,7 @@ void state_bind_vertex_streams(DState& s, int first, int n, const nn::gfx::Verte
         if (first + i >= 0 && std::memcmp(&s.vstream[first + i], &st_in[i], sizeof st_in[i]))
             s.vstream[first + i] = st_in[i], s.vi_gen++;
 }
-void state_bind_vertex_buffers(DState& s, int first, int n, const NVNbufferRange* ranges) {
+void state_bind_vertex_buffers(DState& s, int first, int n, const nn::gfx::BufferRange* ranges) {
     if (!ranges) return;
     for (int i = 0; i < n && first + i < 16; i++)
         if (first + i >= 0) s.vbuf[first + i] = ranges[i];

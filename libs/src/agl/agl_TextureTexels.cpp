@@ -116,7 +116,7 @@ void ReadThroughBuffer(u8* pOut, const TextureData& texture, const vk::TextureVi
         DrawHolder holder;
         const lyr::CommandList* pCopyList = BeginCopyList(holder, MayTakeCopyList(texture));
         nn::gfx::CommandBuffer(holder.pCommands)
-            .CopyTextureToBuffer(GetNvnTexture(texture), &view, &region, nn::gfx::Buffer::GetAddress(&staging.buffer), 0);
+            .CopyTextureToBuffer(GetNvnTexture(texture), &view, &region, nn::gfx::Buffer::GetAddress(&staging.buffer), nn::gfx::NvnCopyFlags::None);
         EndCopyList(holder, pCopyList);
     }
     std::memcpy(pOut, nn::gfx::Buffer::Map(&staging.buffer), size);
@@ -168,7 +168,7 @@ void WriteTexels(const TextureData& texture, const TexelRegion& region, const vo
         DrawHolder holder;
         const lyr::CommandList* pCopyList = BeginCopyList(holder, MayTakeCopyList(texture));
         nn::gfx::CommandBuffer(holder.pCommands)
-            .CopyBufferToTexture(address, GetNvnTexture(texture), &view, &copyRegion, 0);
+            .CopyBufferToTexture(address, GetNvnTexture(texture), &view, &copyRegion, nn::gfx::NvnCopyFlags::None);
         EndCopyList(holder, pCopyList);
     }
     staging.Release();

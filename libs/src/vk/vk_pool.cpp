@@ -102,7 +102,8 @@ std::unique_ptr<Slot[]> slots;
 struct SlotTex {
     uint64_t gpu;
     uint32_t w, h;
-    int format, target;
+    nvn::Format format;
+    nvn::TextureTarget target;
     uint32_t depth = 0, levels = 0;   // (logs: the texture's depth or layers and levels, and its view's)
     vk::TextureView view{};
     bool has_view = false;
@@ -114,14 +115,14 @@ std::unique_ptr<std::atomic<uint8_t>[]> answers;   // (texture id -> answer byte
 std::atomic<int64_t> st_storage{0}, st_tex{0}, st_same{0}, st_entries{0}, st_nulls{0}, st_big_id{0}, st_samp{0}, st_border{0},
     st_gone{0}, st_no_image{0}, st_failed{0}, st_remapped{0}, st_samplers_over{0};
 
-VkComponentSwizzle component(unsigned s) {
+VkComponentSwizzle component(nvn::TextureSwizzle s) {
     switch (s) {
-    case NVN_TEXTURE_SWIZZLE_ZERO: return VK_COMPONENT_SWIZZLE_ZERO;
-    case NVN_TEXTURE_SWIZZLE_ONE: return VK_COMPONENT_SWIZZLE_ONE;
-    case NVN_TEXTURE_SWIZZLE_R: return VK_COMPONENT_SWIZZLE_R;
-    case NVN_TEXTURE_SWIZZLE_G: return VK_COMPONENT_SWIZZLE_G;
-    case NVN_TEXTURE_SWIZZLE_B: return VK_COMPONENT_SWIZZLE_B;
-    case NVN_TEXTURE_SWIZZLE_A: return VK_COMPONENT_SWIZZLE_A;
+    case nvn::TextureSwizzle::Zero: return VK_COMPONENT_SWIZZLE_ZERO;
+    case nvn::TextureSwizzle::One: return VK_COMPONENT_SWIZZLE_ONE;
+    case nvn::TextureSwizzle::R: return VK_COMPONENT_SWIZZLE_R;
+    case nvn::TextureSwizzle::G: return VK_COMPONENT_SWIZZLE_G;
+    case nvn::TextureSwizzle::B: return VK_COMPONENT_SWIZZLE_B;
+    case nvn::TextureSwizzle::A: return VK_COMPONENT_SWIZZLE_A;
     default: return VK_COMPONENT_SWIZZLE_IDENTITY;
     }
 }
@@ -139,7 +140,7 @@ VkFormat widened(VkFormat f) {
 
 /// A sampled view of t's image as view type `type` (texture_view's rules); false: Vulkan allows no such view of it
 bool sampled_view(const Image* im, const vk::Texture* t, const vk::TextureView* v, VkImageViewType type, VkImageViewCreateInfo& vi) {
-    const int nf = v && v->HasFormat() ? (int)v->GetFormat() : (int)t->GetFormat();
+    const nvn::Format nf = v && v->HasFormat() ? v->GetFormat() : t->GetFormat();
     VkFormat f = widened(vk_format(nf).format);
     const bool depth = !(im->aspect & VK_IMAGE_ASPECT_COLOR_BIT);
     if (depth || f == VK_FORMAT_UNDEFINED) f = im->format;
@@ -180,16 +181,16 @@ bool sampled_view(const Image* im, const vk::Texture* t, const vk::TextureView* 
         break;
     default: return false;
     }
-    unsigned sw[4] = {t->GetShape().swizzleR, t->GetShape().swizzleG, t->GetShape().swizzleB, t->GetShape().swizzleA};
+    nvn::TextureSwizzle sw[4] = {t->GetSwizzle(0), t->GetSwizzle(1), t->GetSwizzle(2), t->GetSwizzle(3)};
     if (v && v->HasSwizzle())
         for (int i = 0; i < 4; i++) sw[i] = v->GetSwizzle(i);
     switch (nf) {   // (X formats read alpha as one)
-    case NVN_FORMAT_RGBX8: case NVN_FORMAT_RGBX8SN: case NVN_FORMAT_RGBX8UI: case NVN_FORMAT_RGBX8I:
-    case NVN_FORMAT_RGBX16F: case NVN_FORMAT_RGBX16: case NVN_FORMAT_RGBX16SN: case NVN_FORMAT_RGBX16UI:
-    case NVN_FORMAT_RGBX16I: case NVN_FORMAT_RGBX32F: case NVN_FORMAT_RGBX32UI: case NVN_FORMAT_RGBX32I:
-    case NVN_FORMAT_RGBX8_SRGB: case NVN_FORMAT_BGRX8: case NVN_FORMAT_BGRX8_SRGB:
-        for (unsigned& s : sw)
-            if (s == NVN_TEXTURE_SWIZZLE_A) s = NVN_TEXTURE_SWIZZLE_ONE;
+    case nvn::Format::Rgbx8: case nvn::Format::Rgbx8sn: case nvn::Format::Rgbx8ui: case nvn::Format::Rgbx8i:
+    case nvn::Format::Rgbx16f: case nvn::Format::Rgbx16: case nvn::Format::Rgbx16sn: case nvn::Format::Rgbx16ui:
+    case nvn::Format::Rgbx16i: case nvn::Format::Rgbx32f: case nvn::Format::Rgbx32ui: case nvn::Format::Rgbx32i:
+    case nvn::Format::Rgbx8Srgb: case nvn::Format::Bgrx8: case nvn::Format::Bgrx8Srgb:
+        for (nvn::TextureSwizzle& s : sw)
+            if (s == nvn::TextureSwizzle::A) s = nvn::TextureSwizzle::One;
         break;
     default: break;
     }
@@ -241,29 +242,29 @@ bool storage_view(const Image* im, VkImageViewCreateInfo& vi) {
 }
 
 /// The view types a texture of this NVN target may be sampled as (the shader's declared type picks the region)
-uint32_t regions_of(int target) {
+uint32_t regions_of(nvn::TextureTarget target) {
     auto b = [](VkImageViewType t) { return 1u << t; };
     switch (target) {
-    case NVN_TEXTURE_TARGET_1D: case NVN_TEXTURE_TARGET_1D_ARRAY: return b(VK_IMAGE_VIEW_TYPE_1D) | b(VK_IMAGE_VIEW_TYPE_1D_ARRAY);
-    case NVN_TEXTURE_TARGET_3D: return b(VK_IMAGE_VIEW_TYPE_3D);
-    case NVN_TEXTURE_TARGET_CUBEMAP: case NVN_TEXTURE_TARGET_CUBEMAP_ARRAY:
+    case nvn::TextureTarget::Target1d: case nvn::TextureTarget::Target1dArray: return b(VK_IMAGE_VIEW_TYPE_1D) | b(VK_IMAGE_VIEW_TYPE_1D_ARRAY);
+    case nvn::TextureTarget::Target3d: return b(VK_IMAGE_VIEW_TYPE_3D);
+    case nvn::TextureTarget::TargetCubemap: case nvn::TextureTarget::TargetCubemapArray:
         return b(VK_IMAGE_VIEW_TYPE_CUBE) | b(VK_IMAGE_VIEW_TYPE_CUBE_ARRAY) | b(VK_IMAGE_VIEW_TYPE_2D_ARRAY) | b(VK_IMAGE_VIEW_TYPE_2D);
-    case NVN_TEXTURE_TARGET_BUFFER: return 0;
+    case nvn::TextureTarget::TargetBuffer: return 0;
     default: return b(VK_IMAGE_VIEW_TYPE_2D) | b(VK_IMAGE_VIEW_TYPE_2D_ARRAY);
     }
 }
 
-uint8_t texture_type(int target) {
+uint8_t texture_type(nvn::TextureTarget target) {
     using T = Shader::TextureType;
     switch (target) {
-    case NVN_TEXTURE_TARGET_1D: return (uint8_t)T::Color1D;
-    case NVN_TEXTURE_TARGET_3D: return (uint8_t)T::Color3D;
-    case NVN_TEXTURE_TARGET_1D_ARRAY: return (uint8_t)T::ColorArray1D;
-    case NVN_TEXTURE_TARGET_2D_ARRAY: case NVN_TEXTURE_TARGET_2D_MULTISAMPLE_ARRAY: return (uint8_t)T::ColorArray2D;
-    case NVN_TEXTURE_TARGET_RECTANGLE: return (uint8_t)T::Color2DRect;
-    case NVN_TEXTURE_TARGET_CUBEMAP: return (uint8_t)T::ColorCube;
-    case NVN_TEXTURE_TARGET_CUBEMAP_ARRAY: return (uint8_t)T::ColorArrayCube;
-    case NVN_TEXTURE_TARGET_BUFFER: return (uint8_t)T::Buffer;
+    case nvn::TextureTarget::Target1d: return (uint8_t)T::Color1D;
+    case nvn::TextureTarget::Target3d: return (uint8_t)T::Color3D;
+    case nvn::TextureTarget::Target1dArray: return (uint8_t)T::ColorArray1D;
+    case nvn::TextureTarget::Target2dArray: case nvn::TextureTarget::Target2dMultisampleArray: return (uint8_t)T::ColorArray2D;
+    case nvn::TextureTarget::TargetRectangle: return (uint8_t)T::Color2DRect;
+    case nvn::TextureTarget::TargetCubemap: return (uint8_t)T::ColorCube;
+    case nvn::TextureTarget::TargetCubemapArray: return (uint8_t)T::ColorArrayCube;
+    case nvn::TextureTarget::TargetBuffer: return (uint8_t)T::Buffer;
     default: return (uint8_t)T::Color2D;
     }
 }
@@ -488,8 +489,8 @@ void pool_texture_registered(int id, const vk::Texture* t, const vk::TextureView
     if (!t) return;
     if (id < 0 || (uint32_t)id >= kPoolNullSlot) return void(st_big_id.fetch_add(1, std::memory_order_relaxed));
     st_tex.fetch_add(1, std::memory_order_relaxed);
-    const int target = v && v->HasTarget() ? (int)v->GetTarget() : (int)t->GetTarget();
-    const int nf = v && v->HasFormat() ? (int)v->GetFormat() : (int)t->GetFormat();
+    const nvn::TextureTarget target = v && v->HasTarget() ? v->GetTarget() : t->GetTarget();
+    const nvn::Format nf = v && v->HasFormat() ? v->GetFormat() : t->GetFormat();
     answers[id].store((uint8_t)(texture_type(target) | (integer_format(vk_format(nf).format) ? 0x80 : 0)), std::memory_order_release);
     Image* im = t->GetTarget() == nvn::TextureTarget::TargetBuffer ? nullptr : image_find(t);
     if (!im && t->GetTarget() != nvn::TextureTarget::TargetBuffer) st_no_image.fetch_add(1, std::memory_order_relaxed);
@@ -504,7 +505,7 @@ void pool_texture_registered(int id, const vk::Texture* t, const vk::TextureView
             st_failed.fetch_add(1, std::memory_order_relaxed);
     }
     std::lock_guard lk(pool_mu);
-    slot_tex[id] = {t->GetGpuAddress(), t->GetShape().width, t->GetShape().height, (int)t->GetFormat(), (int)t->GetTarget(), t->GetShape().depth, t->GetShape().levels, v ? *v : vk::TextureView{}, v != nullptr};
+    slot_tex[id] = {t->GetGpuAddress(), t->GetShape().width, t->GetShape().height, t->GetFormat(), t->GetTarget(), t->GetShape().depth, t->GetShape().levels, v ? *v : vk::TextureView{}, v != nullptr};
     slot_tex[id].swz[0] = (uint8_t)t->GetShape().swizzleR, slot_tex[id].swz[1] = (uint8_t)t->GetShape().swizzleG, slot_tex[id].swz[2] = (uint8_t)t->GetShape().swizzleB,
         slot_tex[id].swz[3] = (uint8_t)t->GetShape().swizzleA;
     Slot& s = slots[id];
@@ -613,14 +614,14 @@ void pool_describe(uint32_t id, char* out, size_t cap) {
     const Image* im = slots[id].im;
     const SlotTex& st = slot_tex[id];
     int k = std::snprintf(out, cap, "id %u: texture %#llx %ux%ux%u L%u NVN format %#x target %d", id, (unsigned long long)st.gpu, st.w, st.h,
-                          st.depth, st.levels, st.format, st.target);
+                          st.depth, st.levels, (uint32_t)st.format, (int)st.target);
     if (st.has_view)   // (the view's levels, layers, format and target where it sets them)
         k += std::snprintf(out + k, cap - k, " view%s%u+%u%s%u+%u%s%#x%s%d", st.view.HasLevels() ? " levels " : " -", st.view.GetFirstLevel(), st.view.GetLevelCount(),
                            st.view.HasLayers() ? " layers " : " -", st.view.GetFirstLayer(), st.view.GetLayerCount(), st.view.HasFormat() ? " format " : " -",
                            (uint32_t)st.view.GetFormat(), st.view.HasTarget() ? " target " : " -", (int)st.view.GetTarget());
     k += std::snprintf(out + k, cap - k, " swizzle %u%u%u%u", st.swz[0], st.swz[1], st.swz[2], st.swz[3]);
     if (st.has_view && st.view.HasSwizzle())
-        k += std::snprintf(out + k, cap - k, " view swizzle %u%u%u%u", st.view.GetSwizzle(0), st.view.GetSwizzle(1), st.view.GetSwizzle(2), st.view.GetSwizzle(3));
+        k += std::snprintf(out + k, cap - k, " view swizzle %u%u%u%u", (uint32_t)st.view.GetSwizzle(0), (uint32_t)st.view.GetSwizzle(1), (uint32_t)st.view.GetSwizzle(2), (uint32_t)st.view.GetSwizzle(3));
     k += std::snprintf(out + k, cap - k, ", ");
     const unsigned w = im ? im->written.load(std::memory_order_relaxed) : 0;   // (what has written it: W_* bits)
     k += std::snprintf(out + k, cap - k, "image #%u %ux%u x%u L%u vk %d, written %s%s%s%s%s%s%s%s, entries", im ? im->id : 0, im ? im->width : 0,
@@ -683,7 +684,7 @@ const Image* pool_image(uint32_t id) {
 bool pool_no_image(uint32_t id) {
     if (id >= kSlots) return false;
     std::lock_guard lk(pool_mu);
-    return !slots[id].im && slot_tex[id].gpu && slot_tex[id].target != NVN_TEXTURE_TARGET_BUFFER;
+    return !slots[id].im && slot_tex[id].gpu && slot_tex[id].target != nvn::TextureTarget::TargetBuffer;
 }
 
 int pool_stale(uint32_t id) {

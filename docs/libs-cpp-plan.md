@@ -4,7 +4,7 @@
 (third-party code stays as it is). It runs beside [the Vulkan plan](libs-vulkan-plan.md).
 
 Why: with typed calls the renderer needs libs' types and libs calls the renderer. The C interfaces between the four
-folders (`nvn_api.h`, `hos.h`) lose the types between two pieces of our own code.
+folders (`hos.h`, `os.h`) lose the types between two pieces of our own code.
 
 ## Where things go
 

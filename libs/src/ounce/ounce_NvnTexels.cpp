@@ -7,7 +7,7 @@
 #include "hos.h"
 #include "os.h"
 #include "host/host_Log.h"
-#include "nvn_api.h"
+#include "nn/gfx/gfx_Enum.h"
 #include "vk/vk_Assets.h"
 #include "vk_Texture.h"
 
@@ -25,7 +25,7 @@ bool UploadStorage(vk::TexelSource source, const vk::Texture& texture, const u8*
     const vk::TextureShape& shape = texture.GetShape();
     const vk::FormatBlock block = vk::GetFormatBlock(shape.format);
     if (block.bytes <= 0 || size != texture.GetStorageSize()) return false;
-    NVNcopyRegion region = {0, 0, 0, static_cast<int>(shape.width), static_cast<int>(shape.height), 1};
+    nn::gfx::CopyRegion region = {0, 0, 0, static_cast<int>(shape.width), static_cast<int>(shape.height), 1};
     if (vk::IsLinear(shape)) {
         if (shape.target != nvn::TextureTarget::Target2d || shape.stride == 0) return false;
         vk::UploadTexels(source, texture, 0, 0, region, pStorage, shape.stride, 0);

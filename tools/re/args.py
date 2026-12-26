@@ -7,7 +7,7 @@ import subprocess
 
 from disasm import A, regkey
 
-NVN_HEADER = os.path.join("libs", "include", "vk", "nvn_api.h")
+NVN_HEADER = os.path.join("tools", "re", "nvn_api.h")
 CLOBBER = set(range(19)) | {30} | set(range(32, 40)) | set(range(48, 64))
 FLOAT_T = regex.compile(r"^(const\s+)?(float|double|f32|f64)$")
 SHORT = {"commandBuffer": "cmd"}

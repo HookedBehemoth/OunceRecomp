@@ -2,7 +2,7 @@
 
 #include <stdint.h>
 
-// NVN's objects as storage of their sizes (libs/include/vk/nvn_api.h's, here once): the rooms that the game's
+// NVN's objects as storage of their sizes (tools/re/nvn_api.h has the whole of its interface, for reading the game): the rooms that the game's
 // classes have for them. Their insides are the renderer's. Read as C and as C++; callers outside gfx name them
 // through nn/gfx/gfx_NvnObject.h
 

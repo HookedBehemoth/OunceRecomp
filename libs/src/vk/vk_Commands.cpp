@@ -42,8 +42,8 @@ void exec_wait_event(List* l, vk::EventState* event, uint32_t value) {
 
 void exec_barrier(List* l, uint32_t bits) { pass_barrier(l, bits); }
 
-void exec_report_counter(List* l, uint64_t type, uint64_t addr) { pass_report_counter(l, type, addr); }
-void exec_reset_counter(List* l, uint64_t type) { pass_reset_counter(l, type); }
+void exec_report_counter(List* l, nn::gfx::CounterType type, uint64_t addr) { pass_report_counter(l, type, addr); }
+void exec_reset_counter(List* l, nn::gfx::CounterType type) { pass_reset_counter(l, type); }
 void exec_set_render_enable(List* l, int enable) {
     state_set_render_enable(draw_state_mut(l), enable != 0);
     pass_set_render_enable(l, enable != 0);
@@ -60,21 +60,21 @@ void exec_update_uniform_buffer(List* l, uint64_t dst, uint64_t size, const void
     draw_update_uniform_buffer(l, dst, size, data);
     compute_update_uniform_buffer(l, dst, size);
 }
-void exec_copy_buffer_to_texture(List* l, uint64_t buf, const vk::Texture* tex, const vk::TextureView* view, const NVNcopyRegion* region, int flags) {
+void exec_copy_buffer_to_texture(List* l, uint64_t buf, const vk::Texture* tex, const vk::TextureView* view, const nn::gfx::CopyRegion* region, nvn::CopyFlags flags) {
     pass_copy_buffer_to_texture(l, buf, tex, view, region, flags);
 }
-void exec_copy_texture_to_buffer(List* l, const vk::Texture* tex, const vk::TextureView* view, const NVNcopyRegion* region, uint64_t buf, int flags) {
+void exec_copy_texture_to_buffer(List* l, const vk::Texture* tex, const vk::TextureView* view, const nn::gfx::CopyRegion* region, uint64_t buf, nvn::CopyFlags flags) {
     pass_copy_texture_to_buffer(l, tex, view, region, buf, flags);
 }
-void exec_copy_texture_to_texture(List* l, const vk::Texture* src, const vk::TextureView* sv, const NVNcopyRegion* sr,
-                                  const vk::Texture* dst, const vk::TextureView* dv, const NVNcopyRegion* dr, int flags) {
+void exec_copy_texture_to_texture(List* l, const vk::Texture* src, const vk::TextureView* sv, const nn::gfx::CopyRegion* sr,
+                                  const vk::Texture* dst, const vk::TextureView* dv, const nn::gfx::CopyRegion* dr, nvn::CopyFlags flags) {
     pass_copy_texture_to_texture(l, src, sv, sr, dst, dv, dr, flags);
 }
 void exec_clear_color(List* l, int index, const float rgba[4], int mask) { pass_clear_color(l, index, rgba, mask); }
 void exec_clear_depth_stencil(List* l, float depth, int depth_mask, int stencil, int stencil_mask) {
     pass_clear_depth_stencil(l, depth, depth_mask, stencil, stencil_mask);
 }
-void exec_clear_texture(List* l, const vk::Texture* tex, const vk::TextureView* view, const NVNcopyRegion* region, const void* color, int mask) {
+void exec_clear_texture(List* l, const vk::Texture* tex, const vk::TextureView* view, const nn::gfx::CopyRegion* region, const void* color, int mask) {
     pass_clear_texture(l, tex, view, region, color, mask);
 }
 
@@ -92,9 +92,9 @@ void exec_set_scissor(List* l, int x, int y, int w, int h) {
 }
 void exec_set_depth_range(List* l, float near_z, float far_z) { state_set_depth_range(draw_state_mut(l), near_z, far_z); }
 
-void exec_bind_program(List* l, vk::Program* prog, int stages) {
+void exec_bind_program(List* l, vk::Program* prog, nn::gfx::ProgramStageBit stages) {
     state_bind_program(draw_state_mut(l), prog, stages);
-    if (stages & NVN_SHADER_STAGE_COMPUTE_BIT) compute_bind_program(l, prog, stages);
+    if (nn::util::HasAny(stages, nn::gfx::ProgramStageBit::Compute)) compute_bind_program(l, prog, stages);
 }
 void exec_bind_blend_state(List* l, const nn::gfx::BlendTargetState& st) { state_bind_blend(draw_state_mut(l), st); }
 void exec_bind_color_state(List* l, const nn::gfx::ColorState& st) { state_bind_color(draw_state_mut(l), st); }
@@ -120,7 +120,7 @@ void exec_bind_vertex_attribs(List* l, int first, int n, const nn::gfx::VertexAt
 void exec_bind_vertex_streams(List* l, int first, int n, const nn::gfx::VertexStreamState* st) {
     state_bind_vertex_streams(draw_state_mut(l), first, n, st);
 }
-void exec_bind_vertex_buffers(List* l, int first, int n, const NVNbufferRange* ranges) {
+void exec_bind_vertex_buffers(List* l, int first, int n, const nn::gfx::BufferRange* ranges) {
     state_bind_vertex_buffers(draw_state_mut(l), first, n, ranges);
 }
 void exec_bind_uniform_buffer(List* l, int stage, int slot, uint64_t addr, uint64_t size) {
@@ -144,18 +144,18 @@ void exec_push_constants(List* l, uint32_t stage, uint32_t offset, uint32_t size
     else state_push_constants(draw_state_mut(l), stage, offset, size, data);
 }
 
-void exec_draw_arrays(List* l, int prim, int first, int count, int base_instance, int instances) {
+void exec_draw_arrays(List* l, nn::gfx::DrawPrimitive prim, int first, int count, int base_instance, int instances) {
     DrawCmd dc{};
     dc.kind = DrawCmd::Arrays, dc.prim = prim, dc.first = first, dc.count = count, dc.base_instance = base_instance, dc.instances = instances;
     pass_draw(l, dc);
 }
-void exec_draw_elements(List* l, int prim, int itype, int count, int base_vertex, int base_instance, int instances, uint64_t ibuf) {
+void exec_draw_elements(List* l, nn::gfx::DrawPrimitive prim, int itype, int count, int base_vertex, int base_instance, int instances, uint64_t ibuf) {
     DrawCmd dc{};
     dc.kind = DrawCmd::Elements, dc.indexed = true, dc.prim = prim, dc.itype = itype, dc.count = count;
     dc.base_vertex = base_vertex, dc.base_instance = base_instance, dc.instances = instances, dc.ibuf = ibuf;
     pass_draw(l, dc);
 }
-void exec_draw_indirect(List* l, int indexed, int prim, int itype, uint64_t ibuf, uint64_t indirect, uint64_t count_addr,
+void exec_draw_indirect(List* l, int indexed, nn::gfx::DrawPrimitive prim, int itype, uint64_t ibuf, uint64_t indirect, uint64_t count_addr,
                         int max_draws, int stride) {
     DrawCmd dc{};
     dc.kind = DrawCmd::Indirect, dc.indexed = indexed != 0, dc.prim = prim, dc.itype = itype;
@@ -282,19 +282,18 @@ void Barrier(NativeCommandList* list, u32 bits) {
 
 void ReportCounter(NativeCommandList* list, nn::gfx::CounterType counter, u64 addr) {
     CMD_ENTER(list, CMD_REPORT_COUNTER);
-    const auto type = (uint64_t)counter;
     static std::atomic<uint64_t> seen;
+    const auto type = (uint64_t)counter;
     if (type < 64 && !(seen.load(std::memory_order_relaxed) >> type & 1) && !(seen.fetch_or(1ull << type) >> type & 1))
         logf("nvn: the game reports counter type %u", (unsigned)type);
     if (l->packet || l->dl) { pkt_put(l, CMD_REPORT_COUNTER, PCounter{type, addr}); if (l->packet) return; }
-    exec_report_counter(l, type, addr);
+    exec_report_counter(l, counter, addr);
 }
 
 void ResetCounter(NativeCommandList* list, nn::gfx::CounterType counter) {
     CMD_ENTER(list, CMD_RESET_COUNTER);
-    const auto type = (uint64_t)counter;
-    if (l->packet || l->dl) { pkt_put(l, CMD_RESET_COUNTER, type); if (l->packet) return; }
-    exec_reset_counter(l, type);
+    if (l->packet || l->dl) { pkt_put(l, CMD_RESET_COUNTER, (uint64_t)counter); if (l->packet) return; }
+    exec_reset_counter(l, counter);
 }
 
 void SetRenderEnable(NativeCommandList* list, bool on) {
@@ -324,7 +323,7 @@ void UpdateUniformBuffer(NativeCommandList* list, u64 dst, u64 size, const void*
     exec_update_uniform_buffer(l, dst, size, data);
 }
 
-void CopyBufferToTexture(NativeCommandList* list, u64 buf, const vk::Texture* tex, const vk::TextureView* view, const NVNcopyRegion* region, s32 flags) {
+void CopyBufferToTexture(NativeCommandList* list, u64 buf, const vk::Texture* tex, const vk::TextureView* view, const nn::gfx::CopyRegion* region, nvn::CopyFlags flags) {
     CMD_ENTER(list, CMD_COPY_BUFFER_TO_TEXTURE);
     tex = kept(tex);
     if (l->packet || l->dl) {
@@ -338,7 +337,7 @@ void CopyBufferToTexture(NativeCommandList* list, u64 buf, const vk::Texture* te
     exec_copy_buffer_to_texture(l, buf, tex, view, region, flags);
 }
 
-void CopyTextureToBuffer(NativeCommandList* list, const vk::Texture* tex, const vk::TextureView* view, const NVNcopyRegion* region, u64 buf, s32 flags) {
+void CopyTextureToBuffer(NativeCommandList* list, const vk::Texture* tex, const vk::TextureView* view, const nn::gfx::CopyRegion* region, u64 buf, nvn::CopyFlags flags) {
     CMD_ENTER(list, CMD_COPY_TEXTURE_TO_BUFFER);
     tex = kept(tex);
     if (l->packet || l->dl) {
@@ -352,8 +351,8 @@ void CopyTextureToBuffer(NativeCommandList* list, const vk::Texture* tex, const 
     exec_copy_texture_to_buffer(l, tex, view, region, buf, flags);
 }
 
-void CopyTextureToTexture(NativeCommandList* list, const vk::Texture* src, const vk::TextureView* sv, const NVNcopyRegion* sr,
-                          const vk::Texture* dst, const vk::TextureView* dv, const NVNcopyRegion* dr, s32 flags) {
+void CopyTextureToTexture(NativeCommandList* list, const vk::Texture* src, const vk::TextureView* sv, const nn::gfx::CopyRegion* sr,
+                          const vk::Texture* dst, const vk::TextureView* dv, const nn::gfx::CopyRegion* dr, nvn::CopyFlags flags) {
     CMD_ENTER(list, CMD_COPY_TEXTURE_TO_TEXTURE);
     src = kept(src), dst = kept(dst);
     if (l->packet || l->dl) {
@@ -387,7 +386,7 @@ void ClearDepthStencil(NativeCommandList* list, f32 depth, bool clears_depth, s3
     exec_clear_depth_stencil(l, depth, depth_mask, stencil, stencil_mask);
 }
 
-void ClearTexture(NativeCommandList* list, const vk::Texture* tex, const vk::TextureView* view, const NVNcopyRegion* region, const f32 rgba[4], s32 mask) {
+void ClearTexture(NativeCommandList* list, const vk::Texture* tex, const vk::TextureView* view, const nn::gfx::CopyRegion* region, const f32 rgba[4], s32 mask) {
     CMD_ENTER(list, CMD_CLEAR_TEXTURE);
     tex = kept(tex);
     if (l->packet || l->dl) {
@@ -447,9 +446,8 @@ void SetDepthRange(NativeCommandList* list, f32 near_z, f32 far_z) {
     exec_set_depth_range(l, near_z, far_z);
 }
 
-void BindProgram(NativeCommandList* list, Program* prog, nn::gfx::ProgramStageBit stage_bits) {
+void BindProgram(NativeCommandList* list, Program* prog, nn::gfx::ProgramStageBit stages) {
     CMD_ENTER(list, CMD_BIND_PROGRAM);
-    const int stages = (int)stage_bits;
     if (l->packet || l->dl) {
         l->hold(prog);
         pkt_put(l, CMD_BIND_PROGRAM, PBindProg{prog, prog ? prog->serial : 0, stages});
@@ -559,11 +557,11 @@ void BindVertexStreams(NativeCommandList* list, s32 first, s32 n, const nn::gfx:
     exec_bind_vertex_streams(l, first, n, st);
 }
 
-void BindVertexBuffers(NativeCommandList* list, s32 first, s32 n, const NVNbufferRange* ranges) {
+void BindVertexBuffers(NativeCommandList* list, s32 first, s32 n, const nn::gfx::BufferRange* ranges) {
     CMD_ENTER(list, CMD_BIND_VERTEX_BUFFERS);
     check_range("BindVertexBuffers", first, n, 16);
     if (l->packet || l->dl) {
-        pkt_put_var(l, CMD_BIND_VERTEX_BUFFERS, PSlice{first, n}, ranges, (size_t)n * sizeof(NVNbufferRange));
+        pkt_put_var(l, CMD_BIND_VERTEX_BUFFERS, PSlice{first, n}, ranges, (size_t)n * sizeof(nn::gfx::BufferRange));
         if (l->packet) return;
     }
     exec_bind_vertex_buffers(l, first, n, ranges);
@@ -618,17 +616,16 @@ void PushConstants(NativeCommandList* list, nn::gfx::ProgramStage program_stage,
     exec_push_constants(l, stage, offset, size, data);
 }
 
-void DrawArrays(NativeCommandList* list, nn::gfx::DrawPrimitive primitive, s32 first, s32 count, s32 base_instance, s32 instances) {
+void DrawArrays(NativeCommandList* list, nn::gfx::DrawPrimitive prim, s32 first, s32 count, s32 base_instance, s32 instances) {
     CMD_ENTER(list, CMD_DRAW_ARRAYS);
-    const int prim = (int)primitive;
     if (l->packet || l->dl) { pkt_put(l, CMD_DRAW_ARRAYS, PDrawArrays{prim, first, count, base_instance, instances}); if (l->packet) return; }
     exec_draw_arrays(l, prim, first, count, base_instance, instances);
 }
 
-void DrawElements(NativeCommandList* list, nn::gfx::DrawPrimitive primitive, nn::gfx::IndexType index_type, s32 count, s32 base_vertex,
+void DrawElements(NativeCommandList* list, nn::gfx::DrawPrimitive prim, nn::gfx::IndexType index_type, s32 count, s32 base_vertex,
                   s32 base_instance, s32 instances, u64 ibuf) {
     CMD_ENTER(list, CMD_DRAW_ELEMENTS);
-    const int prim = (int)primitive, itype = (int)index_type;
+    const int itype = (int)index_type;
     if (l->packet || l->dl) {
         pkt_put(l, CMD_DRAW_ELEMENTS, PDrawElements{prim, itype, count, base_vertex, base_instance, instances, ibuf});
         if (l->packet) return;
@@ -636,9 +633,9 @@ void DrawElements(NativeCommandList* list, nn::gfx::DrawPrimitive primitive, nn:
     exec_draw_elements(l, prim, itype, count, base_vertex, base_instance, instances, ibuf);
 }
 
-void DrawElementsIndirect(NativeCommandList* list, nn::gfx::DrawPrimitive primitive, nn::gfx::IndexType index_type, u64 ibuf, u64 indirect) {
+void DrawElementsIndirect(NativeCommandList* list, nn::gfx::DrawPrimitive prim, nn::gfx::IndexType index_type, u64 ibuf, u64 indirect) {
     CMD_ENTER(list, CMD_DRAW_INDIRECT);
-    const int prim = (int)primitive, itype = (int)index_type;
+    const int itype = (int)index_type;
     constexpr int stride = sizeof(VkDrawIndexedIndirectCommand);
     if (l->packet || l->dl) {
         pkt_put(l, CMD_DRAW_INDIRECT, PDrawIndirect{1, prim, itype, 1, stride, ibuf, indirect, 0});
@@ -691,8 +688,8 @@ void cmd_replay_packet(List* l, const uint8_t* data, size_t size) {
         case CMD_SIGNAL_EVENT: { const auto r = pkt_get<PEvent>(p); exec_signal_event(l, reinterpret_cast<vk::EventState*>(r.event), r.value); break; }
         case CMD_WAIT_EVENT: { const auto r = pkt_get<PEvent>(p); exec_wait_event(l, reinterpret_cast<vk::EventState*>(r.event), r.value); break; }
         case CMD_BARRIER: exec_barrier(l, pkt_get<uint32_t>(p)); break;
-        case CMD_REPORT_COUNTER: { const auto r = pkt_get<PCounter>(p); exec_report_counter(l, r.type, r.addr); break; }
-        case CMD_RESET_COUNTER: exec_reset_counter(l, pkt_get<uint64_t>(p)); break;
+        case CMD_REPORT_COUNTER: { const auto r = pkt_get<PCounter>(p); exec_report_counter(l, (nn::gfx::CounterType)r.type, r.addr); break; }
+        case CMD_RESET_COUNTER: exec_reset_counter(l, (nn::gfx::CounterType)pkt_get<uint64_t>(p)); break;
         case CMD_SET_RENDER_ENABLE: exec_set_render_enable(l, pkt_get<int>(p)); break;
         case CMD_SET_RENDER_ENABLE_CONDITIONAL: { const auto r = pkt_get<PCond>(p); exec_set_render_enable_conditional(l, r.mode, r.addr); break; }
         case CMD_CLEAR_BUFFER: { const auto r = pkt_get<PClearBuf>(p); exec_clear_buffer(l, r.dst, r.size, r.value); break; }
@@ -784,9 +781,9 @@ void cmd_replay_packet(List* l, const uint8_t* data, size_t size) {
         }
         case CMD_BIND_VERTEX_BUFFERS: {
             const auto r = pkt_get<PSlice>(p);
-            NVNbufferRange rg[16];
+            nn::gfx::BufferRange rg[16];
             const int cnt = std::clamp(r.n, 0, 16);
-            if (cnt) std::memcpy(rg, p + sizeof r, (size_t)cnt * sizeof(NVNbufferRange));
+            if (cnt) std::memcpy(rg, p + sizeof r, (size_t)cnt * sizeof(nn::gfx::BufferRange));
             exec_bind_vertex_buffers(l, r.first, cnt, cnt ? rg : nullptr);
             break;
         }

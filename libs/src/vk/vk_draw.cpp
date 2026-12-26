@@ -327,18 +327,18 @@ VkBlendOp blend_op(nn::gfx::BlendEquation e) {
     }
 }
 /// Vulkan's topology; false: none (line loops, quad strips, patches); quads apart
-bool topology(int prim, VkPrimitiveTopology& t) {
+bool topology(nn::gfx::DrawPrimitive prim, VkPrimitiveTopology& t) {
     switch (prim) {
-    case NVN_DRAW_PRIMITIVE_POINTS: t = VK_PRIMITIVE_TOPOLOGY_POINT_LIST; return true;
-    case NVN_DRAW_PRIMITIVE_LINES: t = VK_PRIMITIVE_TOPOLOGY_LINE_LIST; return true;
-    case NVN_DRAW_PRIMITIVE_LINE_STRIP: t = VK_PRIMITIVE_TOPOLOGY_LINE_STRIP; return true;
-    case NVN_DRAW_PRIMITIVE_TRIANGLES: t = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST; return true;
-    case NVN_DRAW_PRIMITIVE_TRIANGLE_STRIP: t = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_STRIP; return true;
-    case NVN_DRAW_PRIMITIVE_TRIANGLE_FAN: case NVN_DRAW_PRIMITIVE_POLYGON: t = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_FAN; return true;
-    case NVN_DRAW_PRIMITIVE_LINES_ADJACENCY: t = VK_PRIMITIVE_TOPOLOGY_LINE_LIST_WITH_ADJACENCY; return true;
-    case NVN_DRAW_PRIMITIVE_LINE_STRIP_ADJACENCY: t = VK_PRIMITIVE_TOPOLOGY_LINE_STRIP_WITH_ADJACENCY; return true;
-    case NVN_DRAW_PRIMITIVE_TRIANGLES_ADJACENCY: t = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST_WITH_ADJACENCY; return true;
-    case NVN_DRAW_PRIMITIVE_TRIANGLE_STRIP_ADJACENCY: t = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_STRIP_WITH_ADJACENCY; return true;
+    case nn::gfx::DrawPrimitive::Points: t = VK_PRIMITIVE_TOPOLOGY_POINT_LIST; return true;
+    case nn::gfx::DrawPrimitive::Lines: t = VK_PRIMITIVE_TOPOLOGY_LINE_LIST; return true;
+    case nn::gfx::DrawPrimitive::LineStrip: t = VK_PRIMITIVE_TOPOLOGY_LINE_STRIP; return true;
+    case nn::gfx::DrawPrimitive::Triangles: t = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST; return true;
+    case nn::gfx::DrawPrimitive::TriangleStrip: t = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_STRIP; return true;
+    case nn::gfx::DrawPrimitive::TriangleFan: case nn::gfx::DrawPrimitive::Polygon: t = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_FAN; return true;
+    case nn::gfx::DrawPrimitive::LinesAdjacency: t = VK_PRIMITIVE_TOPOLOGY_LINE_LIST_WITH_ADJACENCY; return true;
+    case nn::gfx::DrawPrimitive::LineStripAdjacency: t = VK_PRIMITIVE_TOPOLOGY_LINE_STRIP_WITH_ADJACENCY; return true;
+    case nn::gfx::DrawPrimitive::TrianglesAdjacency: t = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST_WITH_ADJACENCY; return true;
+    case nn::gfx::DrawPrimitive::TriangleStripAdjacency: t = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_STRIP_WITH_ADJACENCY; return true;
     default: return false;
     }
 }
@@ -387,16 +387,16 @@ VkFormat vertex_format(int f, uint8_t& attr_type) {
         attr_type = is_signed ? 3 : 4;   // SignedScaled / UnsignedScaled
         return f32[r.n - 1][is_signed ? 2 : 1];
     }
-    switch (f) {
-    case NVN_FORMAT_RGB10A2: return VK_FORMAT_A2B10G10R10_UNORM_PACK32;
-    case NVN_FORMAT_RGB10A2SN: return VK_FORMAT_A2B10G10R10_SNORM_PACK32;
-    case NVN_FORMAT_RGB10A2UI: attr_type = 2; return VK_FORMAT_A2B10G10R10_UINT_PACK32;
-    case NVN_FORMAT_RGB10A2I: attr_type = 1; return VK_FORMAT_A2B10G10R10_SINT_PACK32;
-    case NVN_FORMAT_RGB10A2_UI2F: return VK_FORMAT_A2B10G10R10_USCALED_PACK32;
-    case NVN_FORMAT_RGB10A2_I2F: return VK_FORMAT_A2B10G10R10_SSCALED_PACK32;
-    case NVN_FORMAT_R11G11B10F: return VK_FORMAT_B10G11R11_UFLOAT_PACK32;
-    case NVN_FORMAT_BGRA8: case NVN_FORMAT_BGRX8: return VK_FORMAT_B8G8R8A8_UNORM;
-    case NVN_FORMAT_RGBX8: return VK_FORMAT_R8G8B8A8_UNORM;
+    switch ((nvn::Format)f) {
+    case nvn::Format::Rgb10a2: return VK_FORMAT_A2B10G10R10_UNORM_PACK32;
+    case nvn::Format::Rgb10a2sn: return VK_FORMAT_A2B10G10R10_SNORM_PACK32;
+    case nvn::Format::Rgb10a2ui: attr_type = 2; return VK_FORMAT_A2B10G10R10_UINT_PACK32;
+    case nvn::Format::Rgb10a2i: attr_type = 1; return VK_FORMAT_A2B10G10R10_SINT_PACK32;
+    case nvn::Format::Rgb10a2Ui2f: return VK_FORMAT_A2B10G10R10_USCALED_PACK32;
+    case nvn::Format::Rgb10a2I2f: return VK_FORMAT_A2B10G10R10_SSCALED_PACK32;
+    case nvn::Format::R11g11b10f: return VK_FORMAT_B10G11R11_UFLOAT_PACK32;
+    case nvn::Format::Bgra8: case nvn::Format::Bgrx8: return VK_FORMAT_B8G8R8A8_UNORM;
+    case nvn::Format::Rgbx8: return VK_FORMAT_R8G8B8A8_UNORM;
     default: return VK_FORMAT_UNDEFINED;
     }
 }
@@ -1122,7 +1122,7 @@ void draw_emit(List* l, const DrawCmd& dc, bool recording) {
     const bool is_elements = dc.kind == DrawCmd::Elements;
     const bool indexed = is_elements || (ind && dc.indexed);
     const bool mesh_ind = mesh && dc.mesh_kind != 0;
-    const int prim = mesh ? NVN_DRAW_PRIMITIVE_TRIANGLES : dc.prim;
+    const nn::gfx::DrawPrimitive prim = mesh ? nn::gfx::DrawPrimitive::Triangles : dc.prim;
     const int itype = dc.itype;
     const PassRec& p = l->pass;
     const bool records = l->rec;   // (jobs with their pass's formats too)
@@ -1346,7 +1346,7 @@ void draw_emit(List* l, const DrawCmd& dc, bool recording) {
     }
     if (!ind && drawlog_on())   // (the draw's own numbers: the topology, the index type and buffer, the bases)
         logf("direct: drawlog draw: prog %016llx prim %d itype %d ibuf %#llx first %d count %d base_vertex %d base_instance %d instances %d",
-             (unsigned long long)prog->key, dc.prim, indexed ? itype : -1, indexed ? (unsigned long long)dc.ibuf : 0ull, dc.first, dc.count,
+             (unsigned long long)prog->key, (int)dc.prim, indexed ? itype : -1, indexed ? (unsigned long long)dc.ibuf : 0ull, dc.first, dc.count,
              dc.base_vertex, dc.base_instance, dc.instances);
     if (!ind && indexed && blockdump_on() && dc.count > 0) {
         // (debug.blockdump: a small indexed draw's indices as type 'I' (slot = the index type), and the vertices they reach,

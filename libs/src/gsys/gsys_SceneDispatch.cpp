@@ -72,16 +72,6 @@ agl::TextureSampler& GetTexture(const SceneDispatchSource* pSource, agl::DrawHol
     return pSource->GetView(view).sampler;
 }
 
-/// An NVNcopyRegion
-struct Region {
-    s32 x = 0;
-    s32 y = 0;
-    s32 z = 0;
-    s32 width = 0;
-    s32 height = 0;
-    s32 depth = 1;
-};
-
 u32 GetLayerCount(const agl::DynamicTextureShape& shape, u32 level) {
     using Shape = agl::DynamicTextureShape;
     const bool hasLayers = shape.type == Shape::Type_2dArray || shape.type == Shape::Type_2dMultisampleArray ||
@@ -89,9 +79,10 @@ u32 GetLayerCount(const agl::DynamicTextureShape& shape, u32 level) {
     return nn::util::Max<u32>(static_cast<u32>(shape.depth) >> level, hasLayers ? shape.depth : 1);
 }
 
-Region GetRegion(const agl::DynamicTextureShape& shape, u32 level, u32 layer) {
-    Region region;
-    region.z = static_cast<s32>(layer);
+nn::gfx::CopyRegion GetRegion(const agl::DynamicTextureShape& shape, u32 level, u32 layer) {
+    nn::gfx::CopyRegion region;
+    region.zoffset = static_cast<s32>(layer);
+    region.depth = 1;
     region.width = nn::util::Max<s32>(shape.width >> level, 1);
     const s32 least = shape.type == agl::DynamicTextureShape::Type_1dArray ? shape.height : 1;
     region.height = nn::util::Max<s32>(shape.height >> level, least);
@@ -232,16 +223,16 @@ void CopyTextureLevel(const agl::TextureData& from, agl::DrawHolder& holder, con
 
 void CopyTextureLevelTo(const agl::TextureData& from, agl::DrawHolder& holder, const agl::TextureData& to, u32 toLayer, u32 toLevel,
                         u32 fromLayer, u32 fromLevel) {
-    const Region fromRegion = GetRegion(from.shape, fromLevel, fromLayer);
-    const Region toRegion = GetRegion(to.shape, toLevel, toLayer);
+    const nn::gfx::CopyRegion fromRegion = GetRegion(from.shape, fromLevel, fromLayer);
+    const nn::gfx::CopyRegion toRegion = GetRegion(to.shape, toLevel, toLayer);
     const vk::TextureView fromView = GetLevelView(fromLevel);
     const vk::TextureView toView = GetLevelView(toLevel);
     agl::RenderManager& manager = agl::GetRenderManager();
     nn::gfx::CommandBuffer(holder.pCommands)
         .CopyTextureToTexture(manager.GetTexture(from.textureId).pNvnTexture, &fromView,
-                              reinterpret_cast<const nn::gfx::CopyRegion*>(&fromRegion),
+                              &fromRegion,
                               manager.GetTexture(to.textureId).pNvnTexture, &toView,
-                              reinterpret_cast<const nn::gfx::CopyRegion*>(&toRegion), 0);
+                              &toRegion, nn::gfx::NvnCopyFlags::None);
 }
 
 void CopyTexture(agl::DrawHolder& holder, const agl::TextureData& from, const agl::TextureData& to, u32 level, u32 layer,

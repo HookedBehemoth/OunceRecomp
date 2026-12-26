@@ -480,16 +480,16 @@ void TestResourceData() {
 void TestRegionsAtTheEdge() {
     const auto make = [](const ui2d::Rect& rect) {
         const ui2d::CopyRegion region = ui2d::CopyRegion::FromRect(rect);
-        return NVNcopyRegion{region.x, region.y, region.z, region.width, region.height, region.depth};
+        return nn::gfx::CopyRegion{region.x, region.y, region.z, region.width, region.height, region.depth};
     };
-    const auto is = [](const NVNcopyRegion& region, int x, int y, int width, int height) {
+    const auto is = [](const nn::gfx::CopyRegion& region, int x, int y, int width, int height) {
         return region.xoffset == x && region.yoffset == y && region.width == width && region.height == height;
     };
     const hsd::LevelSize screen{1920, 1080}, capture{64, 32};
 
     // A pane at x 1919.7: 0.3 texels of it on the screen, one texel in the region, past the end
-    NVNcopyRegion from = make({1919.7f, 100.0f, 0.3f, 32.0f});
-    NVNcopyRegion to = make({0.0f, 0.0f, 0.3f, 32.0f});
+    nn::gfx::CopyRegion from = make({1919.7f, 100.0f, 0.3f, 32.0f});
+    nn::gfx::CopyRegion to = make({0.0f, 0.0f, 0.3f, 32.0f});
     NN_TEST_CHECK(is(from, 1920, 100, 1, 32) && is(to, 0, 0, 1, 32));
     NN_TEST_CHECK(!hsd::cut_copy(from, screen, to, capture, false, false));
 
@@ -516,7 +516,7 @@ void TestRegionsAtTheEdge() {
     NN_TEST_CHECK(hsd::cut_copy(from, screen, to, capture, false, false));
     NN_TEST_CHECK(is(from, 0, 0, 1920, 1080) && is(to, 0, 0, 64, 32));
 
-    NVNcopyRegion cleared{63, 0, 0, 2, 32, 1};
+    nn::gfx::CopyRegion cleared{63, 0, 0, 2, 32, 1};
     NN_TEST_CHECK(hsd::cut_clear(cleared, capture) && is(cleared, 63, 0, 1, 32));
 }
 

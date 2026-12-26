@@ -38,7 +38,7 @@ public:
     u32 GetLevelCount() const { return m_LevelCount; }
     u32 GetFirstLayer() const { return m_FirstLayer; }
     u32 GetLayerCount() const { return m_LayerCount; }
-    u32 GetSwizzle(s32 channel) const { return m_Swizzle[channel]; }
+    nvn::TextureSwizzle GetSwizzle(s32 channel) const { return static_cast<nvn::TextureSwizzle>(m_Swizzle[channel]); }
 
 private:
     friend struct TextureViewLayoutAssert;

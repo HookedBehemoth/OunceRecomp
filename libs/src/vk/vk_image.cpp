@@ -152,17 +152,18 @@ int key_of(const vk::Texture* t, Key& k, FormatInfo& fi, int& bw, int& bh, int& 
         if (ad) *ad = d;
         return K_ASSET;
     }
-    fi = vk_format((int)t->GetFormat());
+    fi = vk_format(t->GetFormat());
     bw = 1, bh = 1;
-    bpb = nvn_block_size((int)t->GetFormat(), &bw, &bh);
+    bpb = nvn_block_size(t->GetFormat(), &bw, &bh);
     k = Key{};
     k.gpu = t->GetGpuAddress();
-    k.target = (uint32_t)t->GetTarget();
-    if (k.target == NVN_TEXTURE_TARGET_CUBEMAP || k.target == NVN_TEXTURE_TARGET_CUBEMAP_ARRAY) k.target = NVN_TEXTURE_TARGET_2D_ARRAY;
-    if (k.target == NVN_TEXTURE_TARGET_RECTANGLE) k.target = NVN_TEXTURE_TARGET_2D;
+    nvn::TextureTarget target = t->GetTarget();
+    if (target == nvn::TextureTarget::TargetCubemap || target == nvn::TextureTarget::TargetCubemapArray) target = nvn::TextureTarget::Target2dArray;
+    if (target == nvn::TextureTarget::TargetRectangle) target = nvn::TextureTarget::Target2d;
+    k.target = (uint32_t)target;
     k.width = t->GetShape().width, k.height = t->GetShape().height;
     k.depth = t->GetTarget() == nvn::TextureTarget::TargetCubemap ? 6 : t->GetShape().depth;
-    if (k.target == NVN_TEXTURE_TARGET_2D) k.depth = 1;
+    if (target == nvn::TextureTarget::Target2d) k.depth = 1;
     k.levels = std::max(1u, t->GetShape().levels);
     k.samples = (uint32_t)std::max(1, t->GetShape().samples);
     k.layout = vk::IsLinear(t->GetShape()) ? 0x80000000u | t->GetShape().stride : t->GetLayout().blockHeight | t->GetLayout().blockDepth << 4;
@@ -350,7 +351,7 @@ Image* make(const Source& t, const Key& k, const FormatInfo& fi, int bw, int bh,
     const vk::TextureShape& d = t.shape;
     VkImageCreateInfo ci{};
     if (shape(d, fi, im, ci)) no_image(t, "the driver refuses it");
-    im.gpu = t.gpu, im.nvn_format = (int)t.shape.format, im.bpb = bpb, im.bw = bw, im.bh = bh;
+    im.gpu = t.gpu, im.nvn_format = t.shape.format, im.bpb = bpb, im.bw = bw, im.bh = bh;
     const VkImageUsageFlags usage = ci.usage;
     // (strict names an image the game's texture needs as made for a texture of the game (in play, a texture the game made in
     // play: a render target of a new size, a movie's frames))
@@ -373,7 +374,7 @@ Image* make(const Source& t, const Key& k, const FormatInfo& fi, int bw, int bh,
     if (present_count() > 1200 && late++ < 20)
         logf("direct: image #%u made at present %llu: %#llx %ux%ux%u x%u, %u levels, NVN format %#x, target %d (%u live textures before)",
              im.id, (unsigned long long)present_count(), (unsigned long long)im.gpu, im.width, im.height, im.depth, im.layers,
-             im.levels, im.nvn_format, (int)d.target, (unsigned)images.size());
+             im.levels, (uint32_t)im.nvn_format, (int)d.target, (unsigned)images.size());
     Image* out = enter(std::move(x), k, tile);
     if (pooled) pool.images.push_back(out), claim(out, "made");
     return out;
@@ -386,12 +387,12 @@ Image* make_asset(const vk::Texture* t, const Key& k, const AssetDesc& d, uint32
     Image& im = *x;
     im.format = d.format;
     im.compressed = is_bc(d.format);
-    im.gpu = t->GetGpuAddress(), im.nvn_format = (int)t->GetFormat(), im.bpb = (int)d.bpb, im.bw = (int)d.bw, im.bh = (int)d.bh;
+    im.gpu = t->GetGpuAddress(), im.nvn_format = t->GetFormat(), im.bpb = (int)d.bpb, im.bw = (int)d.bw, im.bh = (int)d.bh;
     im.width = d.width, im.height = d.height, im.levels = d.mips, im.layers = d.layers;
     im.asset = rec, im.asset_view = d.view;
     // (the store's ASTC: BC7 by the NVN format, or for a linear normal map BC5, or RG8 where BC5 was not exact enough
     // (ounce/tex/src/plan.rs); anything else is a store of another rule)
-    if (nvn_astc((int)t->GetFormat()) && linear_twin(d.format) != linear_twin(vk_format((int)t->GetFormat()).format) &&
+    if (nvn_astc(t->GetFormat()) && linear_twin(d.format) != linear_twin(vk_format(t->GetFormat()).format) &&
         !((d.format == VK_FORMAT_BC5_UNORM_BLOCK || d.format == VK_FORMAT_R8G8_UNORM) && (int)t->GetFormat() < 0x87))
         host::Fatal("the store's record %u for the ASTC texture %#llx %ux%u (NVN format %#x) is vk %d", rec - 1, (unsigned long long)t->GetGpuAddress(),
                   d.width, d.height, (int)t->GetFormat(), (int)d.format);
@@ -586,7 +587,7 @@ void image_pool_slot(uint64_t gpu, uint64_t cap) {
 uint64_t image_need(const vk::TextureShape& d, uint64_t* align) {
     if (align) *align = 0;
     if (!dev.device || d.target == nvn::TextureTarget::TargetBuffer) return 0;
-    const FormatInfo fi = vk_format((int)d.format);
+    const FormatInfo fi = vk_format(d.format);
     if (fi.format == VK_FORMAT_UNDEFINED) return 0;
     Image im;
     VkImageCreateInfo ci{};
@@ -726,11 +727,11 @@ Image* image_find(const vk::Texture* t) {
     return find_by_key(t);
 }
 
-int image_view_format(const vk::Texture* t, const vk::TextureView* v) { return v && v->HasFormat() ? (int)v->GetFormat() : (int)t->GetFormat(); }
+nvn::Format image_view_format(const vk::Texture* t, const vk::TextureView* v) { return v && v->HasFormat() ? v->GetFormat() : t->GetFormat(); }
 
-VkFormat image_astc_view_format(const Image* im, int nvn_format) {
+VkFormat image_astc_view_format(const Image* im, nvn::Format nvn_format) {
     const VkFormat lin = linear_twin(im->format);
-    if (nvn_format < 0x87) return lin;
+    if (nvn_format < nvn::Format::RgbaAstc4x4Srgb) return lin;
     switch (lin) {
     case VK_FORMAT_R8G8B8A8_UNORM: return VK_FORMAT_R8G8B8A8_SRGB;
     case VK_FORMAT_BC1_RGBA_UNORM_BLOCK: return VK_FORMAT_BC1_RGBA_SRGB_BLOCK;
@@ -740,7 +741,7 @@ VkFormat image_astc_view_format(const Image* im, int nvn_format) {
     }
 }
 
-VkImageView image_attachment_view(Image* im, int nvn_format, uint32_t level, uint32_t layer, VkFormat* format_out) {
+VkImageView image_attachment_view(Image* im, nvn::Format nvn_format, uint32_t level, uint32_t layer, VkFormat* format_out) {
     if (!im || (im->compressed && !im->block_views) || level >= im->levels) return VK_NULL_HANDLE;
     const ObjectsFor objects_for("an attachment view of a game's texture");   // 
     const bool depth = (im->aspect & VK_IMAGE_ASPECT_COLOR_BIT) == 0;
@@ -799,7 +800,7 @@ VkImageView image_pool_view(Image* im, const VkImageViewCreateInfo& vi, VkImageU
     return k.view;
 }
 
-bool image_sub(const vk::Texture* t, const vk::TextureView* v, const NVNcopyRegion& r, Sub& s) {
+bool image_sub(const vk::Texture* t, const vk::TextureView* v, const nn::gfx::CopyRegion& r, Sub& s) {
     s.im = image_find(t);
     s.level = v ? v->GetFirstLevel() : 0;
     const auto refuse = [&](const char* why) {
@@ -827,13 +828,13 @@ bool image_sub(const vk::Texture* t, const vk::TextureView* v, const NVNcopyRegi
     return true;
 }
 
-void image_write_texels(const vk::Texture* t, unsigned level, unsigned layer0, const NVNcopyRegion* r, const uint8_t* src,
+void image_write_texels(const vk::Texture* t, unsigned level, unsigned layer0, const nn::gfx::CopyRegion* r, const uint8_t* src,
                         uint64_t row, uint64_t img) {
     image_upload_region(t, level, layer0, *r, src, row, img, W_TEXELS);
     st_texels.fetch_add(1, std::memory_order_relaxed);
 }
 
-void image_upload_region(const vk::Texture* t, unsigned level, unsigned layer0, const NVNcopyRegion& r, const uint8_t* src,
+void image_upload_region(const vk::Texture* t, unsigned level, unsigned layer0, const nn::gfx::CopyRegion& r, const uint8_t* src,
                          uint64_t row, uint64_t img, uint8_t source) {
     const int64_t t0 = host::NowNs();
     vk::TextureView v{};
@@ -846,7 +847,7 @@ void image_upload_region(const vk::Texture* t, unsigned level, unsigned layer0, 
     Sub s;
     if (!image_sub(t, &v, r, s)) return;
     bool wide = false;
-    widened(vk_format((int)t->GetFormat()).format, &wide);
+    widened(vk_format(t->GetFormat()).format, &wide);
     if (wide) refuse("its image has wider texels");
     if (nvn_astc(s.im->nvn_format)) refuse("the bytes are ASTC blocks, its image the store's BC7");
     const uint64_t wb = (s.w + s.bw - 1) / s.bw * (uint64_t)s.bpb, hb = (s.h + s.bh - 1) / s.bh;

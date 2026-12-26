@@ -124,11 +124,11 @@ public:
 
     // Copies and clears
     void CopyTextureToTexture(const vk::Texture* pFrom, const vk::TextureView* pFromView, const CopyRegion* pFromRegion,
-                              const vk::Texture* pTo, const vk::TextureView* pToView, const CopyRegion* pToRegion, u32 flags) const;
+                              const vk::Texture* pTo, const vk::TextureView* pToView, const CopyRegion* pToRegion, nvn::CopyFlags flags) const;
     void CopyTextureToBuffer(const vk::Texture* pFrom, const vk::TextureView* pFromView, const CopyRegion* pFromRegion,
-                             u64 toAddress, u32 flags) const;
+                             u64 toAddress, nvn::CopyFlags flags) const;
     void CopyBufferToTexture(u64 fromAddress, const vk::Texture* pTo, const vk::TextureView* pToView, const CopyRegion* pToRegion,
-                             u32 flags) const;
+                             nvn::CopyFlags flags) const;
     void ClearColor(s32 index, const f32* pColor, u32 mask) const;
     void ClearDepthStencil(f32 depth, u32 depthMask, s32 stencil, u32 stencilMask) const;
     void ClearTexture(const vk::Texture* pTexture, const vk::TextureView* pView, const CopyRegion* pRegion, const f32* pColor,

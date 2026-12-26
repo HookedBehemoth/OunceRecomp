@@ -7,7 +7,7 @@
 
 #include "nn/gfx/gfx_FixedState.h"
 #include "vk_internal.h"
-#include "nvn_api.h"
+#include "nn/gfx/gfx_Enum.h"
 #include "vk_program.h"
 
 namespace hsd {
@@ -48,7 +48,7 @@ struct DState {
     nn::gfx::VertexAttribState vattr[16];
     int nvattr = 0;
     nn::gfx::VertexStreamState vstream[16];
-    NVNbufferRange vbuf[16]{};
+    nn::gfx::BufferRange vbuf[16]{};
     float viewport[4]{};
     float depth_near = 0.0f, depth_far = 1.0f;
     int32_t scissor[4]{};
@@ -70,7 +70,7 @@ struct DState {
 void state_set_viewports(DState& s, int first, int n, const float (*rects)[4]);
 void state_set_scissor(DState& s, int x, int y, int w, int h);
 void state_set_depth_range(DState& s, float near_z, float far_z);
-void state_bind_program(DState& s, vk::Program* prog, int stages);
+void state_bind_program(DState& s, vk::Program* prog, nn::gfx::ProgramStageBit stages);
 void state_bind_blend(DState& s, const nn::gfx::BlendTargetState& st);
 void state_bind_color(DState& s, const nn::gfx::ColorState& st);
 void state_bind_channel_mask(DState& s, const nn::gfx::ChannelMaskState& st);
@@ -79,7 +79,7 @@ void state_bind_polygon(DState& s, const nn::gfx::PolygonState& st);
 void state_bind_depth_stencil(DState& s, const nn::gfx::DepthStencilTestState& st);
 void state_bind_vertex_attribs(DState& s, int first, int n, const nn::gfx::VertexAttribState* st);
 void state_bind_vertex_streams(DState& s, int first, int n, const nn::gfx::VertexStreamState* st);
-void state_bind_vertex_buffers(DState& s, int first, int n, const NVNbufferRange* ranges);
+void state_bind_vertex_buffers(DState& s, int first, int n, const nn::gfx::BufferRange* ranges);
 void state_bind_uniform_buffer(DState& s, int stage, int slot, uint64_t addr, uint64_t size);
 void state_bind_storage_buffer(DState& s, int stage, int slot, uint64_t addr, uint64_t size);
 void state_bind_textures(DState& s, int stage, int first, int n, uint64_t src, const uint64_t* handles);
