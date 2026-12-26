@@ -113,7 +113,7 @@ struct TextureDataUnit {
         InMap = 1 << 2,
         Ready = 1 << 3,
     };
-    /// (ours) How the host's textures follow it (OnTextureLoad, OnTextureCached)
+    /// DEVIATION(texture-host-events): how the host's textures follow it (OnTextureLoad, OnTextureCached)
     enum class HostState : u8 {
         None,
         Live,

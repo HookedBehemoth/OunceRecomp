@@ -187,7 +187,7 @@ enum class ResourceLoadFlag : u32 {
     FromParent = 1u << 5,   // the polish begins with the parent's texture
     ParentCopied = 1u << 6,   // the polish copied it
     ReadBack = 1u << 7,   // the polish read the texels back
-    TexelsWritten = 1u << 31,   // (ours) the load wrote the file's texels into the tile's memory, and no texture took them yet
+    TexelsWritten = 1u << 31,   // DEVIATION(texture-storage-handed-over): the load wrote the file's texels into the tile's memory, and no texture took them yet
 };
 NN_UTIL_ENUM_FLAGS(ResourceLoadFlag)
 
@@ -202,7 +202,7 @@ struct ResourceData {
         u16 length;
         char text[6];
     } texture_name;                       // +0x0a8: its name (a ResString), empty
-    vk::TileImage tile_image;             // +0x0b0: (ours, in the name's room) from the tile's load until its memory is freed
+    vk::TileImage tile_image;             // +0x0b0: DEVIATION(texture-storage-handed-over): in the name's room, from the tile's load until its memory is freed
     u8 name_room[0x1b0 - 0xb8];
     nn::gfx::TextureObject gfx_texture;         // +0x1b0: its objects, not initialized
     nn::gfx::TextureViewObject gfx_view;  // +0x288
