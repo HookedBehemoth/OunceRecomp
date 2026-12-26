@@ -518,6 +518,7 @@ nn_sources = files(
     'src/gsys/gsys_SceneVfx.cpp',
     'src/gsys/gsys_ShapeCull.cpp',
     'src/gsys/gsys_ShapeLists.cpp',
+    'src/gsys/gsys_ShapeVertexInput.cpp',
     'src/gsys/gsys_SystemCreate.cpp',
   'src/gsys/gsys_SystemTask.cpp',
     'src/tera/tera_GraphicsFrame.cpp',

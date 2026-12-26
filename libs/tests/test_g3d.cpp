@@ -1,4 +1,6 @@
+#include "gsys/gsys_MaterialBind.h"
 #include "nn/g3d/g3d_MaterialObj.h"
+#include "nn/g3d/g3d_ResShaderProgram.h"
 #include "nn/g3d/g3d_ResShaderParam.h"
 #include "nn/g3d/g3d_ShapeObj.h"
 #include "nn/g3d/g3d_SkeletonObj.h"
@@ -369,6 +371,124 @@ void TestShapeBlock() {
     NN_TEST_CHECK(blocks[0].vertexSkinCount == 0);
 }
 
+/// A dictionary over keys, in the file's form
+template <s32 Count>
+struct TestDic {
+    alignas(8) u8 storage[sizeof(nn::util::ResDic) + sizeof(nn::util::ResDic::Entry) * Count] = {};
+    alignas(8) u8 keys[Count][16] = {};
+
+    explicit TestDic(const char* const (&names)[Count]) {
+        nn::util::ResDic& dic = Get();
+        dic.count = Count;
+        for (s32 i = 0; i < Count; ++i) dic.entries[i + 1].pKey = GetKey(i, names[i]);
+        dic.Build();
+    }
+    nn::util::ResDic& Get() { return *reinterpret_cast<nn::util::ResDic*>(storage); }
+    const nn::util::ResString* GetKey(s32 i) const { return reinterpret_cast<const nn::util::ResString*>(keys[i]); }
+
+private:
+    const nn::util::ResString* GetKey(s32 i, const char* pName) {
+        auto* pKey = reinterpret_cast<nn::util::ResString*>(keys[i]);
+        pKey->length = static_cast<u16>(std::strlen(pName));
+        std::memcpy(keys[i] + 2, pName, pKey->length + 1u);
+        return pKey;
+    }
+};
+
+s32 s_MadeProgram = -1;
+s32 s_MadeCount = 0;
+void MakeProgram(const nn::gfx::Device*, nn::g3d::ResShadingModelData* pModel, s32 index) {
+    s_MadeProgram = index;
+    ++s_MadeCount;
+    pModel->pPrograms[index].flags = nn::g3d::ResShaderProgramFlag::Made;
+}
+
+/// The dynamic options choose a program by its key; it is made the first time
+void TestShaderSelector() {
+    // two dynamic options: bits 0-1 of the first word and 4-7 of the second; one uniform option; a static key of a word
+    nn::g3d::ResShaderOption options[3] = {};
+    options[0].mask = 0x3, options[0].keyIndex = 1, options[0].keyOffset = 1, options[0].defaultChoice = 1;
+    options[1].mask = 0xf0, options[1].keyIndex = 2, options[1].keyOffset = 1, options[1].shift = 4, options[1].defaultChoice = 2;
+    options[2].mask = 0xff, options[2].flags = nn::g3d::ResShaderOptionFlag::Uniform, options[2].defaultChoice = 9;
+    const u32 keys[] = {7, 0, 0x00, 8, 0, 0x10, 8, 1, 0x20, 8, 1, 0x30, 8, 2, 0x00, 9, 1, 0x20};
+    nn::g3d::ResShaderProgram programs[6] = {};
+    nn::g3d::ResShaderArchive archive = {};
+    archive.pSetupProgram = MakeProgram;
+    nn::g3d::ResShadingModelData model = {};
+    model.pDynamicOptions = options, model.dynamicOptionCount = 3;
+    model.pPrograms = programs, model.programCount = 6, model.pKeyTable = keys;
+    model.staticKeyLength = 1, model.dynamicKeyLength = 2, model.pArchive = &archive;
+    for (auto& program : programs) program.pModel = &model, program.flags = nn::g3d::ResShaderProgramFlag::NotMade;
+
+    nn::g3d::ShadingModelObj object = {.pModel = &model, .range = {keys + 1 * 3 + 1, keys + 5 * 3 + 1}};   // static key 8
+    u32 dynamicKey[2] = {}, uniformKey[1] = {}, programKey[2];
+    model.WriteInvalidDynamicKey(programKey);
+    NN_TEST_CHECK(programKey[0] == ~0u && programKey[1] == ~0u);
+    nn::g3d::ShaderSelector selector = {&object, dynamicKey, uniformKey, programKey, nullptr};
+    selector.ResetDynamicKey();
+    NN_TEST_CHECK(dynamicKey[0] == 1 && dynamicKey[1] == 0x20 && uniformKey[0] == 9);
+    NN_TEST_CHECK(selector.UpdateProgram(nullptr) && selector.pProgram == &programs[2] && s_MadeProgram == 2 && s_MadeCount == 1);
+    NN_TEST_CHECK(selector.UpdateProgram(nullptr) && s_MadeCount == 1);
+    selector.WriteDynamicKey(1, 3);
+    NN_TEST_CHECK(selector.UpdateProgram(nullptr) && selector.pProgram == &programs[3] && s_MadeCount == 2);
+    selector.WriteDynamicKey(1, 4);   // between two programs' keys
+    NN_TEST_CHECK(!selector.UpdateProgram(nullptr) && selector.pProgram == nullptr && programKey[0] == ~0u);
+    selector.WriteDynamicKey(0, 3);   // after the last
+    NN_TEST_CHECK(!selector.UpdateProgram(nullptr));
+    selector.WriteDynamicKey(0, 0);
+    selector.WriteDynamicKey(1, 1);
+    NN_TEST_CHECK(selector.UpdateProgram(nullptr) && selector.pProgram == &programs[1]);
+}
+
+/// A shape's vertex data at the locations of the shading model
+void TestShapeVertexInput() {
+    TestDic<3> modelNames({"_p0", "_n0", "_i0"});
+    TestDic<3> infoNames({"_i0", "_p0", "_n0"});
+    TestDic<2> shapeNames({"position", "bones"});
+    TestDic<3> given({"bones", "position", "normal"});   // (the shape has no normal)
+    const nn::util::ResString* names[] = {given.GetKey(0), given.GetKey(1), given.GetKey(2)};
+    gsys::ShadingInfo info = {};
+    info.pAttributeDic = &infoNames.Get();
+    gsys::MaterialShadingData shading = {};
+    shading.pInfo = &info, shading.ppAttributeNames = names;
+    gsys::MaterialRenderInfos material = {};
+
+    const nn::g3d::ResShaderAttribute locations[] = {{0, 0}, {1, 1}, {2, 6}};
+    nn::g3d::ResShadingModelData model = {};
+    model.pAttributes = locations, model.pAttributeDic = &modelNames.Get(), model.attributeCount = 3;
+
+    nn::g3d::ResVertexAttr attributes[2] = {};
+    attributes[0].format = nn::gfx::AttributeFormat_32_32_32_Float;
+    attributes[1].format = nn::gfx::AttributeFormat_8_8_8_8_Uint, attributes[1].offset = 4, attributes[1].bufferIndex = 2;
+    nn::gfx::Buffer buffers[3] = {};
+    const nn::gfx::Buffer* bufferPointers[] = {&buffers[0], &buffers[1], &buffers[2]};
+    const nn::gfx::BufferInfoData sizes[3] = {{120}, {0}, {80}};
+    const nn::gfx::VertexBufferStateInfoData strides[3] = {{12}, {0}, {8}};
+    nn::g3d::ResVertex vertex = {};
+    vertex.pVertexAttrArray = attributes, vertex.pVertexAttrDic = &shapeNames.Get();
+    vertex.ppVertexBufferArray = bufferPointers, vertex.pVertexBufferInfoArray = sizes, vertex.pVertexBufferStateInfoArray = strides;
+    nn::g3d::ResShape shape = {};
+    shape.pVertex = &vertex;
+
+    alignas(8) u8 state[0x100] = {};
+    gsys::ShapeVertexInput input = {};
+    input.state.pStreams = reinterpret_cast<const nn::gfx::VertexStreamState*>(state);
+    input.Setup(&material, &shape, &model, nullptr);
+    NN_TEST_CHECK(input.attributeCount == 0 && input.state.isMade == 0);   // (no shader)
+    material.pShadingData = &shading;
+    input.Setup(&material, &shape, &model, nullptr);
+    NN_TEST_CHECK(input.programAttributeCount == 3 && input.attributeCount == 2 && input.bufferCount == 2);
+    NN_TEST_CHECK(input.buffers[1].pBuffer == &buffers[2] && input.buffers[1].stride == 8 && input.buffers[1].size == 80 && input.buffers[1].bufferIndex == 2);
+    NN_TEST_CHECK(input.attributes[1].location == 6 && input.attributes[1].buffer == 1 && input.attributes[1].offset == 4 &&
+                  input.attributes[1].vertexFormat == static_cast<u16>(nvn::Format::Rgba8ui));
+    NN_TEST_CHECK(input.state.isMade == 1 && input.state.attributeCount == 7 && input.stateSize == 7 * 4 + 2 * 8);
+    NN_TEST_CHECK(input.state.pAttributes[6].format == static_cast<u8>(nvn::Format::Rgba8ui) && input.state.pAttributes[1].format == 0);
+    nn::g3d::ResShaderProgram reader = {};
+    reader.attributeBits = 1u << 2;
+    input.Setup(&material, &shape, &model, &reader);
+    NN_TEST_CHECK(input.attributeCount == 1 && input.bufferCount == 1 && input.attributes[0].location == 6);
+}
+
 }  // namespace
 
 int main() {
@@ -378,5 +498,7 @@ int main() {
     TestShapeHelpers();
     TestShapeBlendShape();
     TestShapeBlock();
+    TestShaderSelector();
+    TestShapeVertexInput();
     return nn::test::g_Failures == 0 ? 0 : 1;
 }

@@ -28,6 +28,23 @@ u64 VertexStateInfo::CalcMemorySize() const {
     return static_cast<u64>(maxLocation + 1) * 4 + bufferCount * 8u;
 }
 
+s32 FindVertexFormat(s32 format) {
+    static constexpr s32 Table[][2] = {
+        {257, 0},    {513, 1},    {514, 2},    {515, 3},    {516, 4},    {520, 81},   {521, 82},   {2305, 13},
+        {2306, 14},  {2307, 15},  {2308, 16},  {2312, 87},  {2313, 88},  {2561, 6},   {2562, 7},   {2563, 8},
+        {2564, 9},   {2565, 5},   {2568, 83},  {2569, 84},  {2817, 37},  {2818, 38},  {2819, 39},  {2820, 40},
+        {2824, 99},  {2825, 100}, {3585, 61},  {3586, 105}, {3587, 62},  {3588, 106}, {4609, 18},  {4610, 19},
+        {4611, 20},  {4612, 21},  {4613, 17},  {4616, 89},  {4617, 90},  {5123, 11},  {5124, 12},  {5125, 10},
+        {5377, 42},  {5378, 43},  {5379, 44},  {5380, 45},  {5381, 41},  {5384, 101}, {5385, 102}, {5891, 23},
+        {5892, 24},  {5893, 22},  {6147, 35},  {6148, 36},  {6149, 34},  {6403, 47},  {6404, 48},  {6405, 46},
+    };
+    const auto* pEnd = std::end(Table);
+    const auto* pFound = std::lower_bound(std::begin(Table), pEnd, format,
+                                          [](const s32 (&entry)[2], s32 key) { return entry[0] < key; });
+    if (pFound == pEnd || format < (*pFound)[0]) return -1;
+    return (*pFound)[1];
+}
+
 namespace {
 
 // The infos' numbers as the states' (the engine's tables)
@@ -72,23 +89,6 @@ StencilFaceState ToStencilFace(const StencilFaceInfo& info) {
     state.depthFail = ToStencilOp(info.depthFailOperation);
     state.depthPass = ToStencilOp(info.passOperation);
     return state;
-}
-// f_812c3380: an attribute format (nn::gfx's, sorted) as a vertex attribute's (nvn::Format); 0: none
-u8 ToVertexFormat(s32 format) {
-    static constexpr s32 Table[][2] = {
-        {257, 0},    {513, 1},    {514, 2},    {515, 3},    {516, 4},    {520, 81},   {521, 82},   {2305, 13},
-        {2306, 14},  {2307, 15},  {2308, 16},  {2312, 87},  {2313, 88},  {2561, 6},   {2562, 7},   {2563, 8},
-        {2564, 9},   {2565, 5},   {2568, 83},  {2569, 84},  {2817, 37},  {2818, 38},  {2819, 39},  {2820, 40},
-        {2824, 99},  {2825, 100}, {3585, 61},  {3586, 105}, {3587, 62},  {3588, 106}, {4609, 18},  {4610, 19},
-        {4611, 20},  {4612, 21},  {4613, 17},  {4616, 89},  {4617, 90},  {5123, 11},  {5124, 12},  {5125, 10},
-        {5377, 42},  {5378, 43},  {5379, 44},  {5380, 45},  {5381, 41},  {5384, 101}, {5385, 102}, {5891, 23},
-        {5892, 24},  {5893, 22},  {6147, 35},  {6148, 36},  {6149, 34},  {6403, 47},  {6404, 48},  {6405, 46},
-    };
-    const auto* pEnd = std::end(Table);
-    const auto* pFound = std::lower_bound(std::begin(Table), pEnd, format,
-                                          [](const s32 (&entry)[2], s32 key) { return entry[0] < key; });
-    if (pFound == pEnd || format < (*pFound)[0]) return 0;
-    return static_cast<u8>((*pFound)[1]);
 }
 
 /// What lies `offset` bytes on: the game's offsets of the vertex state are 32-bit products
@@ -189,7 +189,7 @@ void InitializeState(VertexState* pState, const Device*, const VertexStateInfo& 
         }
         if (location < 0) continue;
         *AtWordOffset<VertexAttribState>(pAttribs, static_cast<u32>(location) * 4u) = {
-            ToVertexFormat(attribute.format), static_cast<u8>(attribute.bufferIndex), static_cast<u16>(attribute.offset)};
+            static_cast<u8>(nn::util::Max(FindVertexFormat(attribute.format), 0)), static_cast<u8>(attribute.bufferIndex), static_cast<u16>(attribute.offset)};
         ++placedCount;
         maxLocation = nn::util::Max(maxLocation, location);
         placed[static_cast<u32>(location) >> 6] |= 1ull << (static_cast<u32>(location) & 63u);

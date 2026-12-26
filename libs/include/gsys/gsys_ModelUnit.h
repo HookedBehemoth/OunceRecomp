@@ -119,25 +119,33 @@ struct ShadingInfo {
     const nn::util::ResDic* pRenderInfoDic = nullptr;  // +0x18
     u8 reserved20[8] = {};                             // +0x20
     const nn::util::ResDic* pParamDic = nullptr;       // +0x28: the parameters, in the order of MaterialParamTable
-    u8 reserved30[0x10] = {};                          // +0x30
+    const nn::util::ResDic* pAttributeDic = nullptr;   // +0x30: the vertex attributes the shape gives the shading model
+    u8 reserved38[8] = {};                             // +0x38
     const nn::util::ResDic* pOptionDic = nullptr;      // +0x40
 };
 static_assert(NN_OFFSETOF(ShadingInfo, pParamDic) == 0x28);
+static_assert(NN_OFFSETOF(ShadingInfo, pAttributeDic) == 0x30);
 static_assert(NN_OFFSETOF(ShadingInfo, pOptionDic) == 0x40);
 
 /// A material's own choices of its shading model's options: switches first, then texts
 struct MaterialShadingData {
     static constexpr u16 NoChoice = 0xffff;
+    static constexpr u8 NoAttribute = 0xff;
     const ShadingInfo* pInfo = nullptr;                // +0x00
-    u8 reserved08[0x20] = {};                          // +0x08
+    const nn::util::ResString* const* ppAttributeNames = nullptr;   // +0x08: the shape's names of pAttributeDic's
+    const u8* pAttributeIndices = nullptr;             // +0x10: an attribute's name, or NoAttribute; null: in order
+    u8 reserved18[0x10] = {};                          // +0x18
     const u32* pSwitches = nullptr;                    // +0x28: a bit per switch
     const nn::util::ResString* const* ppTexts = nullptr;   // +0x30
     const u16* pIndices = nullptr;                     // +0x38: an option's choice, or NoChoice; null: in order
-    u8 reserved40[6] = {};                             // +0x40
+    u8 reserved40[4] = {};                             // +0x40
+    u8 firstAttribute = 0;                             // +0x44: of the attributes in pAttributeIndices
+    u8 reserved45 = 0;                                 // +0x45
     u16 switchCount = 0;                               // +0x46
     u16 firstIndex = 0;                                // +0x48: of the options in pIndices
 };
 static_assert(NN_OFFSETOF(MaterialShadingData, pSwitches) == 0x28);
+static_assert(NN_OFFSETOF(MaterialShadingData, firstAttribute) == 0x44);
 static_assert(NN_OFFSETOF(MaterialShadingData, switchCount) == 0x46);
 static_assert(NN_OFFSETOF(MaterialShadingData, firstIndex) == 0x48);
 
@@ -156,16 +164,7 @@ struct MaterialRenderInfos {
 static_assert(NN_OFFSETOF(MaterialRenderInfos, pShadingData) == 0x10);
 static_assert(NN_OFFSETOF(MaterialRenderInfos, pValues) == 0x40);
 
-/// An option of a shading model
-struct ShadingOption {
-    u8 reserved00[8] = {};                             // +0x00
-    const nn::util::ResDic* pChoices = nullptr;        // +0x08: the choices' texts
-    u8 reserved10[0x0a] = {};                          // +0x10
-    u16 defaultChoice = 0;                             // +0x1a
-    u8 reserved1c[0x0c] = {};                          // +0x1c
-};
-static_assert(sizeof(ShadingOption) == 0x28);
-static_assert(NN_OFFSETOF(ShadingOption, defaultChoice) == 0x1a);
+using ShadingOption = nn::g3d::ResShaderOption;
 
 struct ShadingModelFile {
     u8 reserved00[8] = {};                             // +0x00
@@ -1261,13 +1260,30 @@ struct ShapeVertexInput {
 
     Buffer buffers[16];          // +0x000
     State state;                 // +0x180
-    u8 reserved1a0[0x80] = {};
+    /// A vertex attribute as it is bound
+    struct Attribute {
+        u16 format = 0;                             // +0x00: nn::gfx::AttributeFormat
+        u16 vertexFormat = 0;                       // +0x02: as the vertex state has it; -1: it has none
+        u16 offset = 0;                             // +0x04: in the vertex
+        s8 location = 0;                            // +0x06
+        u8 buffer = 0;                              // +0x07: among buffers
+    };
+    static constexpr s32 AttributeMax = 16;
+    Attribute attributes[AttributeMax];             // +0x1a0
     u8 bufferCount = 0;          // +0x220
     u8 reserved221[3] = {};
     u8 programAttributeCount = 0;   // +0x224: the attributes that its program names
     u8 attributeCount = 0;       // +0x225: those of them that the shape has; 0: nothing is bound
+    u16 stateSize = 0;           // +0x226: the bytes behind state
+
+    /// The attributes that the material names for the shading model's, of the shape's vertex data: their buffers, formats and
+    /// locations, and the vertex state of them. pProgram: only what it reads. Nothing for a material without a shader
+    GUEST_REPLACE() void Setup(const MaterialRenderInfos* pMaterial, const nn::g3d::ResShape* pShape,
+                               const nn::g3d::ResShadingModelData* pModel, const nn::g3d::ResShaderProgram* pProgram);
 };
 static_assert(NN_OFFSETOF(ShapeVertexInput, state) == 0x180);
+static_assert(sizeof(ShapeVertexInput) == 0x228);
+static_assert(NN_OFFSETOF(ShapeVertexInput, attributes) == 0x1a0);
 static_assert(NN_OFFSETOF(ShapeVertexInput, bufferCount) == 0x220);
 static_assert(NN_OFFSETOF(ShapeVertexInput, attributeCount) == 0x225);
 

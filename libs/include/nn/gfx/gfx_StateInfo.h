@@ -170,6 +170,9 @@ struct VertexStateInfo {
 };
 static_assert(sizeof(VertexStateInfo) == 0x18);
 
+/// An attribute format as an nvn::Format; -1: it has none (f_812c3380)
+s32 FindVertexFormat(s32 format);
+
 /// The vertex state (nn::gfx::InitializeState): the streams' strides and divisors, the attributes at their locations (a
 /// named one where the shader has it, when there is a shader), the unplaced locations below the last given the defaults; the
 /// others' are gfx_State.h's

@@ -40,7 +40,7 @@ libs/include/engine/engine_Calls.h	1	12	0
 libs/include/engine/engine_FunctionObject.h	0	5	0
 libs/include/engine/engine_Job.h	1	4	0
 libs/include/engine/engine_Resource.h	24	6	0
-libs/include/engine/engine_System.h	0	6	0
+libs/include/engine/engine_System.h	0	4	0
 libs/include/engine/engine_TaskGraph.h	1	0	4
 libs/include/game/game_ActorJudge.h	18	0	0
 libs/include/game/game_ActorModelCalc.h	10	2	1
@@ -207,7 +207,6 @@ libs/include/nn/vfx/vfx_System.h	26	18	0
 libs/include/nn/vfx/vfx_TemporaryBuffer.h	0	2	0
 libs/include/ounce/ounce_Diagnostics.h	0	2	0
 libs/include/ounce/ounce_FrameWhole.h	0	1	0
-libs/include/ounce/ounce_Passes.h	0	2	0
 libs/include/ounce/ounce_Texels.h	0	1	0
 libs/include/ounce/ounce_TextureStore.h	1	1	0
 libs/include/sead/sead_Camera.h	0	1	0
@@ -296,7 +295,7 @@ libs/src/engine/engine_JobThread.cpp	1	0	0
 libs/src/engine/engine_Resource.cpp	15	0	0
 libs/src/engine/engine_ResourceClasses.cpp	0	1	0
 libs/src/engine/engine_ResourceUnit.cpp	4	0	0
-libs/src/engine/engine_System.cpp	0	3	0
+libs/src/engine/engine_System.cpp	0	1	0
 libs/src/fs/fs_Directory.cpp	0	1	0
 libs/src/fs/fs_File.cpp	0	6	0
 libs/src/fs/fs_Mount.cpp	0	1	0
@@ -525,7 +524,6 @@ libs/src/ounce/ounce_FrameWhole.cpp	0	1	0
 libs/src/ounce/ounce_Mods.cpp	0	2	0
 libs/src/ounce/ounce_Mods.h	0	2	0
 libs/src/ounce/ounce_NvnTexels.cpp	0	1	0
-libs/src/ounce/ounce_Passes.cpp	0	2	0
 libs/src/ounce/ounce_TextureEvents.cpp	3	1	0
 libs/src/ounce/ounce_TextureStore.cpp	1	3	0
 libs/src/ounce/ounce_TwinCore.cpp	0	2	0
@@ -575,11 +573,11 @@ libs/src/vfx/vfx_StripeRenderer.h	3	0	0
 libs/src/vfx/vfx_System.cpp	0	1	0
 libs/src/vfx/vfx_TemporaryBuffer.cpp	0	2	0
 libs/src/vk/vk_Commands.cpp	0	7	0
+libs/src/vk/vk_account.h	0	1	0
 libs/src/vk/vk_assets.cpp	0	1	0
 libs/src/vk/vk_cache_file.cpp	0	3	0
 libs/src/vk/vk_cache_file.h	0	2	0
 libs/src/vk/vk_check.cpp	0	1	0
-libs/src/vk/vk_cmd.cpp	0	3	0
 libs/src/vk/vk_compute.cpp	0	2	0
 libs/src/vk/vk_compute.h	0	1	0
 libs/src/vk/vk_dlist.cpp	0	7	0
@@ -587,11 +585,9 @@ libs/src/vk/vk_dlist.h	0	2	0
 libs/src/vk/vk_draw.cpp	0	3	0
 libs/src/vk/vk_draw.h	0	1	0
 libs/src/vk/vk_fault.cpp	0	3	0
-libs/src/vk/vk_account.h	0	1	0
-libs/src/vk/vk_internal.h	0	0	0
 libs/src/vk/vk_marks.cpp	0	2	0
 libs/src/vk/vk_marks.h	0	1	0
-libs/src/vk/vk_memory.cpp	0	3	0
+libs/src/vk/vk_memory.cpp	0	2	0
 libs/src/vk/vk_overlay.cpp	0	2	0
 libs/src/vk/vk_pass.cpp	0	3	0
 libs/src/vk/vk_pass.h	0	1	0

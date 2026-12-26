@@ -3,6 +3,7 @@
 
 #include "engine/engine_Boundary.h"
 #include "agl/agl_GPUMemBlock.h"
+#include "nn/g3d/g3d_ResShaderProgram.h"
 #include "nn/gfx/gfx_Buffer.h"
 #include "nn/util/util_EnumFlags.h"
 
@@ -39,7 +40,7 @@ struct ModelShaderSet {
     ModelShaderBuffers buffers;            // +0x008
     u8 reserved060[0x88 - 0x60] = {};
     void* pUnk088 = nullptr;               // +0x088: with the buffers made, they are finalized at the end
-    u8 reserved090[0xb8 - 0x90] = {};
+    nn::g3d::ShaderSelector selector;      // +0x090
     void* pUnk0b8 = nullptr;               // +0x0b8
     u8 reserved0c0[8] = {};
     agl::GPUMemBlockBase memory;           // +0x0c8
@@ -56,6 +57,7 @@ struct ModelShaderSet {
     GUEST_REPLACE() void Destruct();
 };
 static_assert(NN_OFFSETOF(ModelShaderSet, pUnk088) == 0x88);
+static_assert(NN_OFFSETOF(ModelShaderSet, selector) == 0x90);
 static_assert(NN_OFFSETOF(ModelShaderSet, memory) == 0xc8);
 static_assert(NN_OFFSETOF(ModelShaderSet, index) == 0x230);
 static_assert(sizeof(ModelShaderSet) == 0x238);

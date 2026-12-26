@@ -37,7 +37,7 @@ engine_p_use	sead	3
 engine_p_use	tera	5
 engine_p_use	ui2d	3
 engine_p_use	vfx	3
-engine_place	engine_CallList	190
+engine_place	engine_CallList	189
 extra_name	image_symbols	17
 guest_call	agl	32
 guest_call	engine	27
@@ -57,7 +57,7 @@ hook	game	1
 hook	tera	1
 image_alias	image_symbols	613
 image_data	image_symbols	38
-image_fn	image_symbols	49
+image_fn	image_symbols	48
 is_engine_object	agl	2
 is_engine_object	engine	1
 is_engine_object	gsys	2
@@ -66,10 +66,10 @@ patch_at_site	patches	1
 replace	agl	381
 replace	engine	107
 replace	font	2
-replace	g3d	8
+replace	g3d	14
 replace	game	44
 replace	gfx	45
-replace	gsys	334
+replace	gsys	335
 replace	mem	5
 replace	sead	28
 replace	tera	33

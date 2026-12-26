@@ -714,11 +714,12 @@
 8043f950 camera_alpha_item_draw
 80441560 frame_end_callback  # the framework's callback
 80441630 frame_end_stage_kick
+80442080 gsys::ShapeVertexInput::Setup
 80442be0 nn::gfx::InitializeState(nn::gfx::VertexState *, const nn::gfx::Device *, const nn::gfx::VertexStateInfo &, const nn::gfx::Shader *)
-80442f00 g3d_shader_selector_update_variation  # when the dynamic key changed; clears the program if none fits
+80442f00 nn::g3d::ShaderSelector::UpdateProgram
 80443000 shape_material_list_driver  # per shape and pass slot: builds the dynamic key, selects the program
-80444a50 g3d_shader_selector_write_dynamic_key  # (option index, choice)
-80444ae0 g3d_shader_selector_reset_dynamic_key  # every option to its default
+80444a50 nn::g3d::ShaderSelector::WriteDynamicKey
+80444ae0 nn::g3d::ShaderSelector::ResetDynamicKey
 80445020 gsys::ShapeResource::CalcBindingCacheSize
 8044cb30 shape_list_scratch_driver
 8044d320 shape_resource_ctor  # by shape_list_scratch_driver, in an array
@@ -1175,7 +1176,7 @@
 80794b00 ui_text_skip  # the game's own skip on A
 80795090 ui_screen_set_focus_caller
 80796e00 ui2d_textures_init  # GPU-only pools
-80796e40 g3d_shader_archive_setup  # G3d2's shader archive: installs the program setup callback, makes the code pools
+80796e40 nn::g3d::ResShaderArchive::Setup
 80797240 agl::TextureDataMgr::Update
 807974f0 agl::TextureDataMgr::MakeAlias
 807978c0 ui2d_textures_init_b  # for agl's ResTextureFile
@@ -2289,8 +2290,8 @@
 814f20b0 g3d_option_write_dynamic_key
 814f21e0 g3d_shading_model_write_default_static_key  # the default program's key, else every static option's default choice
 814f23c0 g3d_shading_model_write_default_dynamic_key  # as for the static key
-814f25c0 g3d_shading_model_write_invalid_dynamic_key  # all 0xff, which forces the next update
-814f25e0 g3d_shading_model_find_program_in_range  # (dynamic key inside a static range) the index or -1
+814f25c0 nn::g3d::ResShadingModelData::WriteInvalidDynamicKey
+814f25e0 nn::g3d::ResShadingModelData::FindProgram
 814f26c0 g3d_shader_program_setup_cb  # called only through the shader archive, by g3d_shader_program_update
 814f2860 g3d_material_obj_block_buffer_alignment
 814f28c0 g3d_material_obj_blocks_setup  # the dirty masks and a block per copy
