@@ -60,7 +60,7 @@ guest_calls_twin = custom_target('guest_calls_twin',
             '--depfile', '@DEPFILE@', '--root', root],
   build_by_default: false)
 
-boundary_twin_lib = static_library('boundary_twin', boundary_base_sources + [guest_calls_twin, files('../src/ounce/ounce_Twin.cpp', '../src/ounce/ounce_TwinCore.cpp')],
+boundary_twin_lib = static_library('boundary_twin', boundary_base_sources + [guest_calls_twin, files('../src/ounce/ounce_Twin.cpp', '../src/ounce/ounce_TwinCases.cpp', '../src/ounce/ounce_TwinCore.cpp')],
   cpp_args: boundary_cpp_args,
   include_directories: boundary_incs,
   implicit_include_directories: false,

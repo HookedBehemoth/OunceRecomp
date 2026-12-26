@@ -95,6 +95,17 @@ private:
 };
 static_assert(sizeof(Degree) == 4);
 
+/// An angle in degrees, as the files have it, and in radians, as the game reads it
+class Angle {
+public:
+    f32 GetRadians() const { return m_Radians; }
+
+private:
+    f32 m_Degrees = 0.0f;
+    f32 m_Radians = 0.0f;
+};
+static_assert(sizeof(Angle) == 8);
+
 /// Three angles in degrees, as the files have them, and in radians, as the game reads them
 class Degree3 {
 public:

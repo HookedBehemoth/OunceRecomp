@@ -61,11 +61,11 @@ struct ActorTouches {
     enum Flag : u32 {
         Flag_Unk3 = 1u << 3,
         Flag_Unk8 = 1u << 8,
-        Flag_HasHits = 1u << 10,
+        Flag_IsAlive = 1u << 10,
     };
-    struct Hits {
+    struct Life {
         u8 reserved00[8];
-        s32 count;                                      // +0x08
+        s32 value;                                      // +0x08
     };
 
     u8 reserved0000[0x90];
@@ -82,8 +82,9 @@ struct ActorTouches {
     u8 reserved1988[0x1ae0 - 0x1988];
     ActorTouch last;                                    // +0x1ae0
     u8 reserved1ba8[0x1c10 - 0x1ba8];
-    const Hits* pHits;                                  // +0x1c10
-    u8 reserved1c18[0x1d18 - 0x1c18];
+    const Life* pLife;                                  // +0x1c10
+    const Life* pMostLife;                              // +0x1c18
+    u8 reserved1c20[0x1d18 - 0x1c20];
     u32 flags;                                          // +0x1d18: Flag
 
     /// Nothing is touched any more
@@ -94,7 +95,8 @@ static_assert(NN_OFFSETOF(ActorTouches, unkd8) == 0xd8);
 static_assert(NN_OFFSETOF(ActorTouches, touchB) == 0x1338);
 static_assert(NN_OFFSETOF(ActorTouches, touchC) == 0x18c0);
 static_assert(NN_OFFSETOF(ActorTouches, last) == 0x1ae0);
-static_assert(NN_OFFSETOF(ActorTouches, pHits) == 0x1c10);
+static_assert(NN_OFFSETOF(ActorTouches, pLife) == 0x1c10);
+static_assert(NN_OFFSETOF(ActorTouches, pMostLife) == 0x1c18);
 static_assert(NN_OFFSETOF(ActorTouches, flags) == 0x1d18);
 
 /// The frame's steps with its flags, as the bodies' components take them

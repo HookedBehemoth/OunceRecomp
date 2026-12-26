@@ -190,7 +190,7 @@
 800c66a0 game::RequestActorE  # (actor, kind) C, left in the request word of an active actor whose body defers requests
 800c6740 game::RequestActorC  # (actor, kind) states 2..6
 800c6940 game::UpdateActorContacts  # (contacts, rates) of the actor's bodies, from the physics world
-800cba70 game::StepPartListC
+800cba70 actor_part_list_step_c
 800cbeb0 actor_model_fade_update_delegated  # fade mode 1 of game::UpdateActorModelFade
 800cc330 actor_model_shape_height
 800cc390 actor_model_shape_radius
@@ -207,14 +207,14 @@
 800d3db0 proc_state_queue  # (thread system, proc) its state requests are looked at next
 800d3f10 actor_model_switch_reset  # before its actor's vfunc 0x158(on)
 800d4120 game::UpdateSlotShown
-800d4350 game::StepPartListA  # the first of a frame's five steps
+800d4350 actor_part_list_step_a  # in game::CalcActorModel: UpdateSlowTimeCollision
 800d43d0 actor_model_state_update
 800dac80 actor_model_shown_set  # (model, value) inlined in game::CalcActorModel's components path
 800db2a0 actor_part_list_step_d
-800db4e0 game::StepPartListB
+800db4e0 actor_part_list_step_b  # UpdateAttackTarget
 800db740 pcc_hash_hidden  # (, area box id) true when in every active list
 800dcfb0 game::WriteActorTransformBlock
-800dd670 game::ApplyLinkedPartB  # after part A's state is copied
+800dd670 actor_linked_part_b_save
 80100210 sysbind_slot3
 80101060 sysbind_ubo_block  # binds a uniform block's current copy; locations packed one byte per stage
 80101ec0 gsys::BindVfxSystemResources
@@ -260,7 +260,7 @@
 8013f760 actor_calc_component_running
 80140700 actor_after_calcs_job_d
 8014e210 game::SendActorEvent  # (actor, hash, kind)
-80154600 game::AddLodRequest
+80154600 game::AddPhysicsRequest
 80156ae0 actor_pose_from_matrix  # also the velocity from the last position
 80158940 game::GetBodyLinearVelocity
 80158c10 game::GetBodyAngularVelocity
@@ -648,6 +648,7 @@
 80387ce0 engine::res::Handle::ReportStatus
 80388c00 gsys::FoliageGridRecord::LoadFile  # "Foliage/Placement/%s/%s.%s.%s.flnt", one per placement kind
 80399ca0 proc_link_use  # (link) -> {proc, counted}; the caller drops the use count again
+803a00a0 actor_nearest_attack_point
 803a1360 model_bone_world_matrix_get
 803a13e0 foliage_bone_segment_push_a  # a segment between two bones
 803a1860 foliage_bone_segment_push_b  # as push_a, another variant
@@ -762,6 +763,7 @@
 804613c0 elink_switch_start  # the first child whose condition holds
 804614c0 elink_switch_select  # compares with the global or local property
 80464840 gamedata_struct_set_string  # (mgr, &text, &handle, member hash) queued, not written at once
+8046c5d0 game::SetGameDataFloat
 80477250 tera_scene_views_reset
 804773e0 tera_view_reset  # releases the residency, puts the eye far away
 80478a60 env_palette_value_get  # game::wm::ResEnvPalette by index; virtual
@@ -798,9 +800,11 @@
 8049dc90 gfx_light_shadow_npc_fade_end
 8049dd00 light_local_shadow_update
 804a07a0 gfx_light_shadow_npc_fade_start
-804a2540 game::StepPartListE
+804a2540 actor_part_list_step_e  # UpdatePartStatus
+804a2da0 game::FindPlayerController  # the one named CharacterExternalPlayerRagdoll
 804bd8c0 actor_life_write  # an actor's life; compare-and-swap
-804c2ad0 game::CalcComponent200  # (component, rates)
+804c0e30 game::FindPouchActorRow
+804c2ad0 actor_equipment_calc
 804da2e0 player_water_ripple_step  # the player's splash state, then game::AtkRippleTracker::Update
 804dedd0 proc_link_handle_take
 804e48c0 camera_view_loop  # also copies the camera's ratio to its projection
@@ -958,6 +962,7 @@
 80602500 shape_item_name_get  # virtual; the shape resource's name
 80602520 gsys::ProgramTextures::BindMaterialTexture
 80621d80 player_game_param_3d0_get  # game::player::PlayerGameParam's struct of floats, own or the parent's
+80622100 game::IsPlayerInDeepWater
 80623ba0 actor_condition_can_start  # (condition, type) false when disabled, active or resisted
 80625940 player_height_write_a  # player_height_write_b is the other writer
 80628a10 gamedata_struct_set_bool
@@ -1196,6 +1201,7 @@
 8079cb30 agl::TextureFileResource::Destroy
 8079cb90 nn::gfx::MemoryPool::Finalize
 8079d830 terrain_views_update  # per render view: LOD scale, tera_scene_view_update, early culling
+807ad650 actor_position_calc
 807b47b0 model_unit_calculator_bind  # (group) with the game object's bone, for each unit
 807ccda0 layer_lists_call_caller
 807cd380 layer_lists_call
@@ -1413,7 +1419,7 @@
 809cdb90 depth_shadow_set_init  # (set, views, cfg, module, heap) once: thresholds, calc types, splits, margins
 809cf1d0 gsys::CreateEnvObjectSet  # (set, &counts by type, heap)
 809d0690 lens_flare_draw
-809d3ba0 gamedata_struct_set_enum  # (mgr, value hash, &handle, member hash) refuses member 0
+809d3ba0 game::SetGameDataEnum  # (mgr, value hash, &handle, member hash) refuses member 0
 809d3eb0 gamedata_struct_handle  # (mgr, &handle, hash of the struct's name)
 809d78c0 sead::SafeString::findIndex
 809d79d0 sead::FileDeviceMgr::TryOpen
@@ -1619,6 +1625,7 @@
 80bd22b0 agl::utl::CopyTextureToBuffer
 80bd2690 agl::DrawHolder::EndImmediate
 80bfedf0 game::PrecomputedCullingBoxTable::Parse
+80c103b0 actor_attack_position  # game::CalcAttackPosition
 80c17040 tera::StreamManager::LoadTile
 80c176ac terrain_tile_upload  # makes the tile's GPU texture and writes its texels
 80c17c20 gsys::CreateEnvFiles  # (, &setup, &set, heap)
@@ -1758,6 +1765,7 @@
 80cb5d30 gsys::VegetationManager::RegisterShootLeaf
 80cc1f90 byml_iter_size  # a container's count, else 0
 80cc35e0 byml_read_word  # (file, root offset + 4, big endian) for a root that is no container
+80ccd980 game_parameter_find  # (list, hash)
 80cd0ea0 gamedata_get_string  # String64 by MurmurHash3 of the name
 80cf8c50 ndsr_layer_ctor
 80cf8cc0 ndsr_layer_params_init  # enable, view mask, ratios, dithering, sharpening
@@ -2612,6 +2620,7 @@
 82e7af30 model_component_entries_place  # the placements' matrices and scales
 82e7b110 model_component_entry_visible_set  # (component, entry, shown) returns the old state
 82e7b430 bake_unit_words_update
+82e9f560 game::IsJumpInReach
 82ebf9a0 game::GetRiddenType
 82ee19d0 game::AtkRippleTracker::Update
 82ee2d80 tera_scene_game_setup  # virtual; the tera scene's views and resources
@@ -3294,6 +3303,7 @@
 83794810 ui_button_set_enabled  # to its animation's end or start
 8379a800 pool_allocator_range_malloc  # (size, heap) a NumberLineAllocator callback
 8379a820 pool_allocator_range_free  # (memory, heap) a NumberLineAllocator callback
+838f1360 game::SetSlowTimeCollision
 839f4b50 gsys::BlockHolderJob::Run
 83a6a4e0 tera_node_attach  # (parent, index, child) only when the slot is free
 83a6a850 tera_visit_nodes_breadth_first

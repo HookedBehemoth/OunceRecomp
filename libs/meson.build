@@ -412,6 +412,7 @@ nn_sources = files(
     'src/game/game_ActorJobs.cpp',
     'src/game/game_ActorParts.cpp',
     'src/game/game_ActorPost.cpp',
+    'src/game/game_AttackPoints.cpp',
     'src/game/game_RoomCulling.cpp',
     'src/game/game_SceneComponents.cpp',
     'src/game/game_ActorRandom.cpp',

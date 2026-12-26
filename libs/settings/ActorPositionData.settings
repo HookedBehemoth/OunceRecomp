@@ -1,0 +1,5 @@
+/// A named place on an actor: from a bone, or from the actor itself
+class game::apc::ActorPositionData : ActorPositionDataBase {
+    BoneName        string
+    PositionOffset  Float3
+}

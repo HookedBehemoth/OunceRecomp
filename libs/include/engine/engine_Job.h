@@ -153,6 +153,8 @@ struct GUEST_CLASS(vt_phys_resource_member) PhysicsResourceMember {
 struct PhysicsSystem {
     u8 reserved00[0x10];
     PhysicsResourceMember* pUnk10;   // +0x10: told by a resource thread's message 4
+    u8 reserved18[0x90 - 0x18];
+    u32 flags;                       // +0x90: bit 2: the slowed time's collision is out (game::UpdateSlowTimeCollision)
 };
 
 /// The resource system's threads ("Resource Control", "Resource Memory", "ARes Loading"): a queue thread with a

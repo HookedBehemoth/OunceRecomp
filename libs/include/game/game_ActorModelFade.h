@@ -228,7 +228,10 @@ struct ActorController;
 struct ActorModelSource;
 struct ActorComponent1d8;
 struct ActorComponent2f0;
-struct ActorComponent200;
+struct ActorAttention;
+struct ActorEquipment;
+struct ActorGameParameters;
+struct ActorPositions;
 struct ActorComponent220;
 struct ActorLinkedLight;
 struct ActorPhysicsBodies;
@@ -259,12 +262,17 @@ struct ActorFadeModelHolder {
     ActorModelSwitchTarget* pSwitchTarget;   // +0x070: what a switch's actor sets
     u8 reserved078[0x90 - 0x78];
     const ActorLinkedLight* pLinkedLight;    // +0x090
-    u8 reserved098[0xb0 - 0x98];
+    u8 reserved098[0xa8 - 0x98];
+    const ActorGameParameters* pGameParameters;   // +0x0a8
     ActorModelUnitA* pUnitA;                 // +0x0b0
     ActorModelUnitB* pUnitB;                 // +0x0b8
     u8 reserved0c0[0x108 - 0xc0];
     ActorModelFade* pFade;                   // +0x108
-    u8 reserved110[0x170 - 0x110];
+    u8 reserved110[0x128 - 0x110];
+    const ActorPositions* pPositions;        // +0x128
+    u8 reserved130[0x158 - 0x130];
+    ActorAttention* pAttention;              // +0x158
+    u8 reserved160[0x170 - 0x160];
     const ActorComponent170* pComponent170;  // +0x170
     u8 reserved178[0x188 - 0x178];
     const ActorActions* pActions;            // +0x188
@@ -277,7 +285,7 @@ struct ActorFadeModelHolder {
     const ActorComponent1d8* pComponent1d8;  // +0x1d8
     u8 reserved1e0[0x1f8 - 0x1e0];
     ActorCalcComponent* pCalcComponent;      // +0x1f8
-    ActorComponent200* pComponent200;        // +0x200
+    ActorEquipment* pEquipment;              // +0x200
     u8 reserved208[8];
     const ActorIdleListener* pIdleListener;  // +0x210
     u8 reserved218[8];
@@ -331,6 +339,10 @@ static_assert(NN_OFFSETOF(ActorFadeModelHolder, pPhysicsBodies) == 0x198);
 static_assert(NN_OFFSETOF(ActorFadeModelHolder, pReplacedTexture) == 0x398);
 static_assert(NN_OFFSETOF(ActorFadeModelHolder, pWetness) == 0x460);
 static_assert(NN_OFFSETOF(ActorFadeModelHolder, pActions) == 0x188);
+static_assert(NN_OFFSETOF(ActorFadeModelHolder, pGameParameters) == 0xa8);
+static_assert(NN_OFFSETOF(ActorFadeModelHolder, pPositions) == 0x128);
+static_assert(NN_OFFSETOF(ActorFadeModelHolder, pAttention) == 0x158);
+static_assert(NN_OFFSETOF(ActorFadeModelHolder, pEquipment) == 0x200);
 static_assert(NN_OFFSETOF(ActorFadeModelHolder, pIdleListener) == 0x210);
 static_assert(NN_OFFSETOF(ActorFadeModelHolder, pTouches) == 0x2b8);
 static_assert(NN_OFFSETOF(ActorFadeModelHolder, pContacts) == 0x3b8);
@@ -453,7 +465,9 @@ struct GUEST_CLASS() ActorFadeOwner {
 
     u8 reserved000[0x18];
     u32 id;                                   // +0x18
-    u8 reserved01c[0x2c - 0x1c];
+    u8 reserved01c[0x20 - 0x1c];
+    const char* pActorName;                   // +0x20: of its settings
+    u8 reserved028[0x2c - 0x28];
     ActorState state;                         // +0x2c
     ActorStateFlag stateFlags;                // +0x30
     u8 reserved034[0x260 - 0x34];

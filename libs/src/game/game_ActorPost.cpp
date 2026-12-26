@@ -174,10 +174,10 @@ void ActorTouches::Reset() {
     last.Clear();
     atomicFlags.fetch_and(~Flag_Unk8);
     touchC.ResetCounts();
-    if (pHits != nullptr && pHits->count > 0) {
-        atomicFlags.fetch_or(Flag_HasHits);
+    if (pLife != nullptr && pLife->value > 0) {
+        atomicFlags.fetch_or(Flag_IsAlive);
     } else {
-        atomicFlags.fetch_and(~Flag_HasHits);
+        atomicFlags.fetch_and(~Flag_IsAlive);
     }
 }
 

@@ -12,9 +12,10 @@ use std::path::Path;
 const USAGE: &str = "tool settings <file.settings> --out <file.h> | tool settings --layout <file.settings>...";
 
 /// The types a value can have besides a class: in a description, in C++, the size, the alignment
-const TYPES: [(&str, &str, u32, u32); 15] = [
+const TYPES: [(&str, &str, u32, u32); 16] = [
     ("f32", "f32", 4, 4),
     ("Degree", "agl::utl::Degree", 4, 4),
+    ("Angle", "agl::utl::Angle", 8, 4),
     ("Degree3", "agl::utl::Degree3", 0x18, 4),
     ("s32", "s32", 4, 4),
     ("u32", "u32", 4, 4),
@@ -533,7 +534,7 @@ mod tests {
         assert_eq!(
             errors("class a::Fog {\n  Kind int\n  Next Fog\n  Next Fog\n}\n"),
             [
-                "Fog.settings:2: int is no type (f32, Degree, Degree3, s32, u32, u64, bool, enum, string, Float2, Float3, Color, Int2, Int3, Curve, a class; <type>[], <type>[name], <class>[enum], enum[0x<count>])",
+                "Fog.settings:2: int is no type (f32, Degree, Angle, Degree3, s32, u32, u64, bool, enum, string, Float2, Float3, Color, Int2, Int3, Curve, a class; <type>[], <type>[name], <class>[enum], enum[0x<count>])",
                 "Fog.settings:4: Next is here twice",
             ]
         );

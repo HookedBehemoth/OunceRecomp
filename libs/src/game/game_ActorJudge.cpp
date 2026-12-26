@@ -277,6 +277,11 @@ bool ActorHideBoxes::Contains(const nn::util::Float3& position) {
     return isInside;
 }
 
+const GameDataStruct* GameData::FindStruct(u32 nameHash) const {
+    const GameDataNameTable::Entry* pEntry = structNames.Find(nameHash);
+    return pEntry != nullptr ? &pStructs[pEntry->index < structCount ? pEntry->index : 0] : nullptr;
+}
+
 const ActorSaveEntry* GameData::FindSaveEntry(u64 hash) const {
     if (saveEntryCount == 0) return nullptr;
     s32 low = 0;

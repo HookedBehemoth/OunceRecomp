@@ -10,6 +10,15 @@
 
 namespace ounce {
 
+/// The kinds of call a function has, each a bit of what pGet gives for a call's x0 to x7 (ounce_TwinCases.cpp)
+struct TwinCases {
+    const char* pLabel;
+    const char* const* pNames;
+    uint32_t (*pGet)(const uint64_t* pArgs);
+};
+/// A function's cases, or null
+const TwinCases* FindTwinCases(const char* pLabel);
+
 /// One replaced function: its label, its result, and its calls and samples so far
 struct TwinSite {
     const char* pLabel;
@@ -24,6 +33,8 @@ struct TwinSite {
     std::atomic<int8_t> chosen{-1};
     /// debug.orig names it (its game body runs in the frames code game asks for): -1 not read yet, 0 no, 1 yes
     std::atomic<int8_t> orig{-1};
+    /// its samples of each case (debug.twin_cases)
+    std::atomic<uint32_t> caseSamples[32] = {};
 };
 
 /// the entry of a replaced function in a twin build: the twin on a sampled call, then the port; in a frame of game code

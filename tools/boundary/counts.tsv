@@ -29,7 +29,7 @@ code_unchecked	vfx	1
 engine_p_use	agl	103
 engine_p_use	engine	23
 engine_p_use	g3d	3
-engine_p_use	game	9
+engine_p_use	game	10
 engine_p_use	gfx	9
 engine_p_use	gsys	196
 engine_p_use	sead	1
@@ -37,10 +37,10 @@ engine_p_use	tera	3
 engine_p_use	ui2d	3
 engine_p_use	vfx	3
 engine_place	engine_CallList	190
-extra_name	image_symbols	15
+extra_name	image_symbols	16
 guest_call	agl	32
 guest_call	engine	27
-guest_call	game	25
+guest_call	game	26
 guest_call	gfx	3
 guest_call	gsys	122
 guest_call	image	7
@@ -54,7 +54,7 @@ has_virtuals	engine	1
 has_virtuals	gsys	9
 hook	game	1
 hook	tera	1
-image_alias	image_symbols	581
+image_alias	image_symbols	595
 image_data	image_symbols	38
 image_fn	image_symbols	48
 is_engine_object	agl	2
@@ -105,7 +105,7 @@ virtual_is	gsys	16
 virtual_is	sead	2
 virtual_unchecked	agl	5
 virtual_unchecked	engine	4
-virtual_unchecked	game	51
+virtual_unchecked	game	52
 virtual_unchecked	gsys	24
 virtual_unchecked	sead	2
 virtual_unchecked	tera	19

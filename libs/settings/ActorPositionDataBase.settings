@@ -1,0 +1,3 @@
+/// The base of the places on an actor
+class game::apc::ActorPositionDataBase {
+}

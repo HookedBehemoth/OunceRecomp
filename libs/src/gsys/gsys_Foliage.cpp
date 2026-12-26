@@ -776,29 +776,7 @@ bool IsNamedFlagObjectSet(const NamedFlagObject& object) {
 f32 GetFoliageEnvValue() {
     const FoliageEnvValues* pValues = s_pFoliageEnvValues;
     if (pValues == nullptr) return 1.0f;
-    const void* pValue = nullptr;
-    if (pValues->pOwner != nullptr && pValues->pOwner->pValue != nullptr && pValues->entryCount != 0) {
-        s32 high = pValues->entryCount - 1;
-        u32 low = 0;
-        const FoliageEnvValueEntry* pEntry = nullptr;
-        if (high > 0) {
-            do {
-                const u32 middle = static_cast<u32>(high + static_cast<s32>(low)) >> 1;
-                const FoliageEnvValueEntry* pMiddle = pValues->ppEntries[middle];
-                if (pMiddle->key == FoliageEnvValueKey) {
-                    pEntry = pMiddle;
-                    break;
-                }
-                if (pMiddle->key < FoliageEnvValueKey) {
-                    low = middle + 1u;
-                } else {
-                    high = static_cast<s32>(middle) - 1;
-                }
-            } while (static_cast<s32>(low) < high);
-        }
-        if (pEntry == nullptr && pValues->ppEntries[low]->key == FoliageEnvValueKey) pEntry = pValues->ppEntries[low];
-        if (pEntry != nullptr && pEntry->pObject != nullptr) pValue = pEntry->pObject->pValue;
-    }
+    const void* pValue = pValues->list.Find(FoliageEnvValueKey);
     if (pValue == nullptr) {
         const u64 key = GetCurrentEnvValueKey();
         pValue = FindEnvValue(&key);

@@ -194,7 +194,7 @@ void UpdateLinkedPartA(ActorLinkedPartA& part) {
         part.state |= ActorLinkedPartState::Linked;
         pHolder = part.pActor->pModelHolder;
         // (the game takes the link at +0x68 of a null component too)
-        u8* pComponent = pHolder != nullptr ? reinterpret_cast<u8*>(pHolder->pComponent200) : nullptr;
+        u8* pComponent = pHolder != nullptr ? reinterpret_cast<u8*>(pHolder->pEquipment) : nullptr;
         auto* pLink = reinterpret_cast<ProcLink*>(pComponent + 0x68);
         if (pLink->IsAlive()) {
             ActorFadeOwner* pLinked = reinterpret_cast<ActorFadeOwner*>(pLink->TakeProcWithoutUse(nullptr));
@@ -214,7 +214,7 @@ void UpdateLinkedPartB(ActorLinkedPartB& part) {
         part.state = pSource->state;
         part.stage = pSource->stage < 3 ? pSource->stage : 0;
         part.mode = pSource->mode < 5 ? pSource->mode : 0;
-        ApplyLinkedPartB(part.copyTarget);
+        SaveLinkedPartB(part);
     }
     part.flags &= ~ActorLinkedPartBFlag::Changed;
 }
@@ -224,20 +224,20 @@ void CalcComponents(ActorFadeOwner& actor, const ActorCalcRates& rates) {
     ActorFadeModelHolder* pHolder = actor.pModelHolder;
     if (pHolder == nullptr) return;
     if (ActorPartList* pParts = pHolder->pParts) {
-        pParts->frameCount = 0;
-        StepPartListA(pParts);
-        StepPartListB(pParts);
-        StepPartListC(pParts);
+        pParts->status = {};
+        UpdateSlowTimeCollision(*pParts);
+        UpdateAttackTarget(*pParts);
+        StepPartListC(*pParts);
         StepPartListD(*pParts);
-        StepPartListE(pParts);
+        UpdatePartStatus(*pParts);
         if ((pHolder = actor.pModelHolder) == nullptr) return;
     }
     if (ActorCalcComponent* pComponent = pHolder->pCalcComponent) {
         pComponent->Calc(&rates);
         if ((pHolder = actor.pModelHolder) == nullptr) return;
     }
-    if (pHolder->pComponent200 != nullptr) {
-        CalcComponent200(pHolder->pComponent200, &rates);
+    if (pHolder->pEquipment != nullptr) {
+        CalcEquipment(*pHolder->pEquipment);
         if ((pHolder = actor.pModelHolder) == nullptr) return;
     }
     if (pHolder->pRide != nullptr) {

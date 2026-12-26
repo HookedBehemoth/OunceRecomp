@@ -98,8 +98,11 @@ GUEST_WRAP() void SetSettingsCaption(OptionScreen* pScreen, u64 type,
 struct UiSingleton {
     u8 reserved000[0x500];
     OptionTable* pOptionTable;   // +0x500
+    u8 reserved508[0x588 - 0x508];
+    u8 giantSwordFlags;          // +0x588: set while the player's giant sword touches something (game::CalcEquipment)
 };
 static_assert(NN_OFFSETOF(UiSingleton, pOptionTable) == 0x500);
+static_assert(NN_OFFSETOF(UiSingleton, giantSwordFlags) == 0x588);
 extern UiSingleton* const s_pUiSingleton;
 /// The names of a row's panes, and of the screen's with the help line
 extern const char s_TitlePaneName[], s_ChoicePaneName[], s_CaptionPaneName[];

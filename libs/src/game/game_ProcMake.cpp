@@ -61,6 +61,8 @@ ProcMakeResult Make(Proc& proc, sead::Heap* pParent, ProcMakeArg& arg) {
 
 }  // namespace
 
+// (a twin shows three of the game's type objects different: the class's own casts, which the game's body has inlined
+// without them, set the objects at their first use)
 bool MakeProc(Proc& proc, sead::Heap* pParent, ProcMakeArg& arg) {
     nn::os::AtomicRef<s32> state(proc.state);
     s32 old = StateNew;

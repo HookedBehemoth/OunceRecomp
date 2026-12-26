@@ -41,6 +41,7 @@ game::ActorModelLink::Cast	0x0	game::UpdateActorModelUnits+0x24c4	# compared wit
 game::ActorModelSource::GetGroup	0x100	actor_model_show+0x38	# compared with the class's own first
 game::ActorModelSwitchTarget::IsSwitchedOff	0x160	game::UpdateActorModelUnits+0x8a0,game::UpdateActorModelUnits+0x92c	# compared with the default
 game::ActorModelSwitchTarget::SetSwitch	0x158	game::CalcActorModel+0x574
+game::ActorPositions::Cast	0x0	actor_attack_position+0x5c,actor_attack_position+0xc8	# compared with the default first
 game::ActorQueryBounds::Cast	0x0	game::UpdateActorModelUnits+0x2890,game::UpdateActorModelUnits+0x3044	# the query's block
 game::ActorRigidObject::GetSpeed	0x68	game::UpdateActorModelUnits+0x1e4c	# compared with the default
 game::ActorTouch::Reset	0x20	game::CalcActorPost+0x688,game::CalcActorPost+0x6e8

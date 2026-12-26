@@ -3,16 +3,19 @@
 // components' steps, its state request, the model switch and the actor's post-calc (f_800c34e0's)
 
 #include "engine/engine_Boundary.h"
+#include "engine/engine_GameParameterList.h"
 #include "game/game_ActorModelFade.h"
 #include "game/game_ActorModelGroup.h"
 #include "game/game_ProcLink.h"
 #include "nn/types.h"
+#include "nn/os/os_Mutex.h"
 #include "nn/vfx/vfx_System.h"
 #include "sead/sead_Buffer.h"
 #include "nn/util/util_ContainerOf.h"
 #include "nn/util/util_EnumFlags.h"
 #include "nn/util/util_MathTypes.h"
 #include "sead/sead_OffsetList.h"
+#include "settings/EquipmentUserParam.h"
 #include "settings/LocalDepthShadowParam.h"
 #include "settings/ReplaceTextureParam.h"
 #include "settings/RidableParam.h"
@@ -23,6 +26,10 @@ struct ModelInstance;
 }
 
 namespace game {
+
+struct ActorPhysicsRequests;
+struct GameData;
+struct PlayerControllerSet;
 
 /// The table of the calc flags' hashes: open addressing over capacity slots (a zero hash ends a probe)
 struct ActorCalcFlagTable {
@@ -123,7 +130,9 @@ struct ActorBodyOwner {
         u32 flags;                                      // +0x18
     };
     struct Bodies {
-        u8 reserved000[0x180];
+        u8 reserved000[0x10];
+        const PlayerControllerSet* pControllers;        // +0x010: the physics'
+        u8 reserved018[0x180 - 0x18];
         const Start* pStart;                            // +0x180
         const MapShape* pMapShape;                      // +0x188
         const ActorBody* pMainBody;                     // +0x190
@@ -195,7 +204,6 @@ static_assert(NN_OFFSETOF(ActorModelSwitch, linkState) == 0x88);
 struct ActorModelUnitResource;
 struct ActorModelLink;
 struct ActorShownLinks;
-struct ActorLodRequests;
 struct ActorUnitPhysics;
 struct ActorUnitQuery;
 
@@ -285,7 +293,7 @@ struct ActorModelUnitA {
     const ActorModelLink* pModelLink;                   // +0x40
     const ActorShownLinks* pShownLinks;                 // +0x48
     ActorModelUnitA* pParent;                           // +0x50: its link is followed when its own is not alive
-    ActorLodRequests* pLodRequests;                     // +0x58
+    ActorPhysicsRequests* pPhysicsRequests;             // +0x58
     const ActorUnitPhysics* pPhysics;                   // +0x60
     f32 lodNearDistance;                                // +0x68
     u32 roomFlags;                                      // +0x6c: RoomFlag
@@ -451,7 +459,7 @@ struct GUEST_CLASS() ActorModelSource {
 /// The components +0x1d8 and +0x2f0: what libs reads of them
 struct ActorComponent1d8 {
     u8 reserved000[0x140];
-    u32 slot;                                           // +0x140: in the other actor's component +0x200
+    u32 slot;                                           // +0x140: in the other actor's equipment
 };
 static_assert(NN_OFFSETOF(ActorComponent1d8, slot) == 0x140);
 struct ActorComponent2f0 {
@@ -498,8 +506,38 @@ struct ActorWetness {
     u32 roomIndex;                                      // +0x1178: the room they are in (ActorFadeOwner::roomIndex)
 };
 static_assert(NN_OFFSETOF(ActorWetness, roomIndex) == 0x1178);
-/// The component +0x200: its slots
-struct ActorComponent200 {
+/// The component +0x0a8: the actor's game parameters
+struct ActorGameParameters {
+    u8 reserved00[0x10];
+    engine::GameParameterList list;                     // +0x10
+};
+static_assert(NN_OFFSETOF(ActorGameParameters, list) == 0x10);
+/// The component +0x158: what the actor attends to
+struct ActorAttention {
+    struct Target {
+        const void* pUnk00;
+        Proc* pActor;                                   // +0x08
+    };
+    struct Entry {
+        const Target* pTarget;
+    };
+
+    u8 reserved000[0x78];
+    u32 count;                                          // +0x078
+    u8 reserved07c[4];
+    const Entry* const* ppEntries;                      // +0x080: the first: what it looks at now
+    u8 reserved088[0x98 - 0x88];
+    nn::os::MutexType mutex;                            // +0x098: of the entries
+    u8 reserved0b8[0x108 - 0x98 - sizeof(nn::os::MutexType)];
+    u32 state;                                          // +0x108: 2 and 3: it attends to something
+
+    /// The entry it looks at, or null
+    const Entry* GetEntry();
+};
+static_assert(NN_OFFSETOF(ActorAttention, ppEntries) == 0x80);
+static_assert(NN_OFFSETOF(ActorAttention, state) == 0x108);
+/// The component +0x200: the equipment the actor carries
+struct ActorEquipment {
     struct Slot {
         u8 reserved00[0xa0];
         u8 flagsA;                                      // +0xa0: bit 2: hides what is in it
@@ -508,11 +546,18 @@ struct ActorComponent200 {
         u8 reservedA5[3];
     };
 
-    u8 reserved000[0x4b0];
+    u8 reserved000[0x20];
+    ProcLink weapon;                                    // +0x020
+    ProcLink other;                                     // +0x038
+    u8 reserved050[0x4b0 - 0x50];
     Slot slots[8];                                      // +0x4b0
+    u8 reserved9f0[0x1270 - 0x9f0];
+    const component::EquipmentUserParam* pParam;        // +0x1270
 };
-static_assert(sizeof(ActorComponent200::Slot) == 0xa8);
-/// The component +0x220: an actor in a slot of another's component +0x200
+static_assert(sizeof(ActorEquipment::Slot) == 0xa8);
+static_assert(NN_OFFSETOF(ActorEquipment, slots) == 0x4b0);
+static_assert(NN_OFFSETOF(ActorEquipment, pParam) == 0x1270);
+/// The component +0x220: an actor in a slot of another's equipment
 struct ActorComponent220 {
     u8 reserved000[0x18];
     ActorFadeOwner* pActor;                             // +0x018
@@ -612,6 +657,20 @@ struct ActorBrain {
     const Runner* pRunner;                              // +0x18
 };
 
+/// What the part list says of the player in a frame (+0x1c38)
+enum class ActorPartStatus : u16 {
+    HasAttention = 1u << 0,
+    Unk1 = 1u << 1,             // ActorPartList::flagsE58 bit 18
+    StepFlag7 = 1u << 2,
+    InDeepWater = 1u << 3,
+    LowLife = 1u << 4,
+    Unk5 = 1u << 5,             // ActorPartList::unk191c is not 0
+    NotControlled = 1u << 6,    // its controller is off, or on with its flag 5
+    ControllerStates = 1u << 7, // its controller is in one of four states
+    Unk8 = 1u << 8,             // ActorPartList::unk1b71 was 1
+};
+NN_UTIL_ENUM_FLAGS(ActorPartStatus)
+
 /// The part list (+0x358)
 struct ActorPartList {
     static constexpr s32 NoKind = 8;                    // kindA, kindB
@@ -620,7 +679,8 @@ struct ActorPartList {
     ActorFadeOwner* pActor;                             // +0x18
     u8 reserved0020[2];
     ActorPartListFlag flags;                            // +0x22
-    u8 reserved0023[0x34 - 0x23];
+    u8 reserved0023[0x30 - 0x23];
+    u32 flags30;                                        // +0x30: bit 10: StepPartListC's
     u32 stepFlags;                                      // +0x34: bit 7 to isStepFlag7, bit 8: the kinds are the behaviour's
     u8 reserved0038[8];
     const u64* pStates;                                 // +0x40
@@ -634,14 +694,33 @@ struct ActorPartList {
     f32 stickDegrees;                                   // +0x130: NaN: not tilted
     f32 value134;                                       // +0x134
     u8 isStepFlag7;                                     // +0x138
-    u8 reserved0139[0x1268 - 0x139];
+    u8 reserved0139[0xe51 - 0x139];
+    u8 flagsE51;                                        // +0xe51: bit 7: the slowed time's collision stays
+    u8 reserved0e52[0xe56 - 0xe52];
+    u8 flagsE56;                                        // +0xe56
+    u8 reserved0e57;
+    u32 flagsE58;                                       // +0xe58
+    u8 reserved0e5c[0xf6c - 0xe5c];
+    nn::util::Float3 nextPosition;                      // +0xf6c: these two: NaN: none; the next one is taken by each step
+    nn::util::Float3 position;                          // +0xf78
+    u8 reserved0f84[0x1268 - 0xf84];
     s32 value134Index;                                  // +0x1268: these three: of the behaviour's values
     u8 reserved126c[0x1348 - 0x126c];
     s32 kindAIndex;                                     // +0x1348
     u8 reserved134c[0x1378 - 0x134c];
     s32 kindBIndex;                                     // +0x1378
-    u8 reserved137c[0x1c38 - 0x137c];
-    u16 frameCount;                                     // +0x1c38: zeroed each frame before its steps
+    u8 reserved137c[0x191c - 0x137c];
+    s32 unk191c;                                        // +0x191c
+    u8 reserved1920[0x1b71 - 0x1920];
+    u8 unk1b71;                                         // +0x1b71: 1: reported once (ActorPartStatus::Unk8)
+    u8 reserved1b72[0x1c08 - 0x1b72];
+    nn::util::Float3 targetPosition;                    // +0x1c08: of what it attends to (NaN: nothing)
+    nn::util::Float3 attackPosition;                    // +0x1c14: where it attacks that
+    u8 reserved1c20[0x1c38 - 0x1c20];
+    ActorPartStatus status;                             // +0x1c38: zeroed each frame before the steps
+    u8 reserved1c3a[0x1c5d - 0x1c3a];
+    u8 isChild;                                         // +0x1c5d: bit 0
+    u8 hasIsChild;                                      // +0x1c5e: bit 0: isChild counts, not the settings
 };
 static_assert(NN_OFFSETOF(ActorPartList, flags) == 0x22);
 static_assert(NN_OFFSETOF(ActorPartList, stepFlags) == 0x34);
@@ -653,7 +732,12 @@ static_assert(NN_OFFSETOF(ActorPartList, isStepFlag7) == 0x138);
 static_assert(NN_OFFSETOF(ActorPartList, value134Index) == 0x1268);
 static_assert(NN_OFFSETOF(ActorPartList, kindAIndex) == 0x1348);
 static_assert(NN_OFFSETOF(ActorPartList, kindBIndex) == 0x1378);
-static_assert(NN_OFFSETOF(ActorPartList, frameCount) == 0x1c38);
+static_assert(NN_OFFSETOF(ActorPartList, flagsE58) == 0xe58);
+static_assert(NN_OFFSETOF(ActorPartList, position) == 0xf78);
+static_assert(NN_OFFSETOF(ActorPartList, unk191c) == 0x191c);
+static_assert(NN_OFFSETOF(ActorPartList, targetPosition) == 0x1c08);
+static_assert(NN_OFFSETOF(ActorPartList, status) == 0x1c38);
+static_assert(NN_OFFSETOF(ActorPartList, hasIsChild) == 0x1c5e);
 
 /// A linked part's state (part A's +0x230, part B's copy at +0x7d0)
 enum class ActorLinkedPartState : u64 {
@@ -696,17 +780,21 @@ struct ActorLinkedPartB {
     u8 reserved000[0x37];
     ActorLinkedPartBFlag flags;                         // +0x037
     u8 reserved038[0x5b8 - 0x38];
-    ActorOpaqueComponent copyTarget[1];                 // +0x5b8: game::ApplyLinkedPartB's
-    u8 reserved5b9[0x7d0 - 0x5b9];
+    u8 reserved5b8[0x7d0 - 0x5b8];
     ActorLinkedPartState state;                         // +0x7d0
-    u8 reserved7d8[0x7f4 - 0x7d8];
+    u8 reserved7d8[0x7eb - 0x7d8];
+    u8 flags7eb;                                        // +0x7eb: bit 2: its state is not told
+    u8 reserved7ec[0x7f4 - 0x7ec];
     u8 stage;                                           // +0x7f4
     u8 reserved7f5;
     u8 mode;                                            // +0x7f6
-    u8 reserved7f7[0xfe0 - 0x7f7];
+    u8 reserved7f7[0xd91 - 0x7f7];
+    u8 flagsD91;                                        // +0xd91: bit 0: its state is told
+    u8 reservedd92[0xfe0 - 0xd92];
     const ActorLinkedPartA* pSource;                    // +0xfe0
 };
-static_assert(NN_OFFSETOF(ActorLinkedPartB, copyTarget) == 0x5b8);
+static_assert(NN_OFFSETOF(ActorLinkedPartB, flags7eb) == 0x7eb);
+static_assert(NN_OFFSETOF(ActorLinkedPartB, flagsD91) == 0xd91);
 static_assert(NN_OFFSETOF(ActorLinkedPartB, state) == 0x7d0);
 static_assert(NN_OFFSETOF(ActorLinkedPartB, stage) == 0x7f4);
 static_assert(NN_OFFSETOF(ActorLinkedPartB, mode) == 0x7f6);
@@ -726,7 +814,9 @@ static_assert(NN_OFFSETOF(ActorProcWatch, link) == 0x70);
 
 /// The part flags (+0x458): cleared each frame of the components' steps
 struct ActorPartFlags {
-    u8 reserved000[0x1ec];
+    u8 reserved000[0x3c];
+    u32 kind;                                           // +0x03c
+    u8 reserved040[0x1ec - 0x40];
     u8 flags;                                           // +0x1ec: bit 2
     u8 reserved1ed[7];
     u8 isSet;                                           // +0x1f4
@@ -767,12 +857,57 @@ GUEST_REPLACE() RidableType GetRiddenType(const ActorRide& ride);
 /// The part list's kinds, its stick direction and a value, from the behaviour's values
 void StepPartListD(ActorPartList& parts);
 
-// The components' steps (the game's)
-GUEST_CALL() void StepPartListA(ActorPartList* pParts);
-GUEST_CALL() void StepPartListB(ActorPartList* pParts);
-GUEST_CALL() void StepPartListC(ActorPartList* pParts);
-GUEST_CALL() void StepPartListE(ActorPartList* pParts);
-GUEST_CALL() void CalcComponent200(ActorComponent200* pComponent, const ActorCalcRates* pRates);
-GUEST_CALL() void ApplyLinkedPartB(ActorOpaqueComponent* pTarget);
+/// The physics told when the player's time runs slower than the world's
+void UpdateSlowTimeCollision(const ActorPartList& parts);
+/// The place of what the player attends to, and where it is attacked
+void UpdateAttackTarget(ActorPartList& parts);
+/// The part list's next position taken, and bit 10 of its flags30, by the action that runs
+void StepPartListC(ActorPartList& parts);
+/// The frame's ActorPartStatus
+void UpdatePartStatus(ActorPartList& parts);
+/// Whether the pouch's owner has a giant sword that touches something, told to the UI
+void CalcEquipment(const ActorEquipment& equipment);
+/// The linked part's state told to the game data
+void SaveLinkedPartB(const ActorLinkedPartB& part);
+
+// What the steps ask of the physics (libs has no physics): the player's controllers, the water they are in, the bodies'
+// collision
+struct PlayerController {
+    u8 reserved000[0x90];
+    u16 flags90;                                        // +0x090
+    u8 reserved092[0x17c - 0x92];
+    u32 state;                                          // +0x17c
+    u8 reserved180[0x22a - 0x180];
+    u16 flags22a;                                       // +0x22a: bit 0: it is on
+};
+static_assert(NN_OFFSETOF(PlayerController, state) == 0x17c);
+static_assert(NN_OFFSETOF(PlayerController, flags22a) == 0x22a);
+GUEST_CALL() const PlayerController* FindPlayerController(const PlayerControllerSet* pControllers);
+GUEST_CALL() bool IsPlayerInDeepWater(const ActorFadeOwner* pPlayer);
+/// Whether a jump of the actor's reaches what is ahead, by its controllers and the world's gravity
+GUEST_CALL() bool IsJumpInReach(const ActorPartList* pParts);
+/// The layers of the physics' collision that the slowed time takes out
+GUEST_CALL() void SetSlowTimeCollision(void* pPhysicsSystem, bool isOn);
+
+// What they ask of the game data (libs only reads its named values): a member of a structure set, an actor's row of the
+// table of the pouch's actors
+struct GameDataStructHandle {
+    const void* pStruct;
+    u32 index;                                          // +0x08
+    u8 isRefused;                                       // +0x0c: bit 0
+};
+static_assert(sizeof(GameDataStructHandle) == 0x10);
+struct PouchActorTables {
+    u8 reserved00[0x50];
+    const void* pActors;                                // +0x50
+};
+struct PouchActorRow {
+    u8 reserved00[0xb0];
+    const char* pTags;                                  // +0xb0: separated by commas
+};
+extern const PouchActorTables* const s_pPouchActorTables;
+GUEST_CALL() void SetGameDataEnum(const GameData* pData, u32 value, const GameDataStructHandle* pHandle, u32 member);
+GUEST_CALL() void SetGameDataFloat(f32 value, const GameData* pData, const GameDataStructHandle* pHandle, u32 member);
+GUEST_CALL() const PouchActorRow* FindPouchActorRow(const void* pActors, const char* const* ppName);
 
 }  // namespace game

@@ -60,6 +60,14 @@ struct GameDataEnum {
 };
 static_assert(sizeof(GameDataEnum) == 0x38);
 
+/// A named structure: its members are named values of their own
+struct GameDataStruct {
+    u8 reserved00[0x18] = {};
+    s32 count = 0;   // +0x18
+    u8 reserved1c[4] = {};
+};
+static_assert(sizeof(GameDataStruct) == 0x20);
+
 /// A named array of enum values
 struct GameDataEnumArray : GameDataArray {
     GameDataEnumOrder order;   // +0x40
@@ -162,7 +170,12 @@ struct GameData {
     u8 reserved310[0x790 - 0x310] = {};
     GameDataTable<GameDataNumber> uints;           // +0x790
     GameDataTable<GameDataArray> uintArrays;       // +0x7f0
-    u8 reserved850[0xc38 - 0x850] = {};
+    u8 reserved850[0xc10 - 0x850] = {};
+    u32 structCount = 0;                             // +0xc10
+    u8 reservedc14[4] = {};
+    const GameDataStruct* pStructs = nullptr;        // +0xc18
+    GameDataNameTable structNames;                   // +0xc20
+    u8 reservedc30[0xc38 - 0xc30] = {};
     u32 expressionCount = 0;                         // +0xc38
     u8 reservedc3c[4] = {};
     const GameDataExpression* pExpressions = nullptr;   // +0xc40
@@ -171,6 +184,8 @@ struct GameData {
     const ActorSaveEntry* pSaveEntries = nullptr;    // +0xc60
 
     const ActorSaveEntry* FindSaveEntry(u64 hash) const;
+    /// The structure of this name hash, or null
+    const GameDataStruct* FindStruct(u32 nameHash) const;
     /// The flag of this name hash, or the first flag of the array of this name hash. False when there is none.
     bool GetBool(bool* pOut, u32 nameHash) const;
     /// The others' values likewise (the values' bits)
@@ -190,6 +205,7 @@ struct GameData {
     bool EvaluateExpression(bool* pOut, u32 nameHash) const;
 };
 static_assert(NN_OFFSETOF(GameData, uints) == 0x790);
+static_assert(NN_OFFSETOF(GameData, structNames) == 0xc20);
 static_assert(NN_OFFSETOF(GameData, expressionNames) == 0xc48);
 static_assert(NN_OFFSETOF(GameData, pSaveEntries) == 0xc60);
 

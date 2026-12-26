@@ -311,7 +311,7 @@ void CalcComponent220(ActorComponent220& component) {
     const auto* pOwner = reinterpret_cast<const ActorFadeOwner*>(component.slotOwner.TakeProcWithoutUse(pUserProc));
     if (pOwner == nullptr) return;
     const u32 index = pUser->pModelHolder->pComponent1d8->slot;
-    const ActorComponent200::Slot& slot = pOwner->pModelHolder->pComponent200->slots[index < 8 ? index : 0];
+    const ActorEquipment::Slot& slot = pOwner->pModelHolder->pEquipment->slots[index < 8 ? index : 0];
     if ((slot.flagsA & Hides) == 0 || (slot.flagsB & ShownAllTheSame) != 0) return;
     ActorFadeModel& model = *component.pActor->pModelHolder->pModel;
     const u8 old = model.hiddenBits;

@@ -397,6 +397,26 @@ bool SampledNumber(uint32_t n) {
     return n == 1 || n == 2 || n == 5;
 }
 
+/// debug.twin_cases: the cases of this call of which there are too few samples
+uint32_t ListWantedCases(const TwinSite& site, const TwinCases& cases, const GuestContext* pContext) {
+    static const auto s_Samples = static_cast<uint32_t>(setting_int(SET_DBG_TWIN_CASES));
+    const uint32_t bits = cases.pGet(reinterpret_cast<const uint64_t*>(reinterpret_cast<const unsigned char*>(pContext) + HOS_CTX_X));
+    uint32_t wanted = 0;
+    for (int i = 0; i < 32; i++) {
+        if ((bits >> i & 1) != 0 && site.caseSamples[i].load(std::memory_order_relaxed) < s_Samples) wanted |= 1u << i;
+    }
+    return wanted;
+}
+
+/// Counts the sample for its cases, and logs them
+void CountCases(TwinSite& site, const TwinCases& cases, uint32_t wanted) {
+    for (int i = 0; i < 32; i++) {
+        if ((wanted >> i & 1) == 0) continue;
+        site.caseSamples[i].fetch_add(1, std::memory_order_relaxed);
+        hos_log("twin-case: %s: %s", site.pLabel, cases.pNames[i]);
+    }
+}
+
 std::atomic_flag s_Busy = ATOMIC_FLAG_INIT;
 
 void Sample(TwinSite& site, uint32_t number, GuestContext* pContext, void (*pGame)(GuestContext*), void (*pPort)(GuestContext*)) {
@@ -493,6 +513,16 @@ void Twin(TwinSite& site, GuestContext* pContext, void (*pGame)(GuestContext*), 
     }
     if (chosen && !twin::InChild()) {
         const uint32_t number = site.calls.fetch_add(1, std::memory_order_relaxed) + 1;
+        static const bool s_HasCases = setting_int(SET_DBG_TWIN_CASES) > 0;
+        if (const TwinCases* pCases = s_HasCases ? FindTwinCases(site.pLabel) : nullptr) {
+            if (const uint32_t wanted = ListWantedCases(site, *pCases, pContext); wanted != 0 && !s_Busy.test_and_set()) {
+                CountCases(site, *pCases, wanted);
+                Sample(site, number, pContext, pGame, pPort);
+                s_Busy.clear();
+            }
+            pPort(pContext);
+            return;
+        }
         // (one twin at a time: a sampled call while another thread's runs is put off to the function's next call)
         const bool due = SampledNumber(number) || site.pending.load(std::memory_order_relaxed);
         if (due && site.samples.load(std::memory_order_relaxed) < Chosen().samples) {

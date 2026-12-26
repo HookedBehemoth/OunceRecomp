@@ -691,7 +691,7 @@ pub(crate) fn test_options(game: &Game, name: &str, t: &games::Test, gd: &Path, 
     }
 }
 
-/// `ounce twin <game> [--name T] [--only <name>[,<name>...]] [--samples N] [--presents N] [--seconds N] [--set key=value]...`:
+/// `ounce twin <game> [--name T] [--only <name>[,<name>...]] [--samples N] [--cases N] [--presents N] [--seconds N] [--set key=value]...`:
 /// the smoke test T's scene (default the game's first default test; three times its length, its last present or its
 /// seconds, unless --presents or --seconds) run from the twin build (`ounce build <game> --twin`)
 /// with debug.twin (docs/twin.md); its `twin:` lines summed up a function each, the differences after them, all of it
@@ -709,6 +709,7 @@ pub fn twin(args: &[String]) {
             "--name" => name = Some(val()),
             "--only" => only = val(),
             "--samples" => samples = Some(val().parse().unwrap_or_else(|_| fail("--samples N"))),
+            "--cases" => set.push(("debug.twin_cases".into(), val())),
             "--seconds" => seconds = Some(val().parse().unwrap_or_else(|_| fail("--seconds N"))),
             "--presents" => presents = Some(val().parse().unwrap_or_else(|_| fail("--presents N"))),
             "--set" => set.push(switch(&val())),
@@ -783,6 +784,11 @@ pub fn twin_summary(log: &str, only: &str, crashed: bool) -> (Vec<String>, bool)
         let verdict = if *differs > 0 { "DIFFERS" } else if *failed > 0 { "FAILED" } else if *rounding > 0 { "rounding" } else { "same" };
         out.push(format!("  {label}: {verdict} ({same} same, {rounding} rounding, {differs} differ, {failed} failed)"));
     }
+    let mut cases: std::collections::BTreeMap<&str, u32> = std::collections::BTreeMap::new();
+    for l in log.lines().filter_map(|l| l.split_once("twin-case: ").map(|x| x.1)) {
+        *cases.entry(l).or_default() += 1;
+    }
+    out.extend(cases.iter().map(|(case, n)| format!("  case {case}: {n}")));
     if !details.is_empty() {
         out.push("the samples that were not the same:".into());
         out.extend(details);
@@ -883,6 +889,8 @@ mod tests {
         assert!(lines.contains(&"  x0+0x8: 4 bytes".to_string()) && lines.last().unwrap() == "TWIN: PASS");
         let (lines, ok) = super::twin_summary(&format!("{log}[2.0] twin: c call 5: failed: the port: made the system call 16\n"), "*", false);
         assert!(!ok && lines.iter().any(|l| l == "  c: FAILED (0 same, 0 rounding, 0 differ, 1 failed)") && lines.last().unwrap() == "TWIN: FAIL (a difference or a failure)", "{lines:?}");
+        let (lines, _) = super::twin_summary(&format!("[1.0] twin-case: a: in a room\n{log}[1.4] twin-case: a: in a room\n"), "a,b", false);
+        assert!(lines.contains(&"  case a: in a room: 2".to_string()), "{lines:?}");
         // (nothing compared is no pass)
         let last = |log: &str, only: &str, crashed: bool| {
             let (lines, ok) = super::twin_summary(log, only, crashed);

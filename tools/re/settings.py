@@ -180,7 +180,7 @@ def compare(g, found):
         for line, v in have:
             if v[0] not in want:
                 say(line, "%s has no value %s", name, v[0])
-            elif v[1] != want[v[0]][1] and (v[1], want[v[0]][1]) != ("Degree", "f32"):
+            elif v[1] != want[v[0]][1] and (v[1], want[v[0]][1]) not in (("Degree", "f32"), ("Angle", "enum")):
                 say(line, "%s is %s in the game, not %s", v[0], want[v[0]][1], v[1])
         missing = [n for n in want if n not in here]
         if missing:

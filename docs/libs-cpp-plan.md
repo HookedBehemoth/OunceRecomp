@@ -100,7 +100,6 @@ All of them, with their addresses: the `guest_call` rows of `work/oot/boundary.t
 
 Those of a frame, the most frequent first:
 
-- The actors' step: `game::CalcActorPost`, `game::CalcComponent200`, `game::ApplyLinkedPartB`, `game::StepPartListA`, `game::StepPartListB`, `game::StepPartListC`, `game::StepPartListE`.
 - The placements' models: `game::PreActorSlotObserver::Add`, `game::PreActorBakes::Update`.
 - The pipeline's making: `gsys::ModelGroup::AddNode`.
 - The frame loop and the system: `agl::HandleAppMessages`, `agl::DisplayFrame::ProcCalc`, `agl::DisplayFrame::ProcReset`, `sead::TaskMgr::BeforeFrame`, `agl::DisplayFrame::RequestRefreshRate`, `engine::sead_method_tree_call`.

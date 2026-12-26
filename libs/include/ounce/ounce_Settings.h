@@ -116,6 +116,7 @@ extern "C" {
     S(DBG_SEED, "debug.seed", DEV, "", "OoT: <u32>: a deterministic run for captures (the boot tick and the fluid's seed; the effects' with debug.rand=actor)") \
     S(DBG_ORIG, "debug.orig", DEV, "", "<name>[,<name>...] (a trailing * a prefix; * every one): in a twin build, the replaced functions whose game body runs instead of libs' port in the frames a scenario's code game asks for (docs/dlist.md)") \
     S(DBG_TWIN, "debug.twin", DEV, "", "<name>[,<name>...][@<samples>]: a twin build's twin runs of those replaced functions (a name ending in * a prefix; docs/twin.md)") \
+    I(DBG_TWIN_CASES, "debug.twin_cases", DEV, 0, 0, 1000, "a twin run takes so many samples of each kind of call of a function that has kinds (ounce_TwinCases.cpp), whatever the calls' numbers; 0: by the numbers") \
     S(DBG_STATECMP, "debug.statecmp", DEV, "", "<spec>: a statecmp build's dumps of what its wrapped function's calls leave (ounce statecmp writes it; libs/src/ounce/ounce_StateCompare.cpp, docs/twin.md)") \
     S(DBG_STATECMP_OUT, "debug.statecmp_out", DEV, "", "<file>: where debug.statecmp's dumps go")                            \
     I(DBG_STRESS, "debug.stress", DEV, 0, 0, 256, "test-only: <n> host threads spin from the start to the end, a load like other programs' (ounce check --stress: what follows the timing)") \

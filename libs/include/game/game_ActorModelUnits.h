@@ -126,7 +126,7 @@ struct ActorPhysicsBodies {
     sead::OffsetList<Item> items;                       // +0x40
 };
 
-/// A body's velocity (linear, angular) of the step
+/// A body's velocity (linear, angular) of the step (the physics' world has it: libs has no physics)
 GUEST_CALL() void GetBodyLinearVelocity(const ActorBody* pBody, nn::util::Float3* pVelocity, bool isWorld);
 GUEST_CALL() void GetBodyAngularVelocity(const ActorBody* pBody, nn::util::Float3* pVelocity, bool isWorld);
 /// Whether each element of the two matrices differs by at most eps
@@ -257,15 +257,15 @@ struct GUEST_CLASS() ActorModelLink {
 static_assert(NN_OFFSETOF(ActorModelLink, pSlots) == 0x18);
 static_assert(NN_OFFSETOF(ActorModelLink, castFlags) == 0x8c);
 
-/// The unit's LOD requests (+0x58): a request named by a hash (the game's code adds it)
-/// The requests a unit adds, by their hash
-enum class ActorLodRequest : u32 { Lod = 0x9610d708 };
-struct ActorLodRequests {
+/// Who asks the physics to leave the actor's bodies alone (the unit's +0x58), each by a hash
+enum class ActorPhysicsRequest : u32 { Lod = 0x9610d708 };
+struct ActorPhysicsRequests {
     u8 reserved00[0x48];
     u32 flags;                                          // +0x48: bit 6: no ranking
 };
-static_assert(NN_OFFSETOF(ActorLodRequests, flags) == 0x48);
-GUEST_CALL() void AddLodRequest(ActorLodRequests* pRequests, const ActorLodRequest* pHash);
+static_assert(NN_OFFSETOF(ActorPhysicsRequests, flags) == 0x48);
+// The first request stops the bodies in the physics' world (libs has no physics)
+GUEST_CALL() void AddPhysicsRequest(ActorPhysicsRequests* pRequests, const ActorPhysicsRequest* pHash);
 
 /// The link that a unit follows up: its own while alive, else its parent unit's; null: none, or the unit linked to takes none
 const ProcLink* GetFollowedLink(ActorModelUnitA& unit);

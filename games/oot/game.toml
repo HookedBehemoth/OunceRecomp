@@ -71,6 +71,12 @@ word = 0x10000047
 #   wR first, and the bound's way out skips its test
 
 [[boundary_written]]
+pc = 0x804C0F0C
+word = 0x9403B7E5
+regs = ["x4", "x7", "x14", "v0", "v1"]
+why = "game::FindPouchActorRow: the call of the table's query (f_805aeea0), whose one argument is x0: these are its loops' own values, which it reads only where it has set them"
+
+[[boundary_written]]
 pc = 0x809D797C
 word = 0x1A9F1252
 regs = ["w18"]

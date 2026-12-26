@@ -1,6 +1,7 @@
 #pragma once
 
 #include "engine/engine_Boundary.h"
+#include "engine/engine_GameParameterList.h"
 #include "agl/agl_Draw.h"
 #include "engine/engine_Boundary.h"
 #include "agl/agl_DrawHolder.h"
@@ -1482,31 +1483,12 @@ static_assert(NN_OFFSETOF(FoliageTurfState, turfShadowAlpha) == 0x2c);
 static_assert(NN_OFFSETOF(FoliageTurfState, unk3c) == 0x3c);
 static_assert(sizeof(FoliageTurfState) == 0x48);
 
-// The environment values (the engine's singleton): entries sorted by key; an entry's object holds the value
-struct FoliageEnvValueObject {
-    u8 reserved000[0x150] = {};
-    const void* pValue = nullptr;                // +0x150: a WmGlobalParam
-};
-static_assert(NN_OFFSETOF(FoliageEnvValueObject, pValue) == 0x150);
-
-struct FoliageEnvValueEntry {
-    u32 key = 0;                                 // +0x0
-    u32 reserved4 = 0;
-    const FoliageEnvValueObject* pObject = nullptr;   // +0x8
-};
-static_assert(NN_OFFSETOF(FoliageEnvValueEntry, pObject) == 0x8);
-
+// The environment values: game parameters that no actor has (the engine's singleton)
 struct FoliageEnvValues {
-    u8 reserved00[0x28] = {};
-    const FoliageEnvValueObject* pOwner = nullptr;    // +0x28: none (or no value): the fallback lookup
-    u8 reserved30[0x40 - 0x30] = {};
-    s32 entryCount = 0;                          // +0x40
-    u32 reserved44 = 0;
-    const FoliageEnvValueEntry* const* ppEntries = nullptr;   // +0x48
+    u8 reserved00[0x20] = {};
+    engine::GameParameterList list;              // +0x20
 };
-static_assert(NN_OFFSETOF(FoliageEnvValues, pOwner) == 0x28);
-static_assert(NN_OFFSETOF(FoliageEnvValues, entryCount) == 0x40);
-static_assert(NN_OFFSETOF(FoliageEnvValues, ppEntries) == 0x48);
+static_assert(NN_OFFSETOF(FoliageEnvValues, list) == 0x20);
 
 constexpr u32 FoliageEnvValueKey = 0x1a17bbc8u;
 

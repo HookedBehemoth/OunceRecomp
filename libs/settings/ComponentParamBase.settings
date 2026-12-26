@@ -1,0 +1,4 @@
+/// The base of the components' parameters
+class engine::component::ComponentParamBase {
+    BlackboardTableRef  string
+}

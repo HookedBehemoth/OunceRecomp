@@ -9,7 +9,9 @@ ounce build oot --twin                                       # into work/oot-twi
 ounce twin oot --name kokiri --only 'agl::Uniform*'         # the run folder's twin.txt; exits 1 on a difference
 ```
 
-Each function is sampled at its calls 1, 2, 5, 10, 20, 50, ... (`--samples`, 6). A replaced function no test reaches: call it
+Each function is sampled at its calls 1, 2, 5, 10, 20, 50, ... (`--samples`, 6). `--cases N` instead takes N samples of each
+kind of call of the functions listed in `libs/src/ounce/ounce_TwinCases.cpp` (an actor in a hidden room, a paused one); the
+report counts them, so a kind that is missing there was not reached. A replaced function no test reaches: call it
 from libs for the run only (where a test passes), `ounce build oot` first, then the twin build. Hooks and wraps
 are not twinned. The code is `libs/src/ounce/ounce_Twin.cpp` and `ounce_TwinCore.cpp`.
 
@@ -49,6 +51,10 @@ belongs there only when no function that libs leaves to the game reads it.
 - `nn::vfx::System::Swap`: the heaps' pages (`x0+0x600->+0x1b8`): they are libs' `DefaultMemoryPoolHeap`, whose C++ virtual table the game's
   body cannot call, so only the port locks and swaps them. Open: whether game code that libs leaves to the game reaches
   these virtual functions (the getters `f_81277610` and `f_81277620` have 11 more callers).
+- `gsys::ShapeSphere` +0x14 to +0x1f, padding (seen in `game::CalcActorModel` of the player): the game copies its own local sphere with
+  what was on the stack there, libs' starts at 0.
+- `game::MakeProc`: three type objects and their guards, which the class's own casts set at their first use and the game's body has
+  inlined without them.
 
 ## When the twin can't run the body
 

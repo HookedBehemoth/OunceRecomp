@@ -1,0 +1,7 @@
+/// A point of an actor that the player's attacks go for
+class game::apc::AttackPoint : ActorPositionData {
+    Name                            string
+    AttackableDistance              f32
+    CharactorSizeType               enum
+    OverwriteAttack_LookIKWaistPos  bool
+}

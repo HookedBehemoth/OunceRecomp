@@ -1060,9 +1060,9 @@ JobsDue CheckDue(const ActorFadeOwner& actor, u8 mask) {
 void WaitLod(ActorModelUnitA& unit, bool isHeld) {
     ActorFadeOwner& actor = GetActor(unit);
     if ((static_cast<u16>(unit.wants2) & Wants_LodWait) == 0) {
-        if (unit.pLodRequests != nullptr) {
-            const ActorLodRequest hash = ActorLodRequest::Lod;
-            AddLodRequest(unit.pLodRequests, &hash);
+        if (unit.pPhysicsRequests != nullptr) {
+            const ActorPhysicsRequest hash = ActorPhysicsRequest::Lod;
+            AddPhysicsRequest(unit.pPhysicsRequests, &hash);
         }
         unit.wants2 = static_cast<ActorUnitWant>(static_cast<u16>(unit.wants2) | Wants_LodWait);
         nn::os::AtomicRef<u32>(actor.flags4a8).fetch_or(ActorFlag_LodWait, nn::os::MemoryOrder_Relaxed);
@@ -1285,7 +1285,7 @@ bool IsRankable(const ActorModelUnitA& unit) {
     ActorFadeOwner& actor = GetActor(unit);
     if (!actor.IsAwake()) return false;
     if ((actor.flags464 & (1u << 5)) != 0 || actor.state == ActorState::Deleting) return false;
-    return unit.pLodRequests == nullptr || (unit.pLodRequests->flags & (1u << 6)) == 0;
+    return unit.pPhysicsRequests == nullptr || (unit.pPhysicsRequests->flags & (1u << 6)) == 0;
 }
 
 u32 GetRankCategory(const ActorModelUnitA& unit) {
