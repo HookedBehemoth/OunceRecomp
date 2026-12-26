@@ -68,13 +68,13 @@ pub const RENDERER_TARGET: &str = "libs/src/vk/libounce_renderer.a";
 pub const HOST_TARGET: &str = "libs/src/host/libhost.a";
 /// What runs the game's program on it (libs/src/guest/meson.build)
 pub const GUEST_TARGET: &str = "libs/src/guest/libguest.a";
-/// The translated frame's archive (hrhost/), which the executable of a game with `spine` in its game.toml links; not
+/// What libs has for the game alone (libs/boundary), which the executable of a game with `spine` in its game.toml links; not
 /// built on Windows yet
-pub const MODULE_STATIC_TARGET: &str = "hrhost/libhrhost.a";
+pub const MODULE_STATIC_TARGET: &str = "libs/boundary/libboundary.a";
 /// a twin build's (docs/twin.md): its replace entries run the game's body against libs' port at a sampled call
-pub const MODULE_TWIN_TARGET: &str = "hrhost/libhrhost_twin.a";
-/// a coverage build's (docs/ports.md#coverage): libs and hrhost with clang's profile counters, and hrhost's writer of them
-pub const MODULE_COVERAGE_TARGET: &str = "hrhost/libhrhost_cov.a";
+pub const MODULE_TWIN_TARGET: &str = "libs/boundary/libboundary_twin.a";
+/// a coverage build's (docs/ports.md#coverage): libs with clang's profile counters, and the writer of them
+pub const MODULE_COVERAGE_TARGET: &str = "libs/boundary/libboundary_cov.a";
 pub const NN_COVERAGE_TARGET: &str = "libs/libnn_cov.a";
 /// the symbol of libs/src/ounce/ounce_Coverage.cpp that a coverage build's link asks for, so that its writer is linked
 const COVERAGE_WRITER: &str = "hos_coverage";
@@ -211,12 +211,12 @@ struct Archives {
 /// renderer_setup sets its folder up (a change of its options reconfigures and rebuilds it). On Windows: the
 /// Vulkan SDK's headers (VULKAN_SDK). Returns the static libraries the executable links: the renderer's, libs' with
 /// host, and
-/// hrhost's when `spine` asks for it (the same build: its options and its C++ library; not on Windows); a twin build's
-/// is libhrhost_twin.a, a coverage build's libhrhost_cov.a and libnn_cov.a with clang's profile runtime.
+/// the boundary's when `spine` asks for it (the same build: its options and its C++ library; not on Windows); a twin build's
+/// is libboundary_twin.a, a coverage build's libboundary_cov.a and libnn_cov.a with clang's profile runtime.
 fn renderer(layout: &Layout, log: &Path, sysroot: Option<&Path>, jobs: usize, spine: bool) -> Archives {
     let spine = spine && !cfg!(windows);
     if layout.kind != Kind::Normal && !spine {
-        fail("build: a twin or coverage build is of hrhost's libs: the game has no spine (game.toml), or this is Windows");
+        fail("build: a twin or coverage build is of libs: the game has no spine (game.toml), or this is Windows");
     }
     // (a release ships them built: no Meson, Ninja or C++ compiler on a player's PC)
     let prebuilt = layout.root.join(PREBUILT_LINK);
@@ -239,11 +239,14 @@ fn renderer(layout: &Layout, log: &Path, sysroot: Option<&Path>, jobs: usize, sp
     if renderer_folder(&layout.root) == OLD_RENDERER_FOLDER {
         archives.iter_mut().filter(|a| **a == RENDERER_TARGET).for_each(|a| *a = OLD_RENDERER_TARGET);
     }
+    if old_boundary(&layout.root) {
+        archives.iter_mut().for_each(|a| *a = OLD_BOUNDARY.iter().find(|(new, _)| new == a).map_or(*a, |(_, old)| old));
+    }
     let mut ninja_targets = archives.clone();
     // (the boundary's inventory, which every build of the game's lift reads, a twin build's too: its own step
     // writes none; a tree from before the tables left git writes it into games/<game>/, tables.rs)
     if spine && crate::tables::legacy(layout).is_none() {
-        ninja_targets.push(crate::tables::INVENTORY_TARGET);
+        ninja_targets.push(crate::tables::inventory_target(&layout.root));
     }
     let mut c = Command::new("ninja");
     c.arg("-C").arg(&dir).arg("-j").arg(jobs.to_string()).args(&ninja_targets);
@@ -280,6 +283,13 @@ pub fn link_archives(kind: Kind, spine: bool) -> Vec<&'static str> {
 /// The renderer's folder before it moved to libs, and its archive there
 const OLD_RENDERER_FOLDER: &str = "renderer";
 const OLD_RENDERER_TARGET: &str = "renderer/libounce_renderer.a";
+
+/// What libs has for the game alone was a folder of its own, hrhost/
+const OLD_BOUNDARY: [(&str, &str); 3] =
+    [(MODULE_STATIC_TARGET, "hrhost/libhrhost.a"), (MODULE_TWIN_TARGET, "hrhost/libhrhost_twin.a"), (MODULE_COVERAGE_TARGET, "hrhost/libhrhost_cov.a")];
+pub fn old_boundary(root: &Path) -> bool {
+    root.join("hrhost/meson.build").is_file()
+}
 
 /// The renderer's folder: an older commit's reference build (ounce check, statecmp) has it at the tree's top
 fn renderer_folder(root: &Path) -> &'static str {

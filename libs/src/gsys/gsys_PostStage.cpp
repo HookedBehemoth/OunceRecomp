@@ -3,8 +3,13 @@
 #include "agl/agl_RecordTexture.h"
 #include "engine/engine_Calls.h"
 #include "gsys/gsys_PostStage.h"
+#include "host/host_Settings.h"
+#include "ounce/ounce_SettingKeys.h"
 
 namespace gsys {
+
+bool BloomStage::IsWanted() { return host::GetSettings().Get(ounce::setting::BLOOM); }
+bool DofStage::IsWanted() { return host::GetSettings().Get(ounce::setting::DEPTH_OF_FIELD); }
 
 void DofStage::Draw(agl::DrawHolder& holder, u32 view, agl::RenderBuffer& buffer, const agl::TextureData& depth, bool flagA,
                     bool flagB, bool flagC, f32 nearZ, f32 farZ) {

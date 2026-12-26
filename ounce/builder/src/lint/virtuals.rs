@@ -1,16 +1,16 @@
-//! The C++ virtual calls of libs and hrhost. A C++ virtual call reads the object's vtable as the host's: on an object
+//! The C++ virtual calls of libs. A C++ virtual call reads the object's vtable as the host's: on an object
 //! the game made, whose vtable is the game's, it jumps to the lifted function in the slot with the object where the
 //! function's context belongs (the polish's crash, 7e3ece67a; RenderPipeline::Build's work items). A game object's slot
 //! is a GUEST_VIRTUAL of a GUEST_CLASS (docs/boundary.md "Virtual functions").
 //!
-//! The check parses every source of libs/src and hrhost that the build's compile database
+//! The check parses every source of libs/src that the build's compile database
 //! (work/renderer/compile_commands.json, as `ounce build` leaves it) compiles, with clang's libraries
 //! (src/boundary_shim.cpp, VirtualCalls), and finds each call that dispatches through the object's vtable (not
 //! qualified, not of a final function or class) and each delete of a class with a virtual destructor, and each
 //! construction of a class with a vtable. A call's class (the object's, as the call names it) must be one libs makes an
-//! object of (it or a class derived from it, constructed in libs/src or hrhost), or a row of tools/lint/host-virtuals.tsv
+//! object of (it or a class derived from it, constructed in libs/src), or a row of tools/lint/host-virtuals.tsv
 //! with why (libs makes its objects where the scan does not see it). Only calls in functions the boundary's entries reach
-//! fail (a GUEST_REPLACE, GUEST_HOOK or GUEST_WRAP, hrhost's functions, and what they call, reference, construct or
+//! fail (a GUEST_REPLACE, GUEST_HOOK or GUEST_WRAP, the patches' functions, and what they call, reference, construct or
 //! override, transitively): the others are counted in a note, and fail when a function that reaches them is connected.
 //! tools/lint/game-virtuals-todo.tsv holds the classes found on the game's objects that are not converted yet, with
 //! their count of reached calls: no more may be, and a row must fall with them.
@@ -21,7 +21,7 @@ use std::path::Path;
 const HOST_VIRTUALS: &str = "tools/lint/host-virtuals.tsv";
 const TODO: &str = "tools/lint/game-virtuals-todo.tsv";
 const COMPDB: &str = "work/renderer/compile_commands.json";
-const FOLDERS: [&str; 2] = ["libs/src", "hrhost"];
+const FOLDERS: [&str; 2] = ["libs/src", "games"];
 
 /// A file's rows (# comments), split at tabs
 fn rows_of(repo: &Path, file: &str) -> Vec<Vec<String>> {
@@ -63,7 +63,7 @@ pub(crate) fn calls(_repo: &Path) -> Result<Vec<String>, NoCalls> {
     Err(NoCalls::NotChecked("virtual calls: not checked (this ounce is built without clang)".into()))
 }
 
-/// The functions the boundary's entries reach: the roots (a GUEST_REPLACE, GUEST_HOOK or GUEST_WRAP; hrhost's
+/// The functions the boundary's entries reach: the roots (a GUEST_REPLACE, GUEST_HOOK or GUEST_WRAP; the patches'
 /// functions; a global's initializer that runs code at start; "", what is in no function) and what each reaches (a
 /// call, a reference, a construction, an override, a GUEST_VIRTUAL_DEFAULT's port, a global's initializer from what
 /// refers to it, the default member initializers from a constructor), transitively

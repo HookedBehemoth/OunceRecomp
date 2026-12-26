@@ -1,6 +1,6 @@
 # Windows
 
-**OoT does not run on Windows now:** `hrhost/` is not built there (`ounce/builder/src/commands.rs` `renderer`), and OoT needs it. What is missing
+**OoT does not run on Windows now:** `libs/boundary` is not built there (`ounce/builder/src/commands.rs` `renderer`), and OoT needs it. What is missing
 is in [the module](graphics/hr-in-process.md). The rest of this page is from before; the commands are the
 [development guide](development.md)'s.
 

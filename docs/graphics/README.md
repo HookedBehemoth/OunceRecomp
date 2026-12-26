@@ -9,7 +9,7 @@ game's order. Anything not implemented stops the game (`hos_fatal`); nothing is 
 | Page | What |
 |---|---|
 | [Responsibility](responsibility.md) | what our renderer owns, what the game hands over |
-| [The translated frame](hr-in-process.md) | how `hrhost/` and libs are linked into the game |
+| [The translated frame](hr-in-process.md) | how libs is linked into the game |
 | [GPU memory](memory.md) | how the game's pools are backed, and why nothing is watched |
 | [Command lists](list-lifetimes.md) | who holds one and for how long |
 | [Placements](pre-actor.md) | game code: which placements are drawn, which become actors |

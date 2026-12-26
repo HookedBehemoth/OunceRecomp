@@ -1,5 +1,5 @@
 #pragma once
-// The calls of the game's functions that libs and hrhost declare with GUEST_CALL, and the patches they declare with
+// The calls of the game's functions that libs declares with GUEST_CALL, and the patches they declare with
 // GUEST_REPLACE, GUEST_HOOK and GUEST_WRAP (libs/include/engine/engine_Boundary.h). ounce tool boundary writes their code
 // (guest_calls_<shard>.cpp in the build folder; docs/boundary.md): a call puts its arguments where AAPCS64 places them
 // through a GuestCall, runs the lifted function, and reads the result where AAPCS64 returns it; a patch's entry reads its

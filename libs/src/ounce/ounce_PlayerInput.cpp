@@ -221,7 +221,7 @@ int hos_input_mouse_camera(int32_t* pX, int32_t* pY) {
     return ounce::GetInputRecording().PassMouse(pX, pY, &hos_mouse_sens, take);
 }
 
-/// (games/oot/patches/frame_rate.c) The frames a second of game time that a frame takes; 0: the clock's step. input.fixed_step,
+/// (ounce_FrameTime.h) The frames a second of game time that a frame takes; 0: the clock's step. input.fixed_step,
 /// or while recording the frame rate cap
 int hos_input_fixed_step(void) {
     int hos_fps_max(void);   // (ounce_Presents.cpp)

@@ -1,5 +1,7 @@
 #include "gsys/gsys_NamedCamera.h"
 
+#include "engine/engine_Calls.h"
+
 #include "nn/util/util_Hash.h"
 
 namespace gsys {
@@ -18,6 +20,11 @@ bool CameraNameGroup::Contains(u32 nameHash) const {
         }
     }
     return pNameHashes[low] == nameHash;
+}
+
+CameraNameTable* GetCameraNameTable() {
+    constexpr usize kTableOffset = 0x38;
+    return *reinterpret_cast<CameraNameTable* const*>(engine::pCameraNameOwner + kTableOffset);
 }
 
 const CameraManager::Entry* FindCameraEntry(const CameraManager& manager, u32 nameHash) {

@@ -32,7 +32,7 @@ GUEST_FN(0x834722d0, none, world_set_time, as(x0, uint64_t, world), as(w1, uint3
 
 2. Declare only the operands the body uses: each one widens what the function's callers must keep in the context.
 3. Add a new file to the `patches` list in `games/oot/game.toml`. A patch file holds the game's addresses; the runtime holds none: where
-   its own work needs the game, it calls a hook point of `runtime/game_hooks.h`, which `patches/hooks.c` fills.
+   its own work needs the game, it calls a hook point of `runtime/game_hooks.h`, which `patches/*.cpp` fills.
 4. Check it, then build:
 
    ```sh

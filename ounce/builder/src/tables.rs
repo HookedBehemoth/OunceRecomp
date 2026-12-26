@@ -1,10 +1,10 @@
 //! The tables made from libs' declarations, in the game's work folder and never committed (docs/boundary.md):
 //!
 //! - `work/<game>/boundary.tsv`, the boundary's inventory: the renderer build's `ounce tool boundary` step
-//!   (hrhost/meson.build) writes it into its own folder each time it runs, and it is copied here when it changed. The
+//!   (libs/boundary/meson.build) writes it into its own folder each time it runs, and it is copied here when it changed. The
 //!   lift reads it (game.toml `boundary`) without its last column (`declared`, file:line, for people and for the
 //!   ports map's harvest), so a declaration that only moved lifts nothing again.
-//! - `work/<game>/ports.tsv`, the ports map (lint/ports.rs): harvested from libs' and hrhost's sources and the
+//! - `work/<game>/ports.tsv`, the ports map (lint/ports.rs): harvested from libs' sources and the
 //!   inventory, rewritten when it changed. Its rows name a file, no line.
 //!
 //! `ounce build` makes both (the inventory in its Ninja run, then the map). A command that reads them without a build
@@ -20,7 +20,11 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 /// the inventory in the renderer's build folder: the Ninja target of the step that writes it
-pub const INVENTORY_TARGET: &str = "hrhost/boundary.tsv";
+pub const INVENTORY_TARGET: &str = "libs/boundary/boundary.tsv";
+/// the same of a checkout, which may be an older commit's (ounce check, statecmp)
+pub fn inventory_target(root: &Path) -> &'static str {
+    if crate::commands::old_boundary(root) { "hrhost/boundary.tsv" } else { INVENTORY_TARGET }
+}
 
 /// The inventory a tree from before the tables left git commits, which its build writes: when it has one
 pub fn legacy(layout: &Layout) -> Option<PathBuf> {
@@ -43,7 +47,7 @@ fn write_if_changed(p: &Path, text: &[u8]) {
 /// work/<game>/boundary.tsv brought up to date from the inventory in the renderer's build folder `build` (its Ninja ran), or
 /// a release's (commands.rs ship_link)
 pub fn take_inventory(layout: &Layout, build: &Path) -> PathBuf {
-    let from = legacy(layout).unwrap_or_else(|| build.join(INVENTORY_TARGET));
+    let from = legacy(layout).unwrap_or_else(|| build.join(inventory_target(&layout.root)));
     let text = std::fs::read(&from).unwrap_or_else(|e| fail(format!("{}: {e} (the boundary's inventory: the renderer build's ounce tool boundary step writes it)", from.display())));
     let to = layout.table("boundary.tsv");
     write_if_changed(&to, &text);
@@ -69,11 +73,12 @@ pub fn boundary(layout: &Layout) -> PathBuf {
             let jobs = std::thread::available_parallelism().map_or(1, |n| n.get());
             crate::commands::renderer_setup(layout, &log, sysroot.as_deref(), jobs);
         }
-        let out = Command::new("ninja").arg("-C").arg(&dir).arg(INVENTORY_TARGET).output().unwrap_or_else(|e| fail(format!("the boundary's inventory: ninja: {e}")));
+        let out = Command::new("ninja").arg("-C").arg(&dir).arg(inventory_target(&layout.root)).output().unwrap_or_else(|e| fail(format!("the boundary's inventory: ninja: {e}")));
         if !out.status.success() {
             fail(format!(
-                "the boundary's inventory: ninja -C {} {INVENTORY_TARGET} failed ({}):\n{}{}",
+                "the boundary's inventory: ninja -C {} {} failed ({}):\n{}{}",
                 dir.display(),
+                inventory_target(&layout.root),
                 out.status,
                 String::from_utf8_lossy(&out.stdout),
                 String::from_utf8_lossy(&out.stderr)

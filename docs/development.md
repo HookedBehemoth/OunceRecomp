@@ -59,7 +59,6 @@ current.
 | `ounce/` | `ounce` itself (`ounce/builder`), the lifter (`ounce/lift`), the window (`ounce/gui`) and the game-free checks (`ounce/tests`) |
 | `runtime/` | Headers alone: the patch declarations and the hook points a game's patches fill |
 | `libs/` | The engine, the SDK and the host layer as typed C++ ([libs](../libs/README.md)); `libs/src/vk/` is the direct back end |
-| `hrhost/` | What connects `libs/` to the game |
 | `games/<game>/` | A game: its description, its patches, its labels and its smoke tests |
 | `tools/` | Readers for the game's files (`tools/dump`), reverse-engineering tools (`tools/re`), the shader tools |
 | `third_party/` | Upstream code with its own licenses |

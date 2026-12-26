@@ -1,79 +1,41 @@
 #include "ounce/ounce_FrameWhole.h"
 
-#include <cstdint>
+#include <algorithm>
+#include <iterator>
 
-#include "hos.h"
-#include "nn/os/os_Mutex.h"
-
-extern volatile uint32_t hos_frame_seconds_bits;
-
-namespace {
-
-constexpr int kFrameWholeSlots = 64;
-
-struct FrameWholeState {
-    u64 at[kFrameWholeSlots] = {};
-    f32 rem[kFrameWholeSlots] = {};
-    u32 used[kFrameWholeSlots] = {};
-    u32 calls = 0;
-};
-
-u32 Cut(f32 f) {
-    if (!(f > 0.0f)) return 0;
-    if (f >= 2147483648.0f) return 0x7fffffffu;
-    return static_cast<u32>(f);
-}
-
-u32 Step(FrameWholeState& w, u64 at, f32 amount, bool carry) {
-    if (!carry || !(amount > 0.0f) || amount >= 2147483648.0f) return Cut(amount);
-    w.calls++;
-    int slot = -1;
-    int oldest = 0;
-    for (int i = 0; i < kFrameWholeSlots; ++i) {
-        if (w.at[i] == at) {
-            slot = i;
-            break;
-        }
-        if (w.used[i] < w.used[oldest]) oldest = i;
-    }
-    if (slot < 0) {
-        slot = oldest;
-        w.at[slot] = at;
-        w.rem[slot] = 0.0f;
-    }
-    w.used[slot] = w.calls;
-    const f32 sum = w.rem[slot] + amount;
-    const u32 whole = Cut(sum);
-    w.rem[slot] = sum - static_cast<f32>(whole);
-    return whole;
-}
-
-nn::os::MutexType& GetMutex() {
-    static nn::os::MutexType s_mutex = [] {
-        nn::os::MutexType m{};
-        nn::os::InitializeMutex(&m, false, 0);
-        return m;
-    }();
-    return s_mutex;
-}
-
-FrameWholeState g_state;
-
-}  // namespace
-
-extern "C" uint32_t hos_frame_whole_of(uint64_t at, float amount) {
-    nn::os::MutexType& mutex = GetMutex();
-    nn::os::LockMutex(&mutex);
-    const bool carry = __atomic_load_n(&hos_frame_seconds_bits, __ATOMIC_RELAXED) != 0;
-    const u32 whole = Step(g_state, at, amount, carry);
-    nn::os::UnlockMutex(&mutex);
-    return whole;
-}
+#include "ounce/ounce_FrameTime.h"
 
 namespace ounce {
 
-u32 WholeFrames(const void* pCounter, f32 frames) {
-    return hos_frame_whole_of(reinterpret_cast<uint64_t>(pCounter), frames);
+namespace {
+
+constexpr f32 kMost = 2147483648.0f;
+
+constinit WholeFrameCounts s_Counts;
+
+/// (as the game's conversion: 0 for a NaN and below 0)
+u32 Cut(f32 value) {
+    if (!(value > 0)) return 0;
+    return value >= kMost ? 0x7fffffff : static_cast<u32>(value);
 }
+
+}  // namespace
+
+u32 WholeFrameCounts::Take(u64 counter, f32 frames, bool carries) {
+    if (!carries || !(frames > 0) || frames >= kMost) return Cut(frames);
+    const host::ScopedLock lock(m_Mutex);
+    Rest* pRest = std::ranges::find(m_Rests, counter, &Rest::counter);
+    if (pRest == std::end(m_Rests)) {
+        pRest = std::ranges::min_element(m_Rests, {}, &Rest::lastUse);
+        *pRest = {.counter = counter, .lastUse = 0, .rest = 0};
+    }
+    pRest->lastUse = ++m_Uses;
+    const f32 sum = pRest->rest + frames;
+    const u32 whole = Cut(sum);
+    pRest->rest = sum - static_cast<f32>(whole);
+    return whole;
+}
+
+u32 WholeFrames(const void* pCounter, f32 frames) { return s_Counts.Take(reinterpret_cast<u64>(pCounter), frames, GetFrameTime().GetSeconds() != 0); }
 
 }  // namespace ounce

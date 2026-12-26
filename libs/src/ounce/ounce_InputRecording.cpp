@@ -14,6 +14,7 @@
 #include "host/host_Log.h"
 #include "host/host_Settings.h"
 #include "host/os.h"
+#include "ounce/ounce_FrameTime.h"
 #include "ounce/ounce_Picture.h"
 #include "ounce/ounce_SettingKeys.h"
 #include "ounce_Version.h"
@@ -174,7 +175,7 @@ void InputRecording::OpenReplay() {
 
 void InputRecording::EnterFrame() {
     Open();
-    const double clock = game_clock();
+    const double clock = GetGameClock();
     if (clock != 0 && clock == m_Clock) return;   // (0: not known, each read is a frame)
     m_Clock = clock;
     m_IsLoading = game_loading() == 1;

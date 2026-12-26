@@ -1,5 +1,5 @@
 /* Game patch: agl's NDSR upscaler keeps its stage and the one network OoT runs; the host chooses the upscaler
-   (runtime/upscale.h).
+   (libs/include/ounce/ounce_Upscale.h).
 
    The main model scene makes its NDSR stage (gsys::ModelSceneConfigParam's CreateNdsr: Main True, UI False;
    gsys::InitSceneStages, f_80ea3890): a graphics scene's +0x1d58 layer holds it at +0x2f8, and the game drives it with no
@@ -18,17 +18,15 @@
    A kind 3 network takes the render size from the 3D scale at any ratio (ndsr_stage_ratio_update through
    ndsr_network_out_size), so every render scale up to 1.0 has the game's network. With the stage entry's network flag
    pass_smaa_output resolves SMAA into "ndsr::smaa_output" (RGB9E5F) at the render size, and the network
-   (hrhost::guest::RunUpscaleNetworkLight) takes it to the output.
+   (gsys::UpscaleNetwork::RunLight) takes it to the output.
 
-   - Whether the network runs, and the host's upscaler in its place, is libs' (gsys::SmaaRenderer, hrhost/game_post_effects.cpp).
+   - Whether the network runs, and the host's upscaler in its place, is libs' (gsys::UpscaleNetwork::RunVariableLight).
    - Above a 3D scale of 1.0 the view renders at the output's size times the scale (the stage's ratios stop at 1.0, and
      gsys::UpdateScene cuts the scale to the output's size): the host's upscaler takes it down. The render
-     targets' pool grows for the scale at boot (games/oot/patches/oot_probes.c).
+     targets' pool grows for the scale at boot (ounce_RenderTargetPool.h).
 
-   Check that it applies: one line "ndsr: network 0 (kind 3, byte 0x12): 7 ratios: ..." at boot; with a host upscaler,
-   "upscale: <name>, <in> to <out>" once. */
+   Check that it applies: with a host upscaler, "upscale: <name>, <in> to <out>" once. */
 #include "patches.h"
-#include "upscale.h"
 #include "image_symbols.h"
 #include <string.h>
 

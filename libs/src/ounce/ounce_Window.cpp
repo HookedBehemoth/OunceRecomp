@@ -81,7 +81,7 @@ void SetUpWindow() {
         .settle =
             [](int width, int height) {
                 if (InputRecording::IsWanted()) GetInputRecording().NoteResize(width, height);
-                game_frame_size(static_cast<uint32_t>(width), static_cast<uint32_t>(height), 0);
+                ResizeFrame({static_cast<uint32_t>(width), static_cast<uint32_t>(height)});
             },
         .togglePanel = [] { renderer_overlay_toggle(); },
         .isPanelOpen = [] { return renderer_overlay_open() != 0; },

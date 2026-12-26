@@ -1,4 +1,4 @@
-//! `ounce lint`: the checks of libs' and hrhost's sources that no compiler makes, and the lists that keep the
+//! `ounce lint`: the checks of libs' sources that no compiler makes, and the lists that keep the
 //! boundary between libs and the game written down (docs/boundary.md, docs/ports.md). Each error is a line on stderr;
 //! the exit code is 1 when there is one, else "lint: ok".
 //! - libs' own rules (this file): no raw guest addresses (0x8xxxxxxx) or A64 shim names in libs' sources,

@@ -107,7 +107,7 @@ static uint32_t frame_number(void) { return *(volatile uint32_t *)GP(G64(IMG64(0
    update in play), so every executor's updates of one frame agree on it; -1 before. */
 static volatile int64_t anchor_frame = -1;
 
-/* (oot_scenario.c, in Link's update) an early freeze counts Link's updates in play from this one: the streams count
+/* (scenario.cpp, in Link's update) an early freeze counts Link's updates in play from this one: the streams count
    from the next frame, so that what the actors draw before the freeze follows the frames since then, not the load's
    length. Once, at the first such update: the load's arrival event starts the count again 7 frames on, and the actors'
    draws in those frames would otherwise follow the game's frame counter; the scenario's anchor or the first update in

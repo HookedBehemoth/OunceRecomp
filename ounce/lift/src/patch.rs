@@ -2361,9 +2361,9 @@ mod tests {
         assert!(g.game_fns[0].at.0.contains("libs/include/b.h:3"), "{:?}", g.game_fns[0].at);
         // (a patch's rows: a PATCH_FUNC by its entry, a hook's with the game's body as orig)
         let inv = "kind\tlabel\taddress\tresult\tregisters\tstack\tsymbol\tsignature\tdeclared\n\
-                   replace\tb\t0x8002a580\tw0\tx0,s0\t0\thrhost::B\tunsigned int(void *, float)\thrhost/b.h:3\n\
-                   hook\tc\t0x8002a590\tnone\tx0\t0\thrhost::C\tengine::PatchResult(void *)\thrhost/b.h:4\n\
-                   wrap\td\t0x8002a5a0\tw0\tx0,x1\t0\thrhost::D\tbool(void *, int, engine::Original<bool (void *, int)>)\thrhost/b.h:5\n";
+                   replace\tb\t0x8002a580\tw0\tx0,s0\t0\tgame::B\tunsigned int(void *, float)\tlibs/b.h:3\n\
+                   hook\tc\t0x8002a590\tnone\tx0\t0\tgame::C\tengine::PatchResult(void *)\tlibs/b.h:4\n\
+                   wrap\td\t0x8002a5a0\tw0\tx0,x1\t0\tgame::D\tbool(void *, int, engine::Original<bool (void *, int)>)\tlibs/b.h:5\n";
         let g = scan_texts(&[("games/g/boundary.tsv".into(), inv.into())]).unwrap();
         assert_eq!((g.funcs.len(), g.game_fns.len()), (3, 3));
         let w = &g.funcs[2];
@@ -2374,7 +2374,7 @@ mod tests {
         assert_eq!((r.word, r.body), (None, None));
         // (a patch with arguments on the stack reads SP: its callers keep it in the context, as for a PATCH_FUNC's sp)
         let inv = "kind\tlabel\taddress\tresult\tregisters\tstack\tsymbol\tsignature\tdeclared\n\
-                   replace\tm\t0x8002a580\tw0\tx0,x1,x2,x3,x4,x5,x6,x7\t16\thrhost::M\tbool(u64, u64, u64, u64, u64, u64, u64, u64, u64)\thrhost/b.h:6\n";
+                   replace\tm\t0x8002a580\tw0\tx0,x1,x2,x3,x4,x5,x6,x7\t16\tgame::M\tbool(u64, u64, u64, u64, u64, u64, u64, u64, u64)\tlibs/b.h:6\n";
         let g = scan_texts(&[("games/g/boundary.tsv".into(), inv.into())]).unwrap();
         assert_eq!(g.funcs[0].args.join(","), "x0,x1,x2,x3,x4,x5,x6,x7,sp");
         assert_eq!(g.game_fns[0].reads(), 0xff);

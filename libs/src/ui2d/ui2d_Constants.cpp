@@ -1,6 +1,7 @@
 #include "ui2d/ui2d_Constants.h"
 
 #include <algorithm>
+#include <cmath>
 #include <cstring>
 #include <iterator>
 
@@ -17,6 +18,7 @@
 #include "ui2d/ui2d_TextBox.h"
 #include "ui2d/ui2d_View.h"
 #include "nn/util/util_BitUtil.h"
+#include "ounce/ounce_Hud.h"
 
 namespace ui2d {
 
@@ -133,6 +135,23 @@ void ConstantMemory::Init(void* pHeap, const Sizes& sizes) {
 }
 
 void View::WriteConstants(ConstantRing& ring) { ring.Write(address, &block, sizeof(block), blockAlignment); }
+
+void View::SetMatrices(const f32 (&camera)[4][4], const f32 (&projection)[4][4]) {
+    // DEVIATION(hud-shape): the game's grid fills the frame, whatever its shape
+    const nn::util::Float2 scale = ounce::GetHud().GetCanvasScale(*this, projection);
+    for (s32 column = 0; column < 4; ++column) {
+        const f32 last = column == 3 ? 1.0f : 0.0f;
+        f32 values[4];
+        for (s32 row = 0; row < 4; ++row) {
+            values[row] = std::fma(last, projection[3][row],
+                                   std::fma(camera[column][2], projection[2][row], std::fma(camera[column][1], projection[1][row], camera[column][0] * projection[0][row])));
+        }
+        values[0] *= scale.x, values[1] *= scale.y;
+        std::ranges::copy(values, block.viewProjection[column]);
+        values[1] = 0.0f - values[1];
+        std::ranges::copy(values, block.viewProjectionYDown[column]);
+    }
+}
 
 void Picture::WriteMasks(ConstantRing& ring) {
     for (MaskBlock* pBlock : {&mask, &ownDrawMask}) {

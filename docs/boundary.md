@@ -1,6 +1,6 @@
 # The typed boundary: game functions called from C++, and patched by it
 
-libs and hrhost call a game function that libs does not port through an annotated C++ declaration, and a libs function
+libs calls a game function that libs does not port through an annotated C++ declaration, and a libs function
 replaces a game function the same way. The build writes the bodies, and the lift checks each declaration's registers
 against the game's function. The everyday forms are in [libs/README.md](../libs/README.md#calling-the-game), each macro's
 comment in `libs/include/engine/engine_Boundary.h`; this page has the rules that a build error does not explain.
@@ -10,10 +10,8 @@ comment in `libs/include/engine/engine_Boundary.h`; this page has the rules that
 - `games/oot/labels.txt` has the function's address beside the declaration's qualified name; overloads that are declared have their
   parameters there too, as the build error or `boundary.tsv` spells them. Each function has one declaration. C++ virtual functions, templates, variadic functions and
   functions in an anonymous namespace are refused. Do not define a `GUEST_CALL`: its body is the boundary's.
-- A call that hrhost makes with a constant argument, or as one step of several, is a declaration in
-  `hrhost/game_functions.h`.
 - A class passed by value must be trivially copyable.
-- A new header folder goes in `boundary_shards` (`hrhost/meson.build`). A shard is one translation unit of all its annotated
+- A new header folder goes in `boundary_shards` (`libs/boundary/meson.build`). A shard is one translation unit of all its annotated
   headers: a header that gains an annotation must compile beside the others.
 - The libs tests have no game: each generated body stops the test with the function's name. The stubs are weak, so a test
   fakes a game function by defining it.

@@ -74,7 +74,7 @@ subdir('third_party/imgui')
 subdir('libs/src/host')
 subdir('libs/src/guest')
 subdir('libs/src/vk')
-# (the translated frame: the engine libraries (libs/) and hrhost/, archives the game's executable links)
+# (the engine libraries, archives that the game's executable links)
 if not windows
   # (ounce tool boundary: the bodies of the GUEST_CALL declarations, in this process's clang; docs/boundary.md)
   ounce_prog = find_program(get_option('ounce') != '' ? get_option('ounce') : root / 'ounce/target/release/ounce', required: false)
@@ -82,5 +82,5 @@ if not windows
     error('no ounce program: cargo build --release -p ounce (--manifest-path ounce/Cargo.toml), or -Dounce=<path>: it writes the GUEST_CALL bodies')
   endif
   subdir('libs')
-  subdir('hrhost')
+  subdir('libs/boundary')
 endif

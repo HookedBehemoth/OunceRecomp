@@ -11,7 +11,7 @@
 - The window's size does not reach the game: the present blits into the swapchain.
 - A change of `s` (`render_scale`) works in play. `F`, the UI layer and the window textures are made once at boot. A scale
   above the boot one waits for the next start, because the target pool and the game's memory are sized at boot.
-- The target pool scales with `O`, and with `s` where that is above 1 at boot (`pool_shipped` in `oot_probes.c`).
+- The target pool scales with `O`, and with `s` where that is above 1 at boot (`ounce_RenderTargetPool.cpp`).
 - Some passes take their viewport from the view rectangle, not from the target. Only passes that read the target's own size,
   as the local shadows do, can be resized at the allocator.
 - The descriptor of `agl::DynamicTextureAllocator::Allocate` says which targets are transient (freed within the frame): those live in
@@ -33,7 +33,7 @@ The RGBA8 scene-sized target is a screen-space mask, not normals: the frame is f
 ## Upscaling
 
 Why the patch keeps one of agl's three networks, and what runs at which scale, is at the head of
-`games/oot/patches/ndsr.c`; the choices are in `runtime/upscale.h`. The game's network cannot take a frame down, so above
+`games/oot/patches/ndsr.c`; the choices are in `ounce_Upscale.h`. The game's network cannot take a frame down, so above
 100% only the host's filters run.
 
 A temporal upscaler (FSR3, XeSS, DLSS) is not there. The game provides depth at the render size (`RawDepth(Full)`, D32F, 0 at

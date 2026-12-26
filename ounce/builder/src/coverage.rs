@@ -1,6 +1,6 @@
 //! `ounce coverage <game>`: which of libs' ports the smoke tests run, and which of those the twin runs compare
 //! (docs/ports.md#coverage). The coverage build (`ounce build <game> --coverage`, work/<game>-coverage/) has clang's
-//! profile counters in libs and hrhost, which libs/src/ounce/ounce_Coverage.cpp writes into the run folder (coverage.profraw). Each
+//! profile counters in libs, which libs/src/ounce/ounce_Coverage.cpp writes into the run folder (coverage.profraw). Each
 //! test runs from that build; `llvm-profdata merge --text` reads its counters, a function each, and `llvm-cxxfilt`
 //! names them. The functions are joined by name with work/<game>/ports.tsv (tables.rs), and the replaced ones with the twin runs'
 //! reports (`ounce twin`'s twin.txt). The report is work/<game>-coverage/coverage.txt, a row a port in coverage.tsv.
@@ -249,8 +249,7 @@ impl Twin {
     }
 }
 
-/// A port's subsystem: its file's folder under libs/include or libs/src (`nn/vfx`, `gsys`; libs/src/vfx is nn/vfx), or
-/// hrhost
+/// A port's subsystem: its file's folder under libs/include or libs/src (`nn/vfx`, `gsys`; libs/src/vfx is nn/vfx)
 pub fn subsystem(file: &str) -> String {
     let rest = file.strip_prefix("libs/include/").or_else(|| file.strip_prefix("libs/src/")).unwrap_or(file);
     match rest.rsplit_once('/') {
@@ -493,6 +492,5 @@ mod tests {
         assert!(txt.contains("  run by a test: 2\n  never run: 1 ") && txt.contains("not in the build: 1 "), "{txt}");
         assert!(txt.contains("  b_lbl (gsys::A::G): called by libs only\n") && txt.contains("never twinned: 1 (1 called by libs only"), "{txt}");
         assert_eq!(subsystem("libs/src/vfx/vfx_B.cpp"), "nn/vfx");
-        assert_eq!(subsystem("hrhost/spine.cpp"), "hrhost");
     }
 }

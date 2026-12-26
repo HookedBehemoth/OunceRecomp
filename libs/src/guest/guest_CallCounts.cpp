@@ -47,7 +47,7 @@ void Report(int64_t present) {
               static_cast<long long>(present - (kLastPresent - kFirstPresent)), static_cast<long long>(present), totals[0] / kFrames, totals[1] / kFrames,
               totals[2] / kFrames, s_NotKept.load());
     for (const Row& row : rows) {
-        static constexpr const char* kKinds[] = {"function", "virtual", "system"};
+        static constexpr const char* kKinds[] = {"function", "virtual"};
         char code[24] = "";
         if (row.code != 0) std::snprintf(code, sizeof(code), " %#llx", static_cast<unsigned long long>(row.code));
         host::Log("frame spine: call back: %9.2f %-8s %s%s", row.count / kFrames, kKinds[static_cast<int>(row.kind)], row.pName, code);
@@ -89,6 +89,3 @@ void CountCallsAtPresent(int64_t present) {
 }
 
 }  // namespace guest
-
-/// (games/oot/patches/hooks.c, by hrhost/hr_host.h)
-extern "C" void hr_host_spine_frame(int64_t present) { guest::CountCallsAtPresent(present); }

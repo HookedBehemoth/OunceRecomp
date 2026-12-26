@@ -1,6 +1,6 @@
 //! The typed boundary between libs and the game, from the C++ declarations themselves (docs/boundary.md).
 //!
-//! libs and hrhost declare what they call of the game as ordinary C++ functions with an annotation
+//! libs declare what they call of the game as ordinary C++ functions with an annotation
 //! (libs/include/engine/engine_Boundary.h):
 //!
 //! ```text
@@ -10,7 +10,7 @@
 //! The game's function is the one that games/<game>/labels.txt gives the declaration's name.
 //!
 //! `ounce tool boundary` reads every such declaration with clang's libraries in this process
-//! (src/boundary_shim.cpp), with the flags the build compiles hrhost with, and writes
+//! (src/boundary_shim.cpp), with the flags that the build compiles libs/boundary with, and writes
 //! - the bodies (--cpp): each sets the registers and stack words AAPCS64 gives its arguments, calls the game's function
 //!   f_<address> through ::guest::GuestCall (libs/include/guest/guest_BoundaryCode.h), and reads the result where AAPCS64 returns it;
 //! - the entries of the patches (GUEST_REPLACE, GUEST_HOOK, GUEST_WRAP, the same files): hos_replace_<address>,
@@ -26,7 +26,7 @@
 //!   PATCH_FUNC does, and the registers of each are checked against the function's summary; the census (ounce lint)
 //!   counts it.
 //!
-//! Meson runs it (hrhost/meson.build) with a depfile: the headers the parse read and the folders scanned.
+//! Meson runs it (libs/boundary/meson.build) with a depfile: the headers the parse read and the folders scanned.
 
 use std::ffi::{c_char, c_int, c_void, CStr, CString};
 use std::collections::{BTreeSet, HashSet};
@@ -1534,6 +1534,11 @@ pub fn virtual_calls(compdb: &Path, root: &Path, folders: &[&str], resource_dir:
         let args = entry_args(e, &f);
         units.push((f, args));
     }
+    // (the game's patches are the builder's to compile, host.rs: they read libs as this file does)
+    if let Some(flags) = units.iter().find(|u| u.0.ends_with("libs/src/engine/engine_System.cpp")).map(|u| u.1.clone()) {
+        let patches = dirs.iter().flat_map(|d| crate::lint::walk(d, &["cpp"])).filter(|p| !p.starts_with(root.join("libs"))).map(|p| (p, flags.clone()));
+        units.extend(patches.collect::<Vec<_>>());
+    }
     let prefix = format!("{}/", root.display());
     let next = std::sync::atomic::AtomicUsize::new(0);
     let threads = std::thread::available_parallelism().map_or(4, |n| n.get());
@@ -1942,7 +1947,7 @@ mod tests {
     fn patches_and_their_entries() {
         let root = Path::new("/r");
         // (a replacement: a member function, a reference, a bool result in w0)
-        let text = "decl\thookshot.replace:\tgsys::Layer::Draw\t/r/hrhost/p.h\t3\tplain\t0\t0\t0\nparam\tagl::DrawHolder &\tint\t8\t8\t0\t0\nparam\tfloat\tfp\t4\t4\t0\t0\nresult\tbool\tint\t1\t1\t0\t0\n";
+        let text = "decl\thookshot.replace:\tgsys::Layer::Draw\t/r/libs/p.h\t3\tplain\t0\t0\t0\nparam\tagl::DrawHolder &\tint\t8\t8\t0\t0\nparam\tfloat\tfp\t4\t4\t0\t0\nresult\tbool\tint\t1\t1\t0\t0\n";
         let at = |text: &str, line: &str| resolve(parse_scan(text, root).unwrap(), Some(&labels::parse(line).unwrap()), None).unwrap();
         let d = at(text, "80001000 gsys::Layer::Draw");
         assert_eq!((d[0].registers(), d[0].result_regs.as_str(), d[0].entry()), (vec!["x0".to_string(), "x1".into(), "s0".into()], "w0", "hos_replace_80001000".to_string()));
@@ -1950,7 +1955,7 @@ mod tests {
         assert!(e.contains("extern \"C\" void hos_replace_80001000(GuestContext* pContext) {\n    if (__builtin_expect(hos_issuer_armed != 0, 0)) return ::guest::Issued(\"gsys::Layer::Draw\", hos_body_80001000, pContext);\n    hos_body_80001000(pContext);\n}"), "{e}");
         assert!(e.contains("static inline void hos_body_80001000(GuestContext* pContext) {\n    ::guest::PatchEntry entry(pContext);"), "{e}");
         assert!(e.contains("entry.SetWhole<std::type_identity_t<bool>>(entry.Whole<gsys::Layer*>(0)->gsys::Layer::Draw(entry.Whole<std::type_identity_t<agl::DrawHolder &>>(1), entry.Fraction<std::type_identity_t<float>>(0)));"), "{e}");
-        assert!(inventory(&d).contains("replace\tgsys::Layer::Draw\t0x80001000\tw0\tx0,x1,s0\t0\tgsys::Layer::Draw\tbool(agl::DrawHolder &, float)\thrhost/p.h:3"));
+        assert!(inventory(&d).contains("replace\tgsys::Layer::Draw\t0x80001000\tw0\tx0,x1,s0\t0\tgsys::Layer::Draw\tbool(agl::DrawHolder &, float)\tlibs/p.h:3"));
         // (a twin build's (docs/twin.md): the port under another name, the entry runs it with the game's body; the
         // result's bytes: a bool's one in x0)
         let t = patch_entry(&d[0], true);
@@ -1960,11 +1965,11 @@ mod tests {
         assert!(tc.contains("#include \"ounce/ounce_Twin.h\"") && tc.contains("extern \"C\" void hos_orig_80001000(struct GuestContext *);"), "{tc}");
         assert!(!cpp(&d, false, false).contains("hos_orig_80001000") && !cpp(&d, false, false).contains("twin"));
         // (a hook: its result in an engine::HookResult<T>&, the game's body after it unless it replaced it)
-        let hook = "decl\thookshot.hook:\thrhost::View\t/r/hrhost/p.h\t4\t-\t0\t0\t0\nparam\tvoid *\tint\t8\t8\t0\t0\nhookresult\tint\tint\t4\t4\t0\t0\nresult\tengine::PatchResult\tint\t4\t4\t0\t0\n";
-        let h = at(hook, "80002000 hrhost::View");
+        let hook = "decl\thookshot.hook:\tgame::View\t/r/libs/p.h\t4\t-\t0\t0\t0\nparam\tvoid *\tint\t8\t8\t0\t0\nhookresult\tint\tint\t4\t4\t0\t0\nresult\tengine::PatchResult\tint\t4\t4\t0\t0\n";
+        let h = at(hook, "80002000 game::View");
         assert_eq!((h[0].registers(), h[0].result_regs.as_str(), h[0].signature()), (vec!["x0".to_string()], "w0", "engine::PatchResult(void *, engine::HookResult<int> &)".to_string()));
         let e = patch_entry(&h[0], false);
-        assert!(e.contains("engine::HookResult<int> result;\n    if (hrhost::View(entry.Whole<std::type_identity_t<void *>>(0), result) == engine::PatchResult::Replace) {\n        entry.SetWhole<std::type_identity_t<int>>(result.value);\n        return;\n    }\n    hos_orig_80002000(pContext);"), "{e}");
+        assert!(e.contains("engine::HookResult<int> result;\n    if (game::View(entry.Whole<std::type_identity_t<void *>>(0), result) == engine::PatchResult::Replace) {\n        entry.SetWhole<std::type_identity_t<int>>(result.value);\n        return;\n    }\n    hos_orig_80002000(pContext);"), "{e}");
         assert!(cpp(&h, false, false).contains("extern \"C\" void hos_orig_80002000(struct GuestContext *);"));
         // (a hook of a function without a result: the game's result is none, not the hook's own)
         let v = parse_scan(&hook.replace("hookresult\tint\tint\t4\t4\t0\t0\n", ""), root).unwrap();
@@ -1977,7 +1982,7 @@ mod tests {
         // (what a patch cannot be)
         assert!(err(&hook.replace("engine::PatchResult", "int")).contains("a GUEST_HOOK returns engine::PatchResult"));
         assert!(err(&hook.replace("hook:", "replace:")).contains("engine::HookResult<T>& parameter is a GUEST_HOOK's"));
-        let many = format!("decl\thookshot.replace:\tM\t/r/hrhost/p.h\t5\t-\t0\t0\t0\n{}result\tvoid\tvoid\t0\t0\t0\t0\n", "param\tunsigned long\tint\t8\t8\t0\t0\n".repeat(9));
+        let many = format!("decl\thookshot.replace:\tM\t/r/libs/p.h\t5\t-\t0\t0\t0\n{}result\tvoid\tvoid\t0\t0\t0\t0\n", "param\tunsigned long\tint\t8\t8\t0\t0\n".repeat(9));
         // (arguments past the registers: read at the call's SP, a whole number as its register would hold it, a float,
         // a composite its bytes, a large composite's copy by its address there; the twin's body gets the bytes)
         let m = parse_scan(&format!("{}param\tfloat\tfp\t4\t4\t0\t0\n{}param\tgsys::P\tcomposite\t12\t4\t0\t0\nparam\tgsys::B\tcomposite\t24\t8\t0\t0\nresult\tvoid\tvoid\t0\t0\t0\t0\n", many.trim_end_matches("result\tvoid\tvoid\t0\t0\t0\t0\n"), "param\tfloat\tfp\t4\t4\t0\t0\n".repeat(8)), root).unwrap();
@@ -2074,14 +2079,14 @@ mod tests {
         let err = |t: &str| parse_scan(t, root).unwrap_err();
         // (a wrap: a member function, its original last; the entry passes hos_original_<address>, which runs the game's
         // body as a call, the object first)
-        let wrap = "decl\thookshot.wrap:\tgsys::Movie::Play\t/r/hrhost/p.h\t5\tplain\t0\t0\t0\nparam\tconst char *\tint\t8\t8\t0\t0\nparam\tfloat\tfp\t4\t4\t0\t0\noriginal\tengine::Original<bool (gsys::Movie *, const char *, float)>\nresult\tbool\tint\t1\t1\t0\t0\n";
+        let wrap = "decl\thookshot.wrap:\tgsys::Movie::Play\t/r/libs/p.h\t5\tplain\t0\t0\t0\nparam\tconst char *\tint\t8\t8\t0\t0\nparam\tfloat\tfp\t4\t4\t0\t0\noriginal\tengine::Original<bool (gsys::Movie *, const char *, float)>\nresult\tbool\tint\t1\t1\t0\t0\n";
         let w = resolve(parse_scan(wrap, root).unwrap(), Some(&labels::parse("80003000 gsys::Movie::Play").unwrap()), None).unwrap();
         assert_eq!((w[0].registers(), w[0].result_regs.as_str(), w[0].entry()), (vec!["x0".to_string(), "x1".into(), "s0".into()], "w0", "hos_wrap_80003000".to_string()));
         let e = patch_entry(&w[0], false);
         assert!(e.contains("static auto hos_original_80003000(std::type_identity_t<gsys::Movie *> self, std::type_identity_t<const char *> a0, std::type_identity_t<float> a1) -> std::type_identity_t<bool> {\n    ::guest::GuestCall<0> call(\"gsys::Movie::Play\");\n    call.Whole(0, self);\n    call.Whole(1, a0);\n    call.Fraction(0, a1);\n    call.Run(hos_orig_80003000);\n    return call.ResultWhole<bool>();\n}"), "{e}");
         assert!(e.contains("static_assert(std::is_same_v<engine::Original<bool (gsys::Movie *, const char *, float)>, engine::Original<bool(gsys::Movie *, const char *, float)>>"), "{e}");
         assert!(e.contains("entry.SetWhole<std::type_identity_t<bool>>(entry.Whole<gsys::Movie*>(0)->gsys::Movie::Play(entry.Whole<std::type_identity_t<const char *>>(1), entry.Fraction<std::type_identity_t<float>>(0), engine::Original<bool (gsys::Movie *, const char *, float)>(&hos_original_80003000)));"), "{e}");
-        assert!(inventory(&w).contains("wrap\tgsys::Movie::Play\t0x80003000\tw0\tx0,x1,s0\t0\tgsys::Movie::Play\tbool(const char *, float, engine::Original<bool (gsys::Movie *, const char *, float)>)\thrhost/p.h:5"));
+        assert!(inventory(&w).contains("wrap\tgsys::Movie::Play\t0x80003000\tw0\tx0,x1,s0\t0\tgsys::Movie::Play\tbool(const char *, float, engine::Original<bool (gsys::Movie *, const char *, float)>)\tlibs/p.h:5"));
         assert!(cpp(&w, false, false).contains("extern \"C\" void hos_orig_80003000(struct GuestContext *);"));
         // (a wrap without its original, an original elsewhere, a parameter after it)
         assert!(err(&wrap.replace("original\tengine::Original<bool (gsys::Movie *, const char *, float)>\n", "")).contains("a GUEST_WRAP's last parameter is the game's function"));
@@ -2089,7 +2094,7 @@ mod tests {
         assert!(err(&wrap.replace("\nresult\tbool", "\nparam\tint\tint\t4\t4\t0\t0\nresult\tbool")).contains("a wrap's original comes last"));
         // (a composite of 8 bytes: one register, x0; a replacement's of 16 or fewer in two, x0 and x1; a hook's or a
         // wrap's in two is refused)
-        let small = "decl\thookshot.replace:\tgsys::Choose\t/r/hrhost/p.h\t6\t-\t0\t0\t0\nparam\tint\tint\t4\t4\t0\t0\nresult\tgsys::Choice\tcomposite\t8\t4\t0\t0\n";
+        let small = "decl\thookshot.replace:\tgsys::Choose\t/r/libs/p.h\t6\t-\t0\t0\t0\nparam\tint\tint\t4\t4\t0\t0\nresult\tgsys::Choice\tcomposite\t8\t4\t0\t0\n";
         let s = parse_scan(small, root).unwrap();
         assert_eq!(s[0].result_regs, "x0");
         assert!(patch_entry(&s[0], false).contains("entry.SetWords<std::type_identity_t<gsys::Choice>>(gsys::Choose(entry.Whole<std::type_identity_t<int>>(0)));"));

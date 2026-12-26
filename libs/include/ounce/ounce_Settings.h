@@ -68,7 +68,7 @@ extern "C" {
     S(INPUT_SCRIPT, "input.script", DEV, "", "presses timed from the first controller read: <s>:<button>[+...][/<ms>],...")   \
     S(INPUT_LIVE, "input.live", DEV, "", "a file of presses a test appends to, read every 30 ms")                              \
     S(INPUT_SCENARIO, "input.scenario", DEV, "", "a scenario file: what the player does and what must hold (libs/src/ounce/ounce_Scenario.h)") \
-    S(GAME_HOUR, "game.hour", DEV, "", "H[:MM]: the time of day set once the player is first in play (OoT: oot_scenario.c)")      \
+    S(GAME_HOUR, "game.hour", DEV, "", "H[:MM]: the time of day set once the player is first in play (OoT: scenario.cpp)")        \
     S(INPUT_RECORD, "input.record", DEV, "", "a folder: the session's input and the saves it started from")                    \
     S(INPUT_REPLAY, "input.replay", DEV, "", "an input.rec to replay")                                                        \
     I(INPUT_FIXED_STEP, "input.fixed_step", DEV, 0, 0, 240, "game time steps 1/<this> s a frame, 0 the clock's (a recording: the frame rate cap; a replay takes it from its recording)") \

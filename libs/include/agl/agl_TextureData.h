@@ -333,7 +333,7 @@ struct TextureDataMgr {
     u8 reserved30c[4] = {};
     ThreadCall replaceCall{};                   // +0x310
     sead::Thread* pReplaceThread = nullptr;             // +0x330: a sead::DelegateThread, or none: the update does the work
-    nn::os::Atomic<u32> replacePending{0};                 // +0x338: work for the Replace steps (hooks.c reads it)
+    nn::os::Atomic<u32> replacePending{0};                 // +0x338: work for the Replace steps (hooks.cpp reads it)
     s32 cacheMinimum = 0;                               // +0x33c
     u64 cacheThreshold = 0;                             // +0x340: the free bytes the cache leaves the heap
     void* pPoolMemory = nullptr;                        // +0x348

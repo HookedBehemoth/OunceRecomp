@@ -153,7 +153,7 @@ public:
     ToneMappingDraw(const ToneMapping& pass_, agl::DrawHolder& holder_, const ToneMapping::Input& input_)
         : pass(pass_), holder(holder_), input(input_),
           world(*s_pEnvPlayer), scene(*world.pScene),
-          pipeline(static_cast<PipelineList*>(hr_pPipelineList)->Get(pass_.pipeline)),
+          pipeline(static_cast<PipelineList*>(engine::pPipelineList)->Get(pass_.pipeline)),
           settings(*static_cast<const PostSettings*>(pipeline.viewHelper.pHdr)),
           bloom(*reinterpret_cast<const BloomSettings*>(pipeline.viewHelper.pBloom)) {
         hasBloom = input.pBloom != nullptr && (settings.flags & PostSettings::Flag_Bloom) != 0;

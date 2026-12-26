@@ -55,7 +55,7 @@ sizes the file's heap from that table, and a larger file overflows it.
 A scenario is a text file of what the player does and what must hold afterwards, one command a line, timed in presents:
 `--set input.scenario=<file>`, or a test's `scenario = "<file>"`. Examples are in `games/oot/scenarios/`. The commands are listed in
 `libs/src/ounce/ounce_Scenario.h` (waits, presses, sticks, asserts on the effects' counts, `anchor`) and
-`games/oot/patches/oot_scenario.c` (OoT's: `where`, `teleport`, `time`, `equip`, `warp`, `effect`, `freeze`). Traps:
+`games/oot/patches/scenario.cpp` (OoT's: `where`, `teleport`, `time`, `equip`, `warp`, `effect`, `freeze`). Traps:
 
 - `wait_until` has no time limit: a scenario that never gets there does not end.
 - `effects` logs each emitter set's name, to find what an action makes.
@@ -84,7 +84,7 @@ The tests and the meaning of their keys are in `games/oot/tests.toml`. Golden da
   (`pacing=settled`), so its frame rate and times are not comparable with a paced run's. Times are shown, never judged.
 - A load takes the same presents on a busy PC (`debug.hold_loads`, `libs/include/ounce/ounce_LoadHold.h`): loader threads take work
   only at a frame's end. `load hold: still at work after a minute` most often names a loader that works on until a later
-  frame has made something, which then needs a `WaitForRound` (`games/oot/patches/frame_sleep.c`).
+  frame has made something, which then needs a `WaitForRound` (`games/oot/patches/frame_time.cpp`).
 - A scene that moves from its load's end on takes `anchor = "in_play"`; a scenario's last stand `anchor = "scenario"`, with the
   scenario's `anchor` line after the last `wait_until in_play`.
 

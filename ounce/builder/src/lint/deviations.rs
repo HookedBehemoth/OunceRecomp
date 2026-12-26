@@ -4,7 +4,7 @@
 //! it is in the code: a comment `DEVIATION(<id>)` (C or C++), or `OUNCE_DEVIATION(<id>);` in libs code, which also logs
 //! "deviation: <id>" the first time the path runs (engine/engine_Deviation.h). Each tag names a row and each row has a tag.
 //!
-//! What needs a tag, in libs/ and hrhost/ (a tag on the line or within two lines of it):
+//! What needs a tag, in libs/ (a tag on the line or within two lines of it):
 //! - prose that admits a difference: "(ours", "not the game's", "not the engine's", "libs does not", "libs makes no",
 //!   "for now", "until ... is ported";
 //! - an engine::Fatal whose message says libs lacks something ("libs does not", "which libs", "is not built",
@@ -32,8 +32,8 @@ const STUBS: &str = "libs/tools/stub_bodies.txt";
 const STUBS_HEAD: &str = "# Functions of libs whose body is empty or returns a constant, there before the stub-body rule (ounce lint):\n\
 # path, then the function. Read each against the game; then cite it, note it or tag it, and remove its line.\n";
 const COLUMNS: [&str; 5] = ["id", "kind", "game", "what", "why"];
-const TAG_DIRS: [&str; 5] = ["libs/include", "libs/src", "hrhost", "games/oot/patches", "runtime"];
-const RULE_DIRS: [&str; 3] = ["libs/include", "libs/src", "hrhost"];
+const TAG_DIRS: [&str; 4] = ["libs/include", "libs/src", "games/oot/patches", "runtime"];
+const RULE_DIRS: [&str; 2] = ["libs/include", "libs/src"];
 const NEAR: usize = 2;
 
 /// The ids of the line's tags: (OUNCE_)DEVIATION(<id>) with no letter or digit just before it.

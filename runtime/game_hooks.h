@@ -10,19 +10,9 @@ extern "C" {
 #endif
 
 /* ---- the frame and the window ---- */
-void game_boot(void);                                         /* at boot, after the image is loaded, before any guest code */
 void game_frame(void);                                        /* each present (ounce_Presents.cpp) */
-/* each present (ounce_Presents.cpp), now the present's time in ns: the patches' frame timing (time step, limiter) */
-void game_frame_timing(int64_t now);
-/* the game's clock in 1/60 s of game time (a benchmark's game step, a speed check); 0 when not known */
-double game_clock(void);
-void game_frame_size(uint32_t width, uint32_t height, int start);   /* the window's size: at boot (start 1) and after a resize */
 int game_textures_settled(void);                              /* 1: the game streams no textures now (a benchmark's ready test) */
 void game_streams_from_here(void);                            /* in the game's update that reaches the anchor of a run's shots: its random streams count from it */
-int game_frozen_frames(void);                                 /* the frames the world has stood still (a scenario's freeze), -1 while it moves */
-
-/* the bytes of memory the game gets beyond the console's, at boot (the render targets' pool its patches grew) */
-uint64_t game_memory_extra(void);
 
 /* ---- input ---- */
 /* the mouse turning the game's camera itself: 1 captured, 0 not; -1: no such camera now (the mouse is the right stick) */

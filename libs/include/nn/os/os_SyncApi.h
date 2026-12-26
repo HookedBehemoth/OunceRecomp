@@ -7,7 +7,7 @@
 extern "C" {
 #endif
 
-/* (games/oot/patches/oot_scenario.c) */
+/* (games/oot/patches/scenario.cpp) */
 void nn_os_mutex_lock(uint64_t mutex);
 void nn_os_mutex_unlock(uint64_t mutex);
 

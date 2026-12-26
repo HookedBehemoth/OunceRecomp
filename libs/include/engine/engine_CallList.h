@@ -1,15 +1,5 @@
 #pragma once
 
-#include <stdint.h>
-
-// What the translated code asks of the C side and reads from the game's image, one line each. The game's functions that it
-// still calls are GUEST_CALL declarations (docs/boundary.md). Read as C and C++
-
-// The operating system's calls, and what the renderer wants to be told
-#define ENGINE_SYSTEM_LIST(ENGINE_CALL) \
-    ENGINE_CALL(uint32_t, worker_index, (void), ) \
-    ENGINE_CALL(void, fatal, (const char* pMessage), pMessage)
-
 // The places where the game's code and the translated code allocate the same dynamic textures
 #define ENGINE_TEXTURE_PLACE_LIST(ENGINE_PLACE) \
     ENGINE_PLACE(RawDepthFull) \
@@ -202,57 +192,3 @@
     ENGINE_PLACE(VolumeMaskTempDepth) \
     ENGINE_PLACE(VolumeMaskBlurTemp) \
     ENGINE_PLACE(VolumeMaskTempShadow)
-
-// The code addresses of the game's that libs compares with or calls (engine::Addresses), one a line. The C side
-// (games/oot/patches/frame_spine.c) declares its struct from the same list and fills each field by name, so the two
-// cannot drift apart: a row without its fill is a fatal at start, a fill without its row a compile error
-#define ENGINE_ADDRESS_LIST(ENGINE_ADDRESS) \
-    ENGINE_ADDRESS(pImageBegin) /* the game's image */ \
-    ENGINE_ADDRESS(pImageEnd) \
-    ENGINE_ADDRESS(pShadowBias) /* the same (LocalShadowManager::DrawBiasPerShape) */ \
-    ENGINE_ADDRESS(pDebugShapeDraw) /* the same (the debug passes') */ \
-    ENGINE_ADDRESS(pVfxBindFunction) /* the code that binds the engine's resources for an effect draw (gsys::BindVfxSystem) */ \
-    ENGINE_ADDRESS(pScenePrepare) /* the code of members of the scene that the pipeline's lists call, translated here */ \
-    ENGINE_ADDRESS(pSceneBeforeWater) \
-    ENGINE_ADDRESS(pScenePhase) \
-    ENGINE_ADDRESS(pSceneEnd) \
-    ENGINE_ADDRESS(pSceneColorCopy) \
-    ENGINE_ADDRESS(pStaticShadowBias) /* the code of a pass key's delegate (LocalShadowManager::DrawStaticBiasPerShape) */ \
-    /* Code of the game, to compare with */ \
-    ENGINE_ADDRESS(pCascadeJobCall) /* the sun shadow's: a cascade's jobs called */ \
-    ENGINE_ADDRESS(pObserverNothing) /* function objects' functions that do nothing */ \
-    ENGINE_ADDRESS(pVfxNothingA) \
-    ENGINE_ADDRESS(pVfxNothingB) \
-    ENGINE_ADDRESS(pPlayPolicyOnetime) /* g3d's play policies, an animation frame's function (AnimFrameCtrl) */ \
-    ENGINE_ADDRESS(pPlayPolicyLoop) \
-    ENGINE_ADDRESS(pShaderCompileMutexFinalize) /* the shader compile lock's destructor (the exit's) */ \
-    ENGINE_ADDRESS(pGpuTimesItemDraw) /* gsys::DrawGpuTimesItem: the "Perf" layer item's method */ \
-    ENGINE_ADDRESS(pEmptyItemMethod) /* a layer item's method that does nothing */ \
-    ENGINE_ADDRESS(pLayer3dDrawMethod) /* gsys::DrawLayer3D: the 3D layer's item method, translated here */ \
-    ENGINE_ADDRESS(pVfxNoCallback) /* the effects' callback before kind 4 that does nothing */ \
-    ENGINE_ADDRESS(pWaterEffectsWait) /* gsys::WaitForEffectLists: the effects' callback before the water */ \
-    ENGINE_ADDRESS(pFoliageShapeDraw) /* draw_delegate_gate_slot58: the foliage drawer's shape draw (FoliageDrawer::DrawShape) */ \
-    /* Code of the game that libs stores where the game's code calls it */ \
-    ENGINE_ADDRESS(pGraphicsAllocate) /* the graphics library's allocator functions (nv::SetGraphicsAllocator's) */ \
-    ENGINE_ADDRESS(pGraphicsFree) \
-    ENGINE_ADDRESS(pGraphicsReallocate) \
-    ENGINE_ADDRESS(pDevtoolsAllocate) /* the developer tools' over the SDK allocator */ \
-    ENGINE_ADDRESS(pDevtoolsFree) \
-    ENGINE_ADDRESS(pDevtoolsReallocate) \
-    ENGINE_ADDRESS(pPresentThreadMethod) /* the Presentation Thread's member function (its delegate's) */ \
-    ENGINE_ADDRESS(pModelTextureChanged) /* gsys::OnModelTextureChanged: translated here */ \
-    ENGINE_ADDRESS(pGraphicsDeviceNoOp) /* the graphics device's delegate's method, which does nothing */ \
-
-// Addresses in the game's image that its global offset table holds, one a line
-#define ENGINE_SLOT_LIST(ENGINE_SLOT) \
-    ENGINE_SLOT(pDrawShapeItem) \
-    ENGINE_SLOT(pDrawInstancedItem) \
-    ENGINE_SLOT(pDrawDelegateItem) \
-    ENGINE_SLOT(pDrawOwnerItem) \
-    ENGINE_SLOT(pDrawEffectItem) \
-    ENGINE_SLOT(pDrawPipelineItem) \
-    ENGINE_SLOT(pUnitShapeCount) \
-    ENGINE_SLOT(pFoliageObjectDispatch) \
-    ENGINE_SLOT(pPipelineManager) \
-    ENGINE_SLOT(pPipelineList) \
-    ENGINE_SLOT(pArenaSlots)

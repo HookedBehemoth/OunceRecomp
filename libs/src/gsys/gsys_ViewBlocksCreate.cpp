@@ -12,6 +12,8 @@
 
 namespace gsys {
 
+const agl::UniformBlock* GetDefaultBlock() { return agl::s_pRenderManager->pDefaultBlock; }
+
 namespace {
 
 constexpr s32 kAlignment = 8;

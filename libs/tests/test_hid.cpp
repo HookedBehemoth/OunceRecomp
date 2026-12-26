@@ -16,6 +16,7 @@
 #include "nn/hid/hid_Npad.h"
 #include "nn/hid/hid_SixAxisSensor.h"
 #include "nn/hid/hid_Vibration.h"
+#include "ounce/ounce_FrameTime.h"
 #include "settings_table.h"
 #include "src/hid/hid_VibrationMotors.h"
 #include "src/ounce/ounce_Version.h"
@@ -77,13 +78,11 @@ int hos_mouse_take(int32_t* pX, int32_t* pY) {
 volatile int64_t hos_present_count = 0;
 int hos_fps_max(void) { return 60; }
 int hos_display_refresh_mhz(void) { return 60000; }
-double game_clock(void) { return g_Clock; }
 int game_loading(void) { return g_IsLoading; }
 int game_mouse_camera(void) { return -1; }
 int game_state_text(char*, size_t) { return 0; }
 void gpu_shots_anchor(void) {}
 int game_textures_settled(void) { return 1; }
-void game_frame_size(uint32_t, uint32_t, int) {}
 int hos_input_mouse_camera(int32_t* pX, int32_t* pY);
 extern double hos_mouse_sens;
 }
@@ -424,6 +423,7 @@ void TestNpad() {
 
 int main() {
     ounce_test::RegisterSettings();
+    SetGameClock(&g_Clock);
     char folder[] = "/tmp/test_hid.XXXXXX";
     if (!mkdtemp(folder) || chdir(folder) != 0) return 1;   // (the options file is written there)
     TestControls();

@@ -126,5 +126,3 @@ void detail::InvokeTlsDestructors(void (*call)(void (*pDestructor)(u64), u64 val
 
 }  // namespace nn::os
 
-/// (games/oot/patches/frame_spine.c: the engine's worker index)
-extern "C" uint64_t hos_tls_value(uint32_t slot) { return nn::os::GetTlsValue({slot}); }

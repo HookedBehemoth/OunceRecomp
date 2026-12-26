@@ -16,7 +16,7 @@ Link is updated by different workers on successive frames: state of a patch at h
 
 The pouch: `f_828d4a70` (`ui_pouch_add_remove`) adds or removes a content by name, `f_805b63e0` (`ui_pouch_count`) counts one. The age is
 GameData's bool `Sequence_IsChildhood` (`0xcea220d3`), then a map change. Teleport, map changes and the time of day are scenario commands
-now (`games/oot/patches/oot_scenario.c`).
+now (`games/oot/patches/scenario.cpp`).
 
 ## Temporal upscalers' camera jitter
 

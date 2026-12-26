@@ -16,10 +16,6 @@
 #include "test_clock.h"
 #include "test_harness.h"
 
-extern "C" {
-uint32_t hos_output_size(int height);
-}
-
 namespace {
 
 void TestUser() {
@@ -82,7 +78,7 @@ void TestApplet() {
                             Case{4, 0, 5120, 1440, GraphicsScale::Full, OperationMode::Console}, Case{2, 1, 2560, 1440, GraphicsScale::FourFifths, OperationMode::Handheld}}) {
         NN_TEST_CHECK(RunInChild([&] {
             ounce_test::g_Values[SET_OUTPUT_RES].number = one.output, ounce_test::g_Values[SET_HANDHELD].number = one.isHandheld;
-            _exit(hos_output_size(0) == one.width && hos_output_size(1) == one.height && GetCurrentGraphicsScale() == one.scale && GetOperationMode() == one.mode &&
+            _exit(ounce::GetOutputSize() == ounce::PixelSize(one.width, one.height) && GetCurrentGraphicsScale() == one.scale && GetOperationMode() == one.mode &&
                           (GetPerformanceMode() == PerformanceMode::Boost) == (one.isHandheld == 0) ? 0 : 1);
         }).HasExited(0));
     }
@@ -101,14 +97,13 @@ void TestApplet() {
 
 void TestPool() {
     constexpr u64 kMb = 1 << 20;
-    constexpr auto wide = [](u64 width, u64 height) { return height << 32 | width; };
-    constexpr ounce::PixelSize kUsual{2560, 1440}, k4K{3840, 2160};
+    constexpr ounce::PixelSize kNone{}, kUsual{2560, 1440}, k4K{3840, 2160};
     const struct {
-        ounce::PixelSize output;
-        u64 widePicture, shippedMb, expectedMb;
-    } cases[] = {{kUsual, 0, 305, 512},   {k4K, 0, 305, 687},   {kUsual, wide(3440, 1440), 305, 512}, {kUsual, wide(5120, 1440), 305, 610},
-                 {k4K, wide(7680, 2160), 305, 687}, {kUsual, wide(1920, 1080), 305, 512},
-                 {kUsual, 0, 768, 768},   {k4K, 0, 768, 1728}};
+        ounce::PixelSize output, widePicture;
+        u64 shippedMb, expectedMb;
+    } cases[] = {{kUsual, kNone, 305, 512},   {k4K, kNone, 305, 687},   {kUsual, {3440, 1440}, 305, 512}, {kUsual, {5120, 1440}, 305, 610},
+                 {k4K, {7680, 2160}, 305, 687}, {kUsual, {1920, 1080}, 305, 512},
+                 {kUsual, kNone, 768, 768},   {k4K, kNone, 768, 1728}};
     for (const auto& one : cases) NN_TEST_CHECK(ounce::GetRenderTargetPoolSize(one.shippedMb * kMb, one.output, one.widePicture) == one.expectedMb * kMb);
 }
 

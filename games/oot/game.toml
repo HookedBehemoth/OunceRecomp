@@ -14,22 +14,20 @@ exe = "Ocarina of Time"
 title = "The Legend of Zelda: Ocarina of Time"
 icon = "icon.bmp"
 
-# the game runs with the translated frame: hrhost/ is built and linked into the executable
+# the game runs with the translated frame: libs/boundary is built and linked into the executable
 spine = true
 
-# the game's patch files (C, beside this file): built with the runtime's (runtime/sources.txt) and read by the patch scan.
+# the game's patch files (C and C++, beside this file): built with the runtime's (runtime/sources.txt) and read by the patch scan.
 # Rows at one instruction run in this order
 patches = [
-    "patches/frame_spine.c", "patches/cull_lists.c", "patches/ndsr.c",
-    "patches/mouse_native.c", "patches/oot_probes.c",
-    "patches/hooks.c",
-    "patches/frame_sleep.c", "patches/frame_counters.c", "patches/frame_rate.c", "patches/graphics.c",
-    "patches/rand_streams.c", "patches/oot_scenario.c",
+    "patches/scene_jobs.cpp", "patches/cull_lists.c", "patches/ndsr.c",
+    "patches/mouse_native.c", "patches/world_freeze.cpp", "patches/picture.cpp", "patches/frame_time.cpp",
+    "patches/hooks.cpp", "patches/rand_streams.c", "patches/player.cpp", "patches/scenario.cpp",
 ]
 # the header of the image's names (IMAGE_DATA, IMAGE_FN: runtime/patch.h), beside this file: the lift
 # defines each at its address
 image_symbols = "patches/image_symbols.h"
-# the boundary's inventory: the GUEST_CALL declarations of libs and hrhost (docs/boundary.md), which the build writes
+# the boundary's inventory: the GUEST_CALL declarations of libs (docs/boundary.md), which the build writes
 # (ounce tool boundary) into the game's work folder, work/oot/ (never committed); the lift names each function
 # f_<label> and checks its registers against the function
 boundary = "boundary.tsv"
@@ -45,7 +43,7 @@ main_sha256 = "2591fb99008d0814f8056c3f36b36790048ed857ff0ae2bb3a4c1e37b960a4de"
 zstd_dictionaries = "Pack/ZsDic.pack.zs"
 texture_skip_dirs = ["Sound", "Voice", "TerrainArc"]
 # the kinds of shader archive and the files the patches make unreachable, left out of the shader pack: NDVE, the movies'
-# enhancement network (hrhost/game_movie.h plays every movie without it; its 22 compute programs took RADV minutes in the
+# enhancement network (game::PlayMovie plays every movie without it; its 22 compute programs took RADV minutes in the
 # precompile), and agl's NDSR networks but vr_light (patches/ndsr.c builds only the one the game's stage runs; agl_ndsr_vr's
 # four slowest codes took 150-210 s each)
 shaders_left_out = [

@@ -1,6 +1,6 @@
 # The engine libraries (libs/): the game's renderer code as typed C++ shaped like the engine's own libraries (nn::util,
 # nn::gfx, nn::g3d, nn::vfx, sead, agl, gsys, tera). Headers as "nn/...", "sead/...", "agl/..." from libs/include.
-# Linked into the game's executable with hrhost/; its tests run under `meson test --suite libs` (its lint: ounce lint).
+# Linked into the game's executable with boundary/; its tests run under `meson test --suite libs` (its lint: ounce lint).
 nn_cpp_args = cxx_include_args + target_args + ['-std=c++20', '-O2', '-g', '-DNDEBUG', '-ffunction-sections', '-fdata-sections', '-fno-exceptions', '-fno-rtti',
                              '-Wall', '-Wextra', '-Wpedantic', '-Werror',
                              # (offsetof on the engine's non-standard-layout classes: fixed by the ABI; as Atmosphère)
@@ -291,6 +291,7 @@ nn_sources = files(
     'src/gsys/gsys_VfxDraw.cpp',
     'src/gsys/gsys_VfxSystemBind.cpp',
     'src/gsys/gsys_VfxManager.cpp',
+    'src/gsys/gsys_VfxRuntime.cpp',
     'src/gsys/gsys_VfxWaterPass.cpp',
     'src/gsys/gsys_PassJobs.cpp',
     'src/gsys/gsys_PassKeyDraw.cpp',
@@ -402,8 +403,11 @@ nn_sources = files(
     'src/game/game_ActorModelUnits.cpp',
     'src/game/game_ActorModelGroup.cpp',
     'src/game/game_ActorTransformBlock.cpp',
+    'src/game/game_Movie.cpp',
+    'src/game/game_PlayState.cpp',
     'src/game/game_ProcLink.cpp',
     'src/game/game_ActorParts.cpp',
+    'src/game/game_SettingsRows.cpp',
     'src/game/game_ActorRequests.cpp',
     'src/game/game_WaterRipple.cpp',
     'src/game/game_ActorState.cpp',
@@ -592,11 +596,13 @@ ounce_lib = static_library('ounce', files(
     'src/ounce/ounce_LoadHold.cpp',
     'src/ounce/ounce_FramePacer.cpp',
     'src/ounce/ounce_FrameReport.cpp',
+    'src/ounce/ounce_FrameTime.cpp',
     'src/ounce/ounce_FrameWhole.cpp',
     'src/ounce/ounce_GameFolder.cpp',
     'src/ounce/ounce_GuestExpression.cpp',
     'src/ounce/ounce_HeapCopy.cpp',
     'src/ounce/ounce_HostStart.cpp',
+    'src/ounce/ounce_Hud.cpp',
     'src/ounce/ounce_InputRecording.cpp',
     'src/ounce/ounce_InputScript.cpp',
     'src/ounce/ounce_Log.cpp',
@@ -612,11 +618,14 @@ ounce_lib = static_library('ounce', files(
     'src/ounce/ounce_PlayerInput.cpp',
     'src/ounce/ounce_PresentNumber.cpp',
     'src/ounce/ounce_Presents.cpp',
+    'src/ounce/ounce_RenderScale.cpp',
+    'src/ounce/ounce_RenderTargetPool.cpp',
     'src/ounce/ounce_RxBackend.cpp',
     'src/ounce/ounce_Scenario.cpp',
     'src/ounce/ounce_ScenarioScript.cpp',
     'src/ounce/ounce_Scene.cpp',
     'src/ounce/ounce_Settings.cpp',
+    'src/ounce/ounce_ShadowResolution.cpp',
     'src/ounce/ounce_StateCompare.cpp',
     'src/ounce/ounce_StatsAfter.cpp',
     'src/ounce/ounce_TextureEvents.cpp',
@@ -625,6 +634,7 @@ ounce_lib = static_library('ounce', files(
     'src/ounce/ounce_TransientPool.cpp',
     'src/ounce/ounce_Upscale.cpp',
     'src/ounce/ounce_Window.cpp',
+    'src/ounce/ounce_WorldFreeze.cpp',
     'src/ounce/ounce_WriteWatch.cpp',
   ),
   cpp_args: ounce_cpp_args,
@@ -656,7 +666,7 @@ if is_variable('ounce_prog')
               '--root', meson.current_source_dir() / '..'])
 endif
 
-foreach t : ['util', 'gfx', 'g3d', 'vfx', 'sead', 'agl', 'gsys', 'tera', 'water', 'cull', 'foliage', 'foundation', 'texres', 'resource', 'job', 'decomp', 'zstd', 'os', 'fs', 'save', 'hid', 'audio', 'effects', 'system', 'run', 'frames']
+foreach t : ['util', 'gfx', 'g3d', 'vfx', 'sead', 'agl', 'gsys', 'tera', 'water', 'cull', 'foliage', 'foundation', 'texres', 'resource', 'job', 'decomp', 'zstd', 'os', 'fs', 'save', 'hid', 'audio', 'effects', 'system', 'run', 'frames', 'frame_time']
   test('test_' + t,
     executable('libs_test_' + t, ['tests/test_' + t + '.cpp', 'tests/engine_stubs.cpp', 'tests/gpu_recorder.cpp', 'src/vk/vk_Buffer.cpp', 'src/vk/vk_Device.cpp', 'src/vk/vk_Texture.cpp', 'src/vk/vk_TextureView.cpp',
        'src/vk/vk_TextureLayout.cpp', libs_boundary_stubs],
@@ -777,7 +787,7 @@ foreach name, opt : {'guest': '-O2', 'guest_o0': '-O0'}
 endforeach
 
 # (the boundary's generator against AAPCS64: the bodies of tests/boundary_fixture.h's GUEST_CALL declarations, written
-# by ounce tool boundary as hrhost's are, each call's registers and stack checked; docs/boundary.md)
+# by ounce tool boundary as boundary/'s are, each call's registers and stack checked; docs/boundary.md)
 if is_variable('ounce_prog')
   boundary_fixture = custom_target('boundary_fixture',
     output: 'guest_calls_tests.cpp',
@@ -789,11 +799,11 @@ if is_variable('ounce_prog')
     executable('libs_test_boundary', ['tests/test_boundary.cpp', boundary_fixture],
       cpp_args: nn_cpp_args,
       link_args: cxx_link_args,
-      include_directories: [nn_inc, include_directories('tests', '../hrhost', '../runtime')],
+      include_directories: [nn_inc, include_directories('tests', '../runtime')],
       implicit_include_directories: false,
       build_by_default: false),
     suite: 'libs')
 endif
 
-# (the lint of libs' and hrhost's sources, the deviations, the boundary's counts, the ports map and the vtables is
+# (the lint of libs' sources, the deviations, the boundary's counts, the ports map and the vtables is
 # ounce lint: ounce verify runs it after these tests)

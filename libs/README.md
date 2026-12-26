@@ -2,7 +2,7 @@
 
 `libs/` is the game's engine code as typed C++, shaped like the engine's own libraries: each function that libs has
 replaces the game's function whole, and does what the game's does. It is linked into the game's executable with the
-translated game (`hrhost/`). This page is the map and the style. What the code cannot show is in [libs/docs](docs/README.md).
+translated game (`libs/boundary`). This page is the map and the style. What the code cannot show is in [libs/docs](docs/README.md).
 
 ## The map
 

@@ -9,7 +9,6 @@
 #include <string>
 #include <vector>
 
-#include "game_hooks.h"
 #include "guest/guest_CodePointers.h"
 #include "guest/guest_Memory.h"
 #include "guest/guest_Thread.h"
@@ -24,6 +23,7 @@
 #include "host/media/host_Window.h"
 #include "nn/fs/fs_HostFiles.h"
 #include "ounce/ounce_Picture.h"
+#include "ounce/ounce_RenderTargetPool.h"
 #include "ounce/ounce_SettingKeys.h"
 #include "ounce_StatsAfter.h"
 #include "ounce_GameFolder.h"
@@ -100,7 +100,6 @@ void SetUpFiles(const GameFiles& files) {
 void RunGame() {
     MainThread thread;
     host::media::GetWindow().Start();   // (the renderer, before any code of the game's)
-    game_boot();
     thread.Call(hos_entry_init_libc0, "_init_libc0");
     thread.Call(hos_entry_nnosInitialize, "nnosInitialize", static_cast<uint64_t>(thread.Get().GetHandle()));   // (and no program arguments)
     thread.Get().AdoptType();
@@ -138,7 +137,7 @@ int RunGameThread() {
     memory.Initialize(hos_image_end);
     guest::RelocateImage();
     ChoosePicture();
-    memory.AddTotalSize(game_memory_extra());
+    memory.AddTotalSize(GetRenderTargetPoolGrowth());
     host::Log("boot: image %llu MB at %p (orig %#llx), %llu MB of memory for the game", static_cast<unsigned long long>((hos_image_end - hos_image_base) >> 20),
               static_cast<void*>(hos_image_mem), static_cast<unsigned long long>(hos_image_base), static_cast<unsigned long long>(memory.GetTotalSize() >> 20));
     if (GetSettings().Get(setting::FIXED_ADDRESSES)) {

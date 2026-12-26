@@ -15,6 +15,7 @@
 #include "gsys/gsys_ModelUnit.h"
 #include "gsys/gsys_RenderPipeline.h"
 #include "gsys/gsys_ViewCreate.h"
+#include "ounce/ounce_RenderTargetPool.h"
 #include "sead/sead_Framework.h"
 #include "sead/sead_Heap.h"
 
@@ -54,9 +55,7 @@ void SystemTask::Prepare() {
         std::memcpy(arg.drawFilter.pTop, kDrawFilter, length);
         arg.drawFilter.pTop[length] = '\0';
     }
-    // (the render targets' pool, textureMemorySizes[0], sized for the output first: the host's patch at this place in the
-    // game's code)
-    engine::ScaleRenderTargetPool(this);
+    ounce::GrowRenderTargetPool(&textureMemorySizes[0]);
     arg.pHeap = pSetupHeap;
     arg.workHeapSize = workHeapSize;
     arg.frameHeapSize = frameHeapSize;

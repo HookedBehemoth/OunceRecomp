@@ -40,7 +40,7 @@ agl::OcclusionQueryContext& GetOcclusionQueries() {
         const Objects* pObjects = nullptr;   // +0x58
     };
     static_assert(NN_OFFSETOF(PipelineList, pObjects) == 0x58);
-    return *static_cast<PipelineList*>(hr_pPipelineList)->pObjects->pOcclusionQueries;
+    return *static_cast<PipelineList*>(engine::pPipelineList)->pObjects->pOcclusionQueries;
 }
 
 void ColorCopyPass::EndObject::DrawPoints(agl::DrawHolder& holder, u32 viewSlot, const EndTexture& texture) {

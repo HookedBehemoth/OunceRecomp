@@ -4,15 +4,17 @@
 
 namespace ounce {
 
-/// The picture's size as the boot chose it, the width and the height above it: the largest frame when the frame follows
-/// the window, the screen's shape at the output's height with Ultrawide, else the Output resolution
-u64 BootPictureSize();
-
 struct PixelSize {
     u32 width, height;
 
+    /// The width, and the height above it, as the game keeps a size
+    u64 GetWord() const { return u64{height} << 32 | width; }
     bool operator==(const PixelSize&) const = default;
 };
+
+/// The picture's size as the boot chose it: the largest frame when the frame follows the window, the screen's shape at the
+/// output's height with Ultrawide, else the Output resolution
+PixelSize GetBootPictureSize();
 
 /// What the boot chooses. Wider than 16:9 the HUD, the menus and the movies keep the middle 16:9; narrower they fill the width
 struct PictureShape {
@@ -33,6 +35,31 @@ void ChoosePicture();
 float GetPictureAspect();
 /// The window's size that it was chosen for
 PixelSize GetBootWindowSize();
+/// What takes the place of the game's own picture and of its scene, and 0 x 0 where they stay
+PixelSize GetWidePicture();
+PixelSize GetWideScene();
+
+/// The game's frame now: the camera's ratio, the HUD's share of the width and what is left on each side of it, all 0 for the game's
+/// own 16:9
+struct FrameShape {
+    float ratio, squeeze, margin;
+
+    /// For a frame of that ratio; 0: the game's own
+    static FrameShape For(float ratio);
+};
+FrameShape GetFrameShape();
+/// The frame's size: the window's when it follows the window, else the picture's
+PixelSize GetFrameSize();
+/// The size of a frame that follows the window; 0 x 0: it does not
+PixelSize GetWindowFrameSize();
+/// The window has another size, and a frame that follows it takes that: at most the picture, and in eights
+void ResizeFrame(PixelSize window);
+/// Whether it did since the last call: the game makes its targets again
+bool TakeFrameResize();
+
+/// The pause menu draws the whole picture into a save's 543 x 306 texture. A picture of another shape was squeezed into it: that one
+/// viewport grows over the texture's edges, so that the middle fills the texture at its own shape
+void FitSavePicture(float ratio, s32* pX, s32* pY, u32* pWidth, u32* pHeight);
 
 /// The Output resolution (output_res): what the game takes for the display's size. Its frame is that times its graphics scale
 /// (nn::oe::GetCurrentGraphicsScale)
@@ -41,9 +68,8 @@ PixelSize GetOutputSize();
 bool HasOwnOutputSize();
 
 /// The memory of the game's pool of render targets, for one that has `shipped` bytes for 2560 x 1440.
-/// It grows with the pixels of the output, or of the wide picture (its width and the height above it; 0: none), up to those of 3840 x
-/// 2160: a larger picture is only the room that the frame is drawn in. And it has 512 MB at least: the shipped 305 MB ran out in Castle
+/// It grows with the pixels of the output, or of the wide picture (0 x 0: none), up to those of 3840 x 2160: a larger picture is only the room that the frame is drawn in. And it has 512 MB at least: the shipped 305 MB ran out in Castle
 /// Town's guard house
-u64 GetRenderTargetPoolSize(u64 shipped, PixelSize output, u64 widePicture);
+u64 GetRenderTargetPoolSize(u64 shipped, PixelSize output, PixelSize widePicture);
 
 }  // namespace ounce

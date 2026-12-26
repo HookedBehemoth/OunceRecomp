@@ -5,20 +5,17 @@
 #include <cstdio>
 #include <cstring>
 
-#include "game_hooks.h"
 #include "host/host_File.h"
 #include "host/host_Log.h"
 #include "host/host_Settings.h"
 #include "ounce/ounce_SettingKeys.h"
+#include "ounce/ounce_WorldFreeze.h"
 #include "ounce_Player.h"
 #include "ounce_PresentNumber.h"
 #include "ounce_Scene.h"
 
 extern "C" {
-// code game|ports: whether the frames from the next one on run the game's bodies (ounce_Twin.cpp). The game's patches take what is
-// asked for at a frame's start (games/oot/patches/oot_probes.c), so a frame never runs both
-volatile int hos_code_game_asked;
-volatile int hos_code_game;
+volatile int hos_code_game;   // (ounce_Twin.cpp: this frame runs the game's bodies)
 }
 
 namespace ounce {
@@ -242,10 +239,18 @@ Scenario::Progress Scenario::Run(const Step& step, const World& world) {
         case Command::Anchor:
             if (GetShotsFrom() == ShotsFrom::Scenario) SetShotsAnchor(world.present);
             break;
-        case Command::Code: hos_code_game_asked = step.isGame; break;
+        case Command::Code: m_IsGameCodeAsked.store(step.isGame, std::memory_order_relaxed); break;
         case Command::Game: return RunGame(step, world);
     }
     return Progress::Ends;
+}
+
+void Scenario::StartFrame() {
+    const bool isAsked = m_IsGameCodeAsked.load(std::memory_order_relaxed);
+    if (isAsked != (hos_code_game != 0)) {
+        host::Log("code: %s from the frame of present %lld", isAsked ? "the game's bodies" : "libs' ports", static_cast<long long>(GetPresentNumber() + 1));
+    }
+    hos_code_game = isAsked;
 }
 
 void Scenario::Advance(const World& world) {
@@ -277,16 +282,15 @@ bool Scenario::Read(PadState* pState) {
     Load();
     if (m_State.load(std::memory_order_relaxed) == State::None) return false;
     const int64_t present = GetPresentNumber();
-    Advance({.present = present, .isInPlay = GetPlayer().IsInPlay(present), .isSettled = GetScene().IsSettled(), .frozenFrames = game_frozen_frames()});
+    Advance({.present = present, .isInPlay = GetPlayer().IsInPlay(present), .isSettled = GetScene().IsSettled(), .frozenFrames = GetWorldFreeze().GetFrames()});
     Apply(pState);
     return true;
 }
 
 }  // namespace ounce
 
-// (games/oot/patches/oot_scenario.c)
+// (games/oot/patches/scenario.cpp)
 extern "C" {
-int hos_scenario_has(const char* pText) { return ounce::GetScenario().HasGameCommand(pText); }
 int hos_scenario_take(char* pOut, size_t capacity) { return ounce::GetScenario().TakeGameCommand(pOut, capacity); }
 void hos_scenario_answer(int ok, const char* pFormat, ...) {
     char answer[512];

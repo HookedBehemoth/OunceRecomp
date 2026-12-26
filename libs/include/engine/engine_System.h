@@ -11,7 +11,6 @@ class Texture;
 
 namespace gsys {
 struct RenderPassKey;
-struct SystemTask;
 }
 
 // What the operating system, the player's settings and the renderer give: the program that runs the translated code
@@ -22,13 +21,11 @@ namespace engine {
 f32 FixedRenderScale();   // the player's setting, 0: the game still chooses
 void DynamicResolutionRan();
 u64 PictureSize();   // the settings' picture: the width, and the height above it
-u64 BootPictureSize();   // the same as the boot chose it, whatever the window did since (ounce::BootPictureSize)
-u32 DisplayRefreshWanted(void* pSettings);   // the mode counts as changed (and what the HUD needs is done)
+u64 BootPictureSize();   // the same as the boot chose it, whatever the window did since
+bool TakeDisplayRefresh();   // each frame: the mode counts as changed (and the HUD takes the frame's shape)
 u64 WindowFrameSize();   // the same of the frame that follows the window, 0: it does not
-void ScaleRenderTargetPool(gsys::SystemTask* pTask);   // the system task's render targets' pool (+0x5b8) scaled with the output, before its prepare reads it
 f32 SunShadowScale();   // the player's setting
-f32 GlobalStep(f32 base, f32 quotient);   // the frame's global step: base / the rate (the quotient), base x the frame's seconds, or 0 frozen
-s64 FrameEndTick(void* pGraphicsModule);   // the frame body's tick before its end wait (the host's clock read)
+f32 GlobalStep(f32 base, f32 quotient);   // the frame's global step: base / the rate (the quotient), base x the frame's seconds, or 0 frozen. Once a frame: it starts there
 // (the SDK's waits for a value, which the game's threads wait with too: its functions, through the boundary)
 GUEST_CALL() u64 AtomicMonitor(const void* pValue);   // a wait's state, read before the value
 GUEST_CALL() void AtomicWait(const void* pValue, u64 monitor);

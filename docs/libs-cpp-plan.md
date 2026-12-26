@@ -1,10 +1,10 @@
 # One C++ tree in libs: the plan
 
-`renderer/`, `runtime/`, `hrhost/` and `games/oot/patches/` move into `libs/` as typed C++. No C of our own remains
+`renderer/`, `runtime/` and `games/oot/patches/` move into `libs/` as typed C++. No C of our own remains
 (third-party code stays as it is). It runs beside [the Vulkan plan](libs-vulkan-plan.md).
 
 Why: with typed calls the renderer needs libs' types and libs calls the renderer. The C interfaces between the four
-folders (`gpu_cmd_api.h`, `hr_host.h`, `hos.h`, `rx_nvn.h`) lose the types between two pieces of our own code.
+folders (`gpu_cmd_api.h`, `hos.h`, `rx_nvn.h`) lose the types between two pieces of our own code.
 
 ## Where things go
 
@@ -16,7 +16,7 @@ From the bottom up. **A part calls only parts above it in this table**, and the 
 | `guest` | the translated program: its memory, threads and contexts, calls in and out, setjmp, supervisor calls, relocation, floating-point mode | `runtime/hos_*.c`, `code_ptrs.c`, `cxx_throw.c`, `hrhost/guest_call.h` | `nn`, `engine`, `game`, `ounce` |
 | `vk` | the renderer: the only code that calls Vulkan | `renderer/` | `nn::gfx`; `ounce` for upscaling and captures |
 | `nn::*` | the SDK: `os`, `fs`, `vi`, `hid`, `audio`, `codec`, `oe`, `account`, ... beside `gfx`, `g3d`, `vfx` | `runtime/nn_*.c` | the engine, and the game through `GUEST_REPLACE` |
-| `sead`, `agl`, `gsys`, `tera`, `ui2d`, `engine` | the engine | the engine patches of `games/oot/patches`, `hrhost/` | `game` |
+| `sead`, `agl`, `gsys`, `tera`, `ui2d`, `engine` | the engine | the engine patches of `games/oot/patches` | `game` |
 | `game` | what is Ocarina of Time's alone | the other patches | `ounce` |
 | `ounce` | what neither console nor game has: boot, scenarios, bench, mods, probes, state snapshots, the twin and the coverage writer | `hos_main.c`, `scenario.c`, `bench.c`, `mods.c`, `statecmp.c` (done), the `diag_*` patches, `hrhost/twin*`, `coverage.cpp` | |
 
@@ -105,7 +105,7 @@ Those of a frame, the most frequent first:
 - The pipeline's making: `gsys::ModelGroup::AddNode`.
 - The frame loop and the system: `agl::HandleAppMessages`, `agl::DisplayFrame::ProcCalc`, `agl::DisplayFrame::ProcReset`, `sead::TaskMgr::BeforeFrame`, `agl::DisplayFrame::RequestRefreshRate`, `engine::sead_method_tree_call`.
 - The memory: `engine::res::MakeFrameHeap`.
-- The resources: `engine::res::GetPackExtension`, `sead::GetZstdFrameHeader`, `hrhost::guest::UpdateResourceMgr`, `sead::FileDevice::TryClose`, `sead::DecompressZstdFrames`.
+- The resources: `engine::res::GetPackExtension`, `sead::GetZstdFrameHeader`, `engine::res::ResourceMgr::Update`, `sead::FileDevice::TryClose`, `sead::DecompressZstdFrames`.
 - The C++ library: `engine::AtomicNotifyAll`.
 
 The run's log counts them (`frame spine: call back`, `libs/src/guest/guest_CallCounts.cpp`).
@@ -131,10 +131,10 @@ heap classes come after the groups that load.
 | 1 | The build and the lifter's patch scan read `.cpp`; `patch.h` works in C++ (done) | |
 | 2 | `host`: `runtime/os`, settings, log, `media` (done) | 1 |
 | 3 | `vk`: `renderer/` moved as it was, to `libs/src/vk` and `libs/include/vk` (done); then its interface is typed with the stages | stage 3 landed |
-| 4 | `guest`: memory, threads, calls; `hrhost/`'s boundary (done, but `hr_host.h`, which goes with the patches of step 6) | 2 |
+| 4 | `guest`: memory, threads, calls; the boundary (done) | 2 |
 | 5 | `nn::*`: one part a commit | 4 |
 | 6 | the patches, into `agl`, `gsys`, `ui2d`, `game`, `ounce` | 1; their functions ported |
-| 7 | boot, scenarios, bench, mods, statecmp (done, before step 6: the patches reach them by the C functions of `hos.h`); `runtime/`, `renderer/`, `hrhost/` and `games/oot/patches/` are gone, `ounce lint` refuses a `.c` outside `third_party/` | all |
+| 7 | boot, scenarios, bench, mods, statecmp (done, before step 6: the patches reach them by the C functions of `hos.h`); `runtime/`, `renderer/` and `games/oot/patches/` are gone, `ounce lint` refuses a `.c` outside `third_party/` | all |
 
 `ounce/tests/fixtures/*.c` test the C files: each follows its file, as a test of libs. `ounce/dump`'s and the builder's C shims
 become C++ in step 7.

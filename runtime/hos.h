@@ -73,12 +73,9 @@ void hos_player_update(int loading, int event_playing);
 long long hos_first_in_play(void);
 long long hos_shots_anchor(void);
 /* a scenario's commands of the game's (libs/src/ounce/ounce_Scenario.h): the patches take one (1 and its text) where they can run it, and
-   answer it once, ok or not, with what happened. hos_scenario_has: one of the scenario's starts with the text */
+   answer it once, ok or not, with what happened. */
 int hos_scenario_take(char *out, size_t cap);
-int hos_scenario_has(const char *text);
 void hos_scenario_answer(int ok, const char *fmt, ...) __attribute__((format(printf, 2, 3)));
-/* a benchmark's frames to measure (libs/src/ounce/ounce_Bench.h), 0 when off */
-int hos_bench_on(void);
 #define HOS_TRACE_CALL(name) do { if (hos_trace) hos_log("%s(%#llx, %#llx, %#llx, %#llx) lr %#llx", name, \
     (unsigned long long)c->x[0], (unsigned long long)c->x[1], (unsigned long long)c->x[2], \
     (unsigned long long)c->x[3], (unsigned long long)c->x[30]); } while (0)

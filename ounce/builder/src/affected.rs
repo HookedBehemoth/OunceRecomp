@@ -1,9 +1,9 @@
 //! `ounce verify <game> --level standard --affected [<base>]`: the smoke tests that run what a change touched, beside the
 //! default ones. The change is `git diff <base>` (default HEAD~1: the last commit and what is not committed yet) and the
 //! files not tracked yet. Each changed file is read for what it can reach:
-//! - libs and hrhost sources: the functions whose lines changed (a line of comments only changes nothing), looked up in
+//! - libs sources: the functions whose lines changed (a line of comments only changes nothing), looked up in
 //!   the coverage report (`work/<game>-coverage/coverage.tsv`, its symbol's `tests` column), else in the coverage runs'
-//!   profiles (every function of libs and hrhost, not only the ports). A changed line outside any function (a type, a
+//!   profiles (every function of libs, not only the ports). A changed line outside any function (a type, a
 //!   macro, a constant, an include) can reach anything;
 //! - games/<game>/labels.txt: the functions whose lines changed, looked up by address in the coverage report (one of no
 //!   port names game code only);
@@ -176,7 +176,7 @@ impl Coverage {
         if let Some(t) = self.by_symbol.get(symbol) {
             return Some(t.clone());
         }
-        // (not a port: the runs' profiles hold every function of libs and hrhost)
+        // (not a port: the runs' profiles hold every function of libs)
         if self.profiles.is_none() {
             let mut runs = Vec::new();
             for t in &self.tests {
@@ -303,7 +303,7 @@ pub fn affected(root: &Path, game: &Game, base: &str) -> Affected {
             continue;
         }
         let code = ["c", "cpp", "h", "hpp", "inl"].iter().any(|e| p.ends_with(&format!(".{e}")));
-        if code && (p.starts_with("libs/") || p.starts_with("hrhost/")) {
+        if code && p.starts_with("libs/") {
             let new = if root.join(p).is_file() { std::fs::read_to_string(root.join(p)).unwrap_or_default() } else { String::new() };
             let old = if c.new_file { String::new() } else { c.old_path.as_deref().and_then(|o| git(root, &["show", &format!("{base}:{o}")])).unwrap_or_default() };
             let fns = match (functions_at(&old, &c.removed), functions_at(&new, &c.added)) {

@@ -4,7 +4,7 @@
 
 namespace agl {
 
-/// An agl texture format (index into `tera::kTextureFormats` / `hr_pFormatInfos`).
+/// An agl texture format.
 enum class TextureFormat : u8 {
     Invalid = 0,
     R8_Unorm = 1,

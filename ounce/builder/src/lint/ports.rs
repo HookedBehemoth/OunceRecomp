@@ -6,7 +6,7 @@
 //! - replace, hook: a GUEST_REPLACE or GUEST_HOOK declaration (the inventory's rows): every call
 //!   of the game's function runs libs' (a port by construction);
 //! - default: a GUEST_VIRTUAL_DEFAULT(slot, port) declaration: the member port is libs' port of the slot's function;
-//! - citation: a comment beside a libs or hrhost declaration or definition of a function that names the game's function
+//! - citation: a comment beside a libs declaration or definition of a function that names the game's function
 //!   as f_<address> or by its name in games/oot/labels.txt: a trailing comment that begins with it
 //!   ("void Init();   // f_8087fec0", "// agl::CompactibleHeap::SetOwner", "// agl::Layer::Draw", "// engine: empty (f_80c97390)"), or the comment block just
 //!   above that begins with it or ends its first line with it in parentheses ("/// f_81299720: the frame's vertices",
@@ -14,7 +14,7 @@
 //!
 //! The check fails when a label cited in those places is not in
 //! games/oot/labels.txt, and, when the game's image is at hand (the tools/re export, work/re/oot/export of the main
-//! checkout), when an f_<address> anywhere in libs or hrhost names no function entry of the game (data is g_<address>).
+//! checkout), when an f_<address> anywhere in libs names no function entry of the game (data is g_<address>).
 
 use super::{hex, re, read_lossy, read_utf8, rel, splitlines, walk, SUFFIXES};
 use ounce_core::labels::Label;
@@ -22,8 +22,8 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
 pub(crate) const LABELS: &str = "games/oot/labels.txt";
-pub(crate) const DIRS: [&str; 3] = ["libs/include", "libs/src", "hrhost"];
-const HEADER: &str = "# The game functions libs ports, made by ounce from libs' and hrhost's sources and the boundary's inventory (docs/ports.md): generated, never committed\n";
+pub(crate) const DIRS: [&str; 2] = ["libs/include", "libs/src"];
+const HEADER: &str = "# The game functions libs ports, made by ounce from libs' sources and the boundary's inventory (docs/ports.md): generated, never committed\n";
 const COLUMNS: [&str; 5] = ["address", "label", "how", "symbol", "file"];
 
 // (a citation: f_<address>, a label or a C++ name)
@@ -510,7 +510,7 @@ pub(crate) fn harvest(repo: &Path, inventory: &str) -> (Vec<Row>, Vec<(String, S
     (out, problems)
 }
 
-/// (file:line, address) of every f_<address> in libs' and hrhost's sources, comments and code alike
+/// (file:line, address) of every f_<address> in libs' sources, comments and code alike
 fn cited_addresses(repo: &Path) -> Vec<(String, u64)> {
     let mut out = Vec::new();
     for d in DIRS {
@@ -621,7 +621,6 @@ void JobQueue::Add(int x) {   // f_80002200
         t.put("games/oot/vtables.txt", "# vtables\n80003010 vt_a  # A\n80003030 vt_b\n");
         t.put("libs/include/engine/q.h", header);
         t.put("libs/src/engine/q.cpp", Q_CPP);
-        std::fs::create_dir_all(t.0.join("hrhost")).unwrap();
         t
     }
 

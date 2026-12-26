@@ -1,5 +1,5 @@
 // The boundary's bodies against AAPCS64: the bodies of boundary_fixture.h's GUEST_CALL declarations, written by ounce
-// tool boundary as hrhost's are (libs/meson.build), run against a stand-in for the call (hos_guest_call) that keeps
+// tool boundary as libs/boundary's are (libs/meson.build), run against a stand-in for the call (hos_guest_call) that keeps
 // the registers and the stack it is given and answers with the result a case sets
 #include <bit>
 #include <cstring>

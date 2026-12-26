@@ -15,7 +15,7 @@ lifter: AArch64 -> typed SSA IR -> LLVM IR, one module per partition            
       |  ounce build: LLVM and clang in one process, then lld
       v
 <exe>     the lifted game + its patches (games/<game>/patches)
-          + the engine's code rebuilt as typed C++ (libs/, connected by hrhost/) with the renderer (libs/src/vk/)
+          + the engine's code rebuilt as typed C++ (libs/) with the renderer (libs/src/vk/)
 ```
 
 - **The game is a parameter.** Every command takes one game description, `games/oot/game.toml`. Another dump stops the build. The

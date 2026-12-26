@@ -235,7 +235,7 @@ void DrawItem(const SetupShapeItem& item, JobContext& ctx, u32 lod, u32 drawFlag
     } else if (IsOfKind<ShapeItemOfOwner>(&item)) {
         DrawOwnerItem(item, ctx);
     } else {
-        engine::fatal("gsys: a shape item of an unknown class");   // DEVIATION(engine-classes-known-only)
+        engine::Fatal("gsys: a shape item of an unknown class");   // DEVIATION(engine-classes-known-only)
     }
 }
 
@@ -409,8 +409,8 @@ void DrawRecords(JobContext& ctx, RenderQueue& queue, agl::DrawHolder& holder, c
     inputs.job = &holder;
     inputs.pInlineArg = pInlineArg;
     inputs.pSlots = s_pArenaSlots;
-    inputs.coreIndex = engine::worker_index();
-    inputs.sizeCoreIndex = engine::worker_index();
+    inputs.coreIndex = engine::WorkerIndex();
+    inputs.sizeCoreIndex = engine::WorkerIndex();
     inputs.flag80 = flag80;
     SetupJobContext(ctx, pass, key, inputs);
     NotifyObserver(ctx, pass, ObserverEvent::Begin, nullptr);

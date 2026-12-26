@@ -49,7 +49,7 @@ A BLR calls the target as it is. The one test before it is for null, which is sk
 report is a code pointer the lift did not translate. `a64_guest_of` gives a host pointer's guest address for logs.
 
 Two places in the game look at a code pointer's value: `__nnmusl_init_dso` checks that `nnMain` lies inside its module (a row in
-`games/oot/patches/hooks.c` gives it the image's address), and a gRPC compare orders arguments by function pointer, which nothing
+`games/oot/patches/hooks.cpp` gives it the image's address), and a gRPC compare orders arguments by function pointer, which nothing
 observes.
 
 A BR through a jump table that discovery can prove is a `switch` on the index; the others switch on the target's offset.

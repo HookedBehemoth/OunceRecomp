@@ -10,32 +10,32 @@
 IMAGE_FN(0x8002a580, f_ubo_alignment_get);
 
 /* ---- data */
-IMAGE_DATA(0x84ea42a8, uint64_t, g_oot_gamedata);       /* GameData (games/oot/patches/oot_probes.c; its GOT slot 0x84c9e180) */
-IMAGE_DATA(0x84eb0cf8, uint64_t, g_oot_terrain);        /* tera::s_pSystem: +0x80 its stream manager (oot_scenario.c) */
-IMAGE_DATA(0x84e9eab0, uint64_t, g_oot_world);          /* the world manager: +0x510 its clock (oot_scenario.c; its GOT slot 0x84c9e898) */
-IMAGE_DATA(0x84e98e28, uint64_t, g_oot_player_status);  /* the pouch and PlayerStatus manager (oot_scenario.c; its GOT slot 0x84c9e0d0) */
-IMAGE_DATA(0x84c54f10, const uint64_t[], g_cct_vtbl);         /* a character controller's: +0xe8 phys_cct_change_position (oot_scenario.c) */
-IMAGE_DATA(0x84994b20, const uint64_t[], g_event_link_vtbl);  /* an event request's actor link's, as SeqOneShotRequestEvent resets it (oot_scenario.c) */
-IMAGE_DATA(0x84e9cfa8, struct GameUiSingleton *, g_ui_singleton);   /* the UI singleton (hrhost/game_options.h, +0x500 the option table; GOT slot 0x84c9e2a8) */
-IMAGE_DATA(0x84e9f7ac, uint32_t, g_worker_tls_slot);    /* the TLS slot of the engine's worker index (frame_spine.c) */
-IMAGE_DATA(0x84ea17e8, uint8_t[], g_texture_data_mgr);  /* the agl::TextureDataMgr* (hooks.c: its +0x338 its Replace thread's work pending; GOT slot 0x84ca9bf0) */
+IMAGE_DATA(0x84ea42a8, uint64_t, g_oot_gamedata);       /* GameData (player.cpp; its GOT slot 0x84c9e180) */
+IMAGE_DATA(0x84eb0cf8, uint64_t, g_oot_terrain);        /* tera::s_pSystem: +0x80 its stream manager (scenario.cpp) */
+IMAGE_DATA(0x84e9eab0, uint64_t, g_oot_world);          /* the world manager: +0x510 its clock (scenario.cpp; its GOT slot 0x84c9e898) */
+IMAGE_DATA(0x84e98e28, uint64_t, g_oot_player_status);  /* the pouch and PlayerStatus manager (scenario.cpp; its GOT slot 0x84c9e0d0) */
+IMAGE_DATA(0x84c54f10, const uint64_t[], g_cct_vtbl);         /* a character controller's: +0xe8 phys_cct_change_position (scenario.cpp) */
+IMAGE_DATA(0x84994b20, const uint64_t[], g_event_link_vtbl);  /* an event request's actor link's, as SeqOneShotRequestEvent resets it (scenario.cpp) */
+IMAGE_ALIAS(0x84e9cfa8, game::s_pUiSingleton);   /* (its GOT slot 0x84c9e2a8) */
+IMAGE_DATA(0x84e9f7ac, uint32_t, g_worker_tls_slot);    /* the TLS slot of the engine's worker index (engine::WorkerIndex) */
+IMAGE_DATA(0x84ea17e8, uint8_t[], g_texture_data_mgr);  /* the agl::TextureDataMgr* (hooks.cpp: its +0x338 its Replace thread's work pending; GOT slot 0x84ca9bf0) */
 IMAGE_ALIAS(0x83f0ffb0, tera::s_BakeZeros);     /* (0, 0, 0, 0): tera::DrawResources::DrawBake's first layer's constant (tera_DrawTargets.cpp) */
 IMAGE_ALIAS(0x83f28e30, tera::s_BakeOnes);      /* (1, 1, 1, 1): its second layer's */
 IMAGE_FN(0x81502390, f_ndsr_texture_register_cb);   /* an NDSR network's texture callbacks, held in its programs (gsys_SmaaSetup.cpp) */
 IMAGE_FN(0x815023b0, f_ndsr_texture_release_cb);
 IMAGE_DATA(0x83e7fcd8, const uint32_t[3], g_ndsr_kinds);           /* a network's kind by its byte +0x997 >> 4 (ndsr.c) */
-IMAGE_DATA(0x83dc7779, const char[12], g_str_t_option);   /* "T_Option_00" (hrhost/game_options.cpp) */
-IMAGE_DATA(0x83de2306, const char[10], g_str_t_text);     /* "T_Text_00" */
-IMAGE_DATA(0x83e3e351, const char[13], g_str_t_caption);  /* "T_Caption_00" */
-IMAGE_DATA(0x81222cd0, const uint32_t[], g_sys_nn_main_code);       /* nnMain's code: the address __nnmusl_init_dso checks (hooks.c) */
+IMAGE_ALIAS(0x83dc7779, game::s_TitlePaneName);   /* "T_Option_00" */
+IMAGE_ALIAS(0x83de2306, game::s_ChoicePaneName);   /* "T_Text_00" */
+IMAGE_ALIAS(0x83e3e351, game::s_CaptionPaneName);   /* "T_Caption_00" */
+IMAGE_DATA(0x81222cd0, const uint32_t[], g_sys_nn_main_code);       /* nnMain's code: the address __nnmusl_init_dso checks (hooks.cpp) */
 
 /* ---- vtables compared by address (the objects' vt) */
-IMAGE_DATA(0x84b45e18, const uint64_t[], g_player_actor_vtbl);   /* the player actor's (oot_probes.c) */
-IMAGE_DATA(0x84b6c460, const uint64_t[], g_life_actor_vtbl);     /* Link's life actor's (oot_probes.c) */
-IMAGE_DATA(0x84c0d098, const uint64_t[], g_84c0d098);            /* the UI screens kept whole (oot_probes.c hud_squeezed) */
-IMAGE_DATA(0x84c04fb0, const uint64_t[], g_84c04fb0);
-IMAGE_DATA(0x84c061c8, const uint64_t[], g_84c061c8);
-IMAGE_DATA(0x84c07b30, const uint64_t[], g_84c07b30);
+IMAGE_DATA(0x84b45e18, const uint64_t[], g_player_actor_vtbl);   /* the player actor's (player.cpp) */
+IMAGE_DATA(0x84b6c460, const uint64_t[], g_life_actor_vtbl);     /* Link's life actor's (player.cpp) */
+IMAGE_ALIAS(0x84c0d098, ui2d::pWholePictureScreenVirtuals0);
+IMAGE_ALIAS(0x84c04fb0, ui2d::pWholePictureScreenVirtuals1);
+IMAGE_ALIAS(0x84c061c8, ui2d::pWholePictureScreenVirtuals2);
+IMAGE_ALIAS(0x84c07b30, ui2d::pWholePictureScreenVirtuals3);
 
 /* ---- functions compared as code pointers */
 
@@ -55,7 +55,7 @@ IMAGE_FN(0x831f4480, f_observer_nothing);
 IMAGE_FN(0x836d30a0, f_vfx_nothing_a);
 IMAGE_FN(0x80eba8e0, f_vfx_nothing_b);
 
-/* ---- functions that hrhost calls (hrhost/game_*.cpp) */
+/* ---- functions of the game's that libs names */
 
 /* ---- engine slots and objects (libs/include/engine/engine_CallList.h) ---- */
 IMAGE_ALIAS(0x84e9eab0, gsys::s_pFoliageWindManager);
@@ -75,7 +75,6 @@ IMAGE_ALIAS(0x84e41668, gsys::s_pWaterHeightSource);
 IMAGE_ALIAS(0x84e9f6c8, agl::s_pGraphicsDevice);
 IMAGE_ALIAS(0x84e9fca8, agl::s_pRenderManager);
 IMAGE_ALIAS(0x84e9fcb8, agl::s_pGraphicsSettings);
-IMAGE_DATA(0x85ff20a8, uint8_t[], hr_pInlineCommands);
 IMAGE_ALIAS(0x84c1aa38, engine::pHolderVtable);
 IMAGE_ALIAS(0x84e9fc58, agl::detail::s_pMemoryPoolHeapMgr);   /* the gsys GPU heap's pools' owner* (GOT slot 0x84cb4f90): the pools' serial at +0x48 */
 IMAGE_ALIAS(0x84c17248, engine::pHolderBaseVtable);
@@ -123,11 +122,10 @@ IMAGE_ALIAS(0x84eb0bb0, tera::s_DefaultFileDevice);
 IMAGE_ALIAS(0x84eb0cf0, tera::TextureSizeHook::s_pInstance);
 IMAGE_ALIAS(0x84eb0920, tera::s_TerrainDescriptor);
 IMAGE_ALIAS(0x84e97e68, tera::s_pTerrainManager);
-IMAGE_DATA(0x84e5e258, void *, hr_pWorld);    /* +0x1e8 the scene ([[g_84c9e740]+0x1e8]; 0x84c9e740 is its GOT slot) */
 IMAGE_ALIAS(0x84e5e258, gsys::s_pEnvPlayer);
 IMAGE_ALIAS(0x84ea1b70, agl::lyr::s_pLayerSystem);
-IMAGE_DATA(0x84eb50a8, void *, hr_pPipelineList);
 IMAGE_ALIAS(0x84eb50a8, gsys::s_pRmRoot);
+IMAGE_ALIAS(0x84eb50a8, engine::pPipelineList);
 IMAGE_ALIAS(0x84ea1bc8, agl::s_pPrimitiveVertexArrays);
 IMAGE_ALIAS(0x84ea1b98, agl::s_pPrimitiveMeshes);
 IMAGE_ALIAS(0x83f28f8c, engine::pUnitScale);
@@ -282,7 +280,6 @@ IMAGE_ALIAS(0x84dffa70, engine::pPerspectiveType);
 IMAGE_ALIAS(0x849df440, engine::pPerspectiveTypeVtable);
 IMAGE_ALIAS(0x84eb7dd8, gsys::s_pConsoleMode);
 IMAGE_ALIAS(0x84eb7e38, gsys::s_pGameFlags);
-IMAGE_DATA(0x84eb4840, void *, hr_pEventManager);    /* the event manager: +0x68 the demos (oot_probes.c; its GOT slot 0x84c9e090) */
 IMAGE_ALIAS(0x84eb4840, gsys::s_pEventManager);
 IMAGE_ALIAS(0x84ea2a68, gsys::s_pPictureSettings);
 IMAGE_ALIAS(0x84eb1920, game::s_pGameFrame);   /* the game's frame counter's object (GOT slot 0x84ca40d0) */
@@ -309,7 +306,6 @@ IMAGE_ALIAS(0x84e5db08, engine::pBaseResolutionType);
 IMAGE_ALIAS(0x84e5d1b8, engine::pResolutionModesType);
 IMAGE_ALIAS(0x84e5d160, engine::pResolutionSetType);
 IMAGE_ALIAS(0x84e5d108, engine::pResolutionLevelType);
-IMAGE_DATA(0x84eb4b20, void *, hr_pFrameTimer);    /* the frame timer; +0x20 holds the 7 task rings (oot_probes.c; its GOT slot 0x84c9e890) */
 IMAGE_ALIAS(0x84eb4b20, gsys::s_pFrameTimer);
 IMAGE_ALIAS(0x84eb0d90, gsys::s_pThreadSystem);
 IMAGE_ALIAS(0x84e9f668, gsys::s_pThreadRegistry);
@@ -550,7 +546,6 @@ IMAGE_ALIAS(0x84c28bc8, gsys::s_GpuTimeFeatureActionVirtuals);
 IMAGE_ALIAS(0x84c36cb0, gsys::s_DisplaySettingsVirtuals);
 IMAGE_ALIAS(0x84c36cd0, gsys::s_FrameSizeListenerVirtuals);
 IMAGE_ALIAS(0x84c36d20, gsys::s_ModeListenerVirtuals);
-IMAGE_DATA(0x84ea2ea8, void *, hr_pVfxManager);    /* gsys's vfx manager: +0x1030 the vfx system (oot_scenario.c; its GOT slot 0x84ca2bc8) */
 IMAGE_ALIAS(0x84ea2ea8, gsys::s_pVfxManager);
 IMAGE_ALIAS(0x84eb3030, gsys::s_pVfxGsysDefaults);
 IMAGE_ALIAS(0x84994a90, game::s_ProcLinkVtable);       /* the links' vtable 0x84994a80, its address point */
@@ -559,7 +554,7 @@ IMAGE_ALIAS(0x84c1b000, engine::pComputeListNames);
 IMAGE_ALIAS(0x84ea18c0, engine::pCubeFaceBasis);
 IMAGE_ALIAS(0x84c16a00, engine::pDrawTreeTagValue);
 
-/* the texture manager (hrhost/game_texture.cpp, libs/src/agl/agl_TextureRequest.cpp) */
+/* the texture manager (libs/src/agl/agl_TexturePoolContext.cpp, agl_TextureRequest.cpp) */
 IMAGE_DATA(0x84ea2fc0, uint64_t, g_pool_job_class);            /* a pool job's class description (GOT slot 0x84cb6038) */
 IMAGE_DATA(0x84ea2fc8, uint64_t, g_pool_job_class_guard);      /* its guard (GOT slot 0x84cb6040) */
 IMAGE_DATA(0x84c37698, const uint8_t[], g_pool_job_class_virtuals);   /* its table, + 0x10 (GOT slot 0x84cb6048) */
@@ -653,14 +648,14 @@ IMAGE_ALIAS(0x84c1ae28, agl::s_ImmediateListVirtuals);       /* the render manag
 IMAGE_ALIAS(0x84c1aed0, agl::s_RenderManagerDelegateVirtuals);
 IMAGE_ALIAS(0x84c22888, agl::lyr::s_ListRecorderVirtuals);   /* slot 1 agl::lyr::ListRecorder::Delete */
 /* the units (libs/src/engine/engine_ResourceUnit.cpp) */
-/* the defaults the engine's code compares an object's table's function with and runs inline (hrhost/game_resource.cpp) */
+/* the defaults the engine's code compares an object's table's function with and runs inline (libs/src/engine/engine_ResourceClasses.cpp) */
 IMAGE_FN(0x81144d30, f_engine_res_DrainResourceCountRing);
 IMAGE_FN(0x80d5ba70, f_resource_unit_load_of_tag);
 IMAGE_FN(0x836db430, f_engine_res_RunSecondJobOfTag);
 IMAGE_FN(0x836db800, f_engine_res_ResourceMgr_RunLoadJob);     /* its members (group +0x360, +0x320, +0x478, +0x380) */
 IMAGE_FN(0x836db580, f_engine_res_ResourceMgr_ClearCaches);
 IMAGE_FN(0x801adae0, f_engine_res_ResourceMgr_CountQueuedUnits);
-IMAGE_FN(0x801bfc10, f_hrhost_guest_UpdateResourceMgr);
+IMAGE_FN(0x801bfc10, f_engine_res_ResourceMgr_Update);
 IMAGE_FN(0x801b6840, f_engine_res_PrepareResourceUnitLoad);   /* the units' load jobs' group function (libs' PrepareUnitLoad) */
 IMAGE_ALIAS(0x84c37a08, engine::res::s_UnitFileSizeCallVirtuals);   /* the units' path calls' tables (UnitPathCall) */
 IMAGE_ALIAS(0x84c37a40, engine::res::s_UnitLoadCallVirtuals);

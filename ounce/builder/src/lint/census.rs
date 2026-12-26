@@ -1,7 +1,7 @@
 //! The boundary between libs and the game, counted.
 //!
 //! Each mechanism's count per subsystem: the lists that declare the boundary (counted where they are) and the uses of
-//! the lifting concepts in libs/ and hrhost/ (per subsystem: libs/src/<sub>, libs/include/<sub>, nn/<sub> as <sub>).
+//! the lifting concepts in libs/ (per subsystem: libs/src/<sub>, libs/include/<sub>, nn/<sub> as <sub>).
 //! tools/boundary/counts.tsv holds the counts as committed: the lint fails when one grows past its row. Porting makes
 //! them shrink; `ounce lint --write-counts` records the new counts (commit counts.tsv with the change that moved them, so
 //! the diff shows the pile going down, or why it grew); `ounce lint --census` prints them.
@@ -13,28 +13,21 @@ use std::path::Path;
 
 const COUNTS: &str = "tools/boundary/counts.tsv";
 
-// (mechanism, pattern) counted in libs/ and hrhost/, per subsystem, in code (comments and strings left out)
-const USES: [(&str, &str); 5] = [
+// (mechanism, pattern) counted in libs/, per subsystem, in code (comments and strings left out)
+const USES: [(&str, &str); 4] = [
     ("has_virtuals", r"\bHasVirtuals\s*\("),
     ("is_engine_object", r"\bIsEngineObject\s*\("),
     ("addresses_use", r"\baddresses\s*\.\s*p[A-Z]\w*"),
-    ("hr_p_use", r"\bhr_p[A-Z]\w*"),
     ("engine_p_use", r"\bengine::p[A-Z]\w*"),
 ];
-// (mechanism, pattern) banned in libs/ and hrhost/ (docs/boundary.md, "Banned"). Each use is an error of the lint,
+// (mechanism, pattern) banned in libs/ (docs/boundary.md, "Banned"). Each use is an error of the lint,
 // whatever counts.tsv says; they have no row there. RunCode is GuestCall's own (libs/include/guest/guest_BoundaryCode.h, which the generated
 // bodies call), nobody else's
 const BANNED: [(&str, &str); 2] = [("run_code", r"\bRunCode\s*\("), ("weak", r"__attribute__\s*\(\(\s*weak\s*\)\)|\bgnu::weak\b")];
 const BANNED_EXEMPT: [(&str, &str); 1] = [("run_code", "libs/include/guest/guest_BoundaryCode.h")];
-// (hrhost's wrappers: a cast of an untyped pointer to a libs type, which a function declared with libs' types needs not;
-// a patch goes on the libs declaration itself, docs/boundary.md)
-const HRHOST_CAST: (&str, &str) =
-    ("hrhost_cast", r"\b(?:static|reinterpret)_cast\s*<\s*(?:const\s+)?(?:agl|gsys|sead|engine|tera|game|nn)::[\w:]+\s*(?:const\s*)?[*&]+\s*>");
 const PATCHES: &str = "games/oot/patches";
 const IMAGE_SYMBOLS: &str = "games/oot/patches/image_symbols.h";
 const CALL_LIST: &str = "libs/include/engine/engine_CallList.h";
-const HR_HOST: &str = "hrhost/hr_host.h";
-const HR_HOST_IMPORTS: &str = "/* ---- what hrhost/ calls in the game's patches";
 
 type Counts = BTreeMap<(String, String), i64>;
 
@@ -57,9 +50,9 @@ fn subsystem(rel: &str) -> String {
     sub.to_string()
 }
 
-/// libs' and hrhost's sources: (path relative to the repo, the code without comments and strings)
+/// libs' sources: (path relative to the repo, the code without comments and strings)
 fn sources(repo: &Path) -> Vec<(String, String)> {
-    ["libs/include", "libs/src", "hrhost"]
+    ["libs/include", "libs/src"]
         .iter()
         .flat_map(|d| walk(&repo.join(d), &SUFFIXES))
         .map(|p| (rel(&p, repo), strip(&read_lossy(&p))))
@@ -85,16 +78,14 @@ fn banned(sources: &[(String, String)]) -> Vec<(&'static str, String, usize)> {
     out
 }
 
-/// `inventory`: the boundary's inventory's text (work/oot/boundary.tsv, tables.rs): the game functions libs and hrhost
+/// `inventory`: the boundary's inventory's text (work/oot/boundary.tsv, tables.rs): the game functions libs
 /// call by a GUEST_CALL declaration, and those they replace by a GUEST_REPLACE, GUEST_HOOK or GUEST_WRAP one
 fn count(repo: &Path, sources: &[(String, String)], inventory: &str) -> Counts {
     let mut out = Counts::new();
     let add = |out: &mut Counts, m: &str, s: &str, n: i64| *out.entry((m.to_string(), s.to_string())).or_insert(0) += n;
     let uses: Vec<(&str, Regex)> = USES.iter().map(|(m, p)| (*m, Regex::new(p).unwrap())).collect();
-    let cast = Regex::new(HRHOST_CAST.1).unwrap();
     for (rel, code) in sources {
-        let extra = if rel.starts_with("hrhost/") { Some((HRHOST_CAST.0, &cast)) } else { None };
-        for (name, r) in uses.iter().map(|(m, r)| (*m, r)).chain(extra) {
+        for (name, r) in uses.iter().map(|(m, r)| (*m, r)) {
             let n = r.find_iter(code).count() as i64;
             if n != 0 {
                 add(&mut out, name, &subsystem(rel), n);
@@ -140,21 +131,9 @@ fn count(repo: &Path, sources: &[(String, String)], inventory: &str) -> Counts {
     }
 
     let call_list = read(CALL_LIST);
-    for kind in ["ENGINE_CALL", "ENGINE_SLOT", "ENGINE_PLACE", "ENGINE_ADDRESS"] {
+    for kind in ["ENGINE_PLACE"] {
         out.insert((kind.to_lowercase(), "engine_CallList".into()), lines_of(&call_list, kind));
     }
-
-    // (hr_host.h: hrhost's entries the game's patches call, then what hrhost calls in the game's patches)
-    let hr_host = if repo.join(HR_HOST).exists() { read_utf8(&repo.join(HR_HOST)) } else { String::new() };
-    let (declared, imports) = match hr_host.find(HR_HOST_IMPORTS) {
-        Some(cut) => (strip(&hr_host[..cut]), strip(&hr_host[cut..])),
-        None => (strip(&hr_host), String::new()),
-    };
-    let entries: HashSet<&str> = re!(r"\b(hr_host_\w+)\s*\(").captures_iter(&declared).map(|c| c.get(1).unwrap().as_str()).collect();
-    out.insert(("hr_host_entry".into(), "hr_host".into()), entries.len() as i64);
-    let imported: HashSet<&str> =
-        re!(r"(?m)^\s*[A-Za-z_][\w \t*]*?\b(\w+)\s*\([^;]*\)\s*;").captures_iter(&imports).map(|c| c.get(1).unwrap().as_str()).collect();
-    out.insert(("hr_host_import".into(), "hr_host".into()), imported.len() as i64);
 
     let mut patches: Vec<_> = std::fs::read_dir(repo.join(PATCHES))
         .into_iter()
@@ -274,7 +253,6 @@ mod tests {
         assert_eq!(subsystem("libs/src/gfx/a.cpp"), "gfx");
         assert_eq!(subsystem("libs/include/nn/vfx/a.h"), "vfx");
         assert_eq!(subsystem("libs/include/a.h"), "-");
-        assert_eq!(subsystem("hrhost/a.cpp"), "hrhost");
         assert_eq!(strip("a /* x\ny */ b // RunCode(\n\"RunCode(\" c"), "a     \n     b \n\"\" c");
     }
 }

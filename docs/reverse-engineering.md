@@ -11,7 +11,7 @@ Everything these tools read or write comes from your dump and stays on your PC.
 ## Label a function
 
 `games/oot/labels.txt` names the functions we understand; the build renames their symbols to `<name>.f_<address>`, so
-profiles, backtraces and debuggers show it, and every tool takes the names (`re`, `ounce twin --only`, ...). A function that libs or hrhost
+profiles, backtraces and debuggers show it, and every tool takes the names (`re`, `ounce twin --only`, ...). A function that libs
 declares has the declaration's C++ name there (`agl::DrawHolder::SetRecordingMode`; quote one with parameters in a shell). Any other gets a
 label, which costs no rebuild, whenever an analysis identifies it:
 

@@ -6,7 +6,7 @@
 /// logged at present 800 and every 600 after it (docs/graphics/seam/frame-spine.md)
 namespace guest {
 
-enum class CallKind : int { Function, Virtual, System };
+enum class CallKind : int { Function, Virtual };
 /// One such call. `pName` stays; `code`: where a virtual call leads, else 0
 void CountCall(CallKind kind, const char* pName, uint64_t code);
 /// Each present

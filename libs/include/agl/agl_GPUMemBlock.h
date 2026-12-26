@@ -446,7 +446,7 @@ public:
     /// The derived classes' destructors are the same code (their own table's store dropped): vt_gpu_mem_block's and the
     /// occlusion queries' report block's
     GUEST_REPLACE() void Destruct();
-    /// The nn::gfx view of its pool (hrhost::guest::BindMemoryPool): the NVN pool, and the memory of the pool's heap or the
+    /// The nn::gfx view of its pool (BindMemoryPool): the NVN pool, and the memory of the pool's heap or the
     /// block's
     void AttachPoolTo(nn::gfx::MemoryPool& view) const;
     /// The pool it owns finalized when made and its object given back, the block's fields left as they are
@@ -487,6 +487,10 @@ enum class ResourceHeapMemoryFlag : u8 {
 };
 NN_UTIL_ENUM_FLAGS(ResourceHeapMemoryFlag)
 
+/// A block made in place, and the view that AttachPoolTo makes: the game's
+GUEST_CALL() void ConstructMemoryPool(GPUMemBlockBase* pBlock);
+GUEST_CALL() void BindMemoryPool(const GPUMemBlockBase& block, nn::gfx::MemoryPool* pView);
+
 /// The memory of a pair of compactible heaps over one pool of its own (f_80f6d830 makes it: the terrain's "Terrain GPU
 /// Res" and "Terrain Host Res" heaps): its range, an nn::gfx view of its agl pool, the block and the pool's place
 struct ResourceHeapMemory {
@@ -499,7 +503,7 @@ struct ResourceHeapMemory {
     u64 start = 0;                     // +0x000: the range's first byte
     u64 size = 0;                      // +0x008
     nn::gfx::MemoryPool gfxPool;       // +0x010
-    GPUMemBlockBase block;             // +0x130: the game's (hrhost::guest::ConstructMemoryPool)
+    GPUMemBlockBase block;             // +0x130: the game's (ConstructMemoryPool)
     u8 poolPlace[0x120] = {};          // +0x170: its pool's place (a detail::MemoryPool), zeroed before
     Flag flags = Flag::None;           // +0x290
 };

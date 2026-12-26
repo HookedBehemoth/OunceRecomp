@@ -10,7 +10,7 @@
 namespace ounce {
 
 /// bench=<frames>[,<ready frames>[,<GPU frames>[,noplay]]]: a benchmark run, for numbers that compare between runs. The game steps
-/// 1/60 s a frame whatever the wall time (games/oot/patches/frame_rate.c) and nothing paces its presents (ounce_Presents.cpp). Once
+/// 1/60 s a frame whatever the wall time (ounce_FrameTime.h) and nothing paces its presents (ounce_Presents.cpp). Once
 /// every part of the scene (ounce_Scene.h) has been settled for <ready frames> presents in a row, <frames> more are measured. Then
 /// bench.csv is written in the working folder (the run's), a summary logged, and the process ends with code 0.
 ///

@@ -7,12 +7,12 @@
 #include <iterator>
 #include <numeric>
 
-#include "game_hooks.h"
 #include "host/host_Log.h"
 #include "host/host_Process.h"
 #include "host/host_Settings.h"
 #include "host/host_Thread.h"
 #include "ounce/ounce_DrawTime.h"
+#include "ounce/ounce_FrameTime.h"
 #include "ounce/ounce_SettingKeys.h"
 #include "ounce_Scene.h"
 #include "vk_api.h"
@@ -168,7 +168,7 @@ void Bench::OnPresent(int64_t present, int64_t nowNs) {
     int64_t jobs;
     renderer_stats(&now.draws, &jobs);
     gpu_list_counts(&now.lists, &now.listCalls);
-    now.nowNs = nowNs, now.fileReads = GetScene().GetFileReads(), now.clock = game_clock();
+    now.nowNs = nowNs, now.fileReads = GetScene().GetFileReads(), now.clock = GetGameClock();
     ++m_Seen;
     if (!m_IsMeasuring) {
         Wait(present);
@@ -217,6 +217,3 @@ void Bench::Finish() {
 }
 
 }  // namespace ounce
-
-/// (games/oot/patches/frame_rate.c)
-extern "C" int hos_bench_on(void) { return ounce::Bench::GetRequest().frames; }

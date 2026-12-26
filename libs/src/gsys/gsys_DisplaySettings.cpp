@@ -290,7 +290,7 @@ void DisplaySettings::UpdateTarget(void* pTarget) {
 }
 
 void DisplaySettings::Update(void* pTarget) {
-    const bool isRefreshed = engine::DisplayRefreshWanted(this) != 0;   // (a resized window: all is sized again)
+    const bool isRefreshed = engine::TakeDisplayRefresh();   // (a resized window: all is sized again)
     const s8 newProfile = NN_UTIL_HAS_ANY(flags, DisplaySettingsSelect::SecondProfile) ? secondProfile : firstProfile;
     const s8 newOutput = NN_UTIL_HAS_ANY(flags, DisplaySettingsSelect::SecondOutput) ? secondOutput : firstOutput;
     const s8 newMode = NN_UTIL_HAS_ANY(flags, DisplaySettingsSelect::SecondMode) ? secondMode : firstMode;

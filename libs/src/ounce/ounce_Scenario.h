@@ -52,7 +52,7 @@ VfxCounts& GetVfxCounts();
 ///
 ///   wait_until in_play [<n>]      until the player is in play (ounce_Player.h); with n: for n presents in a row
 ///   wait_until settled [<n>]      until the scene is settled (ounce_Scene.h: what streams in has come); with n: for n in a row
-///   wait_until frozen <n>         until the world has stood still for n frames (the game's freeze: game_frozen_frames), so that what
+///   wait_until frozen <n>         until the world has stood still for n frames (ounce_WorldFreeze.h), so that what
 ///                                 still moves a share a frame has moved as often in every run; a failure when it stood still
 ///                                 longer already as the line starts
 ///   wait <n>                      n presents
@@ -71,7 +71,7 @@ VfxCounts& GetVfxCounts();
 ///   code game|ports               (test-only, a twin build) the frames from the next on run the game's bodies of the replaced
 ///                                 functions that debug.orig names, or libs' ports again (ounce_Twin.cpp)
 ///   anchor                        the shots' anchor (shots_from=scenario): the first that a run reaches counts
-///   anything else                 a command of the game's patches (OoT: games/oot/patches/oot_scenario.c), which take it on their
+///   anything else                 a command of the game's patches (OoT: games/oot/patches/scenario.cpp), which take it on their
 ///                                 own thread and answer; the scenario waits for that, at most 600 presents
 ///
 /// The buttons are InputScript's. The player's devices count for nothing meanwhile. The log says what ran: "scenario: line N at present
@@ -115,6 +115,8 @@ public:
 
     /// Each controller's read: the scenario's buttons and sticks. False: there is no scenario
     bool Read(PadState* pState);
+    /// Each frame of the game: whether it runs the game's own bodies (code game|ports). So a frame never runs both
+    void StartFrame();
     /// One of the game's commands starts so, whether or not its turn has come. (OoT's freeze early holds the clocks from the first
     /// frame on, which starts before the first read of a controller: the file is read here then)
     bool HasGameCommand(std::string_view start);
@@ -161,6 +163,7 @@ private:
     bool m_IsEntered = false;
     int64_t m_StepStart = 0, m_RunStart = -1;   ///< the step's first present, and the first of those in a row
     int64_t m_LastPresent = -1;
+    std::atomic<bool> m_IsGameCodeAsked{false};
     std::vector<Loop> m_Loops;
     int m_Held = 0, m_Failed = 0;
     std::atomic<int64_t> m_DonePresent{-1};

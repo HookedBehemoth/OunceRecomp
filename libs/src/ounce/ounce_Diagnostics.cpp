@@ -7,12 +7,12 @@
 
 #include "hos.h"
 #include "ounce/ounce_Settings.h"
+#include "ounce/ounce_WorldFreeze.h"
 #include "ounce_Scenario.h"
 #include "ounce_Scene.h"
 #include "sead/sead_Random.h"
 #include "vk_list_api.h"
 
-extern "C" int game_frozen_frames(void);   // (runtime/game_hooks.h: the game's, games/oot/patches/oot_probes.c)
 
 namespace ounce {
 
@@ -32,7 +32,7 @@ void CountVfx(s32 count, s64 amount, const char* pEffect) {
     if (before + amount >= next) hos_log("vfx count: %s %lld", kNames[count], static_cast<long long>(before + amount));
 }
 
-bool WorldFrozen() { return game_frozen_frames() >= 0; }
+bool WorldFrozen() { return GetWorldFreeze().IsFrozen(); }
 void FinishGpu() { gpu_finish(); }
 
 namespace {

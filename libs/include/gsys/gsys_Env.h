@@ -2822,8 +2822,6 @@ void CalcHeightMapParams(f32 y, nn::util::Float4* pParam0, nn::util::Float4* pPa
                          u32 layer);
 /// scene_env_height_map_params_b: the same words without the layer
 void CalcHeightMapParamsB(f32 y, nn::util::Float4* pParam0, nn::util::Float4* pParam1, const void* pHeightMapParam);
-/// util_hash_murmur64a_cstr
-u64 CalcMurmurHash64A(const char* pString, u64 seed);
 
 void ResetSunShadowQuality(RmShadowQuality* pQuality, ShadowQualityClass qualityClass);
 void CalcEulerRotation(nn::util::MatrixRowMajor4x3f& out, const nn::util::Float3& angles);

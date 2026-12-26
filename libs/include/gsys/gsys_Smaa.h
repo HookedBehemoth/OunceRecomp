@@ -146,7 +146,7 @@ struct SmaaNetworkLayer {
 };
 static_assert(sizeof(SmaaNetworkLayer) == 0x210);
 
-/// What a network is made of (hrhost::BuildUpscaleNetwork's)
+/// What a network is made of (ndsr_network_build's)
 struct SmaaNetworkSource {
     NvnDeviceObject* pNvnDevice = nullptr;
     SmaaDescriptors* pDescriptors = nullptr;
@@ -201,7 +201,8 @@ struct UpscaleNetwork {
     Kind GetKind() const;
     GUEST_CALL() void RunFixed(NvnCommandBufferObject* pCommands, const UpscaleArguments& arguments);
     GUEST_CALL() void RunVariable(NvnCommandBufferObject* pCommands, const UpscaleArguments& arguments);
-    /// The host's upscaler, or the game's
+    GUEST_CALL() void RunLight(NvnCommandBufferObject* pCommands, const UpscaleArguments& arguments);
+    /// The upscaler that the player chose, or RunLight, the game's
     void RunVariableLight(NvnCommandBufferObject* pCommands, const UpscaleArguments& arguments);
 
     u8 reserved000[0x997] = {};

@@ -298,11 +298,11 @@ struct VirtualCalls : RecursiveASTVisitor<VirtualCalls> {
         return r;
     }
 
-    // the boundary's entries (GUEST_REPLACE, GUEST_HOOK, GUEST_WRAP; hrhost's functions), and a GUEST_VIRTUAL_DEFAULT's
+    // the boundary's entries (GUEST_REPLACE, GUEST_HOOK, GUEST_WRAP; the functions of the game's patches), and a GUEST_VIRTUAL_DEFAULT's
     // port, reached from its declaration; a virtual function's overriders, from it
     bool VisitFunctionDecl(FunctionDecl *d) {
         if (d->isDependentContext()) return true;
-        if (d->doesThisDeclarationHaveABody() && under(d->getLocation(), "hrhost/")) emit("root\t" + key(d) + "\n");
+        if (d->doesThisDeclarationHaveABody() && under(d->getLocation(), "games/")) emit("root\t" + key(d) + "\n");
         for (const AnnotateAttr *a : d->specific_attrs<AnnotateAttr>()) {
             llvm::StringRef s = a->getAnnotation();
             if (s.starts_with("hookshot.replace:") || s.starts_with("hookshot.hook:") || s.starts_with("hookshot.wrap:") ||

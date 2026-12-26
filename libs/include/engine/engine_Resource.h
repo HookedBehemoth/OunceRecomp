@@ -1228,6 +1228,8 @@ public:
     /// ring drained, then the sources of the tag's name have their caches cleared, the quiet ones first, until one lets
     /// a unit go; true (f_836db580)
     GUEST_REPLACE() bool ClearCaches(engine::JobRunMessage::Info& info);
+    /// Its units recycled and its list of caches walked, now and then a job for ClearCaches: the game's
+    GUEST_CALL() u32 Update();
     /// The units on the free ring (let go by their last user): their users handed to their holders
     /// (ChangeUnitHolders), and a unit no one holds queued for release (f_801b4630)
     GUEST_REPLACE() void DrainFreeUnits();

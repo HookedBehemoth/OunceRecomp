@@ -13,6 +13,8 @@
 
 namespace game {
 
+gsys::RmScene* GetCurrentScene() { return gsys::s_pEnvPlayer != nullptr ? gsys::s_pEnvPlayer->pScene : nullptr; }
+
 namespace {
 
 constexpr f32 kDefaultMinExtent = 0.05f;

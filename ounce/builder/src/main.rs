@@ -1,5 +1,5 @@
 //! ounce: builds, runs and tests the games of this checkout (`build`, `run`, `test`; commands.rs), checks the PC
-//! (`probe`), lints libs' and hrhost's sources (`lint`), reads dumps (`dump`) and keeps the user's config (`config`).
+//! (`probe`), lints libs' sources (`lint`), reads dumps (`dump`) and keeps the user's config (`config`).
 //! `ounce tool ...` holds the low-level steps a build is made of, and the window's build of a player's game folder.
 
 #[cfg(feature = "clang")]
@@ -166,7 +166,7 @@ const HELP: &str = "ounce <command> ...
                                          naming the costliest programs; the report goes to work/<game>/profile.txt
   probe                                  the Vulkan device check: one line per requirement, then the verdict
   lint [--write-stubs] [--write-counts [--accept-untyped]] [--census] [--repo <checkout>]
-                                         the checks of libs' and hrhost's sources (libs' rules, the deviations, the
+                                         the checks of libs' sources (libs' rules, the deviations, the
                                          boundary's counts, the ports map, the vtables; docs/boundary.md): an error a
                                          line, else lint: ok; --write-stubs rewrites libs/tools/stub_bodies.txt,
                                          --write-counts tools/boundary/counts.tsv and tools/lint/untyped.tsv first
@@ -240,7 +240,7 @@ const TOOL_HELP: &str = "ounce tool <command> ...
                                        git's merge driver of the generated tables (regen.rs; .gitattributes'
                                        merge=ounce-table, docs/agents.md): rows or counts merged
   objeq <a.o> <b.o>                    equal as linker input: allocated sections, symbols but FILE ones, relocations
-  objeq --libs [<commit>]              libs' and hrhost's objects have the commit's code (default HEAD), whatever their
+  objeq --libs [<commit>]              libs' objects have the commit's code (default HEAD), whatever their
                                        debug information says: for a change of names or comments (objeq.rs)
   compile-c <out.o> -- <clang args>... a C file compiled in this process by clang's libraries (feature clang)
   boundary --compdb <json> --flags-of <source> --scan <dir>... --cpp <out> [--labels <file>] [--inventory <tsv>] [--depfile <d>]

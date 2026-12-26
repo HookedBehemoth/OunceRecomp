@@ -7,19 +7,11 @@
 
 // The way from translated code into what the game still runs (engine_CallList.h)
 
-extern "C" {
-#define ENGINE_CALL(result, name, parameters, ...) result hr_engine_##name parameters;
-    ENGINE_SYSTEM_LIST(ENGINE_CALL)
-#undef ENGINE_CALL
-#define ENGINE_SLOT(name) extern void* hr_##name;
-    ENGINE_SLOT_LIST(ENGINE_SLOT)
-#undef ENGINE_SLOT
-}
-
 namespace gsys {
 struct GpuTimes;
 }  // namespace gsys
 namespace sead {
+class Heap;
 class Random;
 struct MethodTreeNode;
 }  // namespace sead
@@ -28,6 +20,8 @@ namespace engine {
 
 /// The game's random number generator (sead_random_global_create makes it)
 extern sead::Random* const s_pRandom;
+/// The render pipelines (gsys::s_pRmRoot too): each file that reads them has its own view of the parts that it reads
+extern void* const pPipelineList;
 
 extern const void* pBakeLightParamType;
 extern const void* pCubeQueryType;
@@ -257,11 +251,6 @@ extern const void* const pComputeListNames[];
 extern const f32 pCubeFaceBasis[][9];
 extern unsigned char pDrawTreeTagValue[];
 
-#define ENGINE_CALL(result, name, parameters, ...) \
-    inline result name parameters { return hr_engine_##name(__VA_ARGS__); }
-ENGINE_SYSTEM_LIST(ENGINE_CALL)
-#undef ENGINE_CALL
-
 // Functions of the game not translated yet, called through the boundary (docs/boundary.md)
 GUEST_CALL() const u8* debug_clear_color(void* pDebug);
 GUEST_CALL() void sead_method_tree_call(sead::MethodTreeNode* pNode);
@@ -274,6 +263,8 @@ nn::mem::AlignedAllocation AlignedAllocate(Heap* pHeap, T size, u64 alignment) {
     return nn::mem::AlignedAllocateWith(size, alignment,
                                         [&](u64 rounded, u64 align) { return heap_new(rounded, pHeap, static_cast<s32>(align)); });
 }
+/// Without a heap: the current one, or before there are any aligned_alloc
+GUEST_CALL() void* heap_new_array(u64 size, sead::Heap* pHeap, s32 align);
 GUEST_CALL() void* heap_malloc(u64 size);   // the game's malloc
 GUEST_CALL() void heap_free(void* pMemory);   // the game's free
 GUEST_CALL() void heap_delete(void* pObject, u64 size);   // the game's sized operator delete
@@ -284,11 +275,41 @@ GUEST_CALL() void cxa_guard_release(u64* pGuard);
 GUEST_CALL() s32 cxa_atexit(const void* pFunction, void* pObject, const void* pDsoHandle);
 extern const unsigned char pDsoHandle[];   // the executable's DSO handle, as its statics register
 
+/// Code of the game's that libs compares with, or stores where the game's code calls it (engine_Addresses.cpp)
 struct Addresses {
-#define ENGINE_ADDRESS(name) void* name = nullptr;
-    ENGINE_ADDRESS_LIST(ENGINE_ADDRESS)
-#undef ENGINE_ADDRESS
+    void* pShadowBias;   // LocalShadowManager::DrawBiasPerShape
+    void* pDebugShapeDraw;   // the debug passes'
+    void* pVfxBindFunction;   // the code that binds the engine's resources for an effect draw (gsys::BindVfxSystem)
+    void* pScenePrepare;   // members of the scene that the pipeline's lists call
+    void* pSceneBeforeWater;
+    void* pScenePhase;
+    void* pSceneEnd;
+    void* pSceneColorCopy;
+    void* pStaticShadowBias;   // a pass key's delegate (LocalShadowManager::DrawStaticBiasPerShape)
+    void* pCascadeJobCall;   // the sun shadow's: a cascade's jobs called
+    void* pObserverNothing;   // function objects' functions that do nothing
+    void* pVfxNothingA;
+    void* pVfxNothingB;
+    void* pPlayPolicyOnetime;   // g3d's play policies, an animation frame's function (AnimFrameCtrl)
+    void* pPlayPolicyLoop;
+    void* pShaderCompileMutexFinalize;   // the shader compile lock's destructor (the exit's)
+    void* pGpuTimesItemDraw;   // gsys::DrawGpuTimesItem: the "Perf" layer item's method
+    void* pEmptyItemMethod;   // a layer item's method that does nothing
+    void* pLayer3dDrawMethod;   // gsys::DrawLayer3D: the 3D layer's item method
+    void* pVfxNoCallback;   // the effects' callback before kind 4 that does nothing
+    void* pWaterEffectsWait;   // gsys::WaitForEffectLists: the effects' callback before the water
+    void* pFoliageShapeDraw;   // draw_delegate_gate_slot58: the foliage drawer's shape draw (FoliageDrawer::DrawShape)
+    void* pGraphicsAllocate;   // the graphics library's allocator functions (nv::SetGraphicsAllocator's)
+    void* pGraphicsFree;
+    void* pGraphicsReallocate;
+    void* pDevtoolsAllocate;   // the developer tools' over the SDK allocator
+    void* pDevtoolsFree;
+    void* pDevtoolsReallocate;
+    void* pPresentThreadMethod;   // the Presentation Thread's member function (its delegate's)
+    void* pModelTextureChanged;   // gsys::OnModelTextureChanged
+    void* pGraphicsDeviceNoOp;   // the graphics device's delegate's method, which does nothing
 };
+extern const Addresses addresses;
 
 /// A place where libs allocates a dynamic texture
 enum class TexturePlace : u32 {
@@ -296,8 +317,6 @@ enum class TexturePlace : u32 {
     ENGINE_TEXTURE_PLACE_LIST(ENGINE_PLACE)
 #undef ENGINE_PLACE
 };
-
-inline Addresses addresses;
 
 /// A class's type object for the run-time casts (sead's RuntimeTypeInfo): a guarded static of the game's that is only
 /// its table of virtual functions, made here at its first use as the game's code makes it. Its address is the cast's
@@ -310,10 +329,9 @@ inline const void* MakeTypeObject(const void*& type, const void* const* pTypeVta
 /// Whether an object's virtual function table is the one at pTable
 inline bool HasVirtuals(const void* pObject, const void* pTable) { return *static_cast<const void* const*>(pObject) == pTable; }
 
+/// Whether an address lies in the game's image
+bool IsInImage(u64 address);
 /// Whether the object was made by the game: its virtual function table lies in the game's image
-inline bool IsEngineObject(const void* pObject) {
-    const auto* pTable = *static_cast<const u8* const*>(pObject);
-    return pTable >= addresses.pImageBegin && pTable < addresses.pImageEnd;
-}
+inline bool IsEngineObject(const void* pObject) { return IsInImage(*static_cast<const u64*>(pObject)); }
 
 }  // namespace engine

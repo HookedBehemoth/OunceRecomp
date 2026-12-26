@@ -84,7 +84,7 @@ struct FrameRateController {
     s32 nextInterval = 0;                   // +0x4c: the one it speeds up to
     s32 slowCount = 0;                      // +0x50: the slow frames in a row
     s32 cooldown = 0;                       // +0x54: the frames left before it speeds up
-    s32 rate = 0;                           // +0x58: the game's rate (60, 30; the fixed step's host writes 60: frame_rate.c)
+    s32 rate = 0;                           // +0x58: the game's rate (60, 30; ounce::FrameTime writes it)
     s32 nextRate = 0;                       // +0x5c: the one it speeds up to
     u8 isLocked = 0;                        // +0x60: (bit 0) the rate does not follow the frames' times
     u8 reserved61[0x70 - 0x61] = {};
@@ -254,9 +254,11 @@ struct GUEST_CLASS(vt_display_frame) DisplayFrame : sead::GameFramework {
     GUEST_REPLACE() s32 GetSlowFramesFloor(s32 rate) const;
     /// The window's present interval and the frame limiter (targetFps: 60 / interval, 60 for 0)
     GUEST_REPLACE() void SetPresentInterval(s32 interval);
-    /// A rate asked of the display; true when it takes it, else the nearest one it gives in *pOut (the game's, which the
-    /// host patches for the pacing above 60: games/oot/patches/frame_rate.c oot_vrr_rate)
-    GUEST_CALL() bool RequestRefreshRate(s32* pOut, s32 rate);
+    /// A rate asked of the display and of the frame limiter: its own under VRR from 40 up, else one that 60 is a multiple of. False
+    /// when it cannot be had, with the nearest one below it in *pOut
+    GUEST_REPLACE() bool RequestRefreshRate(s32* pOut, s32 rate);
+    /// Asked of the display (60 when it does not tell)
+    void UpdateRefreshRate();
     /// The frame's callbacks (code the game registered)
     GUEST_CODE(frame_end_callback) static void CallSyncCallback(engine::GuestCode code, u32 phase);
     GUEST_CODE() static void CallDrawBoundaryCallback(engine::GuestCode code, u32 phase);

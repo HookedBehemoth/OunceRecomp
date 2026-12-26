@@ -1,5 +1,5 @@
 //! games/<game>/labels.txt, the names of the game's functions: `<8 hex digits> <name> [# note]` a line. The name is a
-//! label of ours (`actor_judge_step`), or the C++ name of the declaration for a function that libs or hrhost replaces or
+//! label of ours (`actor_judge_step`), or the C++ name of the declaration for a function that libs replaces or
 //! calls (`agl::DrawHolder::SetRecordingMode`), with its parameters where the name alone is not one function
 //! (`agl::record::Barrier(agl::DrawHolder &, unsigned int)`). vtables.txt has the same form.
 

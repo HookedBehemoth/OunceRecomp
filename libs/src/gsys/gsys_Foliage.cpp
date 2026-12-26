@@ -187,7 +187,7 @@ const SceneDepthResources& GetDepthResources() {
         const SceneDepthResources* const* ppPipelines = nullptr;   // +0x58
     };
     static_assert(NN_OFFSETOF(PipelineList, ppPipelines) == 0x58);
-    return *static_cast<PipelineList*>(hr_pPipelineList)->ppPipelines[0];
+    return *static_cast<PipelineList*>(engine::pPipelineList)->ppPipelines[0];
 }
 
 void BindTexture(agl::DrawHolder& holder, const agl::ShaderProgram& program, u32 slot, const agl::TextureSampler& texture) {

@@ -11,6 +11,7 @@
 #include "nn/gfx/gfx_Device.h"
 #include "nn/gfx/gfx_Texture.h"
 #include "nn/util/util_Math.h"
+#include "ounce/ounce_Upscale.h"
 
 namespace gsys {
 
@@ -219,6 +220,16 @@ static_assert(NN_OFFSETOF(UpscaleArguments, pColor) == 0x28);
 static_assert(NN_OFFSETOF(UpscaleArguments, pOutput) == 0x38);
 static_assert(NN_OFFSETOF(UpscaleArguments, sharpening) == 0x48);
 static_assert(sizeof(UpscaleArguments) == 0x50);
+
+void UpscaleNetwork::RunVariableLight(NvnCommandBufferObject* pCommands, const UpscaleArguments& arguments) {
+    if (ounce::GetUpscaler() == ounce::Upscaler::Game) return RunLight(pCommands, arguments);
+    const auto word = [](auto value) { return static_cast<u32>(value); };
+    ounce::RecordUpscale(pCommands, {
+        .colorId = word(arguments.colorId), .width = word(arguments.size.width), .height = word(arguments.size.height),
+        .outputId = word(arguments.outputId), .outputWidth = word(arguments.outputSize.width), .outputHeight = word(arguments.outputSize.height),
+        .sharpness = arguments.sharpening,
+    });
+}
 
 namespace {
 

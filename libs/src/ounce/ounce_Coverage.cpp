@@ -1,4 +1,4 @@
-// A coverage build's writer (ounce build --coverage; docs/ports.md#coverage): the profile counters of libs and hrhost
+// A coverage build's writer (ounce build --coverage; docs/ports.md#coverage): the profile counters of libs
 // (clang's -fprofile-instr-generate, a byte a region) written into the run folder as coverage.profraw, every two
 // seconds and at exit. ounce run ends a run with a signal after --seconds, so clang's runtime would never write them
 // at exit: this file is the only user of the runtime (its buffer writer), and the link pulls it in by hos_coverage

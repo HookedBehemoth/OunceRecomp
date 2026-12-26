@@ -163,7 +163,7 @@ pub struct Game {
     /// the executable's file name in the game folder
     pub exe: String,
     pub title: String,
-    /// the game runs with the translated frame: its executable links hrhost/'s archive
+    /// the game runs with the translated frame: its executable links libs/boundary's archive
     pub spine: bool,
     /// games/<name>/tests.toml's smoke tests
     pub tests: BTreeMap<String, Test>,

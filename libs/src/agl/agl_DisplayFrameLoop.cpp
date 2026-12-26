@@ -3,12 +3,14 @@
 #include "agl/agl_DisplayFrame.h"
 
 #include <atomic>
+#include <cmath>
 
 #include "engine/engine_Calls.h"
 #include "engine/engine_System.h"
 #include "nn/os/os_Tick.h"
 #include "nn/util/util_Arithmetic.h"
 #include "nn/vi/vi_Display.h"
+#include "ounce/ounce_FrameTime.h"
 
 namespace agl {
 
@@ -80,11 +82,15 @@ void DisplayFrame::WaitStartupTasks() {
     if (presentMode == PresentMode::None) presentMode = PresentMode::Starting;
 }
 
-void DisplayFrame::RunFrame() {
+void DisplayFrame::UpdateRefreshRate() {
     if (nn::vi::QueryDisplayCurrentRefreshRate(&refreshRate, &vsyncFreeRun, pDisplay) != 0) {
         vsyncFreeRun = 0;
         refreshRate = kDefaultRefreshRate;
     }
+}
+
+void DisplayFrame::RunFrame() {
+    UpdateRefreshRate();
     if (nn::vi::QueryDisplayVrrSupported(&vrrSupported, pDisplay) != 0) vrrSupported = 0;
     UpdateFrameRate();
     // (the host's step in place of the quotient: the frame's seconds above a 60 cap, 0 while the world is frozen)
@@ -113,7 +119,8 @@ void DisplayFrame::RunFrameBody() {
     ProcReset();
     WaitPresentAcquire();
     ProcDraw();
-    callbackTicks = engine::FrameEndTick(this) - frameStartTick;   // (the frame's CPU time until its end wait)
+    ounce::SetDisplayFrame(*this);
+    callbackTicks = nn::os::GetSystemTick() - frameStartTick;   // (the frame's CPU time until its end wait)
     EndWaitAndGate();
 
     const s64 endTick = nn::os::GetSystemTick();
@@ -168,6 +175,33 @@ s32 DisplayFrame::GetSlowFramesFloor(s32 rate) const {
         return kVrrSlowFramesFloor;
     }
     return 0;
+}
+
+bool DisplayFrame::RequestRefreshRate(s32* pOut, s32 rate) {
+    if (rate <= 0) {
+        if (pOut != nullptr) *pOut = 1;
+        return false;
+    }
+    // DEVIATION(frame-pace-rate): the game's rates end at 60, the frames' pace does not
+    rate = ounce::FrameTime::GetLimit(rate, ounce::GetPace());
+    if (vrrEnabled == 1 && rate >= kVrrSlowRate && (vrrSupported & 1) != 0) {
+        nn::vi::SetDisplayVrrCapability(pDisplay, true);
+        targetFps = rate;
+        nn::vi::SetLayerExtendedSwapInterval(pLayer, 1, rate);
+        UpdateRefreshRate();
+        return true;
+    }
+    const s32 interval = kRefreshBase / rate;
+    if (interval * rate != kRefreshBase) {
+        if (pOut != nullptr) *pOut = kRefreshBase / static_cast<s32>(std::ceil(static_cast<f32>(kRefreshBase) / static_cast<f32>(rate)));
+        return false;
+    }
+    nn::vi::SetDisplayVrrCapability(pDisplay, false);
+    nn::vi::ClearLayerExtendedSwapInterval(pLayer);
+    pWindow->SetPresentInterval(static_cast<u8>(interval));
+    targetFps = kRefreshBase / interval;
+    UpdateRefreshRate();
+    return true;
 }
 
 void DisplayFrame::SetPresentInterval(s32 interval) {

@@ -1,3 +1,4 @@
+#include "gsys/gsys_ResourceName.h"
 #include "gsys/gsys_Env.h"
 #include "agl/agl_CubeMap.h"
 #include "gsys/gsys_SceneShadingAnalyzer.h"
@@ -674,7 +675,7 @@ void ReleaseStageResource(GameBancParamResource* pResource, ResourceReleaseQueue
         }
         if (pQueue->pFilter->Accepts(pResource)) {
             pResource->pName[pResource->nameBufferSize - 1] = '\0';
-            const u64 hash = CalcMurmurHash64A(pResource->pName, pResource->pParam->GetNameHashSeed());
+            const u64 hash = CalcResourceNameHash(pResource->pName, reinterpret_cast<const char*>(pResource->pParam->GetNameHashSeed()));
             if (hash != 0) {
                 nn::os::AtomicRef<s32> head(pQueue->head);
                 s32 place = head.load();

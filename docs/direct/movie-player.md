@@ -9,5 +9,5 @@ chooses the frames; the host decodes (`libs/src/codec/codec_VideoDecoder.cpp`, d
   if it took everything, the cache would run dry between two refills and the first seconds would jump.
 - **The clock is the game's frame time,** not the sound and not the wall clock. Each update shows
   `floor(accumulated time / step)` frames on and drops the ones between. Nothing waits when the decoder is early.
-- **The movies are drawn as decoded.** NDVE, the game's enhancement network, never runs: `hrhost::PlayMovie`
-  (`hrhost/game_movie.h`) passes no resource for it, and its programs are not in the shader pack.
+- **The movies are drawn as decoded.** NDVE, the game's enhancement network, never runs: `game::PlayMovie`
+  (`libs/include/game/game_Movie.h`) passes no resource for it, and its programs are not in the shader pack.

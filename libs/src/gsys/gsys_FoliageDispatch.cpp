@@ -44,7 +44,7 @@ void FoliageCullContext::CheckObjects() const {
     for (u32 i = 0; i < objectCount; ++i) {
         const FoliageCtxObject& object = *ppObjects[i];
         if ((object.flags & kUsed) != kUsed || object.HasNoDispatch()) continue;
-        engine::fatal("gsys: a foliage object with a dispatch of its own, which libs does not have");   // DEVIATION(foliage-object-dispatch)
+        engine::Fatal("gsys: a foliage object with a dispatch of its own, which libs does not have");   // DEVIATION(foliage-object-dispatch)
     }
 }
 

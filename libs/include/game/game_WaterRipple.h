@@ -92,7 +92,6 @@ static_assert(NN_OFFSETOF(AtkRippleTracker, pActor) == 0x18);
 static_assert(NN_OFFSETOF(AtkRippleTracker, pParamHolder) == 0x20);
 static_assert(NN_OFFSETOF(AtkRippleTracker, segments) == 0x120);
 
-/// Engine helpers implemented by hrhost
 GUEST_CALL() ColliderGroup* FindColliderGroup(ColliderComponent& component, const char* pName);
 gsys::RmScene* GetCurrentScene();
 

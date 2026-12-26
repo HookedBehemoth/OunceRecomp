@@ -3,7 +3,7 @@
 //! value, size) and their relocations (section, offset, type, target, addend). The file symbol and `.comment` are
 //! left out, so an object compiled from IR can be compared with clang's of the C it replaces.
 //!
-//! `--libs [<commit>]`: libs' and hrhost's objects of this checkout compared with the commit's (default HEAD), for a
+//! `--libs [<commit>]`: libs' objects of this checkout compared with the commit's (default HEAD), for a
 //! change that must leave the code alone (a rename, a named constant, a comment): allocated sections and their
 //! relocations only, so debug information and its line numbers do not count. The commit is checked out and built once,
 //! in the main checkout's work/objeq/<commit>/ (`git worktree remove --force` deletes it).
@@ -164,7 +164,7 @@ fn compare_code(a: &[u8], b: &[u8]) -> Result<Same, String> {
 }
 
 /// The libraries whose objects are compared: Meson's targets in build/zoo, `<target>.p/` their objects
-const LIBS: [&str; 2] = ["libs/libnn.a", "hrhost/libhrhost.a"];
+const LIBS: [&str; 2] = ["libs/libnn.a", "libs/libounce.a"];
 
 fn build_libs(root: &Path) {
     let zoo = root.join("build/zoo");

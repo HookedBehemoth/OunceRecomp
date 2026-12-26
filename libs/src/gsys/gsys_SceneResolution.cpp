@@ -358,7 +358,7 @@ void UpdateBakeLights(BakeLightResourceManager& bake) {
 
 void UpdateScene(RmScene& scene, bool isPaused) {
     if (!NN_UTIL_HAS_ANY(scene.renderFlags, EnvRenderFlag::ApplyRenderingMode)) return;
-    const auto& pipelines = *static_cast<const PipelineList*>(hr_pPipelineList);
+    const auto& pipelines = *static_cast<const PipelineList*>(engine::pPipelineList);
     const PipelineSlot& slot = pipelines.pSlots[0];
     RenderPipeline& pipeline = *slot.pPipeline;
     pipeline.timeScale = isPaused ? 0.0f : 1.0f;

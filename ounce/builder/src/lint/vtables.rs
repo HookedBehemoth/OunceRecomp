@@ -7,7 +7,7 @@
 //!
 //! The check fails when
 //! - vtable_facts.tsv does not hold the vtables of vtables.txt, in its order;
-//! - a label of vtables.txt is named by no GUEST_CLASS in libs or hrhost (unused);
+//! - a label of vtables.txt is named by no GUEST_CLASS in libs (unused);
 //! - a class that names one vtable and asserts its size (static_assert(sizeof(Class) == N), the class mirrors the whole
 //!   object) has another size than the image's allocation, unless tools/boundary/known_sizes.tsv lists it (and one
 //!   listed that no longer differs fails too);
@@ -43,7 +43,7 @@ fn read_vtables(repo: &Path) -> Vec<(String, u64)> {
     out
 }
 
-/// a GUEST_CLASS in libs or hrhost: the class, the vtables it names, where, and the sizes its file asserts for it
+/// a GUEST_CLASS in libs: the class, the vtables it names, where, and the sizes its file asserts for it
 struct GuestClass {
     name: String,
     labels: Vec<String>,

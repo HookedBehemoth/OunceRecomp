@@ -127,7 +127,7 @@ pub struct Game {
     /// the header of the image's names (IMAGE_DATA, IMAGE_ALIAS, IMAGE_FN: runtime/patch.h), resolved against the folder
     /// of game.toml; the scan reads it with the sources
     pub image_symbols: Option<PathBuf>,
-    /// the boundary's inventory (ounce tool boundary: the GUEST_CALL declarations of libs and hrhost, docs/boundary.md):
+    /// the boundary's inventory (ounce tool boundary: the GUEST_CALL declarations of libs, docs/boundary.md):
     /// a table the build writes into the game's work folder (work/<game>/, ounce_core::layout::Layout::table), never
     /// committed; the scan reads it with the image header
     pub boundary: Option<PathBuf>,
@@ -278,7 +278,7 @@ mod tests {
         assert_eq!(g.assets.zstd_dictionaries.as_deref(), Some("Pack/ZsDic.pack.zs"));
         assert!(g.assets.texture_skip_dirs.iter().any(|d| d == "TerrainArc"));
         assert_eq!(g.identity.main_sha256, "2591fb99008d0814f8056c3f36b36790048ed857ff0ae2bb3a4c1e37b960a4de");
-        assert!(g.patches.iter().any(|p| p.ends_with("games/oot/patches/oot_probes.c")));
+        assert!(g.patches.iter().any(|p| p.ends_with("games/oot/patches/world_freeze.cpp")));
         assert!(g.image_symbols.as_ref().unwrap().ends_with("games/oot/patches/image_symbols.h"));
         assert_eq!(g.labels().unwrap().get(&0x8002a580).map(String::as_str), Some("ubo_alignment_get"));
         assert!(g.icon.as_ref().unwrap().ends_with("games/oot/icon.bmp") && g.icon.as_ref().unwrap().is_file());

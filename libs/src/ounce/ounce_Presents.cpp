@@ -5,6 +5,7 @@
 
 #include "agl/agl_DynamicTexturePlaces.h"
 #include "game_hooks.h"
+#include "guest/guest_CallCounts.h"
 #include "hos.h"
 #include "hos_window.h"
 #include "host/host_Clock.h"
@@ -12,7 +13,9 @@
 #include "host/media/host_Window.h"
 #include "nn/vi/vi_Display.h"
 #include "ounce/ounce_Diagnostics.h"
+#include "ounce/ounce_FrameTime.h"
 #include "ounce/ounce_LoadHold.h"
+#include "ounce/ounce_RenderScale.h"
 #include "ounce/ounce_SettingKeys.h"
 #include "ounce/ounce_TextureWatch.h"
 #include "ounce_Bench.h"
@@ -26,6 +29,7 @@
 
 extern "C" {
 volatile int64_t hos_present_count;
+int hos_input_fixed_step(void);     // (ounce_PlayerInput.cpp)
 void hos_display_presented(void);   // (ounce_Window.cpp: a settled resize sizes the game's frame)
 }
 
@@ -42,7 +46,12 @@ constinit std::atomic<bool> s_IsHeld{true};   ///< the frame acquired last waite
 // The settings and the display are read at each use: the game's Options screen changes the rate, and the window moves
 int GetDisplayMhz() { return host::media::GetWindow().GetRefreshMhz(); }
 int GetCap() { return GetFrameRateCap(host::GetSettings().Get(setting::FRAME_RATE), GetDisplayMhz()); }
+
+}  // namespace
+
 int GetPace() { return GetPaceRate(GetCap(), GetDisplayMhz()); }
+
+namespace {
 
 /// A frame's display time: the rate the game asks for under a variable refresh, else its interval's vsyncs
 int64_t GetPeriodNs() {
@@ -83,7 +92,8 @@ bool IsPaced() {
 
 void OnPresented() {
     const int64_t periodNs = GetPeriodNs(), now = host::NowNs();
-    game_frame_timing(now);   // (the game's patches: its step and its limiter)
+    UpdateRenderScale();
+    UpdateFrameTime(now, {.cap = GetCap(), .fixed = Bench::IsOn() ? 60 : hos_input_fixed_step()});
     const int64_t shown = GetPresentNumber();
     if (Scene::IsWatched() && !AreLoadsHeld()) GetScene().OnPresent(shown);   // (held: HoldForLoads tells)
     if (Bench::IsOn()) GetBench().OnPresent(shown, now);
@@ -100,7 +110,6 @@ void OnPresented() {
 extern "C" {
 
 int hos_fps_max(void) { return ounce::GetCap(); }
-int hos_pace_rate(void) { return ounce::GetPace(); }
 
 void hos_window_acquire(int active) {
     ounce::StopWhenAsked();
@@ -118,6 +127,7 @@ void hos_window_interval(int requested) { ounce::s_Interval.store(ounce::Bench::
 
 void hos_window_presented(void) {
     game_frame();
+    guest::CountCallsAtPresent(hos_present_count);
     agl::GetDynamicTexturePlaces().BeginPresent();
     ounce::UpdateWriteWatch();
     ounce::ReportTextureWatch();

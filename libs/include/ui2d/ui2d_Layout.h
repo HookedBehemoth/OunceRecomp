@@ -14,9 +14,11 @@ struct LayoutResource {
 static_assert(NN_OFFSETOF(LayoutResource, pPartHashes) == 0x110);
 
 struct LayoutNames {
-    u8 reserved00[0x20] = {};
+    u8 reserved00[0x18] = {};
+    const char* pName = nullptr;                // +0x18: the layout's ("PlayerStatus_00")
     const char* const* ppPaneNames = nullptr;   // +0x20
 };
+static_assert(NN_OFFSETOF(LayoutNames, ppPaneNames) == 0x20);
 
 /// A layout with the game's object around it
 struct LayoutWrapper {
@@ -72,6 +74,8 @@ public:
     s32 GetEnd(s32 index) const { return ToIndex(m_pTree[index].end); }
     s32 GetParent(s32 index) const { return ToIndex(m_pTree[index].parent); }
     Pane* GetRootParent() const { return m_pRootParent; }
+    const LayoutNames* GetNames() const { return m_pNames; }
+    const char* GetName() const { return m_pNames->pName; }
     const char* GetPaneName(s32 index) const { return m_pNames->ppPaneNames[index]; }
     const LayoutShared& GetShared() const { return m_Shared; }
     bool IsVisible() const { return (m_Flags & Flag_Visible) != 0; }

@@ -53,8 +53,7 @@
 #include "tera/tera_GroundDraw.h"
 #include "tera/tera_Node.h"
 
-/// the world's freeze and the GPU's finish (the game's patches and the renderer): the tests have neither
-extern "C" int game_frozen_frames(void) { return -1; }
+/// (the game's patches': the tests have none)
 extern "C" void game_streams_from_here(void) {}
 
 namespace engine {
@@ -70,6 +69,9 @@ sead::Random* const s_pRandom = nullptr;
 
 u32 WorkerIndex() { return 0; }
 GuestCode GetNvnProc(const char*) { return GuestCode{}; }
+const Addresses addresses = {};
+bool IsInImage(u64) { return false; }
+void* const pPipelineList = nullptr;
 }  // namespace engine
 
 namespace nn::gfx {
@@ -288,16 +290,3 @@ IMAGE_DATA const u8 s_ResourceDataVirtuals[1] = {};
 }  // namespace tera
 
 #undef IMAGE_DATA
-
-extern "C" {
-
-#define ENGINE_STUB(result, name, parameters, ...) \
-    result hr_engine_##name parameters { std::abort(); }
-ENGINE_SYSTEM_LIST(ENGINE_STUB)
-#undef ENGINE_STUB
-
-#define ENGINE_SLOT_STUB(name) void* hr_##name = nullptr;
-ENGINE_SLOT_LIST(ENGINE_SLOT_STUB)
-#undef ENGINE_SLOT_STUB
-
-}  // extern "C"

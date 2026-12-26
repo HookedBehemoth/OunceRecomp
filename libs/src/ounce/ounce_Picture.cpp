@@ -1,23 +1,15 @@
 #include "ounce/ounce_Picture.h"
 
 #include <algorithm>
+#include <atomic>
 #include <cmath>
-#include <cstdint>
 #include <cstdio>
 
-#include "game_hooks.h"
 #include "host/host_Log.h"
 #include "host/host_Settings.h"
 #include "host/media/host_Window.h"
 #include "nn/util/util_BitUtil.h"
 #include "ounce/ounce_SettingKeys.h"
-
-extern "C" {
-// The widescreen patches in the game's code read these (games/oot/patches/oot_probes.c), and size a frame that follows the window by
-// them. A size: the width, and the height above it; 0: the game's own 16:9
-volatile uint64_t hos_wide_out, hos_wide_scene;
-volatile float hos_wide_ratio, hos_wide_squeeze, hos_wide_margin;
-}
 
 namespace ounce {
 
@@ -55,7 +47,6 @@ PixelSize GetLargest(double ratio) {
     return {ToEights(height * ratio), height};
 }
 bool IsTooLarge(PixelSize size) { return static_cast<double>(size.width) * size.height > kMostPixels; }
-constexpr u64 ToWord(PixelSize size) { return u64{size.height} << 32 | size.width; }
 
 /// "<w>x<h>"; 0 x 0: it is none
 PixelSize ReadSize(const char* pText) {
@@ -65,7 +56,25 @@ PixelSize ReadSize(const char* pText) {
 }
 
 constinit float s_Aspect = 0;
-constinit PixelSize s_BootWindow{};
+constinit PixelSize s_BootWindow{}, s_WidePicture{}, s_WideScene{};   // (the boot's: they stay)
+constinit std::atomic<float> s_FrameRatio{0};
+constinit std::atomic<PixelSize> s_WindowFrame{};
+constinit std::atomic<bool> s_IsFrameResized{false};
+
+void SetWindowFrame(PixelSize window) {
+    const double ratio = GetRatio(window);
+    PixelSize frame = window;
+    if (IsTooLarge(frame)) frame.height = static_cast<u32>(std::sqrt(kMostPixels / ratio)), frame.width = static_cast<u32>(frame.height * ratio);
+    if (frame.width > s_WidePicture.width) frame = {s_WidePicture.width, static_cast<u32>(s_WidePicture.width / ratio)};
+    if (frame.height > s_WidePicture.height) frame = {static_cast<u32>(s_WidePicture.height * ratio), s_WidePicture.height};
+    frame.width &= ~7u, frame.height &= ~7u;
+    const FrameShape shape = FrameShape::For(static_cast<float>(frame.width) / static_cast<float>(frame.height));
+    s_FrameRatio.store(shape.ratio, std::memory_order_relaxed);
+    s_WindowFrame.store(frame);
+    s_IsFrameResized.store(true, std::memory_order_release);
+    host::Log("frame: %ux%u, camera ratio %.4f, HUD and movies in the middle %.1f%%", frame.width, frame.height, static_cast<double>(shape.ratio),
+              static_cast<double>(shape.squeeze) * 100);
+}
 
 }  // namespace
 
@@ -106,17 +115,15 @@ void ChoosePicture() {
         if (ratio > 1) host::Log("boot: widescreen: a %.4f screen is 16:9: the game's own picture", ratio);
         return;
     }
-    hos_wide_out = ToWord(shape.picture);
-    hos_wide_scene = ToWord(shape.scene);
+    s_WidePicture = shape.picture;
+    s_WideScene = shape.scene;
     if (followsWindow) {
         s_Aspect = static_cast<float>(ratio);
-        game_frame_size(window.width, window.height, 1);
+        SetWindowFrame(window);
         host::Log("boot: the frame follows the window: picture %ux%u", shape.picture.width, shape.picture.height);
         return;
     }
-    hos_wide_ratio = shape.ratio;
-    hos_wide_squeeze = shape.squeeze;
-    hos_wide_margin = shape.margin;
+    s_FrameRatio.store(shape.ratio, std::memory_order_relaxed);
     s_Aspect = shape.ratio;
     host::Log("boot: widescreen: picture %ux%u, scene %ux%u, camera ratio %.4f, HUD and movies in the middle %.1f%%", shape.picture.width, shape.picture.height, shape.scene.width,
               shape.scene.height, static_cast<double>(shape.ratio), static_cast<double>(shape.squeeze) * 100);
@@ -124,38 +131,51 @@ void ChoosePicture() {
 float GetPictureAspect() { return s_Aspect; }
 PixelSize GetBootWindowSize() { return s_BootWindow; }
 
-u64 BootPictureSize() {
-    const u64 chosen = hos_wide_out;
-    const PixelSize output = GetOutputSize();
-    return chosen != 0 ? chosen : u64{output.height} << 32 | output.width;
+PixelSize GetBootPictureSize() { return s_WidePicture.width != 0 ? s_WidePicture : GetOutputSize(); }
+PixelSize GetWidePicture() { return s_WidePicture; }
+PixelSize GetWideScene() { return s_WideScene; }
+
+FrameShape FrameShape::For(float ratio) {
+    if (ratio <= 0) return {};
+    const auto squeeze = static_cast<float>(std::min(1.0, kGameRatio / ratio));
+    return {ratio, squeeze, (1.0f - squeeze) / 2.0f};
+}
+FrameShape GetFrameShape() { return FrameShape::For(s_FrameRatio.load(std::memory_order_relaxed)); }
+PixelSize GetWindowFrameSize() { return s_WindowFrame.load(std::memory_order_relaxed); }
+PixelSize GetFrameSize() {
+    const PixelSize frame = GetWindowFrameSize();
+    return frame.width != 0 ? frame : GetBootPictureSize();
+}
+void ResizeFrame(PixelSize window) {
+    constexpr u32 kLeast = 64;
+    if (GetWindowFrameSize().width != 0 && window.width >= kLeast && window.height >= kLeast) SetWindowFrame(window);
+}
+bool TakeFrameResize() { return s_IsFrameResized.exchange(false, std::memory_order_acquire); }
+
+void FitSavePicture(float ratio, s32* pX, s32* pY, u32* pWidth, u32* pHeight) {
+    constexpr PixelSize kTexture{543, 306};
+    constexpr auto kShape = static_cast<float>(kGameRatio);
+    if (ratio <= 0 || *pX != 0 || *pY != 0 || *pWidth != kTexture.width || *pHeight != kTexture.height) return;
+    const auto grow = [](u32 size, float share, s32* pStart, u32* pSize) {
+        const auto grown = static_cast<s32>(static_cast<float>(size) * share + 0.5f);
+        *pStart = (static_cast<s32>(size) - grown) / 2;
+        *pSize = static_cast<u32>(grown);
+    };
+    if (ratio > kShape) {
+        grow(kTexture.width, ratio / kShape, pX, pWidth);
+    } else {
+        grow(kTexture.height, kShape / ratio, pY, pHeight);
+    }
 }
 
 PixelSize GetOutputSize() { return GetOutput().size; }
 bool HasOwnOutputSize() { return GetOutput().isOwn; }
 
-u64 GetRenderTargetPoolSize(u64 shipped, PixelSize output, u64 widePicture) {
+u64 GetRenderTargetPoolSize(u64 shipped, PixelSize output, PixelSize widePicture) {
     constexpr u64 kMb = 1 << 20, kLeast = 512 * kMb, kShippedPixels = 2560 * 1440;
-    const u64 pixels = std::min(std::max(u64{output.width} * output.height, (widePicture >> 32) * (widePicture & 0xFFFFFFFF)), static_cast<u64>(kMostPixels));
+    const u64 pixels = std::min(std::max(u64{output.width} * output.height, u64{widePicture.width} * widePicture.height), static_cast<u64>(kMostPixels));
     const u64 scaled = pixels > kShippedPixels ? nn::util::AlignUp(shipped * pixels / kShippedPixels, kMb) : shipped;
     return std::max(scaled, kLeast);
 }
 
 }  // namespace ounce
-
-extern "C" {
-
-// (games/oot/patches/oot_probes.c)
-uint32_t hos_output_size(int height) {
-    const ounce::PixelSize size = ounce::GetOutputSize();
-    return height != 0 ? size.height : size.width;
-}
-uint64_t hos_rt_pool_size(uint64_t shipped) {
-    const u64 size = ounce::GetRenderTargetPoolSize(shipped, ounce::GetOutputSize(), hos_wide_out);
-    static const bool s_IsLogged = [&] {
-        host::Log("applet: render target pool %llu MB (the game's %llu MB)", static_cast<unsigned long long>(size >> 20), static_cast<unsigned long long>(shipped >> 20));
-        return true;
-    }();
-    static_cast<void>(s_IsLogged);
-    return size;
-}
-}

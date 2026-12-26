@@ -1,5 +1,5 @@
 # The functions of the game by name: <address> <label> [# note], sorted by address (tools/re/labels.py checks it).
-# One that libs or hrhost declares has the declaration's C++ name, an overload's with its parameters as boundary.tsv spells them.
+# One that libs declares has the declaration's C++ name, an overload's with its parameters as boundary.tsv spells them.
 # A label is our description, not the game's name: lower case, digits, underscores, each address and label once. It says
 # what the function is; when more is found out, the label changes. A note is a few words that the label cannot say
 # (arguments, a side effect, "never runs"), no files and no offsets; "?" marks a doubt. A function that libs has needs none.
@@ -346,7 +346,7 @@
 801bf3f0 engine::JobQueue::WakeThreads
 801bf640 engine::JobQueue::OnJobTaken
 801bf890 engine::JobQueue::TakeJob
-801bfc10 hrhost::guest::UpdateResourceMgr  # recycles units, walks the cache list, now and then starts "ClearCaches"
+801bfc10 engine::res::ResourceMgr::Update  # recycles units, walks the cache list, now and then starts "ClearCaches"
 801bfff0 unit_tree_erase_balance
 801c0500 engine::res::ResourceMgr::SubmitUnloads
 801c2630 engine::JobQueue::WakeThread
@@ -401,7 +401,7 @@
 802711b0 gsys::SmaaLayer::Draw
 80271420 ndsr_stage_pass
 802715b0 pass_smaa_output
-80271a60 hrhost::guest::RunUpscaleNetworkLight  # picks a config by size, then evaluates the upscaler network
+80271a60 gsys::UpscaleNetwork::RunLight  # picks a config by size, then evaluates the upscaler network
 80271be0 pass_smaa_edge
 802722b0 pass_smaa_args
 80272ae0 depth_buffer_frame_end
@@ -1147,7 +1147,7 @@
 80792df0 nn::gfx::ResTextureFile::ResCast
 80792e30 nn::gfx::MemoryPool::Init
 80793250 agl::TextureData::Show
-80794330 ui2d_canvas_setup  # when a screen is made, not each frame; stores the projection twice, once y-negated
+80794330 ui2d::View::SetMatrices  # when a screen is made, not each frame; stores the projection twice, once y-negated
 80794b00 ui_text_skip  # the game's own skip on A
 80795090 ui_screen_set_focus_caller
 80796e00 ui2d_textures_init  # GPU-only pools
@@ -1264,7 +1264,7 @@
 80861440 draw_visible_list_loop  # the view's visible list
 8086e790 gsys::FilterCubeMap
 8086ee30 agl::env::CubeTarget::ShowCube
-8087a760 hrhost::RegisterVfxCallbacks
+8087a760 gsys::RegisterVfxCallbacks
 8087b9b0 gsys_vfx_mgr_init  # "gsysVfxMgr": the "EffectModel" heap and vfx3's system
 8087c1d0 vfx_manager_init  # constructor
 8087cbe0 gfx_blend_state_ctor
@@ -1537,7 +1537,7 @@
 80a6a7c0 gsys::FoliageResBindNode::Release
 80a78b80 texheap_compaction_job_num
 80a86f70 ui_msg_ref_clear  # empties {text, bytes, attribute}
-80a87d30 hrhost::SetBoundText  # (layout, name, ref, 1, 0)
+80a87d30 game::SetBoundText  # (layout, name, ref, 1, 0)
 80a87e50 ui_pickup_window_update  # virtual
 80a8ae50 ui_msg_ref_guide_key_icon  # a button icon's text
 80a8afe0 ui_msg_ref_from_label  # (ref, &file name, &label, 1)
@@ -1634,7 +1634,7 @@
 80c4ae10 agl_draw_filter_init
 80c4b0e0 gsys_query_pool_create
 80c4b2e0 agl_primitive_meshes_create
-80c4bd70 hrhost::guest::ConstructMemoryPool
+80c4bd70 agl::ConstructMemoryPool
 80c4ca20 agl_rm_samplers_alloc
 80c4cac0 agl::InitializeRenderManager
 80c4cad0 agl::RenderManager::Initialize
@@ -1920,13 +1920,13 @@
 80f6a950 ui2d::ConstantMemory::Init
 80f6ab00 nn::gfx::Buffer::GetBufferAlignment
 80f6b850 gsys_vfx_system_ctor  # the game's vfx System; initialized separately
-80f6bcb0 hrhost::InitVfxRuntime
+80f6bcb0 gsys::InitVfxRuntime
 80f6c580 agl::TextureDataMgr::InitializeHeap
 80f6c940 texres_dict_init
 80f6c9d0 agl::GPUMemBlockBase::CreateOwnPool
 80f6cbb0 agl::GPUMemBlockBase::FreeOwnPool
 80f6cc40 agl::HeapMover::Construct
-80f6cf10 hrhost::guest::BindMemoryPool  # (agl pool, gfx pool)
+80f6cf10 agl::BindMemoryPool  # (agl pool, gfx pool)
 80f6cf50 tera::StreamManager::Initialize
 80f6d4f0 agl::HeapMover::SetWork
 80f6d8e0 agl_res_memory_set_heap  # (scale, memory, heap) "Terrain GPU Res" and "Terrain Host Res" from the largest block
@@ -1940,7 +1940,7 @@
 80f700d0 zstd_decompress_wrapper  # (src, size, dst, capacity, workspace, dictionary)
 80f70240 config_heapdef_load  # System/HeapSize's HeapDef
 80f71360 ndsr_networks_load  # the .pck files in agl's archive, each into the next free slot
-80f718a0 hrhost::BuildUpscaleNetwork
+80f718a0 ndsr_network_build
 80f719c0 ndsr_config_ratio  # a layer config's (in, out) terms
 80f71a00 gsys::SmaaNetwork::Setup
 80f76a20 pass_local_shadow_static
@@ -2057,7 +2057,7 @@
 812707c0 vfx_calc_b
 81270d60 vfx_draw
 81272760 vfx_resource_load  # static meshes, shaders, textures
-812772a0 hrhost::SetVfxModuleFactory
+812772a0 gsys::SetVfxModuleFactory
 81277330 vfx3_pools_create  # also seeds the system's TinyMT with 0x12345678
 81279cd0 vfx_shader_file_init  # vfx only; Model programs are made by g3d_shader_program_update
 81279da0 vfx_shader_file_finalize
@@ -2695,8 +2695,8 @@
 833ef080 ui_option_button_row_refresh  # sets the state text again; ? every frame
 833ef2a0 ui_option_button_row_decide  # A on a Button row
 833ef430 ui_option_choice_row_bind
-833ef590 hrhost::SetUpSettingsRow  # (row, table entry, flag) title, stored choice, arrows
-833ef7f0 hrhost::SetSettingsRowText  # from <name>_<index>
+833ef590 game::SetUpSettingsRow  # (row, table entry, flag) title, stored choice, arrows
+833ef7f0 game::SetSettingsRowText  # from <name>_<index>
 833ef950 ui_option_choice_row_focus
 833ef990 ui_option_choice_row_decide
 833efbd0 ui_option_choice_row_step  # (row, left) moves the choice and writes OptionData
@@ -2708,11 +2708,11 @@
 833fda00 ui_key_items_refresh  # (screen, key buffer)
 833fdaa0 ui_key_items_cursor
 834210e0 ui_option_screen_dtor
-834211c0 hrhost::AddSettingsRows
+834211c0 game::AddSettingsRows
 83422880 ui_option_screen_sync_ruby  # OptionData's IsNeedToDisplayTextRuby: the language is Japanese
 83422960 ui_option_screen_place_rows  # rows, slide area, scroll bar; vtable +0x2e8
 83422f20 ui_option_screen_load_values  # every row from the table and OptionData; vtable +0x310
-834231d0 hrhost::SetSettingsCaption  # (screen, OptionType) from <name>_Caption
+834231d0 game::SetSettingsCaption  # (screen, OptionType) from <name>_Caption
 83423390 ui_option_screen_set_guide_icon  # (screen, index, key) a footer prompt's icon
 83423420 ui_option_screen_refocus  # focus on the kept row's button, unless it is hidden; virtual
 83423570 ui_option_screen_apply_on_close  # IsUseAmiibo off and DisplayMode; virtual
@@ -2735,7 +2735,7 @@
 83488cc0 heap_operator_new_array_size_aligned
 83488ce0 heap_operator_new_size_aligned_nothrow
 83488d00 heap_operator_new_array_size_aligned_nothrow
-83488d20 hrhost::guest::NewArray  # a null heap means the current heap; without a heap manager aligned_alloc
+83488d20 engine::heap_new_array  # a null heap means the current heap; without a heap manager aligned_alloc
 83488de0 heap_operator_delete
 83488df0 heap_operator_delete_nothrow
 83488e00 heap_operator_delete_array_nothrow
@@ -3389,7 +3389,7 @@
 83b7b340 heap_module_heaps_create  # also checks the budgets
 83b7bc70 module_system_task_draw
 83b7bff0 movie_module_update  # feeds the game's frame time to movie_frame_chooser
-83b7c020 hrhost::PlayMovie  # a null NDVE resource: no upscaling
+83b7c020 game::PlayMovie  # a null NDVE resource: no upscaling
 83b7c710 movie_player_update
 83b7c940 movie_player_create
 83b7ca00 movie_player_stop_request
