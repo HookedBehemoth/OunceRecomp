@@ -20,7 +20,7 @@ What libs does is in the [libs reference](../../../libs/docs/README.md) and the 
 | [The layers and the picture](presenting.md) | The layers, their ids and order, and what the UI reads of the 3D picture |
 | [What game logic reads back](answers.md) | The GPU results and model queries game logic reads |
 | [The frame spine](frame-spine.md) | Where translated code takes over, and how it calls NVN and the game |
-| [Remaining calls](remaining-calls.md) | Which game functions libs still calls in a frame, and what each does |
+| [Remaining calls](../../libs-cpp-plan.md#the-calls-into-the-game-that-are-left) | Which game functions libs still calls, by area, and what stands in the way of each |
 | [GPU memory](gpu-memory.md) | Game functions that still read or write memory the GPU uses |
 | [NVN ownership](nvn-ownership.md) | Game functions that still call NVN, in sections |
 | [The pass functions](pass-list.md) | The open pass rows, the functions that stay the game's, paths no run has reached |

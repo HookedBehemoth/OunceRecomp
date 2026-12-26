@@ -4,7 +4,7 @@ The engine's drawing passes (the functions named `pass_*` or `layer_*`, and thos
 names as a pass's owner: 205 functions, 129,631 instructions) are translated into libs, with the few exceptions below. Where
 each one is now: search its label or address in `libs/`, or read the area's page in `libs/docs/` (`gsys-post.md`,
 `gsys-shadows.md`, `gsys-environment.md`, `gsys-frame.md`, `agl.md`, ...). The game functions the passes still call are in
-[remaining-calls](remaining-calls.md).
+[the plan of libs](../../libs-cpp-plan.md#the-calls-into-the-game-that-are-left).
 
 ## Open
 
