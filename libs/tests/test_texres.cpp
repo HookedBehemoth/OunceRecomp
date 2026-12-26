@@ -123,11 +123,10 @@ void InitializePoolContext(TexturePoolContext& pool, u64 size, void* pMemory, co
 void FinalizePoolContext(TexturePoolContext& pool) { pool.GetGfxPool()->Finalize(); }
 void DestroyPoolContext(TexturePoolContext&) {}
 void CopyMovedBytes(u64 to, u64 from, u64 size) { std::memmove(reinterpret_cast<void*>(to), reinterpret_cast<const void*>(from), size); }
-const void* GetCompactionThreadFunction() { return nullptr; }
 const void* GetReplaceThreadFunction() { return nullptr; }
 const void* GetRetryThreadFunction() { return nullptr; }
 u64 GetPoolPageSize() { return 0x1000; }
-bool OnTextureLoad(TextureDataUnit&, const void*, bool) { return false; }
+void OnTextureLoad(TextureDataUnit&, const void*, bool) {}
 void OnTextureInitialized(TextureDataUnit&, const void*, bool) {}
 void OnTextureRebind(TextureDataUnit&, const TexData&) { ++g_Rebinds; }
 bool IsImageKeptByMove() {
@@ -432,7 +431,8 @@ void TestHeap() {
     NN_TEST_CHECK(heap.Allocate(0x10000 - Header, 0x10, Header, BySize, false) == Start);
 }
 
-constexpr u64 PoolSize = 0x20000;
+constexpr u64 PoolSize = 0x20000;              // the addresses,
+constexpr u64 MemoryLimit = PoolSize / 4;      // and the bytes that textures may take of them
 alignas(0x1000) u8 g_Pool[PoolSize];
 alignas(8) u8 g_ManagerNodes[sizeof(Node) * 16];
 agl::RegisteredTexture g_Registered[16];
@@ -458,14 +458,14 @@ agl::TextureDataMgr& MakeManager() {
     pMgr->pool.base = reinterpret_cast<u64>(g_Pool);
     pMgr->pool.end = pMgr->pool.base + PoolSize;
     pMgr->pHeap = &pArea->Make(pMgr->pool.base, PoolSize, 16);
-    pMgr->pMover = &pArea->mover;
+    pMgr->memoryLimit = MemoryLimit;
     pMgr->textures.freeNodes.setWork(g_ManagerNodes, sizeof(Node), 16);
     pMgr->textures.capacity = 16;
     pMgr->mgrFlags = pMgr->mgrFlags | agl::TextureDataMgrFlag::Initialized;
     return *pMgr;
 }
 
-u8 g_Texels[4][PoolSize];
+u8 g_Texels[4][MemoryLimit];
 
 /// A texture of the size made from an engine texture info (its texels: the byte)
 agl::TextureDataUnit* MakeTexture(agl::TextureDataMgr& mgr, const char* pName, u64 size, u8 fill) {
@@ -487,6 +487,7 @@ agl::TextureDataUnit* MakeTexture(agl::TextureDataMgr& mgr, const char* pName, u
     return result == agl::TextureDataMgr::Result::Made ? pData : nullptr;
 }
 
+/// Where its texels are in the heap (only the address: no byte is written there)
 const u8* TexelsOf(const agl::TextureDataUnit& data) { return static_cast<const u8*>(data.memory.pAddress) + agl::TextureMemory::HeaderSize; }
 
 void TestMakeAndEvict() {
@@ -497,9 +498,9 @@ void TestMakeAndEvict() {
     agl::TextureDataUnit* pB = MakeTexture(mgr, "Tex_B", 0x1000, 0xb2);
     NN_TEST_CHECK(pA != nullptr && pB != nullptr);
     if (pA == nullptr || pB == nullptr) return;
-    // in the heap's pool with their texels, registered, ready and taken once
-    NN_TEST_CHECK(mgr.pHeap->Contains(pA->memory.GetAddress()) && TexelsOf(*pA)[0] == 0xa1 && TexelsOf(*pA)[0xfff] == 0xa1);
-    NN_TEST_CHECK(TexelsOf(*pB)[0] == 0xb2 && nn::test::gpu::GetTextureRegistrations() == registrations + 2);
+    // in the heap's pool, registered, ready and taken once
+    NN_TEST_CHECK(mgr.pHeap->Contains(pA->memory.GetAddress()) && pA->texture.ppMips[0] == TexelsOf(*pA));
+    NN_TEST_CHECK(pB->texture.ppMips[0] == TexelsOf(*pB) && nn::test::gpu::GetTextureRegistrations() == registrations + 2);
     NN_TEST_CHECK(pA->references == 1 && pA->Has(agl::TextureDataUnit::Flag::Ready) && pA->Has(agl::TextureDataUnit::Flag::Registered));
     NN_TEST_CHECK(pA->pins == 0 && !agl::detail::IsLocked(pA->memory));
     NN_TEST_CHECK(mgr.Find(agl::TexNameKey::Make("Tex_A")) == &pA->texture);
@@ -510,7 +511,7 @@ void TestMakeAndEvict() {
     NN_TEST_CHECK(mgr.Release(agl::TexNameKey::Make("Tex_B"), nullptr) == 0);
     NN_TEST_CHECK(mgr.cache.size() == 2);
     const s32 evicted = g_Evicted;
-    mgr.cacheThreshold = static_cast<u32>(mgr.pHeap->GetFreeSize() + 0x800);
+    mgr.cacheThreshold = MemoryLimit - (free - mgr.pHeap->GetFreeSize()) + 0x800;
     mgr.Update();
     NN_TEST_CHECK(g_Evicted == evicted + 1 && mgr.cache.size() == 1 && *mgr.cache.begin() == pB);
     NN_TEST_CHECK(mgr.Find(agl::TexNameKey::Make("Tex_A")) == nullptr && mgr.textures.count == 1);
@@ -523,11 +524,11 @@ void TestMakeAndEvict() {
     agl::TexData* pAlias = mgr.Find(agl::TexNameKey::Make("Tex_C"));
     NN_TEST_CHECK(pAlias != nullptr && pAlias->ppMips[0] == pB->texture.ppMips[0]);
     NN_TEST_CHECK(mgr.Release(agl::TexNameKey::Make("Tex_C"), nullptr) == 0 && mgr.Find(agl::TexNameKey::Make("Tex_C")) == nullptr);
-    NN_TEST_CHECK(!pB->SharesMemory() && TexelsOf(*pB)[0] == 0xb2);
+    NN_TEST_CHECK(!pB->SharesMemory());
 
     // full: a new texture evicts the cached ones for its memory
     NN_TEST_CHECK(mgr.Release(agl::TexNameKey::Make("Tex_B"), nullptr) == 0);
-    agl::TextureDataUnit* pD = MakeTexture(mgr, "Tex_D", PoolSize - 0x1000, 0xd3 & 0xfc);
+    agl::TextureDataUnit* pD = MakeTexture(mgr, "Tex_D", MemoryLimit - 0x1000, 0xd3 & 0xfc);
     NN_TEST_CHECK(pD != nullptr && mgr.Find(agl::TexNameKey::Make("Tex_B")) == nullptr);
     // and none left to evict: no texture
     NN_TEST_CHECK(MakeTexture(mgr, "Tex_E", 0x1000, 0xe1) == nullptr && mgr.Find(agl::TexNameKey::Make("Tex_E")) == nullptr);
@@ -535,6 +536,20 @@ void TestMakeAndEvict() {
     NN_TEST_CHECK(mgr.Release(agl::TexNameKey::Make("Tex_D"), nullptr) == 0);
     mgr.EvictAll();
     NN_TEST_CHECK(mgr.textures.count == 0 && mgr.pHeap->GetFreeSize() == free);
+}
+
+/// Bytes left in pieces too small for a texture: it goes elsewhere, as there are more addresses than bytes
+void TestScatteredBytes() {
+    agl::TextureDataMgr& mgr = MakeManager();
+    constexpr const char* Names[] = {"Tex_0", "Tex_1", "Tex_2", "Tex_3", "Tex_4", "Tex_5"};
+    for (const char* pName : Names) NN_TEST_CHECK(MakeTexture(mgr, pName, 0x1000, 0x10) != nullptr);
+    for (const s32 i : {0, 2, 4}) mgr.Release(agl::TexNameKey::Make(Names[i]), nullptr);
+    mgr.EvictAll();
+    NN_TEST_CHECK(mgr.pHeap->CountFreeBlocks() >= 3);
+    agl::TextureDataUnit* pLarge = MakeTexture(mgr, "Tex_Large", 0x4000, 0x20);
+    NN_TEST_CHECK(pLarge != nullptr && mgr.textures.count == 4);
+    // over the limit: none, whatever the addresses left
+    NN_TEST_CHECK(MakeTexture(mgr, "Tex_Over", 0x2000, 0x30) == nullptr && mgr.pHeap->GetFreeSize() > MemoryLimit);
 }
 
 /// A texture of the manager's, and what others hold of it: its object's address, its view and its descriptor's id
@@ -571,7 +586,7 @@ struct HeldTexture {
     nn::test::gpu::TextureCounts counts;
 };
 
-/// A compaction moves a block: its texture, and one that shares its memory, are put over the new one
+/// A texture with a new block, and one that shares its memory, are put over it
 void TestMovedTextures() {
     agl::TextureDataMgr& mgr = MakeManager();
     agl::TextureDataUnit* pData = MakeTexture(mgr, "Tex_M", 0x1000, 0x61);
@@ -621,7 +636,7 @@ void TestReplace() {
     mgr.Update();
     NN_TEST_CHECK(mgr.replaceRequests.size() == 0 && mgr.replacing.size() == 1 && g_Rebinds == rebinds + 1);
     NN_TEST_CHECK(pData->texture.ppMips[0][0] == 0x77 && pData->pReplace != nullptr);
-    // three frames later, the texels copied to a block of the heap's own; the old one freed
+    // three frames later, a block of the heap's own; the old one freed
     for (s32 i = 0; i < agl::TextureDataMgr::ReplaceFrames; ++i) mgr.Update();
     NN_TEST_CHECK(mgr.replacing.size() == 1);
     const HeldTexture held(*pData);
@@ -630,7 +645,7 @@ void TestReplace() {
     NN_TEST_CHECK(mgr.replacing.size() == 0 && mgr.replaceRetired.size() == 1 && g_Moves == moves + 1);
     held.CheckMoved(*pData, true);
     NN_TEST_CHECK(pData->memory.GetAddress() != oldBlock && mgr.pHeap->Contains(pData->memory.GetAddress()));
-    NN_TEST_CHECK(TexelsOf(*pData)[0] == 0x77 && TexelsOf(*pData)[0xfff] == 0x77 && pData->texture.ppMips[0] == TexelsOf(*pData));
+    NN_TEST_CHECK(pData->texture.ppMips[0] == TexelsOf(*pData));
     NN_TEST_CHECK(pData->pins == 0 && !agl::detail::IsLocked(pData->memory));
     // three frames later the request is retired, its owner told; then nothing is pending
     const s32 finished = g_Notified[1];
@@ -702,6 +717,7 @@ int main() {
     TestCompaction();
     TestRequestNotes();
     TestMakeAndEvict();
+    TestScatteredBytes();
     TestMovedTextures();
     TestReplace();
     TestReadTexels();

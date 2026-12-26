@@ -510,11 +510,6 @@ void assets_released(const vk::Texture* t) {
     by_serial.erase(t->GetSerial());
 }
 
-bool assets_heap_holds(uint64_t gpu) {
-    const uint64_t hi = pool_hi.load(std::memory_order_acquire);
-    return hi && gpu >= pool_lo.load(std::memory_order_relaxed) && gpu < hi;
-}
-
 bool assets_desc(uint32_t rec, AssetDesc& d) {
     if (!S.ok || !rec || rec > S.ntex) return false;
     Rec r;

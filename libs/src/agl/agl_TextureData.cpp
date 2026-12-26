@@ -190,13 +190,9 @@ void SetRegistered(TextureDataUnit& data) {
     }
 }
 
-/// texdata_copy_texels: the texels into the texture's block (unless the back end has them), then its objects
-void LoadTexels(TextureDataUnit& data, TexturePoolContext& pool, const void* pSource, bool madeByGame) {
-    const void* pTexels = OnTextureLoad(data, pSource, madeByGame) ? nullptr : pSource;   // DEVIATION(texture-texels-host-store)
-    if (pTexels != nullptr) {
-        u8* pTo = static_cast<u8*>(data.memory.pAddress) + TextureMemory::HeaderSize;
-        std::memcpy(pTo, pTexels, data.texture.imageSize);
-    }
+/// texdata_copy_texels: the texels to the back end, then the texture's objects
+void LoadTexels(TextureDataUnit& data, const void* pSource, bool madeByGame) {
+    OnTextureLoad(data, pSource, madeByGame);   // DEVIATION(texture-texels-host-store)
     InitializeObjects(data.texture);
     SetRegistered(data);
     OnTextureInitialized(data, pSource, madeByGame);   // DEVIATION(texture-host-events)
@@ -759,7 +755,14 @@ bool TextureDataUnit::AllocateMemory(CompactibleHeap& heap, u64 size, s32 alignm
     return true;
 }
 
+u64 TextureDataMgr::GetFreeMemory() const {
+    // (a block's padding may pass the limit)
+    const u64 used = pHeap->GetEnd() - pHeap->GetStart() - pHeap->GetFreeSize();
+    return used < memoryLimit ? memoryLimit - used : 0;
+}
+
 bool TextureDataMgr::AllocateMemory(TextureDataUnit& data, u64 size, u32 alignment) {
+    if (GetFreeMemory() < TextureMemory::HeaderSize + size) return false;
     return data.AllocateMemory(*pHeap, size, static_cast<s32>(alignment));
 }
 
@@ -815,7 +818,7 @@ TextureDataMgr::Result TextureDataMgr::Create(TextureDataUnit*& pData, const Tex
     const u64 block = data.memory.GetAddress();
     if (description.info.mipCount != 0) PlaceMips(data.texture, description.ppMips, description.info.mipCount, block);
     PlaceContainer(data.texture, block, pool);
-    LoadTexels(data, pool, pTexels, false);
+    LoadTexels(data, pTexels, false);
 
     nn::os::LockMutex(&mutex);
     if (!data.Has(TextureDataUnit::Flag::InMap)) {
@@ -859,7 +862,7 @@ TextureDataMgr::Result TextureDataMgr::CreateFromInfo(TextureDataUnit*& pData, c
     const auto* ppFrom = reinterpret_cast<const u8* const*>(&info.pTexels);
     if (info.mipCount != 0) PlaceMips(data.texture, ppFrom, static_cast<u16>(info.mipCount), block);
     PlaceContainer(data.texture, block, pool);
-    LoadTexels(data, pool, pTexels, true);
+    LoadTexels(data, pTexels, true);
 
     nn::os::LockMutex(&mutex);
     if (!data.Has(TextureDataUnit::Flag::InMap)) {
@@ -953,11 +956,6 @@ void TextureDataMgr::FreeMemoryLater(TextureDataUnit& data) {
 bool TextureDataMgr::Update() {
     if (!NN_UTIL_HAS_ANY(mgrFlags, Flag::Initialized)) return false;
     const ScopedLock updateLock(updateMutex);
-    if (compactionRequested == 0 && NN_UTIL_HAS_ANY(mgrFlags, Flag::Compaction)) compactionRequested = 1;
-    if (compactionRequested != 0) {
-        ++pHeap->GetCompaction()->frames;
-        pCompactionThread->SendMessage(nn::util::ToUnderlying(ThreadMessage::Compaction), sead::MessageQueue::BlockType::NoBlock);
-    }
     if (replacePending.load() != 0) {
         if (pReplaceThread != nullptr) {
             pReplaceThread->SendMessage(nn::util::ToUnderlying(ThreadMessage::Replace), sead::MessageQueue::BlockType::NoBlock);
@@ -965,106 +963,16 @@ bool TextureDataMgr::Update() {
             replacePending.store(0);
         }
     }
-    bool moved = false;
-    if (pHeap->GetMover().movesReady == 1) moved = ApplyMoves();
     // (the host's: more free bytes asked for while VRAM is short) DEVIATION(texture-eviction-vram)
-    const u64 threshold = GetTextureEvictionThreshold(pHeap->GetFreeSize(), cacheThreshold);
-    if (pHeap->GetCompaction()->state == HeapCompaction::State::Idle && pHeap->GetFreeSize() < threshold && cache.size() != 0) {
+    const u64 threshold = GetTextureEvictionThreshold(GetFreeMemory(), cacheThreshold);
+    if (GetFreeMemory() < threshold && cache.size() != 0) {
         const ScopedLock scopedLock(mutex);
-        if (static_cast<s32>(cache.size()) < cacheMinimum && cache.begin() != cache.end()) {
-            // few cached: the lowest and the highest in the heap go first
-            const u64 start = pHeap->GetStart();
-            const u64 end = pHeap->GetEnd();
-            TextureDataUnit* pLowest = nullptr;
-            TextureDataUnit* pHighest = nullptr;
-            u64 lowest = end;
-            u64 highest = start;
-            for (TextureDataUnit* pData : cache) {
-                const u64 address = pData->memory.GetAddress();
-                if (start <= address && address < end) {
-                    if (address < lowest) {
-                        lowest = address;
-                        pLowest = pData;
-                    }
-                    if (highest < address) {
-                        highest = address;
-                        pHighest = pData;
-                    }
-                }
-            }
-            if (pLowest != nullptr) {
-                cache.erase(pLowest);
-                Evict(*pLowest);
-            }
-            if (pHighest != nullptr && pHighest != pLowest) {
-                cache.erase(pHighest);
-                Evict(*pHighest);
-            }
-        }
-        while (pHeap->GetFreeSize() < threshold && cache.size() != 0) {
-            TextureDataUnit* pOldest = cache.popFront();
-            Evict(*pOldest);
-        }
+        while (GetFreeMemory() < threshold && EvictOldest()) {}
     }
-    return moved;
+    return false;
 }
 
-bool TextureDataMgr::ApplyMoves() {
-    const ScopedLock scopedLock(mutex);
-    const ScopedLock delayedLock(delayedFreeMutex);
-    CompactibleHeap& heap = *pHeap;
-    nn::os::AcquireWriteLock(&heap.GetLock());
-    HeapMover& mover = heap.GetMover();
-    nn::os::LockMutex(&mover.recordMutex);
-    const u8 ready = mover.movesReady;
-    if (ready == 1) {
-        bool all = true;
-        for (HeapMoveRecord* pRecord : mover.records) {
-            if ((pRecord->flags & (HeapMoveRecordFlag::Active | HeapMoveRecordFlag::Applied)) != HeapMoveRecordFlag::Active) continue;
-            if (pRecord->owner != 0) {
-                auto& data = *reinterpret_cast<TextureDataUnit*>(reinterpret_cast<u8*>(this) + u64{pRecord->owner} * 8);
-                CompactibleHeap* pDataHeap = data.memory.GetHeap();
-                const bool held = pDataHeap != nullptr && pDataHeap->LockMove(data.memory.GetAddress());
-                if (IsLocked(data.memory)) {
-                    // (being written: next frame)
-                    if (held) data.memory.GetHeap()->UnlockMove(data.memory.GetAddress());
-                    all = false;
-                    continue;
-                }
-                // the texture and its aliases over the new block
-                TextureDataUnit* pEach = &data;
-                do {
-                    pEach->memory.pAddress = reinterpret_cast<void*>(pRecord->newAddress);
-                    if (pEach->shareLink.prev == nullptr) {
-                        HeapMoveJob& job = *pRecord->pJob;
-                        if (job.state == HeapMoveJob::State::Moved) {
-                            job.state = HeapMoveJob::State::MovedRebound;
-                        } else if (job.state == HeapMoveJob::State::MovedFromWork) {
-                            job.state = HeapMoveJob::State::MovedFromWorkRebound;
-                        }
-                    }
-                    RebindMoved(*pEach, pool);
-                    sead::ListNode* pNext = pEach->shareLink.next;
-                    pEach = pNext != nullptr ? DataOfShareLink(pNext) : nullptr;
-                } while (pEach != nullptr);
-                if (held) data.memory.GetHeap()->UnlockMove(data.memory.GetAddress());
-            } else {
-                // (a memory waiting to be freed)
-                for (DelayedFree* pFree : delayedFrees) {
-                    if (pFree->memory.GetAddress() == pRecord->oldAddress) {
-                        pFree->memory.pAddress = reinterpret_cast<void*>(pRecord->newAddress);
-                        break;
-                    }
-                }
-            }
-            pRecord->flags = pRecord->flags | HeapMoveRecordFlag::Applied;
-        }
-        if (all) mover.movesReady = 0;
-    }
-    nn::os::UnlockMutex(&mover.recordMutex);
-    nn::os::ReleaseWriteLock(&heap.GetLock());
-    return (ready & 1) != 0;
-}
+bool TextureDataMgr::ApplyMoves() { return false; }   // DEVIATION(texture-heap-range)
 
 void detail::RebindMoved(TextureDataUnit& data, TexturePoolContext& pool) {
     Rebind(data, data.memory.GetAddress(), data.texture, pool);

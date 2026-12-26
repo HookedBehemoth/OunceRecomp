@@ -738,7 +738,6 @@ IMAGE_ALIAS(0x84ea17d8, agl::s_pTextureDataMgrHolder);        /* the manager's h
 IMAGE_ALIAS(0x84c1fc48, agl::s_TextureDataMgrHolderVirtuals); /* its table (f_80d322a0, f_83536e30) */
 IMAGE_ALIAS(0x84c1fc68, agl::s_ThreadCallVirtuals);           /* sead's member call table of the Replace thread's call (+0x310) */
 IMAGE_FN(0x83537580, f_agl_TextureDataMgr_OnReplaceMessage);               /* the Replace thread's call (+0x310): libs' OnReplaceMessage */
-IMAGE_FN(0x807da3f0, f_agl_TextureDataMgr_OnCompactionMessage);            /* the Compaction thread's call (+0x2e0) */
 IMAGE_FN(0x8379a800, f_pool_allocator_range_malloc);          /* agl::MemoryPoolAllocatorMgr's callbacks, held in its NumberLineAllocator */
 IMAGE_FN(0x8379a820, f_pool_allocator_range_free);
 IMAGE_FN(0x83ad18e0, f_agl_TexResMgr_OnRetryMessage);                  /* the texture manager's retry thread's call (+0x258): libs' OnRetryMessage */

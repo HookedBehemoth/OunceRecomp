@@ -1,5 +1,5 @@
 // agl::TextureDataMgr's making and ending: the instance in its holder (f_80d322a0, f_83536ec0, f_83536e30), its
-// construction (f_80d32320), its heap, mover and threads (agl::TextureDataMgr::InitializeHeap) and its shutdown
+// construction (f_80d32320), its heap and Replace thread (agl::TextureDataMgr::InitializeHeap) and its shutdown
 // (agl::TextureDataMgr::Shutdown, f_83537220)
 #include <new>
 
@@ -7,6 +7,9 @@
 #include "agl/agl_TextureData.h"
 #include "engine/engine_Calls.h"
 #include "engine/engine_System.h"
+#include "host/host_Log.h"
+#include "host/host_Memory.h"
+#include "nn/os/os_Memory.h"
 #include "nn/util/util_BitUtil.h"
 
 namespace agl {
@@ -20,13 +23,10 @@ constexpr u64 HolderOffset = sizeof(TextureDataMgr);
 constexpr u64 MapNodeSize = 0x30;
 constexpr u64 UnitSize = 0x3d8;                  // a texture's object and resource, for the unit heap's size
 constexpr s32 HeapAlignment = 8;
-constexpr s32 PoolMemoryAlignment = 0x10000;
-constexpr s32 CacheMinimumDivisor = 8;
-// the Compaction and Replace threads (sead::DelegateThreads)
-// (the compaction's step as the thread and the shutdown ask for it: either direction, every block, the worker's mode 4)
-constexpr u32 CompactionDirection = 3;
-constexpr u32 CompactionSelection = 3;
-constexpr u8 CompactionMode = 4;
+// The heap's addresses: enough times its bytes (2,432 MB) that no order of loads and evictions leaves them without room, and
+// below the 32 GB that its size classes reach
+constexpr u64 HeapRangeSize = u64{16} << 30;
+// the Replace thread (a sead::DelegateThread)
 constexpr u64 ThreadSize = 0xe0;
 constexpr u64 ThreadCallOffset = 0xd8;
 constexpr s32 ThreadBlockType = 0;
@@ -66,24 +66,23 @@ void TextureDataMgr::InitializeHeap(const TextureDataMgrArg& arg) {
     const sead::SafeString heapName("agl::TextureDataMgr::InitializeHeap");
     pManagerHeap = sead::CreateExpHeap(0, heapName, arg.pHeap, HeapAlignment, 1, false);
 
-    // the heap's memory: the heap, the compaction's work area after it, then the heap's records
-    const u64 recordAreaSize = CompactibleHeap::CalcRecordAreaSize(arg.textureCount, CompactibleHeap::Mode::Texture, true);
-    auto* pMover = static_cast<HeapMover*>(engine::heap_alloc(sizeof(HeapMover), pManagerHeap, HeapAlignment));
-    pMover->Construct(pManagerHeap, arg.compactionJobs);
-    this->pMover = pMover;
-    const u64 page = GetPoolPageSize();
-    auto* pMemory = static_cast<u8*>(engine::heap_alloc(arg.heapSize + arg.compactionSize + recordAreaSize + page, pManagerHeap, PoolMemoryAlignment));
-    pPoolMemory = pMemory;
-    pool.base = reinterpret_cast<u64>(pMemory);
-    const u64 used = arg.heapSize + arg.compactionSize;
-    const u64 poolSize = nn::util::AlignUpToMultiple<u64>(used, page);
-    pool.end = pool.base + poolSize;
-    InitializePoolContext(pool, poolSize, pMemory, {nn::gfx::PoolRole::Images, "agl::TextureDataMgr::InitializeHeap"});   // (texture storage only)
+    // the heap's addresses, a range of their own without memory: nothing reads or writes a block's bytes, as the back end has
+    // the texels. DEVIATION(texture-heap-range)
+    const u32 result = nn::os::AllocateAddressRegion(&pool.base, HeapRangeSize);
+    if (result != 0) host::Fatal("agl: no addresses for the texture heap (result %#x)", result);
+    pPoolMemory = reinterpret_cast<void*>(pool.base);
+    if (host::ProtectPages(pPoolMemory, HeapRangeSize, host::Protection::None) != host::Error::None) {
+        host::Fatal("agl: the texture heap's addresses at %p could not be closed", pPoolMemory);
+    }
+    pool.end = pool.base + HeapRangeSize;
+    memoryLimit = arg.heapSize;
+    InitializePoolContext(pool, HeapRangeSize, pPoolMemory, {nn::gfx::PoolRole::Images, "agl::TextureDataMgr::InitializeHeap"});   // (texture storage only)
+    // (a record for each texture's block and for the free one that may lie before it)
+    const u64 recordAreaSize = CompactibleHeap::CalcRecordAreaSize(arg.textureCount * 2, CompactibleHeap::Mode::Texture, false);
     const char* const pHeapName = "aglTextureDataMgr::CompactibleHeap";
-    auto* pPlace = reinterpret_cast<u8*>(nn::util::AlignUp(reinterpret_cast<u64>(pMemory) + poolSize, 8));
-    pHeap = CompactibleHeap::Create(&pHeapName, pPlace, recordAreaSize, pool.base, arg.heapSize, CompactibleHeap::Mode::Texture, pMover,
+    auto* pPlace = static_cast<u8*>(engine::heap_alloc(recordAreaSize, pManagerHeap, HeapAlignment));
+    pHeap = CompactibleHeap::Create(&pHeapName, pPlace, recordAreaSize, pool.base, HeapRangeSize, CompactibleHeap::Mode::Texture, nullptr,
                                     pool.IsGpuOnly());
-    pMover->SetWork(pool.base + arg.heapSize, arg.compactionSize);
 
     const sead::SafeString unitHeapName("aglTextureDataMgr::Unit");
     pUnitHeap = sead::CreateExpHeap(static_cast<u64>(arg.textureCount) * UnitSize, unitHeapName, pManagerHeap, HeapAlignment, 1, true);
@@ -94,14 +93,11 @@ void TextureDataMgr::InitializeHeap(const TextureDataMgrArg& arg) {
         }
     }
 
-    compactionCall = {s_ThreadCallVirtuals, this, GetCompactionThreadFunction(), 0};
-    pCompactionThread = MakeThread("aglTextureDataMgr::Compaction", compactionCall, arg.compactionPriority, arg.compactionAffinity);
     if (arg.hasReplaceThread == 1) {
         replaceCall = {s_ThreadCallVirtuals, this, GetReplaceThreadFunction(), 0};
         pReplaceThread = MakeThread("aglTextureDataMgr::Replace", replaceCall, arg.replacePriority, arg.replaceAffinity);
     }
     cacheThreshold = arg.cacheThreshold;
-    cacheMinimum = arg.cacheMinimum != 0 ? arg.cacheMinimum : textures.capacity / CacheMinimumDivisor;
     pManagerHeap->Adjust();
     // (the engine's heap view, made for arg.pDebugHeap, is not) DEVIATION(texture-debug-heap-view)
 }
@@ -123,11 +119,6 @@ void TextureDataMgr::Shutdown() {
     const ScopedLock updateLock(updateMutex);
     const ScopedLock scopedLock(mutex);
     mgrFlags = mgrFlags & ~Flag::Initialized;
-    if (pCompactionThread != nullptr) {
-        pCompactionThread->QuitAndWait();
-        pCompactionThread->Delete();
-        pCompactionThread = nullptr;
-    }
     if (pReplaceThread != nullptr) {
         pReplaceThread->QuitAndWait();
         pReplaceThread->Delete();
@@ -145,25 +136,13 @@ void TextureDataMgr::Shutdown() {
         while (cache.size() != 0) Evict(*cache.popFront());
     }
     if (pHeap != nullptr) {
-        // the compaction run to its end
-        HeapCompaction& compaction = *pHeap->GetCompaction();
-        while (compaction.state != HeapCompaction::State::Idle) {
-            HeapMover& mover = pHeap->GetMover();
-            if (mover.movesReady == 1) mover.movesReady = 0;
-            ++compaction.frames;
-            pHeap->Compact(CompactionDirection, CompactionSelection, false, false, CompactionMode);
-        }
         pHeap->Finalize();
+        engine::heap_delete(pHeap, 1);
         pHeap = nullptr;
-        if (this->pMover != nullptr) {
-            this->pMover->Destruct();
-            engine::heap_delete(this->pMover, sizeof(HeapMover));
-        }
-        this->pMover = nullptr;
     }
     if (pPoolMemory != nullptr) {
         FinalizePoolContext(pool);
-        engine::heap_delete(pPoolMemory, 1);
+        nn::os::FreeAddressRegion(reinterpret_cast<u64>(pPoolMemory));
         pPoolMemory = nullptr;
     }
     if (pUnitHeap != nullptr) {
@@ -212,11 +191,6 @@ void DeleteTextureDataMgr() {
     s_pTextureDataMgr = nullptr;
 }
 
-void TextureDataMgr::OnCompactionMessage(sead::Thread* /*pThread*/, s64 message) {
-    if (message != nn::util::ToUnderlying(ThreadMessage::Compaction) || __atomic_load_n(&compactionRequested, __ATOMIC_RELAXED) == 0) return;
-    const bool ran = pHeap->Compact(CompactionDirection, CompactionSelection, false, false, CompactionMode);
-    if (pHeap->GetCompaction()->state == HeapCompaction::State::Idle) __atomic_exchange_n(&compactionRequested, 0u, __ATOMIC_SEQ_CST);
-    if (ran && NN_UTIL_HAS_ANY(mgrFlags, Flag::CheckTables)) pHeap->WalkTables();
-}
+void CompactTextureHeap() {}   // DEVIATION(texture-heap-range)
 
 }  // namespace agl

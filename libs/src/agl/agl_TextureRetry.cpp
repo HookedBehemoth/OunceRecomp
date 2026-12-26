@@ -42,16 +42,8 @@ TextureRequestResult TextureRetry::RequestAgain(const TexRequest& req) {
     TexRequest again = req;
     again.pPrefix = "Tex";
     again.dummyOwner = 0;
-    // (half a second apart, while the heap has free blocks its compaction can join into room for the texture)
-    TextureRequestResult result;
-    for (s32 i = 0; i < MaxTries; ++i) {
-        result = pTexResMgr->Request(again, 0);
-        if (result.pTexture || result.status == 0) return result;
-        if (GetTextureDataMgr().pHeap->CountFreeBlocks() < MinFreeBlocks) break;
-        static const s64 s_TickFrequency = nn::os::GetSystemTickFrequency();
-        nn::os::SleepThread(nn::os::ConvertToTimeSpan(nn::os::Tick{s_TickFrequency / 2}));
-    }
-    flags.fetch_or(Flag_LoadFailed);
+    const TextureRequestResult result = pTexResMgr->Request(again, 0);
+    if (result.pTexture == nullptr && result.status != 0) flags.fetch_or(Flag_LoadFailed);
     return result;
 }
 

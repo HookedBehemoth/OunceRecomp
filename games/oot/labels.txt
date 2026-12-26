@@ -1233,7 +1233,7 @@
 807d82d0 stream_job_remove
 807d8590 stream_name_release
 807d8730 stream_thread_run  # the stream manager's thread: its jobs
-807da3f0 agl::TextureDataMgr::OnCompactionMessage
+807da3f0 texdata_compaction_message
 807da480 agl::CompactibleHeap::Compact
 807da590 texheap_compaction_start  # decides if a compaction starts; called by the worker only
 807db1e0 stream_cancel  # queues a drop
@@ -2035,6 +2035,7 @@
 81144f10 engine::res::ResourceUnit::CountQueued
 8114c5e0 display_frame_max_size  # the largest frame by mode, from a 16:9 table
 8114c760 elink_find_call_by_name  # binary search over the user's sorted keys
+8114dcc0 agl::CompactTextureHeap
 8114e4f0 agl::BlitWindow::InitBuffers
 81152940 gfx_res_user_data_size  # names and strings 8-aligned
 81154da0 texres_retry_call_invoke  # the retry callback; virtual

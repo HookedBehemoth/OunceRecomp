@@ -673,7 +673,6 @@ void vk::ReleaseTile(uint64_t address) {
 void vk::MoveStorage(uint64_t to, uint64_t from, uint64_t size) {
     using namespace vk;
     if (!to && !from) return;   // (memory in no pool: the stream's CPU heap, which no texture lies in)
-    if (assets_heap_holds(from) || assets_heap_holds(to)) return;   // (its images are found by their records)
     std::unique_lock lk(images_mu);
     uint64_t offset = 0;
     TileMemory* const tile = tile_at(from, &offset);

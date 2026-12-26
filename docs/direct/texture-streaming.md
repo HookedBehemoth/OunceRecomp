@@ -11,8 +11,8 @@ The texture manager (agl's `TextureDataMgr`) is libs' code (`agl_TextureData.h`)
 - **Unloading is a cache.** A texture without references stays initialized and registered in an LRU list. It is destroyed only
   when an allocation fails or the heap has less than 120 MB free. It can be used again without a load, so its image must
   stay.
-- **The heap is compacted all the time.** A moved texture is initialized again at its new address under the same descriptor
-  id. The compaction is needed although the heap holds no texels: without it allocations fail and loads are given up.
+- **On the console the heap is compacted all the time.** Here no block moves: the heap is a range of addresses several
+  times the bytes that the textures may take, so free bytes in small pieces never make an allocation fail.
 - A source file exists only during the load, so the store's record must be found then.
 
 What identifies a texture:
@@ -21,12 +21,13 @@ What identifies a texture:
 |---|---|
 | the `TextureDataUnit` pointer | destroy (the memory is reused) |
 | the descriptor id | Replace, an alias's new target, destroy; a freed id is reused within seconds, and nothing unregisters it |
-| the heap slot | every move |
+| the heap slot | a Replace |
 
 ## The heap's memory
 
-No texel is copied into the heap, so its blocks are a header and zeros. A plain `memcpy` of the moves would make 2.1 GB of
-zeros resident; the host's copy (`ounce_HeapCopy.cpp`) writes only what is not zero.
+The heap has none. No texel is copied into it and nothing reads it, so it is 16 GB of addresses that no access is allowed
+to (a read or write of a block's bytes ends the program). `TextureDataMgr::memoryLimit` is the bytes the game gives its
+heap, 2,432 MB; an allocation over it evicts the cache's oldest textures, as on the console.
 
 ## Eviction by a texture budget and by free VRAM
 

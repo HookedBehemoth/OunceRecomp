@@ -1,8 +1,8 @@
 // aglTextureDataMgr::CompactibleHeap's compaction: the worker's step (agl::CompactibleHeap::Compact), the start of a
-// compaction (texheap_compaction_start), its three steps (texheap_compaction_move_a, _b, _c), the heap's largest free parts
-// (texheap_find_free, f_83538730, f_83538830, f_83538b10) and the tables' walk the Compaction thread may ask for
-// (f_83538650, f_83538970). The movers' copies of a moved block go to the host (CopyMovedBytes), which gives the same
-// bytes without backing pages that were never written (docs/direct/texture-streaming.md).
+// compaction (texheap_compaction_start), its three steps (texheap_compaction_move_a, _b, _c) and the heap's largest free
+// parts (texheap_find_free, f_83538730, f_83538830, f_83538b10). The terrain's stream heaps are compacted; the texture heap
+// is not. The movers' copies of a moved block go to the host (CopyMovedBytes), which gives the same bytes without backing
+// pages that were never written.
 #include <cstdint>
 #include <cstdlib>
 #include <cstring>
@@ -811,32 +811,6 @@ HeapBlock* CompactibleHeap::FindFree(u32 alignment, u64* pUsable, s32 nth) {
         }
         leading = static_cast<u32>(__builtin_clz(columns));
     }
-}
-
-void CompactibleHeap::WalkTables() {
-    if (nn::os::IsWriteLockHeldByCurrentThread(&m_Lock)) {
-        WalkTablesLocked();
-        return;
-    }
-    nn::os::AcquireReadLock(&m_Lock);
-    WalkTablesLocked();
-    nn::os::ReleaseReadLock(&m_Lock);
-}
-
-void CompactibleHeap::WalkTablesLocked() {
-    if (m_pFreeTable == nullptr || m_pUsedTable == nullptr || m_pFreeTable->bucketBits == 0) return;
-    u64 usable = 0;
-    FindFree(1, &usable, 0);
-    const auto walk = [this](HeapBlockTable& table, bool sorted) {
-        if (table.bucketBits == 0) return;
-        const u32 bucket = static_cast<u32>(__builtin_ctz(table.bucketBits));
-        HeapBlock* p = table.pSlots[bucket][__builtin_ctz(table.slotBits[bucket])];
-        do {
-            p = FindAbove(table, p->address, sorted, false);
-        } while (p != nullptr);
-    };
-    walk(*m_pFreeTable, NN_UTIL_HAS_ANY(m_Mode, Mode::SortedFree));
-    walk(*m_pUsedTable, NN_UTIL_HAS_ANY(m_Mode, Mode::SortedUsed));
 }
 
 }  // namespace agl

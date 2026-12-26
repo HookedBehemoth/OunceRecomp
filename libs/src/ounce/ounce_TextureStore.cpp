@@ -8,7 +8,6 @@
 #include <cstdlib>
 #include <cstring>
 #include <mutex>
-#include <vector>
 
 #include "agl/agl_TextureData.h"
 #include "hos.h"
@@ -28,7 +27,6 @@ namespace {
 using nn::gfx::ResTexture;
 
 std::atomic<s64> s_Loads, s_SkippedCopies, s_SkippedBytes, s_InPlace, s_Rebinds;
-std::atomic<u64> s_HeapBegin, s_HeapEnd;   // the texture heap's CPU range
 
 /// The store's folder: the setting, else prepared/ in the game's folder (ounce build makes it)
 void FindStore(char (&path)[1024]) {
@@ -44,18 +42,6 @@ void FindStore(char (&path)[1024]) {
     if (realpath(path, real) != nullptr) std::snprintf(path, sizeof(path), "%s", real);
 }
 
-/// The bytes of [begin, end) with memory behind them
-u64 CountResident(u64 begin, u64 end) {
-    const u64 page = os_page_size();
-    begin &= ~(page - 1);
-    if (begin >= end) return 0;
-    std::vector<unsigned char> pages((end - begin) / page + 1);
-    if (os_mem_resident(reinterpret_cast<const void*>(begin), end - begin, pages.data()) != 0) return 0;
-    u64 count = 0;
-    for (const unsigned char bits : pages) count += bits & 1u;
-    return count * page;
-}
-
 long long Megabytes(u64 bytes) { return static_cast<long long>(bytes >> 20); }
 
 /// Every ten seconds: the memory, the loads and the events
@@ -63,10 +49,9 @@ void Report(void*) {
     constexpr s64 kInterval = 10'000'000'000;
     for (;;) {
         os_sleep_ns(kInterval);
-        const u64 begin = s_HeapBegin, end = s_HeapEnd;
-        hos_log("assets: resident: the asset heap %lld of %lld MB, guest memory %lld MB; copies skipped: loads %lld of %lld (%lld MB); "
+        hos_log("assets: resident: guest memory %lld MB; copies skipped: loads %lld of %lld (%lld MB); "
                 "in-place textures %lld, rebinds %lld",
-                Megabytes(CountResident(begin, end)), Megabytes(end - begin), Megabytes(hos_mem_resident()),
+                Megabytes(hos_mem_resident()),
                 static_cast<long long>(s_SkippedCopies), static_cast<long long>(s_Loads), Megabytes(static_cast<u64>(s_SkippedBytes.load())),
                 static_cast<long long>(s_InPlace), static_cast<long long>(s_Rebinds));
         const TileCounts tiles = GetTileCounts();
@@ -75,7 +60,7 @@ void Report(void*) {
         const TextureEventCounts events = GetTextureEventCounts();
         const HeapCopyCounts copies = GetHeapCopyCounts();
         hos_log("assets: texture events: created %lld, aliases %lld, moved %lld, released to the cache %lld, taken back %lld, "
-                "destroyed %lld; in the cache now %lld (unknown textures %lld); the heap's compaction copied %lld blocks (%lld MB): pages "
+                "destroyed %lld; in the cache now %lld (unknown textures %lld); the terrain's compaction copied %lld blocks (%lld MB): pages "
                 "copied %lld, left unbacked or zero %lld, released %lld, zeroed %lld",
                 (long long)events.created, (long long)events.aliases, (long long)events.moved, (long long)events.cached,
                 (long long)events.takenBack, (long long)events.destroyed, (long long)events.inCache, (long long)events.unknown,
@@ -108,8 +93,6 @@ void FindHeap(u64 block) {
             hos_log("assets: the asset heap's pool not found (block %#llx)", static_cast<unsigned long long>(block));
             return;
         }
-        s_HeapBegin = pool.cpu;
-        s_HeapEnd = pool.cpu + pool.size;
         EnsureStore();
         vk::SetAssetHeap(pool.gpu, pool.gpu + pool.size);
     });
@@ -143,10 +126,10 @@ namespace agl {
 
 using namespace ounce;
 
-bool OnTextureLoad(TextureDataUnit& data, const void* pTexels, bool madeByGame) {   // DEVIATION(texture-texels-host-store)
+void OnTextureLoad(TextureDataUnit& data, const void* pTexels, bool madeByGame) {   // DEVIATION(texture-texels-host-store)
     if (data.memory.pAddress != nullptr) FindHeap(data.memory.GetAddress() + TextureMemory::HeaderSize);
     EnsureStore();
-    if (data.texture.pTexture == nullptr) return false;
+    if (data.texture.pTexture == nullptr) return;
     vk::AssetKey key = MakeKey(data.texture, GetNvnObject(data.texture), madeByGame ? vk::AssetLoad::MadeByGame : vk::AssetLoad::File);
     // (the record is found by where its texels lie in their file: the one whose file header is that far before them)
     key.pData = pTexels;
@@ -160,10 +143,9 @@ bool OnTextureLoad(TextureDataUnit& data, const void* pTexels, bool madeByGame) 
     vk::LoadAsset(key);
     NoteTextureMade(&data, isAlias);
     ++s_Loads;
-    if (pTexels == nullptr) return false;
+    if (pTexels == nullptr) return;
     ++s_SkippedCopies;
     s_SkippedBytes += data.texture.imageSize;
-    return true;
 }
 
 void OnTextureInitialized(TextureDataUnit& data, const void* pTexels, bool madeByGame) {

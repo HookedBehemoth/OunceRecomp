@@ -178,10 +178,8 @@ bool TextureDataMgr::CopyReplaced() {
         if (detail::IsLocked(data.memory)) continue;
         ++copiesDone;
         const TexFileData& description = *request.pDescription;
-        // texdata_replace: a block of the heap, the texels copied into it
+        // texdata_replace: a block of the heap
         if (!AllocateMemory(data, description.imageSize, description.alignment)) continue;
-        std::memcpy(static_cast<u8*>(data.memory.pAddress) + TextureMemory::HeaderSize,
-                    reinterpret_cast<const void*>(request.pTexels + TextureMemory::HeaderSize), data.memory.size - TextureMemory::HeaderSize);
         data.Unpin();
         // agl::detail::RebindMoved: the texture over its block (its image the same: no new content for the host)
         detail::RebindMoved(data, pool);

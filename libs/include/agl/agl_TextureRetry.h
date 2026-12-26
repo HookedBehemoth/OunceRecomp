@@ -16,12 +16,11 @@ struct TextureRetry {
     u8 reserved218[0x294 - 0x218] = {};
     nn::os::Atomic<u32> flags{0};                // +0x294
 
-    /// For a texture whose request failed: asks again a few times, then takes the dummy texture
+    /// For a texture whose request failed: asks again, then takes the dummy texture
     TextureRequestResult Request(const TexRequest& req);
 
 private:
-    static constexpr s32 MaxTries = 5;
-    static constexpr s32 MinFreeBlocks = 3;   // fewer: the compaction can join none into room
+    /// Once: the game asks 5 times, half a second apart, while the heap's compaction may make room. DEVIATION(texture-heap-range)
     TextureRequestResult RequestAgain(const TexRequest& req);
 };
 static_assert(NN_OFFSETOF(TextureRetry, pTexResMgr) == 0x210);

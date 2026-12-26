@@ -333,9 +333,6 @@ public:
     /// The (nth + 1)-th largest free part, its start aligned, of the free blocks of the largest size class that has that
     /// many (texheap_find_free): its block; pUsable, if given, its bytes
     HeapBlock* FindFree(u32 alignment, u64* pUsable, s32 nth);
-    /// The address tables walked from their first blocks, as the Compaction thread does after a step when the manager's
-    /// flag asks for it (f_83538650, f_83538970): the reads only, nothing changes
-    void WalkTables();
 
     nn::os::ReaderWriterLockType& GetLock() { return m_Lock; }
     u64 GetStart() const { return m_pHead->address; }
@@ -366,7 +363,6 @@ private:
     /// A moved allocation's bytes copied, as the movers copy them: through the mover's copier, or when the heap's memory is
     /// the GPU's (m_IsGpuOnly), by the host (CopyMovedBytes)
     void CopyMoved(u64 to, u64 from, u64 size);
-    void WalkTablesLocked();
 
     const void* m_pVirtuals;                    // +0x0000
     nn::os::ReaderWriterLockType m_Lock;        // +0x0008
@@ -390,8 +386,7 @@ private:
     u32 reserved1f1c;
     bool m_IsInitialized;                       // +0x1f20
     bool m_IsGpuOnly;                           // +0x1f21: the memory pool is GPU-only (1: the compaction's movers copy
-                                                //  each moved block's bytes, without a copier: CopyMovedBytes; the
-                                                //  texture manager's heap has it: docs/direct/texture-streaming.md)
+                                                //  each moved block's bytes, without a copier: CopyMovedBytes)
     u8 reserved1f22[6];
     u64 m_Start;                                // +0x1f28
     u64 m_Size;                                 // +0x1f30

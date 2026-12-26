@@ -37,8 +37,6 @@ bool assets_created(const vk::Texture* t, AssetRef& a);
 bool assets_of(const vk::Texture* t, AssetRef& a);
 /// t is gone (after its image was let go)
 void assets_released(const vk::Texture* t);
-/// Whether the address is in the asset heap, whose images are found by their records and not by their storage
-bool assets_heap_holds(uint64_t gpu);
 /// The image description of a record (rec as AssetRef's)
 bool assets_desc(uint32_t rec, AssetDesc& d);
 /// The record's texels into im (made by the caller in its format, layout undefined): moved to GENERAL and filled by this

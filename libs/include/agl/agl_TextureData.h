@@ -271,13 +271,14 @@ struct TextureDataMgrArg {
     s32 textureCount = 0;          // +0x10
     u8 reserved14[4] = {};
     u64 heapSize = 0;              // +0x18: the texture heap's bytes
-    u64 compactionSize = 0;        // +0x20: the compaction's work area, after the heap
-    s32 compactionJobs = 0;        // +0x28: the mover's jobs (texheap_compaction_job_num)
-    s32 compactionPriority = 0;    // +0x2c
+    // (the compaction's, which there is none of: DEVIATION(texture-heap-range))
+    u64 compactionSize = 0;        // +0x20: its work area
+    s32 compactionJobs = 0;        // +0x28 (texheap_compaction_job_num)
+    s32 compactionPriority = 0;    // +0x2c: its thread's
     u32 compactionAffinity = 0;    // +0x30
     s32 replacePriority = 0;       // +0x34
     u32 replaceAffinity = 0;       // +0x38
-    s32 cacheMinimum = 0;          // +0x3c: 0: the texture count / 8
+    s32 cacheMinimum = 0;          // +0x3c: with fewer cached, the first and the last block by address go first: not used
     u64 cacheThreshold = 0;        // +0x40: the free bytes the cache leaves the heap
     u8 hasReplaceThread = 0;       // +0x48
 };
@@ -299,8 +300,7 @@ static_assert(sizeof(ThreadCall) == 0x20);
 enum class TextureDataMgrFlag : u32 {
     None = 0,
     Initialized = 1 << 0,
-    Compaction = 1 << 1,
-    CheckTables = 1 << 2,   // the Compaction thread walks the heap's tables after a step
+    // (1 << 1, 1 << 2: the compaction's)
 };
 NN_UTIL_ENUM_FLAGS(TextureDataMgrFlag)
 
@@ -317,7 +317,6 @@ struct TextureDataMgr {
     static constexpr s32 ReplaceFrames = 3;
     /// The messages of its threads
     enum class ThreadMessage : s32 {
-        Compaction = 100,
         Replace = 200,
     };
 
@@ -325,18 +324,16 @@ struct TextureDataMgr {
     sead::OffsetList<TextureDataUnit> cache{};              // +0x20: the least recently used first
     sead::Heap* pUnitHeap = nullptr;                    // +0x38: the textures' objects, Replace requests
     CompactibleHeap* pHeap = nullptr;                   // +0x40
-    HeapMover* pMover = nullptr;                        // +0x48: the heap's compaction mover
+    u8 reserved48[8] = {};                              // (the game's: the compaction's mover)
     TexturePoolContext pool;                            // +0x50
-    ThreadCall compactionCall{};                // +0x2e0
-    sead::Thread* pCompactionThread = nullptr;          // +0x300: a sead::DelegateThread
-    u32 compactionRequested = 0;                        // +0x308
-    u8 reserved30c[4] = {};
+    u64 memoryLimit = 0;                                // +0x2e0: the bytes the textures' blocks may take
+    u8 reserved2e8[0x310 - 0x2e8] = {};                 // (the game's: the compaction's thread)
     ThreadCall replaceCall{};                   // +0x310
     sead::Thread* pReplaceThread = nullptr;             // +0x330: a sead::DelegateThread, or none: the update does the work
     nn::os::Atomic<u32> replacePending{0};                 // +0x338: work for the Replace steps (hooks.cpp reads it)
-    s32 cacheMinimum = 0;                               // +0x33c
+    u8 reserved33c[4] = {};
     u64 cacheThreshold = 0;                             // +0x340: the free bytes the cache leaves the heap
-    void* pPoolMemory = nullptr;                        // +0x348
+    void* pPoolMemory = nullptr;                        // +0x348: the heap's addresses, with no memory behind them
     sead::OffsetList<ReplaceRequest> replaceRequests{};   // +0x350
     sead::OffsetList<ReplaceRequest> replacing{};       // +0x368: in place, the texels still in the request's pool
     sead::OffsetList<ReplaceRequest> replaceRetired{};  // +0x380: copied, the request's pool waits for its frames
@@ -398,18 +395,16 @@ struct TextureDataMgr {
     void Evict(TextureDataUnit& data);
     /// the cache emptied
     GUEST_REPLACE() void EvictAll();
-    /// the compaction's message, the Replace steps, the moved textures rebound, and the
-    /// cache evicted while the heap is short of free bytes; true when textures were rebound
+    /// the Replace steps, and the cache evicted while the textures are short of free bytes; true when textures were rebound
+    /// (never: no block moves)
     GUEST_REPLACE() bool Update();
-    /// the textures the compaction moved, rebound over their new blocks; true when there were moves
+    /// The game's step of the update that puts the textures over the blocks its compaction moved; true when there were
+    /// moves (never). DEVIATION(texture-heap-range)
     GUEST_REPLACE() bool ApplyMoves();
     /// texdata_replace_start: the texture's content replaced by a newly loaded file's; true when it was started
     bool StartReplace(sead::Heap* pHeap, const TexNameKey& key, const TexFileData& description, ReplaceOwner* pOwner);
     /// The Replace thread's call (agl::TextureDataMgr::OnReplaceMessage, a sead delegate's: the thread, then its message)
     GUEST_REPLACE() void OnReplaceMessage(sead::Thread* pThread, s64 message);
-    /// The Compaction thread's call (agl::TextureDataMgr::OnCompactionMessage, a sead delegate's: the thread, then its
-    /// message): a step of the heap's compaction while one is asked for
-    GUEST_REPLACE() void OnCompactionMessage(sead::Thread* pThread, s64 message);
     /// the heap, its pool and the Replace thread
     GUEST_REPLACE() void InitializeHeap(const TextureDataMgrArg& arg);
     GUEST_REPLACE() void Shutdown();
@@ -420,6 +415,9 @@ private:
     void Insert(TextureDataUnit& data);
     bool EvictOldest();
     TextureDataUnit* TakeOtherOf(const TexNameKey& key, TextureDataUnit*& pData, TextureListener* pListener, bool held);
+    /// The bytes left under the limit
+    u64 GetFreeMemory() const;
+    /// A block for the texture; false: over the limit
     bool AllocateMemory(TextureDataUnit& data, u64 size, u32 alignment);
     void DestroyData(TextureDataUnit& data, bool unregister);
     void DropReplace(TextureDataUnit& data);
@@ -437,7 +435,7 @@ private:
 static_assert(NN_OFFSETOF(TextureDataMgr, cache) == 0x20);
 static_assert(NN_OFFSETOF(TextureDataMgr, pHeap) == 0x40);
 static_assert(NN_OFFSETOF(TextureDataMgr, pool) == 0x50);
-static_assert(NN_OFFSETOF(TextureDataMgr, compactionCall) == 0x2e0);
+static_assert(NN_OFFSETOF(TextureDataMgr, memoryLimit) == 0x2e0);
 static_assert(NN_OFFSETOF(TextureDataMgr, replaceCall) == 0x310);
 static_assert(NN_OFFSETOF(TextureDataMgr, replacePending) == 0x338);
 static_assert(NN_OFFSETOF(TextureDataMgr, cacheThreshold) == 0x340);
@@ -463,6 +461,9 @@ GUEST_REPLACE() TextureDataMgr* CreateTextureDataMgr(sead::Heap* pHeap);
 /// f_83536ec0: the manager deleted; f_83536e30: its holder's destructor (the heap that holds it is destroyed)
 GUEST_REPLACE() void DeleteTextureDataMgr();
 GUEST_REPLACE() void DestroyTextureDataMgrHolder(void* pHolder);
+/// The job the game queues to compact the texture heap whole for up to 0.8 s, its frames held meanwhile (f_8114dcc0): there is
+/// nothing to compact
+GUEST_REPLACE() void CompactTextureHeap();
 
 // ---- engine calls (not ported) ----
 
@@ -470,7 +471,6 @@ GUEST_REPLACE() void DestroyTextureDataMgrHolder(void* pHolder);
 void ConstructPoolContext(TexturePoolContext& pool);
 void InitializePoolContext(TexturePoolContext& pool, u64 size, void* pMemory, const nn::gfx::PoolMaker& maker);
 void FinalizePoolContext(TexturePoolContext& pool);
-/// The compaction's mover made (f_80f6cc40), its work area given (f_80f6d4f0), and its destruction (f_80941b40)
 /// The memory pools' page: the granularity of a pool's size and of a Replace's alignment
 u64 GetPoolPageSize();
 /// The pool context's objects destroyed (after FinalizePoolContext)
@@ -482,9 +482,7 @@ GUEST_CALL() void DestroyDisposer(void* pDisposer);
 extern void* s_pTextureDataMgrHolder;
 extern const u8 s_TextureDataMgrHolderVirtuals[];
 extern const u8 s_ThreadCallVirtuals[];
-/// The code of the threads' calls (code pointers): the Compaction thread's (agl::TextureDataMgr::OnCompactionMessage,
-/// which is OnCompactionMessage) and the Replace thread's (agl::TextureDataMgr::OnReplaceMessage, which is OnReplaceMessage)
-const void* GetCompactionThreadFunction();
+/// The code of the Replace thread's call (a code pointer): agl::TextureDataMgr::OnReplaceMessage
 const void* GetReplaceThreadFunction();
 
 /// agl's number of an nn::gfx image format, Invalid for one it has none for
@@ -495,8 +493,8 @@ GUEST_REPLACE() void InitializeFileTexture(nn::gfx::ResTexture& texture);
 
 // ---- the host's texture events (the back end) ----
 
-/// A texture's texels: true when the back end has them, and nothing is copied into the heap
-bool OnTextureLoad(TextureDataUnit& data, const void* pTexels, bool madeByGame);
+/// A texture's texels, for the back end to make its image of. Nothing is copied into the heap
+void OnTextureLoad(TextureDataUnit& data, const void* pTexels, bool madeByGame);
 /// After the texture's objects were made (the texels a game-made texture's back end copies now)
 void OnTextureInitialized(TextureDataUnit& data, const void* pTexels, bool madeByGame);
 /// A texture initialized again from a description with new content (a Replace's swap; not a move, whose image stays)
@@ -534,8 +532,7 @@ void PlaceMips(TexData& texture, const u8* const* ppFrom, u16 count, u64 block);
 GUEST_REPLACE() void Unregister(TexData& texture, bool forget);
 /// texdata_rebind: the objects over a block of a pool, and the listeners told
 void Rebind(TextureDataUnit& data, u64 block, const TexData& description, TexturePoolContext& pool);
-/// a moved texture's texels flushed where the pool maps them (the pool's mapping is the heap's
-/// memory: they are in place), and its objects over its block
+/// The objects of a texture with a new block (a Replace's) over it
 GUEST_REPLACE() void RebindMoved(TextureDataUnit& data, TexturePoolContext& pool);
 /// The memory is locked (being written)
 bool IsLocked(const TextureMemory& memory);

@@ -28,7 +28,6 @@ void InitializePoolContext(TexturePoolContext& pool, u64 size, void* pMemory, co
 }
 void FinalizePoolContext(TexturePoolContext& pool) { GetBlock(pool).Release(); }
 void DestroyPoolContext(TexturePoolContext& pool) { GetBlock(pool).Destruct(); }
-const void* GetCompactionThreadFunction() { return reinterpret_cast<const void*>(&f_agl_TextureDataMgr_OnCompactionMessage); }
 const void* GetReplaceThreadFunction() { return reinterpret_cast<const void*>(&f_agl_TextureDataMgr_OnReplaceMessage); }
 const void* GetRetryThreadFunction() { return reinterpret_cast<const void*>(&f_agl_TexResMgr_OnRetryMessage); }
 engine::GuestCode GetRangeMallocFunction() { return engine::GuestCode{reinterpret_cast<u64>(&f_pool_allocator_range_malloc)}; }

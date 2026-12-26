@@ -87,7 +87,7 @@ void OnFileTextureInitialize(const ResTexture&) {}
 
 namespace agl {
 
-__attribute__((weak)) bool OnTextureLoad(TextureDataUnit&, const void*, bool) { return false; }
+__attribute__((weak)) void OnTextureLoad(TextureDataUnit&, const void*, bool) {}
 __attribute__((weak)) void OnTextureInitialized(TextureDataUnit&, const void*, bool) {}
 __attribute__((weak)) void OnTextureRebind(TextureDataUnit&, const TexData&) {}
 __attribute__((weak)) bool IsImageKeptByMove() { return true; }

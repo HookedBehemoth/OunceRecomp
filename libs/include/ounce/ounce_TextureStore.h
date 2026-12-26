@@ -15,7 +15,7 @@ TextureEventCounts GetTextureEventCounts();
 /// A texture of the manager's made (with texels, or as an alias of another)
 void NoteTextureMade(const void* pData, bool isAlias);
 
-/// The texture heap's compaction, by page
+/// The terrain's stream heaps' compaction, by page
 struct HeapCopyCounts {
     s64 blocks, bytes, copiedPages, leftPages, releasedPages, zeroedPages;
 };

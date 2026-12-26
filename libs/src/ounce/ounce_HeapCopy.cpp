@@ -1,6 +1,6 @@
-// A block of the texture heap moved by its compaction (agl_HeapCompaction.cpp copies each block twice: into its work area
-// and on to its new place). Most of the heap is never written, as the back end has the texels: a block's bytes are its
-// header and zeros, and a plain copy of the zeros makes every page it writes resident, 2.1 GB after a few scene changes.
+// A block of a terrain stream heap moved by its compaction (agl_HeapCompaction.cpp copies each block twice: into its work
+// area and on to its new place). Much of the GPU's heap is never written, as the back end has the texels, and a plain copy of
+// the zeros makes every page it writes resident.
 // The copy here gives the same bytes and writes only what is not zero
 #include <algorithm>
 #include <atomic>
