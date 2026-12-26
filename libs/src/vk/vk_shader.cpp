@@ -512,7 +512,7 @@ std::atomic<int64_t> st_object_ns{0}, st_disk_ns{0}, st_ubos_max{0}, st_ubos_sum
 // variant's key and stages: their interface (Info), c1 and the key of each shader object's driver binary. No SPIR-V: a
 // variant whose binaries the driver no longer has (another driver) is translated again from its code ----
 constexpr uint64_t kDiskMagic = 0x3250445348ull;   // ('HSDP2')
-constexpr uint64_t kDiskFormat = 5;                 // (the record's layout below: a change to it changes this)
+constexpr uint64_t kDiskFormat = 6;                 // (the record's layout below, and which variants a precompile keeps: a change to either changes this)
 CacheFile disk;
 
 uint64_t pair_key(uint64_t vs, uint64_t fs) { return vs ^ fs * 31; }
@@ -808,7 +808,7 @@ void c1_give(VkDeviceAddress a) {
 // and compiled, counted.
 namespace sobin {
 constexpr uint32_t kMagic = 0x4f445348;   // "HSDO"
-constexpr uint32_t kVersion = 2;
+constexpr uint32_t kVersion = 3;   // (goes up with kDiskFormat when variants are dropped: their binaries go too)
 std::once_flag once;
 CacheFile file;
 PFN_vkGetShaderBinaryDataEXT get_binary = nullptr;
@@ -1822,7 +1822,7 @@ const DrawProg* shader_pick(const DState& s, const uint8_t color_types[8], const
 }
 
 // ---- ahead of the draws: a program from its stages' bytes (shader_warm, the game's --precompile) ----
-PreResult shader_precompile(const PreStage* st, int n) {
+PreResult shader_precompile(const PreStage* st, int n, const uint8_t at[16]) {
     Code codes[6];
     int vs = -1, fs = -1, mesh = -1, task = -1, prim = -1, gs = -1;
     bool other = n > 6;
@@ -1849,7 +1849,6 @@ PreResult shader_precompile(const PreStage* st, int n) {
     const bool is_mesh = mesh >= 0 && vs < 0 && !other;
     if (!is_mesh && (vs < 0 || other || mesh >= 0)) return PRE_OTHER;
     const uint8_t ct[8]{};   // (float targets: every pass the logs saw; another target type is its own variant, made at its draw)
-    const uint8_t at[16]{};  // (float vertex attributes by default; integer attributes get their own variant at first draw)
     const Code* fsc = fs >= 0 ? &codes[fs] : nullptr;
     const Code* pc = prim >= 0 ? &codes[prim] : nullptr;
     const Code* gsc = gs >= 0 ? &codes[gs] : nullptr;

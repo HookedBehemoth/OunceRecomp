@@ -11,8 +11,9 @@ What a translated program may rely on, and what decides a translation. The defin
   - A model's shape names both a program and its vertex data when it is set up (`gsys::ShapeResource::PreparePrograms`), at the
     load. The program itself is made just before that, and is shared by shapes, whose formats may differ: each shape asks
     for its own. The targets are taken as float, as every model program's are.
-  - The precompile has the shader files alone. They name an attribute (`_i0`) but not its class, so it makes the variant for
-    float attributes; a skinned model's, whose bone indices are UINT, is made at its first load.
+  - The precompile makes a model's program for the attributes of the shapes in the romfs that draw with it: the shader pack holds
+    their classes (`ounce/shaders`), and a program twice when its shapes differ. The programs of the other archives, and one no
+    shape draws, are made for float attributes.
   - Any other program's variant is made by its first draw, which waits for it.
 - A texture's type is its instruction's. A bound integer, rectangle or buffer texture, or another type at a size query, is
   an error: logged once, counted, and it fails the test.

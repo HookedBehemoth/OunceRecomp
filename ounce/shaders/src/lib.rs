@@ -10,24 +10,33 @@
 //! of archive or a file unreachable (OoT's and DKB's movies play without NDVE, OoT's NDSR stage runs one network of
 //! three) leaves it out (`make`'s `left_out`).
 //!
-//! The pack is the seed format the shader tools read (`HKSEED01`): u32 programs, u32 stages; each stage {u64 code key,
+//! A program is translated for the numeric classes of the vertex attributes it reads. A model's shapes give them: each
+//! attribute of the shading model takes the shape's attribute that the material names for it, and the programs of the shape's
+//! skinning (`gsys_weight`) are drawn with their formats. So a program is in the pack once for each set of classes; one that no
+//! shape gives any has float ones.
+//!
+//! The pack is the seed format the shader tools read (`HKSEED02`): u32 programs, u32 stages; each stage {u64 code key,
 //! u32 NVN stage, u32 control bytes, u32 code bytes, the control section (0xd8 bytes), the code area its +0x44 sizes};
-//! each program {u32 count, u32 stage indices}; then the codes left out, each {u64 code key, the archive's magic (4
+//! each program {u32 count, u32 stage indices, 16 bytes: the class of the attribute at each location (`Types`)}; then the codes left out, each {u64 code key, the archive's magic (4
 //! bytes)}, and their u32 count last (the renderer reads them from the end, to name one that is set all the same). A stage's code key is the renderer's: FNV-1a
 //! 64 over the control section, then the code area. Each stage's origin (its archive and file) is `Pack::origins`.
 //!
 //! The layouts read here (nn::g3d2, bfres 10 and bfsha 9; offsets from each structure's start):
-//! - bfres FMDL +0x38 its materials (0xb0 each), +0x6c their count; FMAT +0x10 the static shader variation, +0x40 / +0x48 /
+//! - bfres FMDL +0x20 its vertex data (0x58 each), +0x28 its shapes (0x60 each), +0x38 its materials (0xb0 each), +0x6a and
+//!   +0x6c the shapes' and the materials' counts; FVTX +0x08 its attributes (0x10 each: name, +0x08 the format's class, +0x09
+//!   its size), +0x4c u8 their count; FSHP +0x52 u16 its material, +0x56 u16 its vertex data, +0x5a u8 its skin weights; FMAT +0x10 the static shader variation, +0x40 / +0x48 /
 //!   +0x50 the render info values, their counts and their offsets (u16 each).
-//! - the variation: +0x00 the reflection, +0x28 the bool options (a bit each), +0x30 the other options' strings, +0x38 u16
+//! - the variation: +0x00 the reflection, +0x08 the shape's attributes' names, +0x10 u8 each of the reflection's attributes'
+//!   name (after the names' count of others; 0xff none), +0x44 u8 the names' count, +0x28 the bool options (a bit each), +0x30 the other options' strings, +0x38 u16
 //!   each option's index in the reflection's option dict (bools first), +0x46 u16 bool options, +0x48 u16 all options.
 //! - the reflection: +0x00 the archive's name, +0x08 the shading model's, +0x10 the render infos (0x10 each: name, u8
-//!   type, 2 string), +0x40 the static option dict, +0x48 u16 the render info count.
+//!   type, 2 string), +0x30 the attribute dict, +0x40 the static option dict, +0x48 u16 the render info count.
 //! - Names are string offsets (u16 length, bytes); OoT's reflections give a 64-bit hash instead, which
 //!   Shader/ExternalBinaryString.bfres resolves (+0xb8 its hashes, +0xc0 a dict of the names in the same order).
 //! - bfsha +0x38 the archive's name, +0x48 its shading models (0x100 each), +0x78 u16 their count. A shading model: +0x00
 //!   name, +0x08 / +0x18 its static / dynamic options (0x28 each: name, +0x08 the choice dict, +0x1a u16 default choice,
-//!   +0x20 u32 mask, +0x24 u8 key word, +0x25 u8 shift), +0x88 the programs (0x40 each: +0x20 its BNSH variation), +0x90
+//!   +0x20 u32 mask, +0x24 u8 key word, +0x25 u8 shift), +0x28 its attributes (2 bytes each: the second the location) and +0x30 their names'
+//!   dict, +0x88 the programs (0x40 each: +0x20 its BNSH variation, +0x30 u32 the attributes it reads, a bit each), +0x90
 //!   the key table (static words then dynamic, per program), +0xa8 its BNSH, +0xe4 / +0xe6 / +0xe8 u16 static options,
 //!   dynamic options, programs, +0xea / +0xeb u8 the static / dynamic key's words.
 //! - BNSH: +0x1c u32 size, +0x7c u32 variations, +0x80 their offset (0x40 each: +0x10 the program); a program's stage
@@ -43,6 +52,23 @@ const CONTROL: usize = 0xd8;
 const CONTROL_MAGIC: [u8; 4] = [0x34, 0x12, 0x76, 0x98];
 /// a variation's program's stage slots
 const SLOTS: [usize; 9] = [8, 16, 24, 32, 40, 48, 56, 64, 72];
+
+/// The numeric class of the vertex attribute at each location, as the renderer's translator names them
+/// (`Shader::AttributeType`: 0 float, 1 signed, 2 unsigned, 3 and 4 a 32-bit signed and unsigned one converted to float)
+pub type Types = [u8; 16];
+
+/// The class of a bfres vertex attribute's format: its class byte and its size byte. The driver converts the 8 and 16-bit
+/// scaled ones (libs/src/vk/vk_draw.cpp vertex_format)
+fn attribute_class(class: u8, size: u8) -> u8 {
+    let is_32 = (0x14..=0x19).contains(&size) && size != 0x15;
+    match class {
+        3 => 2,
+        4 => 1,
+        8 if is_32 => 4,
+        0xa if is_32 => 3,
+        _ => 0,
+    }
+}
 
 /// What goes into the pack.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -460,6 +486,10 @@ struct Model {
     sk: usize,
     keys: Vec<Vec<u32>>,
     by_static: HashMap<Vec<u32>, Vec<u32>>,
+    /// its attributes: name, location
+    attributes: Vec<(String, u8)>,
+    /// each program's attributes that it reads, a bit each
+    reads: Vec<u32>,
     /// (by the mask of the options that match any choice: the programs by their static key outside it)
     wild: Mutex<HashMap<Vec<u32>, Arc<HashMap<Vec<u32>, Vec<u32>>>>>,
 }
@@ -496,7 +526,12 @@ impl Model {
             by_static.entry(k[..sk].to_vec()).or_default().push(i as u32);
             keys.push(k);
         }
-        Some(Model { source: String::new(), file: file.clone(), at: m, opts, by_name, sk, keys, by_static, wild: Mutex::new(HashMap::new()) })
+        let at = u64_(d, m + 0x28)?;
+        let names = s.dict_keys(u64_(d, m + 0x30)?);
+        let attributes = names.into_iter().enumerate().map(|(i, n)| Some((n, u8_(d, at + 2 * i as u64 + 1)?))).collect::<Option<_>>()?;
+        let programs = u64_(d, m + 0x88)?;
+        let reads = (0..count).map(|i| u32_(d, programs + 0x40 * i + 0x30)).collect::<Option<_>>()?;
+        Some(Model { source: String::new(), file: file.clone(), at: m, opts, by_name, sk, keys, by_static, attributes, reads, wild: Mutex::new(HashMap::new()) })
     }
 
     fn name(&self) -> String {
@@ -542,6 +577,26 @@ impl Model {
         index.get(&masked).cloned().unwrap_or_default()
     }
 
+    /// The classes a program is drawn with by each of the shapes of its skinning
+    fn types(&self, program: u32, shapes: &[Shape]) -> BTreeSet<Types> {
+        let weight = self.by_name.get("gsys_weight").map(|&i| &self.opts[i]).filter(|o| !o.stat);
+        let key = &self.keys[program as usize];
+        let choice = weight.map(|o| o.choices.get(((key[o.word] & o.mask) >> o.shift) as usize).cloned().unwrap_or_default());
+        let mut out = BTreeSet::new();
+        for shape in shapes.iter().filter(|s| choice.as_ref().is_none_or(|c| *c == s.weight.to_string())) {
+            let mut types = Types::default();
+            for (i, (name, location)) in self.attributes.iter().enumerate() {
+                if self.reads[program as usize] >> (i & 31) & 1 != 0 {
+                    if let (Some(&t), Some(at)) = (shape.classes.get(name), types.get_mut(*location as usize)) {
+                        *at = t;
+                    }
+                }
+            }
+            out.insert(types);
+        }
+        out
+    }
+
     /// A program's stages
     fn stages(&self, program: u32) -> Vec<Stage> {
         let d = &self.file[..];
@@ -582,12 +637,21 @@ const RULES: [(&str, &str, &[(&str, &str)]); 4] = [
     ("gsys_renderstate", "gsys_render_state_mode", &[("opaque", "0"), ("mask", "1"), ("translucent", "2"), ("custom", "3")]),
 ];
 
-/// A material: the shading model it names, its options' values and the render infos gsys's rules read.
+/// What a shape's vertex data gives a material's shading model
+#[derive(Clone, PartialEq, Eq)]
+struct Shape {
+    weight: u8,
+    /// by the shading model's attribute: the class of the shape's
+    classes: std::collections::BTreeMap<String, u8>,
+}
+
+/// A material: the shading model it names, its options' values, the render infos gsys's rules read and its shapes.
 struct Material {
     archive: String,
     model: String,
     options: HashMap<String, String>,
     render: HashMap<String, String>,
+    shapes: Vec<Shape>,
 }
 
 fn read_bfres(d: &[u8], names: &HashMap<u64, String>) -> Option<Vec<Material>> {
@@ -604,6 +668,16 @@ fn read_bfres(d: &[u8], names: &HashMap<u64, String>) -> Option<Vec<Material>> {
             break;
         }
         let (nmat, mat) = (u16_(d, fm + 0x6c)? as u64, u64_(d, fm + 0x38)?);
+        // each material's shapes: their skinning and their attributes' classes (none for a meshlet shape, whose data is cleared)
+        let (nshape, shape, vertex) = (u16_(d, fm + 0x6a)? as u64, u64_(d, fm + 0x28)?, u64_(d, fm + 0x20)?);
+        let mut shapes: HashMap<u64, Vec<(u8, HashMap<String, u8>)>> = HashMap::new();
+        for i in 0..nshape {
+            let f = shape + 0x60 * i;
+            let v = vertex + 0x58 * u16_(d, f + 0x56)? as u64;
+            let (attributes, n) = (u64_(d, v + 8)?, u8_(d, v + 0x4c)? as u64);
+            let classes = (0..n).filter_map(|j| Some((s.ptr(attributes + 0x10 * j)?, attribute_class(u8_(d, attributes + 0x10 * j + 8)?, u8_(d, attributes + 0x10 * j + 9)?)))).collect();
+            shapes.entry(u16_(d, f + 0x52)? as u64).or_default().push((u8_(d, f + 0x5a)?, classes));
+        }
         for m in 0..nmat {
             let f = mat + 0xb0 * m;
             let var = u64_(d, f + 0x10)?;
@@ -640,15 +714,32 @@ fn read_bfres(d: &[u8], names: &HashMap<u64, String>) -> Option<Vec<Material>> {
                     }
                 }
             }
-            out.push(Material { archive, model, options, render });
+            // (the shapes, by the shading model's names of their attributes)
+            let given = s.dict_keys(u64_(d, refl + 0x30)?);
+            let (anames, aidx, first) = (u64_(d, var + 8)?, u64_(d, var + 0x10)?, u8_(d, var + 0x44)? as u64);
+            let mut own = Vec::new();
+            for (i, name) in given.into_iter().enumerate() {
+                let k = if aidx != 0 { u8_(d, aidx + first + i as u64)? } else { i as u8 };
+                if k != 0xff && anames != 0 {
+                    own.extend(s.ptr(anames + 8 * k as u64).map(|n| (name, n)));
+                }
+            }
+            let mut mine: Vec<Shape> = Vec::new();
+            for (weight, classes) in shapes.remove(&m).unwrap_or_default() {
+                let shape = Shape { weight, classes: own.iter().filter_map(|(name, n)| Some((name.clone(), *classes.get(n)?))).collect() };
+                if !mine.contains(&shape) {
+                    mine.push(shape);
+                }
+            }
+            out.push(Material { archive, model, options, render, shapes: mine });
         }
     }
     Some(out)
 }
 
 /// The programs a material reaches: each shading model of its name, gsys's options from its render infos where its
-/// rules give them, any choice for the other gsys options
-fn resolve(mat: &Material, models: &[Model], shaders: &HashMap<String, HashMap<String, Vec<usize>>>, out: &mut BTreeSet<(usize, u32)>) -> bool {
+/// rules give them, any choice for the other gsys options; with each, the classes its shapes draw it with
+fn resolve(mat: &Material, models: &[Model], shaders: &HashMap<String, HashMap<String, Vec<usize>>>, out: &mut Reached) -> bool {
     let Some(ids) = shaders.get(&mat.archive).and_then(|m| m.get(&mat.model)) else { return false };
     for &id in ids {
         let sm = &models[id];
@@ -663,11 +754,14 @@ fn resolve(mat: &Material, models: &[Model], shaders: &HashMap<String, HashMap<S
         }
         let wild: Vec<&str> = sm.opts.iter().filter(|o| o.stat && o.name.starts_with("gsys_") && !ruled.contains(&o.name.as_str())).map(|o| o.name.as_str()).collect();
         for p in sm.matching(&values, &wild) {
-            out.insert((id, p));
+            out.entry((id, p)).or_default().extend(sm.types(p, &mat.shapes));
         }
     }
     true
 }
+
+/// The programs reached (shading model, program), each with the classes that shapes draw it with
+type Reached = std::collections::BTreeMap<(usize, u32), BTreeSet<Types>>;
 
 /// What making a pack found.
 #[derive(Default, Debug)]
@@ -679,6 +773,8 @@ pub struct Stats {
     /// the shading models no material names (taken whole)
     pub unnamed: Vec<String>,
     pub bfsha_reached: usize,
+    /// the entries of a program for attributes that are not all float
+    pub integer_entries: usize,
     pub other_programs: usize,
     /// the programs of each kind of archive the pack took, and of those it left out
     pub by_archive: std::collections::BTreeMap<Archive, usize>,
@@ -693,15 +789,16 @@ pub struct Pack {
     /// each stage's origin: where it was found first
     pub origins: Vec<Origin>,
     keys: HashMap<u64, u32>,
-    pub programs: Vec<Vec<u32>>,
-    seen: HashSet<Vec<u32>>,
+    /// each program's stages, and the classes of its vertex attributes
+    pub programs: Vec<(Vec<u32>, Types)>,
+    seen: HashSet<(Vec<u32>, Types)>,
     /// the codes of the archives left out that no program of the pack has, with their origin
     pub left_out: Vec<(u64, Origin)>,
 }
 
 impl Pack {
-    /// adds a program (its stages); false when the pack has it already
-    pub fn add(&mut self, origin: &Origin, stages: Vec<Stage>) -> bool {
+    /// adds a program (its stages) for the attributes' classes; false when the pack has it already
+    pub fn add(&mut self, origin: &Origin, stages: Vec<Stage>, types: Types) -> bool {
         let mut ids: Vec<u32> = stages
             .into_iter()
             .map(|s| {
@@ -715,10 +812,10 @@ impl Pack {
             .collect();
         ids.sort();
         ids.dedup();
-        if ids.is_empty() || !self.seen.insert(ids.clone()) {
+        if ids.is_empty() || !self.seen.insert((ids.clone(), types)) {
             return false;
         }
-        self.programs.push(ids);
+        self.programs.push((ids, types));
         true
     }
 
@@ -734,7 +831,7 @@ impl Pack {
 
     pub fn bytes(&self) -> u64 {
         self.stages.iter().map(|s| (20 + s.control.len() + s.area.len()) as u64).sum::<u64>()
-            + self.programs.iter().map(|p| 4 + 4 * p.len() as u64).sum::<u64>()
+            + self.programs.iter().map(|p| (4 + 4 * p.0.len() + p.1.len()) as u64).sum::<u64>()
             + 4
             + 12 * self.left_out.len() as u64
     }
@@ -755,7 +852,7 @@ impl Pack {
     /// The pack in the seed format (module docs), written beside and renamed over `path`
     pub fn write(&self, path: &Path) -> Result<(), String> {
         let mut o = Vec::with_capacity(self.bytes() as usize + 16);
-        o.extend_from_slice(b"HKSEED01");
+        o.extend_from_slice(b"HKSEED02");
         o.extend_from_slice(&(self.programs.len() as u32).to_le_bytes());
         o.extend_from_slice(&(self.stages.len() as u32).to_le_bytes());
         for s in &self.stages {
@@ -766,11 +863,12 @@ impl Pack {
             o.extend_from_slice(&s.control);
             o.extend_from_slice(&s.area);
         }
-        for p in &self.programs {
+        for (p, types) in &self.programs {
             o.extend_from_slice(&(p.len() as u32).to_le_bytes());
             for i in p {
                 o.extend_from_slice(&i.to_le_bytes());
             }
+            o.extend_from_slice(types);
         }
         for (k, g) in &self.left_out {
             o.extend_from_slice(&k.to_le_bytes());
@@ -856,7 +954,7 @@ fn is_models_bfsha(romfs: &Path, p: &Path) -> bool {
 }
 
 /// The pack's format and what this crate reads: a change to either changes it
-const VERSION: u64 = 4;
+const VERSION: u64 = 5;
 
 /// A key of what a pack is made from: the files it reads (their paths, sizes and modification times) and VERSION
 pub fn inputs_key(romfs: &Path, scope: Scope, left_out: &[LeftOut]) -> u64 {
@@ -895,10 +993,10 @@ pub fn make(romfs: &Path, dictionaries: &Path, scope: Scope, left_out: &[LeftOut
         let (models, shaders) = bfsha_models(&dicts, romfs, &mut st.unread);
         st.models = models.len();
         st.bfsha_programs = models.iter().map(|m| m.keys.len()).sum();
-        let found: Vec<(usize, usize, BTreeSet<(usize, u32)>)> = bfres
+        let found: Vec<(usize, usize, Reached)> = bfres
             .par_iter()
             .map(|p| {
-                let mut reached = BTreeSet::new();
+                let mut reached = Reached::new();
                 let (mut n, mut ok) = (0, 0);
                 if let Ok(d) = read(&dicts, p) {
                     for m in read_bfres(&d, &names).unwrap_or_default() {
@@ -910,24 +1008,33 @@ pub fn make(romfs: &Path, dictionaries: &Path, scope: Scope, left_out: &[LeftOut
                 (n, ok, reached)
             })
             .collect();
-        let mut reached = BTreeSet::new();
+        let mut reached = Reached::new();
         for (n, ok, r) in found {
             st.materials += n;
             st.resolved += ok;
-            reached.extend(r);
+            for (program, types) in r {
+                reached.entry(program).or_default().extend(types);
+            }
         }
         // (a shading model no material names, as the meshlets' one, which the game takes in a material's place: all of it)
         for (id, m) in models.iter().enumerate() {
-            if !reached.iter().any(|r| r.0 == id) {
+            if !reached.keys().any(|r| r.0 == id) {
                 st.unnamed.push(format!("{} {}", m.source, m.name()));
-                reached.extend((0..m.keys.len() as u32).map(|p| (id, p)));
+                reached.extend((0..m.keys.len() as u32).map(|p| ((id, p), BTreeSet::new())));
             }
         }
         st.bfsha_reached = reached.len();
-        for (id, p) in reached {
+        for ((id, p), mut types) in reached {
             let origin = Origin { archive: Archive::Bfsha, file: models[id].source.clone() };
-            if pack.add(&origin, models[id].stages(p)) {
-                *st.by_archive.entry(Archive::Bfsha).or_default() += 1;
+            if types.is_empty() {
+                types.insert(Types::default());   // (no shape has its skinning)
+            }
+            let stages = models[id].stages(p);
+            for t in types {
+                if pack.add(&origin, stages.clone(), t) {
+                    *st.by_archive.entry(Archive::Bfsha).or_default() += 1;
+                    st.integer_entries += (t != Types::default()) as usize;
+                }
             }
         }
     }
@@ -949,7 +1056,7 @@ pub fn make(romfs: &Path, dictionaries: &Path, scope: Scope, left_out: &[LeftOut
         if !by.is_empty() {
             by.into_iter().for_each(|i| covered[i] = true);
             out.push((origin, p));
-        } else if pack.add(&origin, p) {
+        } else if pack.add(&origin, p, Types::default()) {
             st.other_programs += 1;
             *st.by_archive.entry(origin.archive).or_default() += 1;
         }
@@ -980,10 +1087,15 @@ mod tests {
         let st = |b: u8| Stage { kind: 0, control: vec![b; CONTROL], area: vec![b; 16] };
         let o = Origin { archive: Archive::Bahs, file: "a".into() };
         let mut p = Pack::default();
-        assert!(p.add(&o, vec![st(1), st(2)]));
-        assert!(!p.add(&o, vec![st(2), st(1)]));
-        assert!(p.add(&o, vec![st(1)]));
-        assert_eq!((p.stages.len(), p.programs.len()), (2, 2));
+        let float = Types::default();
+        assert!(p.add(&o, vec![st(1), st(2)], float));
+        assert!(!p.add(&o, vec![st(2), st(1)], float));
+        assert!(p.add(&o, vec![st(1)], float));
+        let mut indices = float;
+        indices[6] = attribute_class(3, 0x0b);
+        assert_eq!((indices[6], attribute_class(8, 0x0b), attribute_class(8, 0x14), attribute_class(2, 0x0b)), (2, 0, 4, 0));
+        assert!(p.add(&o, vec![st(1)], indices));
+        assert_eq!((p.stages.len(), p.programs.len()), (2, 3));
         // (a left-out program's codes are listed unless the pack holds them)
         p.leave_out(&Origin { archive: Archive::Ndve, file: "b".into() }, &[st(1), st(3), st(3)]);
         assert_eq!(p.left_out.len(), 1);

@@ -10,7 +10,7 @@ FORMS = {1: "", 2: ".imm2", 3: ".cb2", 4: ".imm", 5: ".cb", 6: ".ur", 7: ".ur2"}
 
 def read_seed(path):
     data = open(path, "rb").read()
-    if data[:8] != b"HKSEED01":
+    if data[:8] != b"HKSEED02":
         raise ValueError("%s: not a seed" % path)
     _, count = struct.unpack_from("<II", data, 8)
     at = 16

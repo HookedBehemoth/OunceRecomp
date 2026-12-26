@@ -71,6 +71,7 @@ pub fn pack(romfs: &Path, g: &ounce_lift::game::Game, scope: ounce_shaders::Scop
         let names: Vec<&str> = left_out.iter().map(|l| l.text()).collect();
         println!("shaders: left out ({}, unreachable with the game's patches): {} programs, {} codes", names.join(", "), st.left_out_programs, p.left_out.len());
     }
+    println!("shaders: {} programs are for integer vertex attributes", st.integer_entries);
     for u in st.unread.iter().take(10) {
         println!("shaders: not read: {u}");
     }

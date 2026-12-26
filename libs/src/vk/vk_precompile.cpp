@@ -29,13 +29,18 @@
 namespace vk {
 namespace {
 
-/// The pack, mapped: its programs' stages (the seed format: "HKSEED01", u32 programs, u32 stages; each stage {u64 key,
-/// u32 NVN stage, u32 control bytes, u32 code bytes, control, code}; each program {u32 count, u32 stage indices}; the
-/// codes left out {u64 key, 4 bytes the archive's magic}, then their u32 count)
+/// The pack, mapped: its programs' stages (the seed format: "HKSEED02", u32 programs, u32 stages; each stage {u64 key,
+/// u32 NVN stage, u32 control bytes, u32 code bytes, control, code}; each program {u32 count, u32 stage indices, 16 bytes:
+/// the numeric class (Shader::AttributeType) of the vertex attribute at each location}; the codes left out {u64 key, 4
+/// bytes the archive's magic}, then their u32 count)
 struct Pack {
+    struct Program {
+        std::vector<uint32_t> stages;
+        uint8_t attr_types[16];
+    };
     std::vector<PreStage> stages;
     std::vector<uint32_t> kinds;   // (each stage's NVN stage)
-    std::vector<std::vector<uint32_t>> programs;
+    std::vector<Program> programs;
     /// The programs in the order they are made: compute programs first. A network's (matrix multiplies in software)
     /// takes RADV minutes to compile, so they start early and the graphics programs fill the cores beside them (OoT:
     /// 284 s cold, 308 s in the pack's order; the longest first gave 334 s, that one compile slowed by the others)
@@ -43,7 +48,7 @@ struct Pack {
         std::vector<uint32_t> o, graphics;
         for (uint32_t i = 0; i < programs.size(); i++) {
             bool compute = false;
-            for (uint32_t s : programs[i]) compute = compute || kinds[s] == 5;
+            for (uint32_t s : programs[i].stages) compute = compute || kinds[s] == 5;
             (compute ? o : graphics).push_back(i);
         }
         o.insert(o.end(), graphics.begin(), graphics.end());
@@ -57,7 +62,7 @@ bool pack_read(const std::string& path, Pack& p) {
     size_t n = 0;
     const uint8_t* d = (const uint8_t*)os_file_map_read(f, &n);   // (kept mapped: the stages point into it)
     os_file_close(f);
-    if (!d || n < 16 || std::memcmp(d, "HKSEED01", 8)) return false;
+    if (!d || n < 16 || std::memcmp(d, "HKSEED02", 8)) return false;
     uint32_t programs, stages;
     std::memcpy(&programs, d + 8, 4), std::memcpy(&stages, d + 12, 4);
     size_t at = 16;
@@ -73,11 +78,13 @@ bool pack_read(const std::string& path, Pack& p) {
     for (uint32_t i = 0; i < programs; i++) {
         uint32_t c, id;
         if (!u32(c) || c > 8) return false;
-        std::vector<uint32_t>& ids = p.programs.emplace_back();
+        Pack::Program& program = p.programs.emplace_back();
         for (uint32_t k = 0; k < c; k++) {
             if (!u32(id) || id >= stages) return false;
-            ids.push_back(id);
+            program.stages.push_back(id);
         }
+        if (at + sizeof program.attr_types > n) return false;
+        std::memcpy(program.attr_types, d + at, sizeof program.attr_types), at += sizeof program.attr_types;
     }
     uint32_t left;   // (the codes left out: read by pack_check_set, checked here)
     return n >= at + 4 && (std::memcpy(&left, d + n - 4, 4), n - at == 4 + 12ull * left);
@@ -89,10 +96,10 @@ struct LeftOut {
     LeftOut();
 };
 
-PreResult make(const Pack& p, const std::vector<uint32_t>& ids) {
+PreResult make(const Pack& p, const Pack::Program& program) {
     PreStage st[8];
-    for (size_t k = 0; k < ids.size(); k++) st[k] = p.stages[ids[k]];
-    return shader_precompile(st, (int)ids.size());
+    for (size_t k = 0; k < program.stages.size(); k++) st[k] = p.stages[program.stages[k]];
+    return shader_precompile(st, (int)program.stages.size(), program.attr_types);
 }
 
 std::string stamp_path() { return shader_parts::program_dir() + "ounce_renderer_shaders.stamp"; }

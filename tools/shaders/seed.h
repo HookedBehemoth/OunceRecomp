@@ -1,4 +1,4 @@
-// A shader seed (`ounce tool shaders --all`: "HKSEED01", the stages, then the programs) read and written, and its stages
+// A shader seed (`ounce tool shaders --all`: "HKSEED02", the stages, then the programs) read and written, and its stages
 // translated as the back end translates them (offline.h) by a front: the direct Ampere front (the renderer's) or the old one
 // (the lowering to Maxwell, for comparisons; offline::new_front). Shared by irexec's command and the differential (tools/shaders/difftest).
 #pragma once
@@ -38,7 +38,7 @@ inline bool read(const char* path, Seed& s) {
     std::fseek(f, 0, SEEK_SET);
     const bool got = std::fread(s.blob.data(), 1, s.blob.size(), f) == s.blob.size();
     std::fclose(f);
-    if (!got || s.blob.size() < 16 || std::memcmp(s.blob.data(), "HKSEED01", 8)) return false;
+    if (!got || s.blob.size() < 16 || std::memcmp(s.blob.data(), "HKSEED02", 8)) return false;
     uint32_t np, ns;
     std::memcpy(&np, &s.blob[8], 4), std::memcpy(&ns, &s.blob[12], 4);
     size_t at = 16;
@@ -56,7 +56,7 @@ inline bool read(const char* path, Seed& s) {
         std::vector<uint32_t> ids(n);
         std::memcpy(ids.data(), &s.blob[at + 4], 4 * n);
         s.programs.push_back(std::move(ids));
-        at += 4 + 4 * n;
+        at += 4 + 4 * n + 16;   // (the classes of its vertex attributes: the tools translate for float ones)
     }
     s.partners.assign(s.stages.size(), {});
     std::vector<bool> seen(s.stages.size());
@@ -80,7 +80,7 @@ struct Written {
 };
 inline bool write(const char* path, const std::vector<Written>& stages) {
     std::vector<uint8_t> b(16);
-    std::memcpy(b.data(), "HKSEED01", 8);
+    std::memcpy(b.data(), "HKSEED02", 8);
     const uint32_t np = 0, ns = (uint32_t)stages.size();
     std::memcpy(&b[8], &np, 4), std::memcpy(&b[12], &ns, 4);
     for (const Written& w : stages) {

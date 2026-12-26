@@ -126,7 +126,7 @@ enum PreResult { PRE_MADE, PRE_KEPT, PRE_FAILED, PRE_OTHER };
 /// (any thread) A program made from its stages' bytes as its first draw into float targets, or its first dispatch, makes
 /// it: translated and its shader objects compiled (their driver binaries kept, the objects destroyed again) unless the
 /// caches hold it and this driver's binaries (KEPT). OTHER: one the draws do not draw
-PreResult shader_precompile(const PreStage* st, int n);
+PreResult shader_precompile(const PreStage* st, int n, const uint8_t attr_types[16]);
 /// (vk_compute.cpp) The same for a compute program's stage
 PreResult compute_precompile(const uint8_t* ctl, const uint8_t* area, uint32_t area_n);
 /// (vk_compute.cpp) The compute cache's stamp, and its index written for what it holds now
