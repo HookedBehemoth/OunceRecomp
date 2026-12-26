@@ -56,14 +56,15 @@ bool memory_in_region(uint64_t gpu);   // (diagnosis: a region holds gpu now)
 /// [gpu, gpu + size) is in one pool the GPU can use: for candidates a program picks among at
 /// run time (descriptor tables, report addresses), which may name memory no GPU work uses. No error when not
 bool memory_holds(uint64_t gpu, uint64_t size);
-/// [gpu, gpu + size) as its region's buffer and offset (or device address), held by list l until it is freed. Fatal when
-/// no pool the GPU can use holds it, or for a write use of an uploaded pool
-void memory_span(List* l, MemUse use, uint64_t gpu, uint64_t size, VkBuffer& buffer, VkDeviceSize& offset);
-VkDeviceAddress memory_address(List* l, MemUse use, uint64_t gpu, uint64_t size);
-/// The same for a storage buffer, which its program reaches by its address: held only. One in the transient pool's range
+/// [gpu, gpu + size) as its region's buffer and offset (or device address). Fatal when no pool the GPU can use
+/// holds it, or for a write use of an uploaded pool
+void memory_span(MemUse use, uint64_t gpu, uint64_t size, VkBuffer& buffer, VkDeviceSize& offset);
+// (vk_pass.cpp's call still names its list)
+inline void memory_span(List*, MemUse use, uint64_t gpu, uint64_t size, VkBuffer& buffer, VkDeviceSize& offset) { memory_span(use, gpu, size, buffer, offset); }
+VkDeviceAddress memory_address(MemUse use, uint64_t gpu, uint64_t size);
+/// The same for a storage buffer, which its program reaches by its address: checked only. One in the transient pool's range
 /// is reached through the pool's own buffer
-void memory_storage(List* l, bool written, uint64_t gpu, uint64_t size);
-void memory_list_free(List* l);   // (vk_lists.cpp: the list's holds on regions end)
+void memory_storage(bool written, uint64_t gpu, uint64_t size);
 /// The pool that holds an address, and its class (false: none)
 bool memory_pool_class(uint64_t addr, uint64_t& base, uint64_t& size, uint32_t& flags, vk::PoolClass& cls);
 /// [gpu, gpu + size) is in one pool the CPU and the GPU share one copy of (host-cached, mapped): the CPU may write it

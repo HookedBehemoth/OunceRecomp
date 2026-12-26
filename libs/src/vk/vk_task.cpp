@@ -184,7 +184,7 @@ bool task_step(List* l, const DrawProg& p, bool indirect, uint64_t rec, uint32_t
     VkDeviceAddress rec_addr = 0;
     TaskPool* pool = nullptr;
     if (indirect) {
-        rec_addr = memory_address(l, MU_TASK_RECORD, rec, 16);
+        rec_addr = memory_address(MU_TASK_RECORD, rec, 16);
         pool = pool_of(l->slot);
     }
     // (the header, and a direct draw's map and payload area after it)

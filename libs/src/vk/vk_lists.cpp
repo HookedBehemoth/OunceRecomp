@@ -105,7 +105,6 @@ void list_unref(List* l) {
         draw_list_free(x);
         compute_list_free(x);
         query_list_free(x);
-        memory_list_free(x);
         if (List* d = x->submitted.load(std::memory_order_acquire); d && d->refs.fetch_sub(1, std::memory_order_acq_rel) == 1) work.push_back(d);
         if (x->packet && x->ended) st_pkt_bytes.fetch_sub((int64_t)x->pkt.size(), std::memory_order_relaxed), st_pkt_lists.fetch_sub(1, std::memory_order_relaxed);
         if (x->slot) cmd_slot_drop(x->slot);

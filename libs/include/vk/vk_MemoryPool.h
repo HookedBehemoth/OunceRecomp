@@ -12,7 +12,7 @@ namespace vk {
 /// All zero, as the game clears it, it is no pool. Its class, so what is behind it, is fixed when it is made
 /// (vk_PoolClass.h).
 ///
-/// Any thread may make or end one; what a list may still use of it is the renderer's to keep.
+/// Any thread may make or end one. It ends when the GPU has done with it: its memory and its address may be another's at once.
 class MemoryPool {
 public:
     /// The pool over whole pages of storage, for its maker (named in the log and in errors). Whatever the object held is

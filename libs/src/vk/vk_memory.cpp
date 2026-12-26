@@ -13,8 +13,8 @@
 //   - MAPPED: the same, in DEVICE_LOCAL | HOST_VISIBLE | HOST_COHERENT memory (resizable BAR: required, memory_init).
 // Nothing is watched: no submission scans or copies what the CPU may have written.
 // A region is the Vulkan buffer of a pool, and its device address the pool's GPU address: what the game keeps in memory is what
-// the shaders use. It is released when its pool is finalized and every list that used it was freed, once the GPU completed the
-// last submission sent by then; until then no other pool has its address.
+// the shaders use. It ends with its pool: the game ends one when the GPU has done with it. Only the copies from an uploaded
+// pool's storage are ours, and its end waits for them.
 
 #include <algorithm>
 #include <atomic>
@@ -178,16 +178,13 @@ struct Region {
     const char* by = nullptr;
     VkBuffer buffer = VK_NULL_HANDLE;
     uint8_t* map = nullptr;    // a host-cached pool's mapping: its CPU address for the game
-    uint32_t block = UINT32_MAX;
+    uint32_t block = 0;
     uint64_t block_off = 0, block_size = 0;
-    bool has_pool = true;      // (mu) until its pool ends
     bool pending = false;      // (mu) its first copy is due at the next submission
-    std::atomic<int64_t> refs{0};   // lists holding it (List::mem_refs)
-    bool retiring = false;     // (mu) in `retired`
-    // (mu) spans of an in-flight memory_prepare_submit that still read the storage and write the buffer: retiring and
-    // pool destruction wait for 0; last_use: the timeline value of the batch carrying the latest copy into it
+    // (mu) copies into it that a memory_prepare_submit is recording, and the timeline value of the latest recorded: its pool's
+    // end waits for both
     uint32_t uploading = 0;
-    uint64_t last_use = 0;
+    uint64_t last_copy = 0;
 };
 
 struct PoolRec {
@@ -201,19 +198,13 @@ struct PoolRec {
     Region* region = nullptr;
 };
 
-struct Retired {
-    Region* r = nullptr;
-    uint64_t value = 0;   // the newest timeline value sent when it lost its pool and its last list
-};
-
 std::atomic<int> state{-1};
-std::mutex mu;   // guards arenas, pools, pending, uploads, and retired
+std::mutex mu;   // guards arenas, pools, pending and uploads
 std::condition_variable upload_cv;   // (with mu) a prepare's copies finished reading their regions
 
 Arena arena_vram, arena_host_cached, arena_bar;
 std::shared_mutex regions_mu;            // (taken with or without mu, never mu within it)
 std::map<uint64_t, Region*> regions;     // (regions_mu) by address: those of living pools
-std::vector<Retired> retired;
 std::map<uint64_t, PoolRec> pools;                   // by gpu base
 
 std::vector<Region*> pending;            // (mu) uploaded regions whose first copy is due
@@ -232,7 +223,7 @@ VkCommandPool upload_pool = VK_NULL_HANDLE;
 std::vector<VkCommandBuffer> upload_cbs_free;
 
 std::atomic<int64_t> st_pools_created{0}, st_pools_destroyed{0}, st_class_made[kPoolClassCount]{}, st_class_bytes[kPoolClassCount]{};
-std::atomic<int64_t> st_regions_freed{0}, st_submits_synced{0}, st_submits_copied{0}, st_uploads{0};
+std::atomic<int64_t> st_submits_synced{0}, st_submits_copied{0}, st_uploads{0};
 std::atomic<int64_t> st_upload_bytes{0}, st_initial_bytes{0}, st_zero_pages{0};
 std::atomic<int64_t> st_sync_ns{0}, st_lock_ns{0};
 std::atomic<uint64_t> assign_gen{1};
@@ -268,45 +259,6 @@ VkBuffer make_region_buffer(uint64_t size) {
     share_concurrent(bi, fam);
     VkBuffer b = VK_NULL_HANDLE;
     return vkCreateBuffer(dev.device, &bi, nullptr, &b) == VK_SUCCESS ? b : VK_NULL_HANDLE;
-}
-
-void give_back(Region* r) {   // (mu held)
-    if (r->block != UINT32_MAX) arena_of(r->cls).give(r->block, r->block_off, r->block_size), r->block = UINT32_MAX;
-}
-
-void retired_sweep() {   // (mu held)
-    const uint64_t done = sync_completed();
-    for (size_t i = 0; i < retired.size();) {
-        Region* r = retired[i].r;
-        if (r->uploading || done < std::max(retired[i].value, r->last_use)) {
-            i++;
-            continue;
-        }
-        vkDestroyBuffer(dev.device, r->buffer, nullptr);
-        give_back(r);
-        delete r;
-        st_regions_freed.fetch_add(1, std::memory_order_relaxed);
-        retired[i] = retired.back();
-        retired.pop_back();
-    }
-}
-
-/// A region whose pool is gone and with no list holding it retires: its memory goes once the GPU completed every submission
-/// sent until now (a list is freed only after its last submission was sent)
-void retire_if_unused(Region* r) {   // (mu held)
-    if (r->has_pool || r->retiring || r->refs.load(std::memory_order_acquire)) return;
-    r->retiring = true;
-    retired.push_back({r, sync_pushed()});
-}
-
-void region_end(Region* r) {   // (mu held) its pool is gone
-    {
-        std::lock_guard rlk(regions_mu);
-        regions.erase(r->gpu);
-    }
-    assign_gen.fetch_add(1, std::memory_order_acq_rel);
-    r->has_pool = false;
-    retire_if_unused(r);
 }
 
 Region* alloc_region(const PoolRec& p) {   // (mu held)
@@ -355,7 +307,7 @@ void pending_remove(Region* r) {   // (mu held) a region whose pool is gone: no 
     uploads.erase(std::remove_if(uploads.begin(), uploads.end(), [r](const Upload& u) { return u.r == r; }), uploads.end());
 }
 
-[[noreturn]] void fatal_use(const char* what, const PoolRec* p, List* l, MemUse use, uint64_t gpu, uint64_t size) {
+[[noreturn]] void fatal_use(const char* what, const PoolRec* p, MemUse use, uint64_t gpu, uint64_t size) {
     if (!p)
         fatal_mem("%s: %s use of %#llx+%#llx outside every memory pool", what, kUseNames[use],
                   (unsigned long long)gpu, (unsigned long long)size);
@@ -389,22 +341,18 @@ Region* region_over(uint64_t gpu, uint64_t hi) {
 }
 
 /// The region of a use
-Region* resolve_use(List* l, MemUse use, uint64_t gpu, uint64_t size) {
-    if (!size) fatal_use("an empty GPU use", nullptr, l, use, gpu, size);
+Region* resolve_use(MemUse use, uint64_t gpu, uint64_t size) {
+    if (!size) fatal_use("an empty GPU use", nullptr, use, gpu, size);
     Region* const r = region_over(gpu, gpu + size);
     if (!r) {
         std::lock_guard lk(mu);
         const PoolRec* p = pool_holding(gpu);
-        if (!p) fatal_use(gpu >= kStorageNumbers ? "a buffer use of render-target storage" : "a GPU use of memory no pool holds", nullptr, l, use, gpu, size);
-        fatal_use(p->cls == PoolClass::HostOnly ? "a GPU use of a host-only pool" : "a GPU use past its pool's end", p, l, use, gpu, size);
+        if (!p) fatal_use(gpu >= kStorageNumbers ? "a buffer use of render-target storage" : "a GPU use of memory no pool holds", nullptr, use, gpu, size);
+        fatal_use(p->cls == PoolClass::HostOnly ? "a GPU use of a host-only pool" : "a GPU use past its pool's end", p, use, gpu, size);
     }
     if (r->cls == PoolClass::Uploaded && ((1u << use) & kGpuWriteUses)) {
         PoolRec p{r->gpu, r->storage, r->size, r->flags, r->cls, r->role, r->by, r};
-        fatal_use("a GPU write of an uploaded pool (CPU-written memory the GPU only reads: its role is wrong)", &p, l, use, gpu, size);
-    }
-    if (l && l->mem_last != r) {
-        l->mem_last = r;
-        if (l->mem_refs.insert(r).second) r->refs.fetch_add(1, std::memory_order_acq_rel);
+        fatal_use("a GPU write of an uploaded pool (CPU-written memory the GPU only reads: its role is wrong)", &p, use, gpu, size);
     }
     return r;
 }
@@ -536,7 +484,6 @@ PoolMemory memory_pool_create(uint8_t* storage, uint64_t size, NvnMemoryPoolFlag
         fatal_mem("a pool (storage %p, %#llx bytes, flags %#x, role %s by %s): a %s pool needs page-aligned storage", (void*)storage,
                   (unsigned long long)size, flags, role_name(role), by ? by : "?", class_name(cls));
     std::lock_guard lk(mu);
-    retired_sweep();
     PoolRec p{0, storage, size, flags, cls, role, by, nullptr};
     if (cls == PoolClass::HostOnly) {
         p.gpu = TakeStorageNumbers(size);
@@ -569,7 +516,6 @@ void memory_pool_fill(uint64_t gpu) {
 void memory_pool_destroy(uint64_t gpu, uint64_t size) {
     if (state.load(std::memory_order_acquire) != 1) return;
     std::unique_lock lk(mu);
-    retired_sweep();
     auto it = pools.find(gpu);
     if (it == pools.end()) fatal_mem("finalize of pool %#llx+%#llx, which is not registered", (unsigned long long)gpu, (unsigned long long)size);
     Region* const r = it->second.region;
@@ -579,9 +525,20 @@ void memory_pool_destroy(uint64_t gpu, uint64_t size) {
     if (!r) return;
     if (IsOneCopy(r->cls)) std::memcpy(r->storage, r->map, (size_t)r->size);
     pending_remove(r);
-    // (an in-flight prepare may still be copying from the storage, which the game frees once this returns)
+    // (an in-flight prepare may still be copying from the storage, which the game frees once this returns. The GPU's part of it
+    // is unknown to the game)
     upload_cv.wait(lk, [r] { return r->uploading == 0; });
-    region_end(r);
+    {
+        std::lock_guard rlk(regions_mu);
+        regions.erase(r->gpu);
+    }
+    assign_gen.fetch_add(1, std::memory_order_acq_rel);
+    lk.unlock();
+    sync_wait_value(r->last_copy, UINT64_MAX);
+    vkDestroyBuffer(dev.device, r->buffer, nullptr);
+    lk.lock();
+    arena_of(r->cls).give(r->block, r->block_off, r->block_size);
+    delete r;
 }
 
 bool memory_in_region(uint64_t gpu) { return state.load(std::memory_order_acquire) == 1 && region_at(gpu) != nullptr; }
@@ -591,28 +548,17 @@ bool memory_holds(uint64_t gpu, uint64_t size) {
     return region_over(gpu, gpu + size) != nullptr;
 }
 
-void memory_span(List* l, MemUse use, uint64_t gpu, uint64_t size, VkBuffer& buffer, VkDeviceSize& offset) {
-    const Region* r = resolve_use(l, use, gpu, size);
+void memory_span(MemUse use, uint64_t gpu, uint64_t size, VkBuffer& buffer, VkDeviceSize& offset) {
+    const Region* r = resolve_use(use, gpu, size);
     buffer = r->buffer, offset = gpu - r->gpu;
 }
 
-VkDeviceAddress memory_address(List* l, MemUse use, uint64_t gpu, uint64_t size) {
-    resolve_use(l, use, gpu, size);
+VkDeviceAddress memory_address(MemUse use, uint64_t gpu, uint64_t size) {
+    resolve_use(use, gpu, size);
     return gpu;
 }
 
-void memory_storage(List* l, bool written, uint64_t gpu, uint64_t size) { resolve_use(l, written ? MU_STORAGE_WRITTEN : MU_STORAGE, gpu, size); }
-
-void memory_list_free(List* l) {
-    if (l->mem_refs.empty()) return;
-    std::lock_guard lk(mu);
-    for (void* v : l->mem_refs) {
-        Region* r = (Region*)v;
-        if (r->refs.fetch_sub(1, std::memory_order_acq_rel) == 1) retire_if_unused(r);
-    }
-    l->mem_refs.clear();
-    l->mem_last = nullptr;
-}
+void memory_storage(bool written, uint64_t gpu, uint64_t size) { resolve_use(written ? MU_STORAGE_WRITTEN : MU_STORAGE, gpu, size); }
 
 bool memory_pool_class(uint64_t addr, uint64_t& base, uint64_t& size, uint32_t& flags, vk::PoolClass& cls) {
     std::lock_guard lk(mu);
@@ -757,9 +703,9 @@ VkCommandBuffer memory_prepare_submit(uint64_t timeline_value) {
     st_submits_copied.fetch_add(1, std::memory_order_relaxed);
     st_upload_bytes.fetch_add((int64_t)total, std::memory_order_relaxed);
     st_sync_ns.fetch_add(std::chrono::duration_cast<std::chrono::nanoseconds>(clk::now() - t0).count(), std::memory_order_relaxed);
-    {   // (recorded: the regions may retire once the batch carrying the copies completes)
+    {   // (recorded: a pool may end once the batch carrying the copies completes)
         std::lock_guard lk(mu);
-        for (Region* r : held) r->uploading--, r->last_use = std::max(r->last_use, timeline_value);
+        for (Region* r : held) r->uploading--, r->last_copy = timeline_value;
     }
     upload_cv.notify_all();
     for (const Staging& s : pieces) staging_sent(s, timeline_value);

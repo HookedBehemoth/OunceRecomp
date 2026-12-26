@@ -4,7 +4,6 @@
 #include <atomic>
 #include <cstdint>
 #include <deque>
-#include <unordered_set>
 #include <vector>
 
 #include "vk_barrier.h"
@@ -151,10 +150,6 @@ struct ListState {
     std::atomic<List*> submitted{nullptr};   // (a packet the game submits itself: the immediate list of its ops, list_for_submit)
     uint64_t counted = 0;     // (its bytes as counted to MO_M_LISTS)
     std::vector<const List*> executed;   // (secondaries executed in its renderings: their slots go with its submissions)
-    // (vk_memory.cpp: the pools' regions its commands use, each held until the list is freed, which comes after the
-    // last submission of it was sent: a region's memory outlives every list that recorded it)
-    std::unordered_set<void*> mem_refs;
-    void* mem_last = nullptr;
     uint32_t sec_draws = 0;   // (a secondary's draw ops so far: its first is timed apart)
     uint64_t last_prog = 0;   // (its last drawn program, a job's: its caller's pass takes it at the call)
     uint32_t n_drawn = 0;   // (its draws: per pass in the log)

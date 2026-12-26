@@ -564,9 +564,9 @@ void bank_copy(List* l, ListDraw& x, int stage, int bank, uint32_t bytes, VkDevi
 }
 
 /// guest [addr, addr + size) in its region, through a span kept while it is the same
-void span_of(List* l, MemUse use, ListDraw::Span& c, uint64_t addr, uint64_t size, VkBuffer& b, VkDeviceSize& o) {
+void span_of(MemUse use, ListDraw::Span& c, uint64_t addr, uint64_t size, VkBuffer& b, VkDeviceSize& o) {
     if (c.b && c.addr == addr && c.size >= size) return void((b = c.b, o = c.o));
-    memory_span(l, use, addr, size, b, o);
+    memory_span(use, addr, size, b, o);
     c.addr = addr, c.size = size, c.b = b, c.o = o;
 }
 
@@ -640,7 +640,7 @@ void ubo_address(List* l, ListDraw& x, const DrawProg& p, const DrawProg::Ubo& u
     if (!updated) {
         ListDraw::UboAddr& c = x.ubo_addr[u.stage][u.index - 3];
         if (c.dev && c.addr == b.addr && c.size == size) return void(a = c.dev);
-        a = memory_address(l, MU_UNIFORM, b.addr, size);
+        a = memory_address(MU_UNIFORM, b.addr, size);
         c.addr = b.addr, c.size = size, c.dev = a;
         return;
     }
@@ -694,14 +694,14 @@ void bind_data(List* l, ListDraw& x, const DrawProg& p, uint8_t push[256]) {
             for (uint32_t m = p.ssbo_slots[st]; m; m &= m - 1) {
                 const int i = std::countr_zero(m);
                 const BufBind& b = x.s.ssbo[st][i];
-                if (b.addr) memory_storage(l, p.ssbo_written[st] >> i & 1, b.addr, std::max<uint64_t>(b.size, 16));
+                if (b.addr) memory_storage(p.ssbo_written[st] >> i & 1, b.addr, std::max<uint64_t>(b.size, 16));
             }
         PtrBanks pb;
         for (const DrawProg::PtrWord& w : p.ptr_words) {
             uint64_t a;
             uint32_t size;
             if (ptr_word(x, w, a, size, pb) && a && size && (!w.table || memory_holds(a, std::max<uint32_t>(size, 16))))
-                memory_storage(l, w.written, a, std::max<uint32_t>(size, 16));
+                memory_storage(w.written, a, std::max<uint32_t>(size, 16));
         }
         x.table_entries.resize(p.ubos.size());
         for (size_t i = 0; i < p.ubos.size(); i++) ubo_address(l, x, p, p.ubos[i], x.table_entries[i]);
@@ -1124,7 +1124,7 @@ void draw_emit(List* l, const DrawCmd& dc, bool recording) {
         }
         for (int b = 0; b < 15; b++) {
             if (!used[b] || !s.vbuf[b].address) continue;
-            span_of(l, MU_VERTEX, x.vb_span[b], s.vbuf[b].address, std::max<uint64_t>(s.vbuf[b].size, 1), vb[b], vo[b]);
+            span_of(MU_VERTEX, x.vb_span[b], s.vbuf[b].address, std::max<uint64_t>(s.vbuf[b].size, 1), vb[b], vo[b]);
         }
     }
     VkBuffer ib = VK_NULL_HANDLE;
@@ -1134,7 +1134,7 @@ void draw_emit(List* l, const DrawCmd& dc, bool recording) {
         // (an indirect draw's index count is the GPU's: the index buffer from its address to its window's end)
         const uint32_t unit = itype == 0 ? 1 : itype == 1 ? 2 : 4;
         const uint64_t at = dc.ibuf, bytes = ind ? unit : (uint64_t)std::max(dc.count, 1) * unit;
-        span_of(l, MU_INDEX, x.ib_span, at, bytes, ib, io);
+        span_of(MU_INDEX, x.ib_span, at, bytes, ib, io);
         it = itype == 0 ? VK_INDEX_TYPE_UINT8 : itype == 1 ? VK_INDEX_TYPE_UINT16 : VK_INDEX_TYPE_UINT32;
     }
     // (the arguments the GPU wrote, read by the GPU where they are: their region)
@@ -1149,8 +1149,8 @@ void draw_emit(List* l, const DrawCmd& dc, bool recording) {
         stride = (uint32_t)dc.stride;
         if (nargs == 1 && stride < rec) stride = std::max(rec, 16u);   // (one record: Vulkan does not read the stride)
         if (stride < rec || (stride & 3)) refuse(l, "indirect records closer than one of them is long");
-        memory_span(l, MU_INDIRECT, dc.indirect, (uint64_t)(nargs - 1) * stride + rec, ab, ao);
-        if (count_addr) memory_span(l, MU_INDIRECT, count_addr, 4, cntb, cnto);
+        memory_span(MU_INDIRECT, dc.indirect, (uint64_t)(nargs - 1) * stride + rec, ab, ao);
+        if (count_addr) memory_span(MU_INDIRECT, count_addr, 4, cntb, cnto);
     }
     {   // (a storage buffer slot the program reads that nothing bound in this list has address 0 and size 0 in the driver bank, on the
         // console too, where a read of it gives 0: the null window's; counted)
@@ -1424,8 +1424,8 @@ void draw_flat(List* l, const DrawCmd& dc) {
         if (nargs == 1 && stride < rec) stride = std::max(rec, 16u);
         VkBuffer ab = VK_NULL_HANDLE, cntb = VK_NULL_HANDLE;
         VkDeviceSize ao = 0, cnto = 0;
-        memory_span(l, MU_INDIRECT, dc.indirect, (uint64_t)(nargs - 1) * stride + rec, ab, ao);
-        if (dc.count_addr) memory_span(l, MU_INDIRECT, dc.count_addr, 4, cntb, cnto);
+        memory_span(MU_INDIRECT, dc.indirect, (uint64_t)(nargs - 1) * stride + rec, ab, ao);
+        if (dc.count_addr) memory_span(MU_INDIRECT, dc.count_addr, 4, cntb, cnto);
         if (dc.indexed) cntb ? vkCmdDrawIndexedIndirectCount(cb, ab, ao, cntb, cnto, nargs, stride) : vkCmdDrawIndexedIndirect(cb, ab, ao, nargs, stride);
         else cntb ? vkCmdDrawIndirectCount(cb, ab, ao, cntb, cnto, nargs, stride) : vkCmdDrawIndirect(cb, ab, ao, nargs, stride);
     } else if (dc.kind == DrawCmd::Elements) {

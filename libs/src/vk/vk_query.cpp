@@ -299,7 +299,7 @@ void query_condition(List* l, VkCommandBuffer cb) {
     if (x.cond_want && !x.cond_on) {
         VkBuffer b;
         VkDeviceSize off;
-        memory_span(l, MU_CONDITION, x.cond_addr, 4, b, off);
+        memory_span(MU_CONDITION, x.cond_addr, 4, b, off);
         VkConditionalRenderingBeginInfoEXT bi{VK_STRUCTURE_TYPE_CONDITIONAL_RENDERING_BEGIN_INFO_EXT};
         bi.buffer = b, bi.offset = off;
         bi.flags = x.cond_mode == 0 ? VK_CONDITIONAL_RENDERING_INVERTED_BIT_EXT : 0;   // (render when equal to 0 / not)
