@@ -1,0 +1,4 @@
+/// The mosses (ResMoss), by their files' paths
+class game::foliage::ResMossList {
+    MossList  string[]
+}

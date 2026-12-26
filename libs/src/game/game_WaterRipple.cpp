@@ -186,7 +186,7 @@ void AtkRippleTracker::Update() {
         const f32 dt = gsys::GetFrameStep();
         const f32 rate = (speed + speed) / dt;
         const nn::util::Float3 dir = Normalize(avgDelta);
-        const f32 fluidScale = GetAtkFluidVelocityScale(*pParamHolder->pParam) * rate;
+        const f32 fluidScale = pParamHolder->pParam->FluidImpactMultiplier() * rate;
         const nn::util::Float3 fluidVelocity = ScaleVec(dir, fluidScale);
 
         // The swept radius: the start's and the end's moves in the horizontal plane

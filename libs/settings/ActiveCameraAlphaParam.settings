@@ -4,7 +4,7 @@ class game::component::ActiveCameraAlphaParam {
     AlphaControlType     enum  // 0: with the model's visibility, 1: another decides, 2: to Alpha
     Alpha                f32   // what the model's alpha goes to
     AlphaFadeOutFrame    f32
-    GeometryParams       Unknown[]
+    GeometryParams       game::activecameraalpha::OccludeGeometryParam[]
     IsMaterialSpecified  bool
     MaterialName         Unknown[]
     IsEnableAreaAlpha    bool

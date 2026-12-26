@@ -1,0 +1,14 @@
+/// The trail and the fluid of a swung weapon
+class game::component::SwordBlurParam {
+    SwingStrength          enum
+    SwingBaseBone          string  // the bone the trail follows
+    UseAllASSlot           bool
+    IsEnableSound          bool
+    IsWeaponCombined       bool
+    WeaponBoneName         string
+    SubWeaponBoneName      string
+    ThirdWeaponBoneName    string
+    BlurLength             f32
+    FluidImpactMultiplier  f32     // to the speed the weapon's colliders give the fluid
+    IsUseRayCast           bool
+}

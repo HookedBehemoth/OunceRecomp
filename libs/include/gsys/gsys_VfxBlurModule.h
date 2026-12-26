@@ -23,9 +23,6 @@ struct GUEST_CLASS(vt_model_owner) VfxModelOwner {
 GUEST_REPLACE(math_matrix34_slerp) void SlerpMatrixRotation(f32 t, nn::util::MatrixRowMajor4x3f* pOut,
                                                          const nn::util::MatrixRowMajor4x3f* pA,
                                                          const nn::util::MatrixRowMajor4x3f* pB);
-/// vfx_blur_animation_name: the name of an animation resource (or of the parent it finds)
-GUEST_CALL(vfx_blur_animation_name) const char* const* GetAnimationResourceName(const void* pResource);
-
 /// The set's actor's bone and the animation track that moves it: what the blur draw module and the event link module
 /// (custom module 3) keep at their +0x30, with the same code in the engine for both
 class VfxActorBone {

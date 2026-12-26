@@ -1,0 +1,47 @@
+/// When an actor's model unit is stepped less often: by its distance to the views and by its rank
+class engine::component::LODParam {
+    IsAutoPause                     bool
+    DefaultForbidPushJobPreCalc     bool
+    DefaultForbidPushJobPostCalc    bool
+    DefaultForbidPushJobPostSensor  bool
+    DefaultForbidPushJobBlank       s32
+    AlwaysForbidPushJob             bool  // set: ForbidPushJobDistance does not count
+    ForbidPushJobDistance           f32   // nearer than it (0 or less: anywhere) the unit's lod is 1
+    ApplyScaleTypeToForbidPushJob   enum  // how the actor's scale scales that distance
+    ForbidPushJobBlank              s32   // the lod beyond it (1 and above 255: 2)
+    ForbidPushJobRadiusOutsideView  f32   // lod 0 when every view is so near
+    AlwaysForbidCalcOnSleepJob      bool
+    ForbidPushJobPreCalc            bool
+    ForbidPushJobPostCalc           bool
+    ForbidPushJobPostSensor         bool
+    UseAreaJudge                    bool  // the unit has a class by its distance, and an occlusion query
+    UseOcclusionQuery               enum
+    UseOcclusionQuerySphere         bool  // the query's bounds are a sphere around the turned centre, not a box
+    ActorRadiusScale                f32   // to the bounds' radius
+    AreaNearDistance                f32   // where the first distance class ends
+    AreaMiddle0DistanceScale        s32   // the second ends at so many times that distance
+    EnableCalcSkip                  enum
+    CalcIntervalOnCalcSkipForce     s32
+    EnableXLinkSkip                 bool
+    JudgeCalcSupportBoneWithCloth   bool
+    IsCheckKinematicRigidBodyMove   bool  // bodies that do not move by themselves are tested for motion too
+    ForbidCalcSkipInFrontViewDist   f32
+    EnableClothSkip                 enum
+    IsAlwaysClothSkip               bool  // never among the nearest of its category
+    EnableClothSkipRescue           enum
+    ClothSkipNearestPriority        s32   // the category (ActorModelUnitJob::RankCategoryCount of them) it is ranked in
+    IsClothSkipKeepAtInit           enum
+    EnableDrawSkip                  enum
+    CalcSkipRescuePriority          s32
+    EnableRescueDistanceLimit       bool
+    CalcSkipRescueDistance          f32
+    EnableRescueInOutsideViewFar    bool
+    IgnoreProhibitionByXLink        bool  // its effect links do not keep it shown
+    IsAlwaysDisableInEventMember    bool
+    IsCharacter                     enum
+    IsConstActor                    enum
+    UsePhysicsPause                 enum
+    UseActiveAsMoving               bool
+    CheckMainRigidBodyTrackingBone  bool
+    IsNoAutoParentOnModelBind       bool  // the units linked to it do not take it as their root
+}

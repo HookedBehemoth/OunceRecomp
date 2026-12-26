@@ -44,7 +44,7 @@ libs/include/engine/engine_Job.h	1	4	0
 libs/include/engine/engine_Resource.h	23	6	0
 libs/include/engine/engine_System.h	0	11	0
 libs/include/game/game_ActorJudge.h	17	0	0
-libs/include/game/game_ActorModelGroup.h	17	1	0
+libs/include/game/game_ActorModelGroup.h	17	0	0
 libs/include/game/game_GameData.h	4	0	0
 libs/include/game/game_MovieRenderer.h	2	2	0
 libs/include/game/game_PreActorBakes.h	5	0	0
@@ -78,7 +78,7 @@ libs/include/gsys/gsys_EnvValues.h	4	1	0
 libs/include/gsys/gsys_Fluid.h	7	0	0
 libs/include/gsys/gsys_FogRecord.h	5	0	0
 libs/include/gsys/gsys_Foliage.h	67	3	4
-libs/include/gsys/gsys_FoliageRes.h	1	5	1
+libs/include/gsys/gsys_FoliageRes.h	1	0	1
 libs/include/gsys/gsys_FrameRecording.h	0	0	1
 libs/include/gsys/gsys_FrameTimer.h	4	0	1
 libs/include/gsys/gsys_GameLayer3D.h	1	38	0
@@ -127,7 +127,6 @@ libs/include/gsys/gsys_Snapshot.h	0	1	0
 libs/include/gsys/gsys_Ssao.h	3	0	2
 libs/include/gsys/gsys_StarField.h	2	0	0
 libs/include/gsys/gsys_SunShadow.h	16	4	0
-libs/include/gsys/gsys_VfxBlurModule.h	0	1	0
 libs/include/gsys/gsys_VfxCallback.h	9	2	1
 libs/include/gsys/gsys_VfxDraw.h	57	1	0
 libs/include/gsys/gsys_VfxEmissionSettings.h	0	7	0
@@ -364,7 +363,7 @@ libs/src/gsys/gsys_FoliageDispatch.cpp	0	0	2
 libs/src/gsys/gsys_FoliageDraws.cpp	1	0	0
 libs/src/gsys/gsys_FoliageGatherList.cpp	32	0	0
 libs/src/gsys/gsys_FoliageMeshLists.cpp	2	0	0
-libs/src/gsys/gsys_FoliageResLists.cpp	1	2	0
+libs/src/gsys/gsys_FoliageResLists.cpp	1	1	0
 libs/src/gsys/gsys_FoliageScene.cpp	5	0	2
 libs/src/gsys/gsys_FoliageTaskBlock.cpp	17	0	0
 libs/src/gsys/gsys_FrameOutput.cpp	4	0	1

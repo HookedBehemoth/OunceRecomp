@@ -193,20 +193,9 @@ GUEST_CALL(vegetation_impostor_info_pack) bool PackImpostorInfo(agl::ShaderStora
                                                                  VegetationManager* pManager,
                                                                  engine::res::BinaryResource* pInfo, s32 member,
                                                                  bool isBranch);
-// A list's parameter array, its own or inherited (f_82c19a20 and the others: the same function for each list class)
-GUEST_CALL(vegetation_undergrowth_list_items) const FoliageNames* GetUndergrowthListItems(const void* pList);
-GUEST_CALL(vegetation_stone_list_items) const FoliageNames* GetStoneListItems(const void* pList);
-GUEST_CALL(vegetation_moss_list_items) const FoliageNames* GetMossListItems(const void* pList);
-GUEST_CALL(vegetation_turf_list_items) const FoliageNames* GetTurfListItems(const void* pList);
-GUEST_CALL(vegetation_forest_list_items) const FoliageNames* GetForestListItems(const void* pList);
 
 // The type objects of the foliage's parameter classes (guarded statics of the game's, each the parameter types'
-// table + 0x10 once made): the lists', their items' and the pack's parameters'
-__attribute__((weak)) extern const void* s_pFoliageUndergrowthListType;   // ResShootLeafUndergrowthList
-__attribute__((weak)) extern const void* s_pFoliageStoneListType;         // ResStoneList
-__attribute__((weak)) extern const void* s_pFoliageMossListType;          // ResMossList
-__attribute__((weak)) extern const void* s_pFoliageTurfListType;          // ResTurfList
-__attribute__((weak)) extern const void* s_pFoliageForestListType;        // ResForestList
+// table + 0x10 once made): the pack's parameters'
 __attribute__((weak)) extern const void* s_pFoliageBranchNodeTreeType;    // ResNodeTreeShootBranch
 __attribute__((weak)) extern const void* s_pFoliageLeafNodeTreeType;      // ResNodeTreeShootLeaf
 __attribute__((weak)) extern const void* s_pFoliageLeafShapeType;         // ResShootLeafShape

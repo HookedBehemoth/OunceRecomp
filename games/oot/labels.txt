@@ -2513,7 +2513,7 @@
 82d03520 probe_stream_wanted_levels       # hr/probes.cpp: the streaming object's vtable slot 2: the eye's cell, per cell its Chebyshev distance d; wanted level = the first k in 1..L-1 with d <= k, minus 1, else L-1 # ? the other branch (object +0x39)
 82d3c900 actor_armor_effect_type_parse          # docs/graphics/run-requests.md "Start states": ArmorEffect name hash -> index (table 0x83e7a560): Goron tunic 1, Zora tunic 2, both 3
 82d48ab0 chemical_param_fields_visit       # docs/graphics/blocks-camera.md "Other shape and material words": game__component__ChemicalParam: +0x64 GlobalWindAffectRatio (default 1.0), +0x60 ExposionWindScae, flag byte +0x69
-82dc8d90 player_atk_ripple_velocity_scale # libs/include/game/game_WaterRipple.h: AtkRippleParam::velocityScale (+0x5c, own +0x71) through $parent walk
+82dc8d90 player_atk_ripple_velocity_scale # SwordBlurParam::FluidImpactMultiplier (+0x5c, own +0x71), its own or its $parent's
 82de4c50 actor_armor_effect_mask_init           # docs/graphics/run-requests.md "Start states": armour +0x660 |= 1 << each ArmorParam ArmorEffect
 82dfa2c0 light_component_set_on           # docs/graphics/injection.md "Lights from game logic": (component, on, index or -1): b[O+0x2f0] bit 0 = on, w[O+0x48] |= 2 for the light objects O of the list component+0x40
 82dfa480 light_component_player_update    # docs/graphics/injection.md "Lights from game logic": from actor_player_calc: w[O+0x268] bit 4 on the player's light objects by player state; marks them dirty

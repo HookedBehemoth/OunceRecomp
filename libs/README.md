@@ -123,8 +123,9 @@ class game::gfx::WaterFogParam {
   its loader finds the values of a file by them.
 - The types: `f32`, `s32`, `u32`, `u64`, `bool`, `enum` (a number), `string`, `Float2`, `Float3`, `Color` (rgba),
   `Int2`, `Int3`, `Curve`, `Degree` (an `f32` in degrees that the game turns into radians; read as a number it is in
-  radians), or another class (an object of it). `<type>[]` is a list of any of them, `<type>[name]` values by name,
-  `enum[0x82]` a number for each value of an enum. `Unknown[]`: a list of objects whose class nobody has looked up.
+  radians), `Degree3` (three, in radians by `GetRadians()`), or another class (an object of it). `<type>[]` is a list of
+  any of them, `<type>[name]` values by name, `enum[0x82]` a number for each value of an enum. `Unknown[]`: a list of
+  objects whose class nobody has looked up.
 - `class game::sound::DirectivityWithBackLobeParam : DirectivityParam` extends a class, which is in the file of its name.
 - `class game::wm::ResDemoPalette indexed as gsys::DemoPalette`: the game also reads the class's values by an index, their
   place in the class without those marked `unindexed`. The header then has the indices (`DemoPaletteIndex`) and

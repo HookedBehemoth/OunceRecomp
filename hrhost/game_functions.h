@@ -9,9 +9,6 @@
 namespace agl {
 struct DrawHolder;
 }
-namespace game {
-struct AtkRippleParam;
-}
 namespace gsys {
 struct UpscaleNetwork;
 struct UpscaleArguments;
@@ -38,8 +35,5 @@ GUEST_CALL(gamedata_get_bool) u32 GetGameDataBool(const void* pTable, u8* pOut, 
 // ---- the resource system (game_resource.cpp)
 GUEST_CALL(resource_mgr_update) u32 UpdateResourceMgr(void* pMgr);
 GUEST_CALL(heap_operator_new_array_heap_nothrow) void* NewArray(usize size, sead::Heap* pHeap, s32 alignment);
-
-// ---- the player's attacks on water (spine_blocks.cpp)
-GUEST_CALL(player_atk_ripple_velocity_scale) const f32* GetAtkRippleVelocityScale(const game::AtkRippleParam& param);
 
 }  // namespace hrhost::guest

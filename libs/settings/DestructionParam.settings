@@ -1,0 +1,13 @@
+/// What a thing breaks into
+class engine::component::DestructionParam {
+    ShapeFractured             string
+    ModelProjectName           string
+    FmdbName                   string  // the model of the parts, in the model file
+    OriginalModel              string
+    DestructionBehaviorParam   Unknown[]
+    DestructionExtraParam      string
+    DestructionOptionSetting   string
+    DestructionType            s32
+    IsEnabledReactionUserData  bool
+    ReactionParam              string
+}

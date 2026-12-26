@@ -1,0 +1,4 @@
+/// The stones (ResStone), by their files' paths
+class game::foliage::ResStoneList {
+    StoneList  string[]
+}

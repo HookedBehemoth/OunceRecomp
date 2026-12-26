@@ -2,6 +2,7 @@
 
 #include "engine/engine_Boundary.h"
 #include "nn/types.h"
+#include "nn/util/util_MathTypes.h"
 
 namespace agl::utl {
 
@@ -93,6 +94,17 @@ private:
     f32 m_Degrees = 0.0f;
 };
 static_assert(sizeof(Degree) == 4);
+
+/// Three angles in degrees, as the files have them, and in radians, as the game reads them
+class Degree3 {
+public:
+    const nn::util::Float3& GetRadians() const { return m_Radians; }
+
+private:
+    nn::util::Float3 m_Degrees{};
+    nn::util::Float3 m_Radians{};
+};
+static_assert(sizeof(Degree3) == 0x18);
 
 struct ParamInt2 {
     s32 x = 0, y = 0;

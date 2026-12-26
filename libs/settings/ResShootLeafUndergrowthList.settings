@@ -1,0 +1,4 @@
+/// The undergrowth's leaves (ResShootLeafUndergrowth), by their files' paths
+class game::foliage::ResShootLeafUndergrowthList {
+    ShootLeafList  string[]
+}

@@ -178,11 +178,11 @@ IMAGE_ALIAS(0x84eb62b8, engine::pNamedProcs);
 IMAGE_ALIAS(0x84ea41b0, engine::pXLinkSlotBases);
 IMAGE_ALIAS(0x84ea41c0, engine::pXLinkSlotStrides);
 IMAGE_ALIAS(0x84e42540, gsys::s_pFoliageSystem);
-IMAGE_ALIAS(0x84e42310, gsys::s_pFoliageUndergrowthListType);   /* the foliage's ResShootLeafUndergrowthList type object (vegetation_res_lists_load) */
-IMAGE_ALIAS(0x84e423a0, gsys::s_pFoliageStoneListType);   /* the foliage's ResStoneList type object (vegetation_res_lists_load) */
-IMAGE_ALIAS(0x84e42068, gsys::s_pFoliageMossListType);   /* the foliage's ResMossList type object (vegetation_res_lists_load) */
-IMAGE_ALIAS(0x84e424f0, gsys::s_pFoliageTurfListType);   /* the foliage's ResTurfList type object (vegetation_res_lists_load) */
-IMAGE_ALIAS(0x84e41f20, gsys::s_pFoliageForestListType);   /* the foliage's ResForestList type object (vegetation_res_lists_load) */
+IMAGE_ALIAS(0x84e42310, game::foliage::ResShootLeafUndergrowthList::s_pType);
+IMAGE_ALIAS(0x84e423a0, game::foliage::ResStoneList::s_pType);
+IMAGE_ALIAS(0x84e42068, game::foliage::ResMossList::s_pType);
+IMAGE_ALIAS(0x84e424f0, game::foliage::ResTurfList::s_pType);
+IMAGE_ALIAS(0x84e41f20, game::foliage::ResForestList::s_pType);
 IMAGE_ALIAS(0x84e420b0, gsys::s_pFoliageBranchNodeTreeType);   /* the foliage's ResNodeTreeShootBranch type object (vegetation_res_lists_load) */
 IMAGE_ALIAS(0x84e420f8, gsys::s_pFoliageLeafNodeTreeType);   /* the foliage's ResNodeTreeShootLeaf type object (vegetation_res_lists_load) */
 IMAGE_ALIAS(0x84e421d0, gsys::s_pFoliageLeafShapeType);   /* the foliage's ResShootLeafShape type object (vegetation_res_lists_load) */
@@ -208,6 +208,10 @@ IMAGE_ALIAS(0x84e9f6bc, engine::pDeviceDepthOffset);
 IMAGE_ALIAS(0x84e5da08, game::gfx::ModelSceneEnvParam::s_pType);
 IMAGE_ALIAS(0x84e5da18, game::gfx::WaterFogParam::s_pType);
 IMAGE_ALIAS(0x84eb1200, engine::actor::ActorParam::s_pType);
+IMAGE_ALIAS(0x84e52148, engine::component::LODParam::s_pType);
+IMAGE_ALIAS(0x84e42848, game::activecameraalpha::OccludeGeometryParam::s_pType);
+IMAGE_ALIAS(0x84e415b0, game::component::SwordBlurParam::s_pType);
+IMAGE_ALIAS(0x84eb2cf0, engine::component::DestructionParam::s_pType);
 IMAGE_ALIAS(0x84c7b488, engine::actor::ActorParam::s_pTypeVtable);
 IMAGE_ALIAS(0x84eb1870, engine::actor::ActorSystemSetting::s_pType);
 IMAGE_ALIAS(0x84df1978, engine::actor::GameParameterBase::s_pType);

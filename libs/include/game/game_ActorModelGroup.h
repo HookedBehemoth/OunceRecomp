@@ -7,6 +7,7 @@
 #include "nn/types.h"
 #include "nn/util/util_EnumFlags.h"
 #include "settings/DestructionBehaviorParam.h"
+#include "settings/DestructionParam.h"
 
 namespace nn::util {
 struct ResDic;
@@ -65,11 +66,6 @@ struct ActorModelResourceObj {
     ActorModelResource* pModel;      // +0x28
 };
 
-/// What a name query of the model's parameters answers (actor_model_group_param_name)
-struct ActorModelNameResult {
-    const char* pName;
-};
-
 /// A bone record's flags (+0x00)
 enum class ActorModelBoneRecordFlag : u32 {
     Ready = 1u << 0,
@@ -82,7 +78,7 @@ struct ActorModelBoneRecord {
     u8 reserved04[8];
     f32 time0c;                      // +0x0c
     f32 time10;                      // +0x10
-    s32 value14;                     // +0x14
+    f32 value14;                     // +0x14
     s32 bone;                        // +0x18
     u8 reserved1c[0xc];
     u32 unk28;                       // +0x28
@@ -142,7 +138,7 @@ struct ActorModelGroupOwner {
     u8 reserved60[4];
     f32 frames64;                                 // +0x64
     f32 frames68;                                 // +0x68
-    s32 value6c;                                  // +0x6c
+    f32 value6c;                                  // +0x6c
     f32 frames70;                                 // +0x70
     u8 reserved74[0x14];
     agl::UniformBlock block;                      // +0x88
@@ -165,7 +161,7 @@ __attribute__((weak)) extern const ActorModelGpuHeapHolder* const s_pActorModelG
 __attribute__((weak)) extern const void* const pActorModelBoneRecordVtable[];
 
 using ActorModelGroupParamResource = CountedParamResource<DestructionBehaviorParam>;
-using ActorModelNameResource = CountedParamResource<void>;
+using ActorModelNameResource = CountedParamResource<engine::component::DestructionParam>;
 
 /// The owner's model group made of its model resource (one model's bit from the file's dictionary by the name the
 /// parameters give), the parameter's times and switches, then by the mode its bones' block (each bone's word 1, 1,
@@ -177,8 +173,6 @@ GUEST_REPLACE(actor_model_group_init) bool InitActorModelGroup(ActorModelGroupOw
                                                                ActorModelGroupParamResource* const& pRecordResource);
 
 // The game's functions it calls
-GUEST_CALL(actor_model_group_param_name) const ActorModelNameResult* GetActorModelGroupName(const void* pParam);
-GUEST_CALL(actor_model_group_param_value) const s32* GetActorModelGroupValue(const DestructionBehaviorParam* pParam);
 GUEST_CALL(model_unit_bind_block) void BindModelUnitBlock(gsys::ModelUnit* pUnit, s32 kind, agl::UniformBlock* pBlock,
                                                           s32 unk);
 /// (the record, a handle of the resource it may take, the heap)

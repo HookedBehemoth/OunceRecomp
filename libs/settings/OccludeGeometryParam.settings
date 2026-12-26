@@ -1,0 +1,9 @@
+/// A shape around an actor that fades what it hides of it
+class game::activecameraalpha::OccludeGeometryParam {
+    GeometryType   enum     // game::ShapeKind_Scaled: a box of Scale, else a capsule of Height and Radius
+    LocalCenter    Float3
+    LocalRotation  Degree3
+    Radius         f32
+    Height         f32
+    Scale          Float3
+}

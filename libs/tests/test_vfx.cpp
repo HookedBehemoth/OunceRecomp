@@ -4,6 +4,7 @@
 #include <cstddef>
 #include <memory>
 #include <cstring>
+#include "agl/agl_Parameter.h"
 #include "gsys/gsys_VfxBlurModule.h"
 #include "gsys/gsys_VfxBlurPrimitive.h"
 #include "gsys/gsys_VfxCallback.h"
@@ -38,6 +39,9 @@ namespace engine {
 void WaitForChange(nn::os::AtomicRef<u64>, u64&, u64) {}
 void WakeWaiters(nn::os::AtomicRef<u64>, u64&) {}
 }  // namespace engine
+
+// The run-time cast of a parameter object's parent: the test makes no parameter objects
+const void* agl::utl::CastParameterObject(const void*, const ParameterTypeId&) { return nullptr; }
 
 // The engine's system binds (declared in libs): nothing to bind here
 

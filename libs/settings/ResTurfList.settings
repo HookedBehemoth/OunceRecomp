@@ -1,0 +1,4 @@
+/// The turfs (ResTurf), by their files' paths
+class game::foliage::ResTurfList {
+    TurfList  string[]
+}

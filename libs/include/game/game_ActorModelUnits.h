@@ -11,6 +11,7 @@
 #include "nn/types.h"
 #include "nn/util/util_EnumFlags.h"
 #include "nn/util/util_MathTypes.h"
+#include "settings/LODParam.h"
 
 namespace gsys {
 struct QueryBlock;
@@ -21,30 +22,12 @@ namespace game {
 /// A run-time cast's type object (sead's RuntimeTypeInfo: engine::MakeTypeObject)
 struct ActorTypeObject;
 
-/// A model unit's parameter object (its class not known); each getter (the game's) returns the value of the first of
-/// the object and its parents ($parent) that sets it
-struct ActorModelUnitParam;
+using engine::component::LODParam;
 struct ActorModelUnitResource {
     u8 reserved000[0x150];
-    const ActorModelUnitParam* pParam;    // +0x150
+    const LODParam* pParam;    // +0x150
 };
 static_assert(NN_OFFSETOF(ActorModelUnitResource, pParam) == 0x150);
-
-GUEST_CALL(model_unit_param_link_detached) const u8* GetParamLinkDetached(const ActorModelUnitParam* pParam);
-GUEST_CALL(model_unit_param_always_shown) const u8* GetParamAlwaysShown(const ActorModelUnitParam* pParam);
-GUEST_CALL(model_unit_param_bounds_scale) const f32* GetParamBoundsScale(const ActorModelUnitParam* pParam);
-GUEST_CALL(model_unit_param_rotated_center) const u8* GetParamRotatedCenter(const ActorModelUnitParam* pParam);
-GUEST_CALL(model_unit_param_near_distance) const f32* GetParamNearDistance(const ActorModelUnitParam* pParam);
-GUEST_CALL(model_unit_param_still_bodies) const u8* GetParamStillBodies(const ActorModelUnitParam* pParam);
-GUEST_CALL(model_unit_param_unranked) const u8* GetParamUnranked(const ActorModelUnitParam* pParam);
-GUEST_CALL(model_unit_param_rank_category) const s32* GetParamRankCategory(const ActorModelUnitParam* pParam);
-GUEST_CALL(model_unit_param_distance_lod) const u8* GetParamDistanceLod(const ActorModelUnitParam* pParam);
-GUEST_CALL(model_unit_param_no_cull_distance) const u8* GetParamNoCullDistance(const ActorModelUnitParam* pParam);
-GUEST_CALL(model_unit_param_cull_distance) const f32* GetParamCullDistance(const ActorModelUnitParam* pParam);
-GUEST_CALL(model_unit_param_cull_mode) const s32* GetParamCullMode(const ActorModelUnitParam* pParam);
-GUEST_CALL(model_unit_param_far_lod) const u32* GetParamFarLod(const ActorModelUnitParam* pParam);
-GUEST_CALL(model_unit_param_lod_distance) const f32* GetParamLodDistance(const ActorModelUnitParam* pParam);
-GUEST_CALL(model_unit_param_lod_steps) const s32* GetParamLodSteps(const ActorModelUnitParam* pParam);
 
 /// A physics body of the unit's physics: its transform of the frame and of the frame before
 struct ActorBody;

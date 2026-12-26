@@ -1,0 +1,4 @@
+/// The forests' ground textures (ResForest), by their files' paths
+class game::foliage::ResForestList {
+    ForestList  string[]
+}

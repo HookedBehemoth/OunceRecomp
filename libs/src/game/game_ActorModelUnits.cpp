@@ -76,7 +76,7 @@ constexpr f32 kAngularStill = 0.005f;
 constexpr f32 kMatrixStill = 0.01f;
 constexpr f32 kCoverStill = 0.05f;
 
-const ActorModelUnitParam* GetParam(const ActorModelUnitA& unit) {
+const LODParam* GetParam(const ActorModelUnitA& unit) {
     return unit.pResource != nullptr ? unit.pResource->pParam : nullptr;
 }
 ActorFadeOwner& GetActor(const ActorModelUnitA& unit) { return *unit.GetActor(); }
@@ -171,8 +171,8 @@ void InsertRanked(ActorUnitRank& rank, ActorModelUnitA& unit, Inverts inverts) {
 /// Whether the unit's parameter cuts the links at it
 bool IsLinkDetached(const ActorModelUnitA* pUnit) {
     if (pUnit == nullptr) return false;
-    const ActorModelUnitParam* pParam = GetParam(*pUnit);
-    return pParam != nullptr && (*GetParamLinkDetached(pParam) & 1) != 0;
+    const LODParam* pParam = GetParam(*pUnit);
+    return pParam != nullptr && pParam->IsNoAutoParentOnModelBind();
 }
 
 struct LinkStep {
@@ -495,7 +495,7 @@ const ActorBodyGroup* GetGroup(const ActorUnitPhysics& physics, u32 index) {
 u64 UpdateMotion(ActorModelUnitA& unit, u64 shownFlags, const ActorBody* pSingle) {
     const ActorUnitPhysics* pPhysics = unit.pPhysics;
     if (pPhysics == nullptr) return static_cast<u64>(unit.flags) & ~UnitFlag::MotionMask;
-    const ActorModelUnitParam* pParam = GetParam(unit);
+    const LODParam* pParam = GetParam(unit);
     u64 moved = 0;
     u64 lit = 0;
     bool hasActive = false;
@@ -544,7 +544,7 @@ u64 UpdateMotion(ActorModelUnitA& unit, u64 shownFlags, const ActorBody* pSingle
                                  ? nn::util::HasAny(body.flags, ActorBodyFlag::Lit)
                                  : (HasBodyMoved(unit, *pPhysics, body, isTested, g, i) ? 1 : 0);
                 }
-            } else if (((prev | ~static_cast<u64>(*GetParamStillBodies(pParam))) & 1) != 0) {
+            } else if ((prev & 1) != 0 || !pParam->IsCheckKinematicRigidBodyMove()) {
                 result = prev;
             } else {
                 isTested = false;
@@ -571,7 +571,7 @@ u64 UpdateMotion(ActorModelUnitA& unit, u64 shownFlags, const ActorBody* pSingle
 /// the copies of its motion bits, and its bodies' motion (bits 28..31)
 void UpdateShownState(ActorModelUnitA& unit) {
     ActorFadeOwner& actor = GetActor(unit);
-    const ActorModelUnitParam* pParam = GetParam(unit);
+    const LODParam* pParam = GetParam(unit);
     nn::os::AtomicRef<u32> update(unit.updateFlags);
     u32 old = update.load(nn::os::MemoryOrder_Relaxed);
     bool isStepped;
@@ -658,7 +658,7 @@ void UpdateShownState(ActorModelUnitA& unit) {
     {
         bool isAlwaysShown = (flags & UnitFlag::LodOneA) != 0;
         if (!isAlwaysShown) {
-            if ((pParam == nullptr || (*GetParamAlwaysShown(pParam) & 1) == 0) && unit.pShownLinks != nullptr &&
+            if ((pParam == nullptr || !pParam->IgnoreProhibitionByXLink()) && unit.pShownLinks != nullptr &&
                 IsShownByLinks(*unit.pShownLinks)) {
                 isAlwaysShown = true;
             } else if (const ActorModelUnitA* pParent = unit.pParent; pParent != nullptr && pParent->link.IsSet()) {
@@ -667,7 +667,7 @@ void UpdateShownState(ActorModelUnitA& unit) {
         }
         unit.flags = static_cast<ActorUnitFlag>((static_cast<u64>(unit.flags) & ~((1ull << 9) | UnitFlag::AlwaysShown | UnitFlag::LodOneB)) |
                      (isAlwaysShown ? UnitFlag::AlwaysShown : 0));
-        const bool isLinkShown = (pParam == nullptr || *GetParamAlwaysShown(pParam) != 1) && unit.pShownLinks != nullptr &&
+        const bool isLinkShown = (pParam == nullptr || !pParam->IgnoreProhibitionByXLink()) && unit.pShownLinks != nullptr &&
                                  IsShownByLinks(*unit.pShownLinks);
         flags = (static_cast<u64>(unit.flags) & ~UnitFlag::ShownByLink) | (isLinkShown ? UnitFlag::ShownByLink : 0);
     }
@@ -720,7 +720,7 @@ made:
 // ---- the bounds and the views ------------------------------------------------------------------------------------
 
 struct UnitBounds {
-    nn::util::Float3 center;       // rotated with the actor (or not: see GetParamRotatedCenter)
+    nn::util::Float3 center;       // rotated with the actor (or not: LODParam::UseOcclusionQuerySphere)
     f32 radius;
     nn::util::Float3 boxCenter;    // the box's centre, not rotated
     f32 width;                     // the box's horizontal radius and its margin
@@ -729,7 +729,7 @@ struct UnitBounds {
 
 UnitBounds CalcBounds(const ActorModelUnitA& unit) {
     const ActorFadeOwner& actor = GetActor(unit);
-    const ActorModelUnitParam* pParam = GetParam(unit);
+    const LODParam* pParam = GetParam(unit);
     UnitBounds b;
     const nn::util::Float3& lo = actor.boundsMin;
     const nn::util::Float3& hi = actor.boundsMax;
@@ -742,12 +742,12 @@ UnitBounds CalcBounds(const ActorModelUnitA& unit) {
         b.height = 0.0f;
         return b;
     }
-    const f32 scale = pParam != nullptr ? *GetParamBoundsScale(pParam) : 1.0f;
+    const f32 scale = pParam != nullptr ? pParam->ActorRadiusScale() : 1.0f;
     const nn::util::Float3& s = actor.scale;
     const f32 cx = s.x * 0.5f * (lo.x + hi.x);
     const f32 cy = (lo.y + hi.y) * s.y * 0.5f;
     const f32 cz = s.z * 0.5f * (lo.z + hi.z);
-    const bool isRotated = unit.pQuery == nullptr || (pParam != nullptr && (*GetParamRotatedCenter(pParam) & 1) != 0);
+    const bool isRotated = unit.pQuery == nullptr || (pParam != nullptr && pParam->UseOcclusionQuerySphere());
     if (isRotated) {
         const nn::util::Float3* r = actor.rotation;
         b.center.x = p.x + cx * r[0].x + cy * r[0].y + cz * r[0].z;
@@ -826,9 +826,9 @@ bool MeasureSphere(const ActorUnitView& view, f32 margin, f32 x, f32 y, f32 z, f
 /// The cover tests of a view whose occluders may hide the unit; false: the unit is not open in it
 bool MeasureCover(ActorUnitView& view, const ActorModelUnitA& unit, const UnitBounds& b, f32 lodFar2, u8 occluding,
                   ViewScan& scan) {
-    const ActorModelUnitParam* pParam = GetParam(unit);
+    const LODParam* pParam = GetParam(unit);
     const auto& m = view.cameraMatrix;
-    if (pParam != nullptr && (*GetParamRotatedCenter(pParam) & 1) != 0) {
+    if (pParam != nullptr && pParam->UseOcclusionQuerySphere()) {
         const nn::util::Float3& c = b.center;
         if (IsUnset(view.previousPosition.x)) view.previousPosition = {0.0f, 0.0f, 0.0f};
         const nn::util::Float3& pp = view.previousPosition;
@@ -904,7 +904,7 @@ bool MeasureCover(ActorUnitView& view, const ActorModelUnitA& unit, const UnitBo
 /// The unit against the job's views: the nearest distance, the near tests, the LOD and visibility classes, its cover
 ViewScan ScanViews(ActorModelUnitJob& job, const ActorModelUnitA& unit, const UnitBounds& b, f32 nearDistance) {
     ViewScan scan;
-    const ActorModelUnitParam* pParam = GetParam(unit);
+    const LODParam* pParam = GetParam(unit);
     const nn::util::Float3& c = b.center;
     const f32 r = b.radius;
     const f32 lodNear = unit.lodNearDistance;
@@ -926,7 +926,7 @@ ViewScan ScanViews(ActorModelUnitJob& job, const ActorModelUnitA& unit, const Un
                 scan.isAllNear = scan.isAllNear && nearDistance <= MaxNearPlane(view, v);
             }
         }
-        if (pParam == nullptr || *GetParamDistanceLod(pParam) != 1) continue;
+        if (pParam == nullptr || !pParam->UseAreaJudge()) continue;
         if (nn::util::HasAny(job.mode, ActorUnitJobMode::NoDistanceLod)) {
             scan.isOpen = false;
             scan.lodClass = 5;
@@ -938,14 +938,13 @@ ViewScan ScanViews(ActorModelUnitJob& job, const ActorModelUnitA& unit, const Un
             scan.visibility = 1;
             continue;
         }
-        const f32 lodDistance = *GetParamLodDistance(pParam);
-        const f32 step = *GetParamLodDistance(pParam);
-        const f32 steps = static_cast<f32>(*GetParamLodSteps(pParam));
+        const f32 lodDistance = pParam->AreaNearDistance();
+        const f32 steps = static_cast<f32>(pParam->AreaMiddle0DistanceScale());
         const f32 lodFar2 = (lodDistance + r) * (lodDistance + r);
         u8 lod = 5;
         if (lodFar2 <= d2 && scan.lodClass != 5) {
             lod = 4;
-            const f32 mid = r + step * steps;
+            const f32 mid = r + lodDistance * steps;
             if (mid * mid <= d2 && scan.lodClass != 4) {
                 lod = 3;
                 f32 near2 = lodNear * lodNear;
@@ -1118,7 +1117,7 @@ f32 ScaleCullDistance(f32 distance, s32 mode, const nn::util::Float3& s) {
 
 void UpdateLod(ActorModelUnitJob& job, ActorModelUnitA& unit, const ViewScan& scan, f32 nearDistance) {
     const u64 flags = static_cast<u64>(unit.flags);
-    const ActorModelUnitParam* pParam = GetParam(unit);
+    const LODParam* pParam = GetParam(unit);
     if (nn::util::HasAny(job.mode, ActorUnitJobMode::ForceLod) || (flags & UnitFlag::HiddenA) != 0 ||
         (flags & UnitFlag::AlwaysShown) != 0) {
         SetLod(unit, 1, true);
@@ -1133,20 +1132,20 @@ void UpdateLod(ActorModelUnitJob& job, ActorModelUnitA& unit, const ViewScan& sc
         lod = 0;
     } else {
         bool isNear = false;
-        if ((flags & UnitFlag::NoCullDistance) == 0 && pParam != nullptr && (*GetParamNoCullDistance(pParam) & 1) == 0) {
-            const f32 cull = *GetParamCullDistance(pParam);
+        if ((flags & UnitFlag::NoCullDistance) == 0 && pParam != nullptr && !pParam->AlwaysForbidPushJob()) {
+            const f32 cull = pParam->ForbidPushJobDistance();
             if (cull <= 0.0f) {
                 isNear = true;
             } else if (!IsUnset(scan.nearest2)) {
                 const f32 distance = __builtin_sqrtf(scan.nearest2);
-                isNear = distance <= ScaleCullDistance(*GetParamCullDistance(pParam), *GetParamCullMode(pParam),
+                isNear = distance <= ScaleCullDistance(pParam->ForbidPushJobDistance(), pParam->ApplyScaleTypeToForbidPushJob(),
                                                        GetActor(unit).scale);
             }
         }
         if (isNear) {
             lod = 1;
         } else {
-            const u32 far = pParam != nullptr ? *GetParamFarLod(pParam) : 0;
+            const u32 far = pParam != nullptr ? static_cast<u32>(pParam->ForbidPushJobBlank()) : 0;
             lod = (far == 1 || 0xff < far) ? 2 : static_cast<u8>(far);
         }
     }
@@ -1203,10 +1202,10 @@ void ReadQueryStages(ActorUnitQuery& query) {
 
 /// The query's bounds set and its block pushed to its pipeline's queue (when there is room)
 void IssueQuery(ActorUnitQuery& query, const ActorModelUnitA& unit, const UnitBounds& b) {
-    const ActorModelUnitParam* pParam = GetParam(unit);
+    const LODParam* pParam = GetParam(unit);
     ActorQueryBounds* pBounds = reinterpret_cast<ActorQueryBounds*>(query.pBlock)->Cast(
         static_cast<const ActorTypeObject*>(engine::MakeTypeObject(pActorQueryBoundsType, pActorQueryBoundsTypeVtable)));
-    if (pParam == nullptr || *GetParamRotatedCenter(pParam) != 1) {
+    if (pParam == nullptr || !pParam->UseOcclusionQuerySphere()) {
         pBounds->center = b.boxCenter;
         pBounds->radius = b.width;
         pBounds->height = b.height;
@@ -1282,8 +1281,8 @@ void UpdateQuery(ActorModelUnitJob& job, ActorModelUnitA& unit, const UnitBounds
 bool IsRankable(const ActorModelUnitA& unit) {
     const u64 flags = static_cast<u64>(unit.flags);
     if ((flags & UnitFlag::Ranked) == 0) return false;
-    const ActorModelUnitParam* pParam = GetParam(unit);
-    if (pParam != nullptr && (*GetParamUnranked(pParam) & 1) != 0) return false;
+    const LODParam* pParam = GetParam(unit);
+    if (pParam != nullptr && pParam->IsAlwaysClothSkip()) return false;
     if ((flags & UnitFlag::Stepped) != 0) return false;
     ActorFadeOwner& actor = GetActor(unit);
     if (!actor.IsAwake()) return false;
@@ -1292,9 +1291,9 @@ bool IsRankable(const ActorModelUnitA& unit) {
 }
 
 u32 GetRankCategory(const ActorModelUnitA& unit) {
-    const ActorModelUnitParam* pParam = GetParam(unit);
+    const LODParam* pParam = GetParam(unit);
     if (pParam == nullptr) return 0;
-    const u32 category = static_cast<u32>(*GetParamRankCategory(pParam));
+    const u32 category = static_cast<u32>(pParam->ClothSkipNearestPriority());
     return category < ActorModelUnitJob::RankCategoryCount ? category : 0;
 }
 
@@ -1309,13 +1308,13 @@ void UpdateUnit(ActorModelUnitJob& job, ActorModelUnitA& unit, ActorUnitList (&l
     if (job.pFilter != nullptr && !job.pFilter->IsLookedAt(&unit)) {
         isLooked = false;
     } else {
-        const ActorModelUnitParam* pParam = GetParam(unit);
+        const LODParam* pParam = GetParam(unit);
         const UnitBounds bounds = CalcBounds(unit);
-        const f32 nearDistance = pParam != nullptr ? *GetParamNearDistance(pParam) : 0.0f;
+        const f32 nearDistance = pParam != nullptr ? pParam->ForbidPushJobRadiusOutsideView() : 0.0f;
         ViewScan scan = ScanViews(job, unit, bounds, nearDistance);
         UpdateLod(job, unit, scan, nearDistance);
         UpdateTime(unit);
-        if (pParam != nullptr && *GetParamDistanceLod(pParam) == 1) UpdateQuery(job, unit, bounds, scan);
+        if (pParam != nullptr && pParam->UseAreaJudge()) UpdateQuery(job, unit, bounds, scan);
         unit.lodClass = scan.lodClass;
         unit.hiddenKind = scan.visibility;
         unit.distance2 = scan.nearest2;

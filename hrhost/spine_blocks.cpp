@@ -36,10 +36,6 @@ void hr_host_spine_fluid(void* fluid, const void* scene, const void* view, void*
 }
 
 namespace game {
-f32 GetAtkFluidVelocityScale(const AtkRippleParam& param) {
-    const f32* pScale = hrhost::guest::GetAtkRippleVelocityScale(param);
-    return pScale != nullptr ? *pScale : 0.0f;
-}
 gsys::RmScene* GetCurrentScene() {
     return gsys::s_pEnvPlayer != nullptr ? gsys::s_pEnvPlayer->pScene : nullptr;
 }

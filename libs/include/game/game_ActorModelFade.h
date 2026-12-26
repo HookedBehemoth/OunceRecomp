@@ -289,15 +289,6 @@ static_assert(NN_OFFSETOF(ActorModelFade, ppBlocks) == 0x28);
 static_assert(NN_OFFSETOF(ActorModelFade, fade) == 0x40);
 static_assert(NN_OFFSETOF(ActorModelFade, frameCounter) == 0x49);
 
-/// A shape of the parameter object's list (the getters are the game's)
-struct ActorModelShape;
-struct ActorModelShapeList {
-    u8 reserved00[0x10];
-    ActorModelShape* const* ppShapes;         // +0x10
-    const ActorModelShapeList* pParent;       // +0x18: its shapes come first
-};
-static_assert(NN_OFFSETOF(ActorModelShapeList, pParent) == 0x18);
-
 /// The game state's flags (+0x250): any of the three keeps the blocks written
 enum class ActorFadeGameFlag : u16 {
     ForceA = 1u << 4,
@@ -322,14 +313,5 @@ GUEST_REPLACE(actor_model_fade_update) void UpdateActorModelFade(ActorModelFade&
 
 // The game's functions it calls
 GUEST_CALL(actor_model_fade_update_delegated) void UpdateActorModelFadeDelegated(ActorModelFade& fade);
-GUEST_CALL(actor_model_param_fade_frames) const f32* GetActorModelFadeFrames(const ActiveCameraAlphaParam* pParam);
-GUEST_CALL(actor_model_param_shapes) const ActorModelShapeList* GetActorModelShapes(const ActiveCameraAlphaParam* pParam);
-GUEST_CALL(actor_model_shapes_count) s32 GetActorModelShapeCount(const ActorModelShapeList* pList);
-GUEST_CALL(actor_model_shape_kind) const s32* GetActorModelShapeKind(const ActorModelShape* pShape);
-GUEST_CALL(actor_model_shape_position) const nn::util::Float3* GetActorModelShapePosition(const ActorModelShape* pShape);
-GUEST_CALL(actor_model_shape_scale) const nn::util::Float3* GetActorModelShapeScale(const ActorModelShape* pShape);
-GUEST_CALL(actor_model_shape_rotation) const nn::util::Float3* GetActorModelShapeRotation(const ActorModelShape* pShape);
-GUEST_CALL(actor_model_shape_height) const f32* GetActorModelShapeHeight(const ActorModelShape* pShape);
-GUEST_CALL(actor_model_shape_radius) const f32* GetActorModelShapeRadius(const ActorModelShape* pShape);
 
 }  // namespace game

@@ -26,7 +26,7 @@ EVERY = "pp::TypedParam"     # what every class extends, which goes without sayi
 NAME, SIZE, GROUPS, REFERENCES, VALUES = 3, 5, 7, 8, 9
 # a value's accessor prints it: (its size, the format) -> its type
 TYPES = {(4, "%f"): "f32", (4, "%d"): "s32", (4, ""): "s32", (4, "%u"): "u32", (8, "%llu"): "u64",
-         (1, ""): "bool", (8, ""): "string", (8, "%f, %f"): "Float2", (12, "%f, %f, %f"): "Float3", (16, "%f, %f, %f, %f"): "Color",
+         (12, ""): "Degree3", (1, ""): "bool", (8, ""): "string", (8, "%f, %f"): "Float2", (12, "%f, %f, %f"): "Float3", (16, "%f, %f, %f, %f"): "Color",
          (8, "%d, %d"): "Int2", (12, "%d, %d, %d"): "Int3", (32, "%3.2f %s {"): "Curve"}
 
 

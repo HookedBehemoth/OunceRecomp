@@ -15,6 +15,11 @@
 #include "nn/util/util_Hash.h"
 #include "sead/sead_Heap.h"
 #include "sead/sead_SafeString.h"
+#include "settings/ResForestList.h"
+#include "settings/ResMossList.h"
+#include "settings/ResShootLeafUndergrowthList.h"
+#include "settings/ResStoneList.h"
+#include "settings/ResTurfList.h"
 
 namespace gsys {
 
@@ -161,14 +166,14 @@ void RequestList(FoliageResBatch& batch, FoliageResList<T>& list, const char* pP
 }
 
 // The list read once loaded: its parameter array, and its items' files asked for
-template <typename T>
-void LoadList(FoliageResBatch& batch, FoliageResList<T>& list, const void*& listType,
-              const FoliageNames* (*getItems)(const void*), sead::Heap* pHeap, sead::Heap* pWorkHeap) {
-    FoliageResHandle<void>* pHandle = TakeResource(*list.pRef, listType);
+template <typename List, typename T>
+void LoadList(FoliageResBatch& batch, FoliageResList<T>& list, const FoliageNames& (List::*getItems)() const,
+              sead::Heap* pHeap, sead::Heap* pWorkHeap) {
+    FoliageResHandle<void>* pHandle = TakeResource(*list.pRef, List::s_pType);
     if (pHandle == nullptr) return;
     if (pHandle->pResource != nullptr) {
         AddRef(pHandle);
-        list.pItems = getItems(pHandle->pResource);
+        list.pItems = &(static_cast<const List*>(pHandle->pResource)->*getItems)();
         Release(pHandle);
         const s32 count = list.pItems->GetCount();
         if (count > 0) {
@@ -506,12 +511,12 @@ void VegetationManager::LoadResLists(sead::Heap* pHeap, sead::Heap* pWorkHeap, u
     RequestList(batch, mosses, "Work/Foliage/ResMossList/Default.game__foliage__ResMossList.gyml", pWorkHeap);
     RequestList(batch, turfs, "Work/Foliage/ResTurfList/Default.game__foliage__ResTurfList.gyml", pWorkHeap);
     RequestList(batch, texSets, "Work/Foliage/ResForestList/Default.game__foliage__ResForestList.gyml", pWorkHeap);
-    LoadList(batch, default4Leaves, s_pFoliageUndergrowthListType, GetUndergrowthListItems, pHeap, pWorkHeap);
-    LoadList(batch, default8Leaves, s_pFoliageUndergrowthListType, GetUndergrowthListItems, pHeap, pWorkHeap);
-    LoadList(batch, stones, s_pFoliageStoneListType, GetStoneListItems, pHeap, pWorkHeap);
-    LoadList(batch, mosses, s_pFoliageMossListType, GetMossListItems, pHeap, pWorkHeap);
-    LoadList(batch, turfs, s_pFoliageTurfListType, GetTurfListItems, pHeap, pWorkHeap);
-    LoadList(batch, texSets, s_pFoliageForestListType, GetForestListItems, pHeap, pWorkHeap);
+    LoadList(batch, default4Leaves, &game::foliage::ResShootLeafUndergrowthList::ShootLeafList, pHeap, pWorkHeap);
+    LoadList(batch, default8Leaves, &game::foliage::ResShootLeafUndergrowthList::ShootLeafList, pHeap, pWorkHeap);
+    LoadList(batch, stones, &game::foliage::ResStoneList::StoneList, pHeap, pWorkHeap);
+    LoadList(batch, mosses, &game::foliage::ResMossList::MossList, pHeap, pWorkHeap);
+    LoadList(batch, turfs, &game::foliage::ResTurfList::TurfList, pHeap, pWorkHeap);
+    LoadList(batch, texSets, &game::foliage::ResForestList::ForestList, pHeap, pWorkHeap);
     BindItems(default4Leaves, ResShootLeafUndergrowth::s_pType);
     BindItems(default8Leaves, ResShootLeafUndergrowth::s_pType);
     BindItems(stones, ResStone::s_pType);

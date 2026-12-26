@@ -1,10 +1,10 @@
 #pragma once
 
 #include "engine/engine_Boundary.h"
-#include "agl/agl_Parameter.h"
 #include "gsys/gsys_Water.h"
 #include "nn/types.h"
 #include "nn/util/util_MathTypes.h"
+#include "settings/SwordBlurParam.h"
 
 namespace gsys {
 struct RmScene;
@@ -60,20 +60,9 @@ struct ColliderComponent {
     ColliderGroup* FindGroup(const char* pName);
 };
 
-/// Parameter node controlling how strongly attack colliders push fluid
-struct AtkRippleParam : agl::utl::ParameterObjHeader {
-    u8 reserved28[0x34] = {};
-    f32 velocityScale = 0.0f;   // +0x5c
-    u8 reserved60[0x11] = {};
-    u8 ownVelocityScale = 0;    // +0x71
-    u8 reserved72[2] = {};
-};
-static_assert(NN_OFFSETOF(AtkRippleParam, velocityScale) == 0x5c);
-static_assert(NN_OFFSETOF(AtkRippleParam, ownVelocityScale) == 0x71);
-
 struct AtkRippleParamHolder {
     u8 reserved00[0x150] = {};
-    const AtkRippleParam* pParam = nullptr;   // +0x150
+    const component::SwordBlurParam* pParam = nullptr;   // +0x150
 };
 static_assert(NN_OFFSETOF(AtkRippleParamHolder, pParam) == 0x150);
 
@@ -105,7 +94,6 @@ static_assert(NN_OFFSETOF(AtkRippleTracker, segments) == 0x120);
 
 /// Engine helpers implemented by hrhost
 GUEST_CALL(phys_collider_group_find) ColliderGroup* FindColliderGroup(ColliderComponent& component, const char* pName);
-f32 GetAtkFluidVelocityScale(const AtkRippleParam& param);
 gsys::RmScene* GetCurrentScene();
 
 }  // namespace game

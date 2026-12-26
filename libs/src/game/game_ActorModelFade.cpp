@@ -8,6 +8,7 @@
 #include "nn/os/os_Atomic.h"
 #include "nn/util/util_Arithmetic.h"
 #include "nn/util/util_Math.h"
+#include "settings/OccludeGeometryParam.h"
 
 namespace game {
 
@@ -41,7 +42,7 @@ f32 GetFadeTarget(const ActiveCameraAlphaParam* pParam) {
 }
 
 /// The rate toward a lower target: one over the parameter's frames
-f32 GetFallRate(const ActorModelFade& fade) { return 1.0f / *GetActorModelFadeFrames(TakeParam(fade)); }
+f32 GetFallRate(const ActorModelFade& fade) { return 1.0f / TakeParam(fade)->AlphaFadeOutFrame(); }
 
 /// The model's alpha: the fade clamped to 0..1
 void ApplyAlpha(const ActorModelFade& fade) {
@@ -54,18 +55,6 @@ void ApplyAlpha(const ActorModelFade& fade) {
     if (pModel->alpha != alpha) {
         pModel->alpha = alpha;
         pModel->flags |= ActorFadeModelFlag::AlphaChanged;
-    }
-}
-
-/// The shape of the parameter's list at an index: the parents' shapes first
-const ActorModelShape* FindShape(const ActiveCameraAlphaParam* pParam, s32 index) {
-    const ActorModelShapeList* pList = GetActorModelShapes(pParam);
-    for (;;) {
-        const ActorModelShapeList* pParent = pList->pParent;
-        if (pParent == nullptr) return pList->ppShapes[index];
-        const s32 parentCount = GetActorModelShapeCount(pParent);
-        if (index >= parentCount) return pList->ppShapes[static_cast<u32>(index - parentCount)];
-        pList = pParent;
     }
 }
 
@@ -96,25 +85,25 @@ void WriteBlocks(ActorModelFade& fade, const ActiveCameraAlphaParam* pParam, con
     for (s32 i = 0; i < fade.blockCount; ++i) {
         ActorTransformBlock& block = *fade.ppBlocks[i];
         TakeFrameCopy(*scene.pAf8, block);
-        const ActorModelShape* pShape = FindShape(pParam, i);
-        if (*GetActorModelShapeKind(pShape) == ShapeKind_Scaled) {
-            const Float3& position = *GetActorModelShapePosition(pShape);
+        const activecameraalpha::OccludeGeometryParam& shape = pParam->GeometryParams().At(i);
+        if (shape.GeometryType() == ShapeKind_Scaled) {
+            const Float3& position = shape.LocalCenter();
             const Float3 translation = {owner.scale.x * position.x, owner.scale.y * position.y,
                                         owner.scale.z * position.z};
-            const Float3& shapeScale = *GetActorModelShapeScale(pShape);
+            const Float3& shapeScale = shape.Scale();
             const Float3 scale = {owner.scale.x * shapeScale.x, owner.scale.y * shapeScale.y,
                                   owner.scale.z * shapeScale.z};
-            WriteActorTransformBlockScaled(block, matrix, translation, *GetActorModelShapeRotation(pShape), scale);
+            WriteActorTransformBlockScaled(block, matrix, translation, shape.LocalRotation().GetRadians(), scale);
         } else {
             const f32 s = owner.scale.x;
-            const Float3& position = *GetActorModelShapePosition(pShape);
+            const Float3& position = shape.LocalCenter();
             const Float3 translation = {position.x * s, position.y * s, position.z * s};
-            const Float3& rotation = *GetActorModelShapeRotation(pShape);
-            const f32 height = *GetActorModelShapeHeight(pShape);
-            const f32 radius = *GetActorModelShapeRadius(pShape);
+            const Float3& rotation = shape.LocalRotation().GetRadians();
+            const f32 height = shape.Height();
+            const f32 radius = shape.Radius();
             WriteActorTransformBlock(block, matrix, translation, rotation, height * s, radius * s);
         }
-        block.kind = *GetActorModelShapeKind(pShape);
+        block.kind = shape.GeometryType();
     }
 }
 

@@ -33,7 +33,7 @@ void Release(CountedParamResource<T>* pResource) {
 /// Whether the model file's model of the parameters' name has its bit
 bool HasModelBit(const ActorModelFile* pFile, const ActorModelNameResource& nameResource) {
     if (pFile == nullptr || pFile->modelCount == 0) return false;
-    const char* pName = GetActorModelGroupName(nameResource.pParam)->pName;
+    const char* pName = nameResource.pParam->FmdbName();
     const u32 length = pName != nullptr ? static_cast<u32>(std::strlen(pName)) : 0;
     if (pFile->pModelDic == nullptr) return false;
     const s32 index = pFile->pModelDic->FindIndex(pName, length);
@@ -48,7 +48,7 @@ void ReadParams(ActorModelGroupOwner& owner, const DestructionBehaviorParam* pPa
     owner.frames64 = pParam->DisplayTimeAfterStable() * FramesPerSecond;
     owner.frames70 = pParam->ShadowFadeTime() * FramesPerSecond;
     owner.frames58 = owner.frames5c;
-    owner.value6c = pParam->IsDescend() == 1 ? *GetActorModelGroupValue(pParam) : 0;
+    owner.value6c = pParam->IsDescend() ? pParam->DescendDistance() : 0.0f;
     // (the switches' values shifted into the word: plain integers, the enum's masks folded)
     using F = ActorModelGroupFlag;
     constexpr u32 kSwitch8c = nn::util::ToUnderlying(F::Switch8c), kSwitch8d = nn::util::ToUnderlying(F::Switch8d);
@@ -117,7 +117,7 @@ ActorModelBoneRecord* MakeRecords(ActorModelGroupOwner& owner, u32 count, u32* p
         std::memset(r.reserved04, 0, sizeof(r.reserved04));
         r.time0c = 0.0f;
         r.time10 = 0.0f;
-        r.value14 = 0;
+        r.value14 = 0.0f;
         std::memset(r.reserved1c, 0, sizeof(r.reserved1c));
     }
     owner.recordCount = count;
@@ -183,7 +183,7 @@ bool InitActorModelGroup(ActorModelGroupOwner& owner, ActorModelNameResource* co
     arg.copyCount = 0xff;
     arg.queueSet13 =
         pPipeline != nullptr && NN_UTIL_HAS_ANY(pPipeline->pPassConfig->flags, gsys::RenderPassConfigFlag::MotionBuffer);
-    const char* pGroupName = GetActorModelGroupName(pNameResource->pParam)->pName;
+    const char* pGroupName = pNameResource->pParam->FmdbName();
     const char* pFileName = pModel->pFile->pName->text;
     sead::Heap* pHeap = owner.pHeap != nullptr ? owner.pHeap : sead::GetCurrentHeap();
     sead::Heap* pGpuHeap = s_pActorModelGpuHeapHolder->pGpuHeap;

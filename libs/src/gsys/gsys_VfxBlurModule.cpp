@@ -14,6 +14,7 @@
 #include "nn/util/util_Math.h"
 #include "nn/vfx/vfx_EmitterCalc.h"
 #include "nn/vfx/vfx_Renderer.h"
+#include "settings/SwordBlurParam.h"
 
 namespace gsys {
 namespace {
@@ -249,11 +250,11 @@ bool VfxActorBone::FindActorModel(const VfxSetUserData& userData) {
         if (pUseLock != nullptr) nn::os::UnlockMutex(pUseLock);
         return false;
     }
-    // The bone: the one of the animation's resource's name, else "Spine_1", else "Root"
+    // The bone: the one the blur's parameters name, else "Spine_1", else "Root"
     if (const auto* pAnimation = static_cast<const GameAnimation*>(m_pAnimation)) {
-        const void* pResource = *reinterpret_cast<const void* const*>(pAnimation->pResourceOwner + 0x150);
-        const char* const* ppName = GetAnimationResourceName(pResource);
-        const u32 bone = FindModelBone(*pModel, ppName);
+        const auto* pParam = *reinterpret_cast<const game::component::SwordBlurParam* const*>(pAnimation->pResourceOwner + 0x150);
+        const char* pName = pParam->SwingBaseBone();
+        const u32 bone = FindModelBone(*pModel, &pName);
         m_SkeletonIndex = static_cast<u16>(bone);
         m_BoneIndex = static_cast<u16>(bone >> 16);
     }
