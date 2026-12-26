@@ -255,7 +255,7 @@ std::vector<Staging> staging;
 std::atomic<int64_t> st_pools_created{0}, st_pools_destroyed{0}, st_class_made[kPoolClassCount]{}, st_class_bytes[kPoolClassCount]{};
 std::atomic<int64_t> st_regions_freed{0}, st_submits_synced{0}, st_submits_copied{0}, st_uploads{0};
 std::atomic<int64_t> st_upload_bytes{0}, st_initial_bytes{0}, st_zero_pages{0};
-std::atomic<int64_t> st_sync_ns{0}, st_chunks{0}, st_chunks_peak{0}, st_image_uses{0}, st_lock_ns{0};
+std::atomic<int64_t> st_sync_ns{0}, st_chunks{0}, st_chunks_peak{0}, st_lock_ns{0};
 std::atomic<int64_t> st_pool_buffer_uses{0};   // (buffer uses of the transient pool's range its sparse buffer serves)
 std::atomic<uint64_t> assign_gen{1};
 
@@ -524,8 +524,9 @@ Region* region_over(uint64_t gpu, uint64_t hi) {
     return r;
 }
 
+/// The region of a use; null: a storage buffer in the transient pool's range
 Region* resolve_use(List* l, MemUse use, uint64_t gpu, uint64_t size) {
-    if (!size) return nullptr;
+    if (!size) fatal_use("an empty GPU use", nullptr, l, use, gpu, size);
     if (gpu >= guest_bytes || size > guest_bytes - gpu) {
         // (a storage buffer in the transient pool's range (OoT's tile light data): its programs reach it through the
         // pool's sparse buffer, by the virtual range the draws push (vk_vma.cpp), so the writer and the reader share it)
@@ -535,14 +536,8 @@ Region* resolve_use(List* l, MemUse use, uint64_t gpu, uint64_t size) {
                      kUseNames[use], (unsigned long long)gpu, (unsigned long long)size);
             return nullptr;
         }
-        // (any other use of a virtual pool's range: render-target storage, the host's images. Not served:
-        // counted, named in the log, a strict event)
-        if (st_image_uses.fetch_add(1, std::memory_order_relaxed) < 8)
-            logf("direct: memory: %s use of %#llx+%#llx: render-target storage, no buffer", kUseNames[use],
-                 (unsigned long long)gpu, (unsigned long long)size);
-        strict_event("a buffer use of render-target storage", "%s %#llx+%#llx", kUseNames[use], (unsigned long long)gpu,
-                     (unsigned long long)size);
-        return nullptr;
+        // (any other use of a virtual pool's range: render-target storage, which the host's images have)
+        fatal_use("a buffer use of render-target storage", nullptr, l, use, gpu, size);
     }
     const uint64_t hi = gpu + size;
     Region* r = region_over(gpu, hi);
@@ -553,17 +548,7 @@ Region* resolve_use(List* l, MemUse use, uint64_t gpu, uint64_t size) {
         if (hi > p->gpu + p->size) fatal_use("a GPU use past its pool's end", p, l, use, gpu, size);
         if (p->cls == PoolClass::HostOnly) fatal_use("a GPU use of a host-only pool", p, l, use, gpu, size);
         r = materialize_locked(*p);
-        // (a use the region it resolved to does not hold whole: its buffer range would end past the region's buffer, into
-        // the block's next region or an alignment gap. Skipped, the first 8 logged)
-        if (r && (gpu < r->lo || hi > r->hi)) {
-            static std::atomic<int64_t> n{0};
-            if (n.fetch_add(1, std::memory_order_relaxed) < 8)
-                logf("direct: memory: %s use of %#llx+%#llx past its region %#llx..%#llx (pool %#llx+%#llx) at present %llu: "
-                     "skipped", kUseNames[use], (unsigned long long)gpu, (unsigned long long)size, (unsigned long long)r->lo,
-                     (unsigned long long)r->hi, (unsigned long long)p->gpu, (unsigned long long)p->size,
-                     (unsigned long long)present_count());
-            return nullptr;
-        }
+        if (gpu < r->lo || hi > r->hi) fatal_use("a GPU use past its pool's region", p, l, use, gpu, size);
     }
     if (r->cls == PoolClass::Uploaded && ((1u << use) & kGpuWriteUses)) {
         PoolRec p{r->gpu, r->storage, r->size, r->flags, r->cls, r->role, r->by, r};
@@ -790,19 +775,17 @@ bool memory_holds(uint64_t gpu, uint64_t size) {
     return true;
 }
 
-bool memory_span(List* l, MemUse use, uint64_t gpu, uint64_t size, VkBuffer& buffer, VkDeviceSize& offset) {
-    Region* r = resolve_use(l, use, gpu, size);
-    if (!r) return false;
+void memory_span(List* l, MemUse use, uint64_t gpu, uint64_t size, VkBuffer& buffer, VkDeviceSize& offset) {
+    const Region* r = resolve_use(l, use, gpu, size);
     buffer = r->buffer, offset = gpu - r->lo;
-    return true;
 }
 
-bool memory_address(List* l, MemUse use, uint64_t gpu, uint64_t size, VkDeviceAddress& a) {
-    Region* r = resolve_use(l, use, gpu, size);
-    if (!r) return false;
-    a = r->address + (gpu - r->lo);
-    return true;
+VkDeviceAddress memory_address(List* l, MemUse use, uint64_t gpu, uint64_t size) {
+    const Region* r = resolve_use(l, use, gpu, size);
+    return r->address + (gpu - r->lo);
 }
+
+void memory_storage(List* l, bool written, uint64_t gpu, uint64_t size) { resolve_use(l, written ? MU_STORAGE_WRITTEN : MU_STORAGE, gpu, size); }
 
 void memory_list_free(List* l) {
     if (l->mem_refs.empty()) return;
@@ -1029,7 +1012,7 @@ void memory_stats(char* out, size_t cap) {
                   "(%zu retiring); arenas: DEVICE_LOCAL %lld MB in use of %lld, HOST_CACHED %lld of %lld, BAR %lld of %lld; sync: "
                   "%lld submits (%lld with copies), %lld uploads, %lld MB copied (%lld MB first copies, %lld zero pages skipped), "
                   "%.1f ms (%.1f ms waiting for the pools' lock); staging %lld chunks (%lld at most); %lld "
-                  "buffer uses of render-target storage not served, %lld served by the transient pool's buffer; finalized one-copy ranges poisoned and checked %lld, written after their "
+                  "buffer uses of render-target storage served by the transient pool's buffer; finalized one-copy ranges poisoned and checked %lld, written after their "
                   "finalize %lld, quarantined now %zu",
                   (long long)st_pools_created.load(), (long long)st_pools_destroyed.load(), pools.size(),
                   mb(st_class_bytes[index_of(PoolClass::HostOnly)].load()), mb(st_class_bytes[index_of(PoolClass::Vram)].load()),
@@ -1042,7 +1025,7 @@ void memory_stats(char* out, size_t cap) {
                   (long long)st_submits_synced.load(), (long long)st_submits_copied.load(), (long long)st_uploads.load(),
                   mb(st_upload_bytes.load()), mb(st_initial_bytes.load()), (long long)st_zero_pages.load(), st_sync_ns.load() / 1e6,
                   st_lock_ns.load() / 1e6, (long long)st_chunks.load(), (long long)st_chunks_peak.load(),
-                  (long long)st_image_uses.load(), (long long)st_pool_buffer_uses.load(), (long long)st_poison_checked.load(),
+                  (long long)st_pool_buffer_uses.load(), (long long)st_poison_checked.load(),
                   (long long)st_poison_hit.load(), quarantine.size());
 }
 

@@ -3,8 +3,8 @@
 // the host's loader hooks (gpu_asset_load: a texture object -> its record) to the images vk_image makes. An asset
 // texture's image is made in the record's format when the texture is initialized, keyed by the record's content, and
 // filled from the packs on the initializing thread (its uploads, sent at once with their own timeline values): so before
-// the texture is registered, and so before any list can draw it. A texture whose load found no record gets the
-// placeholder, counted and named. No conversion, no ASTC, no block-linear code: the store holds the Vulkan layout.
+// the texture is registered, and so before any list can draw it. A texture whose load found no record ends
+// the run. No conversion, no ASTC, no block-linear code: the store holds the Vulkan layout.
 #pragma once
 
 #include <cstdint>
@@ -15,7 +15,7 @@ namespace hsd {
 
 struct Image;
 
-/// What an asset texture is: rec = its texture record + 1 (0: no record: the placeholder, why says)
+/// What an asset texture is: rec = its texture record + 1 (0: no record, why says)
 struct AssetRef {
     uint32_t rec = 0;
     const char* why = nullptr;
@@ -42,8 +42,8 @@ bool assets_heap_holds(uint64_t gpu);
 /// The image description of a record (rec as AssetRef's)
 bool assets_desc(uint32_t rec, AssetDesc& d);
 /// The record's texels into im (made by the caller in its format, layout undefined): moved to GENERAL and filled by this
-/// thread's uploads; false: the store could not be read (the image stays empty, counted)
-bool assets_fill(Image& im, uint32_t rec);
+/// thread's uploads
+void assets_fill(Image& im, uint32_t rec);
 /// The record's name (logs)
 const char* assets_name(uint32_t rec, uint32_t* len);
 

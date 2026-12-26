@@ -154,7 +154,13 @@ struct UbUpdates;
 struct GatedDraws;
 ThreadCounters<UbUpdates, 1> st_ub_updates;
 ThreadCounters<GatedDraws, GPU_LIST_KINDS> st_gated;   // (gated draws drawn, by list kind)
-std::atomic<int64_t> st_fixups{0}, st_fixup_lists{0}, st_ssbo_unbound{0};
+std::atomic<int64_t> st_fixups{0}, st_fixup_lists{0};
+/// (debug.strict, debug.phlog) a handle of a draw that is read at the submit: src where, and the bank word it fills
+struct SampledLater {
+    uint64_t src, program;
+    uint8_t stage, bank;
+    uint16_t offset;
+};
 struct Fixup {
     uint8_t* dst;
     uint64_t src;
@@ -220,6 +226,7 @@ struct ListDraw {
     VkDeviceAddress table_addr = 0;
     std::vector<VkDeviceAddress> table_entries;
     std::vector<Fixup> fixups;
+    std::vector<SampledLater> sampled;
     // (inline uniform updates, in order: later draws of the list read copies of their buffers with them applied)
     struct Update {
         uint64_t dst;
@@ -625,11 +632,10 @@ void bank_copy(List* l, ListDraw& x, int stage, int bank, uint32_t bytes, VkDevi
 }
 
 /// guest [addr, addr + size) in its region, through a span kept while it is the same
-bool span_of(List* l, MemUse use, ListDraw::Span& c, uint64_t addr, uint64_t size, VkBuffer& b, VkDeviceSize& o) {
-    if (c.b && c.addr == addr && c.size >= size) return b = c.b, o = c.o, true;
-    if (!memory_span(l, use, addr, size, b, o)) return false;
+void span_of(List* l, MemUse use, ListDraw::Span& c, uint64_t addr, uint64_t size, VkBuffer& b, VkDeviceSize& o) {
+    if (c.b && c.addr == addr && c.size >= size) return void((b = c.b, o = c.o));
+    memory_span(l, use, addr, size, b, o);
     c.addr = addr, c.size = size, c.b = b, c.o = o;
-    return true;
 }
 
 /// the list's shadow of a buffer its updates write, brought up to n bytes and to every update so far
@@ -733,7 +739,7 @@ void ubo_address(List* l, ListDraw& x, const DrawProg& p, const DrawProg::Ubo& u
     if (!updated) {
         ListDraw::UboAddr& c = x.ubo_addr[u.stage][u.index - 3];
         if (c.dev && c.addr == b.addr && c.size == size) return void(a = c.dev);
-        if (!memory_address(l, MU_UNIFORM, b.addr, size, a)) refuse(l, "a uniform buffer is in no memory pool");
+        a = memory_address(l, MU_UNIFORM, b.addr, size);
         c.addr = b.addr, c.size = size, c.dev = a;
         return;
     }
@@ -787,19 +793,14 @@ void bind_data(List* l, ListDraw& x, const DrawProg& p, uint8_t push[256]) {
             for (uint32_t m = p.ssbo_slots[st]; m; m &= m - 1) {
                 const int i = std::countr_zero(m);
                 const BufBind& b = x.s.ssbo[st][i];
-                VkDeviceAddress unused;
-                if (b.addr && !memory_address(l, p.ssbo_written[st] >> i & 1 ? MU_STORAGE_WRITTEN : MU_STORAGE, b.addr,
-                                              std::max<uint64_t>(b.size, 16), unused))
-                    st_ssbo_unbound.fetch_add(1, std::memory_order_relaxed);
+                if (b.addr) memory_storage(l, p.ssbo_written[st] >> i & 1, b.addr, std::max<uint64_t>(b.size, 16));
             }
         PtrBanks pb;
         for (const DrawProg::PtrWord& w : p.ptr_words) {
             uint64_t a;
             uint32_t size;
-            VkDeviceAddress unused;
-            if (ptr_word(x, w, a, size, pb) && a && size && (!w.table || memory_holds(a, std::max<uint32_t>(size, 16))) &&
-                !memory_address(l, w.written ? MU_STORAGE_WRITTEN : MU_STORAGE, a, std::max<uint32_t>(size, 16), unused))
-                st_ssbo_unbound.fetch_add(1, std::memory_order_relaxed);
+            if (ptr_word(x, w, a, size, pb) && a && size && (!w.table || memory_holds(a, std::max<uint32_t>(size, 16))))
+                memory_storage(l, w.written, a, std::max<uint32_t>(size, 16));
         }
         x.table_entries.resize(p.ubos.size());
         for (size_t i = 0; i < p.ubos.size(); i++) ubo_address(l, x, p, p.ubos[i], x.table_entries[i]);
@@ -826,16 +827,39 @@ bool drawlog_on() {
     }();
     return at >= 0 && (int64_t)present_count() == at;
 }
-/// debug.phlog= the first draw that samples each texture id holding the placeholder (or no image), named once: the
-/// texture, the list's kind and return address, the program
-void phlog(const List* l, const DrawProg* p) {
+/// A handle that a draw samples: an event of debug.strict when its image is gone or no longer owns its memory; debug.phlog
+/// names each such texture id once
+void check_sampled(uint32_t handle, const SampledLater& c, const char* where) {
+    static const bool on = dbg(SET_DBG_PHLOG);
+    const uint32_t id = handle & 0xFFFFF;
+    const bool stale = strict_on() && pool_stale(id), gone = pool_no_image(id);   // (stale: the transient pool's)
+    if (!stale && !gone) return;
+    char e[320];
+    pool_describe(id, e, sizeof e);
+    if (stale) image_stale_bound();
+    strict_event(gone ? "a texture with no image sampled" : "a transient target sampled after another took its memory",
+                 "handle %#x (c%u+%#x of stage %u), program %016llx: %s; %s", handle, c.bank, c.offset, c.stage, (unsigned long long)c.program, e, where);
+    if (!on || !gone) return;
+    static std::mutex mu;
+    static std::vector<uint8_t> seen(1u << 20);
+    {
+        std::lock_guard lk(mu);
+        if (seen[id]) return;
+        seen[id] = 1;
+    }
+    logf("direct: phlog: a texture with no image sampled (handle %#x, c%u+%#x of stage %u) at present %llu, program %016llx: %s; %s", handle, c.bank,
+         c.offset, c.stage, (unsigned long long)present_count(), (unsigned long long)c.program, e, where);
+}
+/// (debug.strict, debug.phlog) what a draw samples by the handles of the driver banks; one bound deferred is read at the submit, as the
+/// draw reads it. Handles in the game's buffers are not seen here
+void phlog(List* l, const DrawProg* p) {
     static const bool on = dbg(SET_DBG_PHLOG);
     const bool cap = p && cap_pass(l);   // (debug.capture= what a draw into the 543x306 target samples)
     if ((!on && !strict_on() && !cap) || !p) return;
-    static std::mutex mu;
-    static std::vector<uint8_t> seen(1u << 20);
-    const DState& s = l->dctx->s;
+    ListDraw& x = *l->dctx;
+    const DState& s = x.s;
     if (cap) logf("capture: the draw's program %016llx, %zu texture words", (unsigned long long)p->key, p->tex_words.size());
+    char where[512] = "";
     for (const auto& t : p->tex_words) {
         if (cap) {
             const uint32_t hc = t.bank < 3 && !t.computed && !t.secondary ? bank_word(s, t.bank, t.stage, t.offset) : 0;
@@ -844,39 +868,14 @@ void phlog(const List* l, const DrawProg* p) {
             logf("capture:   texture word c%u+%#x stage %u%s%s: handle %#x %s", t.bank, t.offset, t.stage, t.computed ? " computed" : "",
                  t.secondary ? " secondary" : "", hc, e);
         }
-        if (t.computed || t.secondary) continue;
-        const uint32_t h = t.bank < 3 ? bank_word(s, t.bank, t.stage, t.offset) : 0, id = h & 0xFFFFF;
-        if (!h) continue;
-        if (strict_on()) {   // (every draw that samples one, by a handle in a driver bank; handles in game buffers are not seen here)
-            if (pool_stale(id)) {   // (the transient pool: a target sampled after another took its memory)
-                char e[320], w[512];
-                pool_describe(id, e, sizeof e);
-                pass_where(l, w, sizeof w);
-                image_stale_bound();
-                strict_event("a transient target sampled after another took its memory", "handle %#x (c%u+%#x of stage %u), "
-                             "program %016llx: %s; %s", h, t.bank, t.offset, t.stage, (unsigned long long)p->key, e, w);
-            }
-            if (const int ph = pool_placeholder(id)) {
-                char e[320], w[512];
-                pool_describe(id, e, sizeof e);
-                pass_where(l, w, sizeof w);
-                strict_event(ph == 1 ? "the placeholder texture sampled" : "a texture with no image sampled",
-                             "handle %#x (c%u+%#x of stage %u), program %016llx: %s; %s", h, t.bank, t.offset, t.stage,
-                             (unsigned long long)p->key, e, w);
-            }
-            if (!on) continue;
+        if (t.computed || t.secondary || t.bank >= 3) continue;
+        const SampledLater c{bank_word_source(s, t.bank, t.stage, t.offset), p->key, t.stage, t.bank, t.offset};
+        if (c.src) {
+            x.sampled.push_back(c);
+        } else if (const uint32_t h = bank_word(s, t.bank, t.stage, t.offset)) {
+            if (!where[0]) pass_where(l, where, sizeof where);
+            check_sampled(h, c, where);
         }
-        {
-            std::lock_guard lk(mu);
-            if (seen[id]) continue;
-            seen[id] = 1;
-        }
-        const int ph = pool_placeholder(id);
-        if (!ph) continue;
-        char e[320];
-        pool_describe(id, e, sizeof e);
-        logf("direct: phlog: %s sampled (handle %#x, c%u+%#x of stage %u) by a draw in a list of kind %u at present %llu, "
-             "program %016llx: %s", ph == 1 ? "the placeholder" : "no image", h, t.bank, t.offset, t.stage, l->info.kind, (unsigned long long)present_count(), (unsigned long long)p->key, e);
     }
 }
 /// debug.pstats= what a draw is, for its query's line
@@ -1224,20 +1223,20 @@ void ubopeek(List* l, const DrawProg* p) {
         else if (!vk::ReadMemory(b.addr, cpu.data(), n)) cpu.clear();
         VkBuffer buf = VK_NULL_HANDLE;
         VkDeviceSize off = 0;
-        VkDeviceAddress direct = 0;
-        const bool spanned = memory_span(l, MU_UNIFORM, b.addr, n, buf, off) && memory_address(l, MU_UNIFORM, b.addr, n, direct);
+        memory_span(l, MU_UNIFORM, b.addr, n, buf, off);
+        const VkDeviceAddress direct = memory_address(l, MU_UNIFORM, b.addr, n);
         logf("direct: ubopeek:   stage %u c%u: guest %#llx bound %#llx, reads %u bytes; %s; table %#llx, guest range at device %#llx "
              "(buffer %p + %#llx)%s",
              u.stage, u.index, (unsigned long long)b.addr, (unsigned long long)b.size, u.bytes,
              updated ? "inline updates over it: the program reads a copy with them" : "no inline updates: the program reads the guest range",
              (unsigned long long)dev, (unsigned long long)direct, (void*)buf, (unsigned long long)off,
-             !spanned ? ", not in a region" : !updated && dev != direct ? ", the table differs from the guest range" : "");
+             !updated && dev != direct ? ", the table differs from the guest range" : "");
         char name[96];
         std::snprintf(name, sizeof name, "p%lld_m%d_ls%u_dn%u_s%u_c%u", (long long)present_count(), ord, l->serial, dn, u.stage, u.index);
-        ubopeek_note(l, spanned ? buf : VK_NULL_HANDLE, off, n, cpu, name);
+        ubopeek_note(l, buf, off, n, cpu, name);
     }
 }
-void drawlog(const List* l, const char* what, const DrawProg* p, const Dyn* d, uint32_t count) {
+void drawlog(List* l, const char* what, const DrawProg* p, const Dyn* d, uint32_t count) {
     phlog(l, p);
     const uint32_t dn = l->logged++;
     blockdump_dn = dn;
@@ -1616,8 +1615,7 @@ void draw_emit(List* l, const DrawCmd& dc, bool recording) {
         }
         for (int b = 0; b < 15; b++) {
             if (!used[b] || !s.vbuf[b].address) continue;
-            if (!span_of(l, MU_VERTEX, x.vb_span[b], s.vbuf[b].address, std::max<uint64_t>(s.vbuf[b].size, 1), vb[b], vo[b]))
-                refuse(l, "a vertex buffer is in no memory pool");
+            span_of(l, MU_VERTEX, x.vb_span[b], s.vbuf[b].address, std::max<uint64_t>(s.vbuf[b].size, 1), vb[b], vo[b]);
         }
     }
     VkBuffer ib = VK_NULL_HANDLE;
@@ -1627,7 +1625,7 @@ void draw_emit(List* l, const DrawCmd& dc, bool recording) {
         // (an indirect draw's index count is the GPU's: the index buffer from its address to its window's end)
         const uint32_t unit = itype == 0 ? 1 : itype == 1 ? 2 : 4;
         const uint64_t at = dc.ibuf, bytes = ind ? unit : (uint64_t)std::max(dc.count, 1) * unit;
-        if (!span_of(l, MU_INDEX, x.ib_span, at, bytes, ib, io)) refuse(l, "the index buffer is in no memory pool");
+        span_of(l, MU_INDEX, x.ib_span, at, bytes, ib, io);
         it = itype == 0 ? VK_INDEX_TYPE_UINT8 : itype == 1 ? VK_INDEX_TYPE_UINT16 : VK_INDEX_TYPE_UINT32;
     }
     // (the arguments the GPU wrote, read by the GPU where they are: their region)
@@ -1642,24 +1640,16 @@ void draw_emit(List* l, const DrawCmd& dc, bool recording) {
         stride = (uint32_t)dc.stride;
         if (nargs == 1 && stride < rec) stride = std::max(rec, 16u);   // (one record: Vulkan does not read the stride)
         if (stride < rec || (stride & 3)) refuse(l, "indirect records closer than one of them is long");
-        if (!memory_span(l, MU_INDIRECT, dc.indirect, (uint64_t)(nargs - 1) * stride + rec, ab, ao)) refuse(l, "the indirect records are in no memory pool");
-        if (count_addr && !memory_span(l, MU_INDIRECT, count_addr, 4, cntb, cnto)) refuse(l, "the indirect count is in no memory pool");
+        memory_span(l, MU_INDIRECT, dc.indirect, (uint64_t)(nargs - 1) * stride + rec, ab, ao);
+        if (count_addr) memory_span(l, MU_INDIRECT, count_addr, 4, cntb, cnto);
     }
-    {   // (a storage buffer slot the program reads that nothing bound in this list: read as the null window, counted)
+    {   // (a storage buffer slot the program reads that nothing bound in this list has address 0 and size 0 in the driver bank, on the
+        // console too, where a read of it gives 0: the null window's; counted)
         bool unbound = false;
-        int ust = 0, uslot = 0;
         for (int st = 0; st < kStages && !unbound; st++)
             for (uint32_t m = prog->ssbo_slots[st]; m && !unbound; m &= m - 1)
-                if (!s.ssbo[st][std::countr_zero(m)].addr) unbound = true, ust = st, uslot = std::countr_zero(m);
-        if (unbound) {
-            bump(mesh ? me().unbound_mesh : me().unbound_draws);
-            if (strict_on()) {   // 
-                char w[512];
-                pass_where(l, w, sizeof w);
-                strict_event("a storage buffer slot read that nothing bound (the null window)", "draw: program %016llx stage %d slot %d; %s",
-                             (unsigned long long)prog->key, ust, uslot, w);
-            }
-        }
+                if (!s.ssbo[st][std::countr_zero(m)].addr) unbound = true;
+        if (unbound) bump(mesh ? me().unbound_mesh : me().unbound_draws);
     }
     uint8_t push[256];
     std::memset(push, 0, prog->push_bytes);
@@ -1974,11 +1964,10 @@ void draw_flat(List* l, const DrawCmd& dc) {
         if (nargs == 1 && stride < rec) stride = std::max(rec, 16u);
         VkBuffer ab = VK_NULL_HANDLE, cntb = VK_NULL_HANDLE;
         VkDeviceSize ao = 0, cnto = 0;
-        if (memory_span(l, MU_INDIRECT, dc.indirect, (uint64_t)(nargs - 1) * stride + rec, ab, ao) &&
-            (!dc.count_addr || memory_span(l, MU_INDIRECT, dc.count_addr, 4, cntb, cnto))) {
-            if (dc.indexed) cntb ? vkCmdDrawIndexedIndirectCount(cb, ab, ao, cntb, cnto, nargs, stride) : vkCmdDrawIndexedIndirect(cb, ab, ao, nargs, stride);
-            else cntb ? vkCmdDrawIndirectCount(cb, ab, ao, cntb, cnto, nargs, stride) : vkCmdDrawIndirect(cb, ab, ao, nargs, stride);
-        }
+        memory_span(l, MU_INDIRECT, dc.indirect, (uint64_t)(nargs - 1) * stride + rec, ab, ao);
+        if (dc.count_addr) memory_span(l, MU_INDIRECT, dc.count_addr, 4, cntb, cnto);
+        if (dc.indexed) cntb ? vkCmdDrawIndexedIndirectCount(cb, ab, ao, cntb, cnto, nargs, stride) : vkCmdDrawIndexedIndirect(cb, ab, ao, nargs, stride);
+        else cntb ? vkCmdDrawIndirectCount(cb, ab, ao, cntb, cnto, nargs, stride) : vkCmdDrawIndirect(cb, ab, ao, nargs, stride);
     } else if (dc.kind == DrawCmd::Elements) {
         vkCmdDrawIndexed(cb, (uint32_t)dc.count, (uint32_t)std::max(1, dc.instances), 0, dc.base_vertex, (uint32_t)dc.base_instance);
     } else {
@@ -2003,6 +1992,13 @@ void draw_list_submitted(const List* l) {
         for (const FrameOp& o : x->ops)
             if (o.kind == FrameOpKind::Call && o.callee) work.push_back(o.callee);
         if (!x->dctx || x->dctx->fixups.empty()) continue;
+        for (const SampledLater& c : x->dctx->sampled) {
+            uint32_t h;
+            std::memcpy(&h, reinterpret_cast<const void*>(static_cast<uintptr_t>(c.src)), 4);
+            char where[64];
+            std::snprintf(where, sizeof where, "at the submit of a list of kind %u", x->info.kind);
+            if (h) check_sampled(h, c, where);
+        }
         for (const Fixup& f : x->dctx->fixups) {
             uint64_t h = 0;
             std::memcpy(&h, reinterpret_cast<const void*>(static_cast<uintptr_t>(f.src)), 8);
@@ -2084,10 +2080,9 @@ void draw_log(double frames) {
     const double drawn_a_frame = drawn >= drawn_before ? (double)(drawn - drawn_before) / frames : 0.0;
     drawn_before = drawn;
     int k = std::snprintf(out, cap, "draws a frame: %.1f drawn (%.3f ms in the draw path, all threads; %.1f bank copies, %.1f address tables, %.1f "
-                          "deferred words copied at submits in %.1f lists, %lld arena chunks, %lld storage buffers not bound)",
+                          "deferred words copied at submits in %.1f lists, %lld arena chunks)",
                           drawn_a_frame, take(&TStats::ns, T_NS) * ns_per_tick() / 1e6 / frames, take(&TStats::banks, T_BANKS) / frames, take(&TStats::tables, T_TABLES) / frames,
-                          st_fixups.exchange(0) / frames, st_fixup_lists.exchange(0) / frames, (long long)st_chunks.load(),
-                          (long long)st_ssbo_unbound.load());
+                          st_fixups.exchange(0) / frames, st_fixup_lists.exchange(0) / frames, (long long)st_chunks.load());
     if (deferred_check)
         logf("direct: deferredcheck: %.1f deferred words copied a frame, %.2f changed between bind and submit, %.2f changed since the "
              "last submit that read the same word", st_def_words.exchange(0) / frames, st_def_bind.exchange(0) / frames, st_def_frame.exchange(0) / frames);

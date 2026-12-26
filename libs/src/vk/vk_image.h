@@ -4,10 +4,9 @@
 // transient targets' images are bound in one device allocation at their storage offsets (the transient pool) and are
 // kept as objects up to a bound. Every image lives in VK_IMAGE_LAYOUT_GENERAL. An ASTC texture's image is in the
 // texture store's format for it (BC7), loaded or made by the game. A texture with no image this GPU can hold (a format
-// with no Vulkan twin, a size the driver refuses) gets the placeholder, counted and named; a buffer texture gets
-// nothing. An image's texels come only from the texture store, a game patch's upload, or the GPU's own writes
+// with no Vulkan twin, a size the driver refuses) ends the run; a buffer texture gets none. An image's texels come only from the texture store, a game patch's upload, or the GPU's own writes
 // (rendering, copies, clears): a texture the store has no record of and one with packaged data that is not the store's
-// are errors (named by the guest's call of nvnTextureInitialize, and strict events), with no image. The back end never
+// end the run. The back end never
 // reads texture storage; the CPU's writes into it, which no image gets, are found with debug.texwatch.
 #pragma once
 
@@ -47,19 +46,17 @@ struct Image {
     uint64_t span = 0;   // (an image of its own memory: its texture's storage bytes from gpu)
     bool held = false;   // (dead, kept for its storage's content: vk_image.cpp kHeldBytes)
     uint32_t id = 0;
-    bool placeholder = false;
     bool compressed = false;
     bool storage = false;   // (made with STORAGE usage: the pools' storage bindings hold views of it)
     bool block_views = false;   // (a compressed image the GPU writes: uncompressed views of its blocks are attachments)
     std::atomic<uint8_t> written{0};   // (W_* bits: what has written it)
     // an image of a prepared texture (vk_assets): made in the store's format, shared by every texture of the
-    // same content, filled once by the thread that made it (fill: 0 not an asset, 1 being filled, 2 filled, 3 failed)
+    // same content, filled once by the thread that made it (fill: 0 not an asset, 1 being filled, 2 filled)
     uint32_t asset = 0;                // (its texture record + 1)
     std::atomic<uint8_t> fill{0};
     VkImageViewType asset_view = VK_IMAGE_VIEW_TYPE_2D;
     uint8_t chan_map[4] = {VK_COMPONENT_SWIZZLE_R, VK_COMPONENT_SWIZZLE_G, VK_COMPONENT_SWIZZLE_B, VK_COMPONENT_SWIZZLE_A};
-    bool no_content = false;
-    bool no_data = false;              // (a texture loaded with no data and in no BNTX: what writes it is counted)           // (a texture whose texels were not given: terrain not converted; drawn as the placeholder)
+    bool no_data = false;   // (a texture loaded with no data and in no BNTX: what writes it is counted)
     // (lifetime: the live NVN textures over it; images_mu held)
     int refs = 0;
     int cached_refs = 0;
@@ -89,7 +86,7 @@ struct Image {
 };
 enum : uint8_t { W_ATTACHMENT = 1, W_COPY = 2, W_TEXELS = 4, W_CLEAR = 8, W_STORE = 16, W_TERRAIN = 32, W_GLYPH = 64 };
 
-/// The image of a texture that is made, with a count for it (null: none, and the placeholder); the count goes with the
+/// The image of a texture that is made, with a count for it (null: a buffer texture); the count goes with the
 /// texture's end
 Image* image_texture_created(const vk::Texture* t, const char* maker);
 void image_texture_released(const vk::Texture* t);
@@ -108,7 +105,7 @@ void image_stale_bound();   // (a draw bound one: counted for the pool's line)
 void image_texture_cached(const vk::Texture* t, bool cached);   // agl's LRU cache: counted on the image
 int64_t image_dying_bytes();   // (the bytes of images waiting to be destroyed)
 void image_texture_registered(const vk::Texture* t);
-/// The image of an NVN texture (the placeholder when it has none this GPU can hold; null: a buffer texture or none made)
+/// The image of an NVN texture (null: a buffer texture or none made)
 Image* image_find(const vk::Texture* t);
 /// (logs) what t's image is keyed by: its kind and its asset link
 void image_key_describe(const vk::Texture* t, char* out, size_t cap);
@@ -126,8 +123,8 @@ VkFormat image_astc_view_format(const Image* im, int nvn_format);
 /// WriteTexels: the linear texels copied into the image at the call (the calling thread's upload, sent at once)
 void image_write_texels(const vk::Texture* t, unsigned level, unsigned layer0, const NVNcopyRegion* r, const uint8_t* src,
                         uint64_t row, uint64_t img);
-/// The same for texels a game patch gives (W_TERRAIN, W_GLYPH: vk::UploadTexels); false: skipped (no image, outside it)
-bool image_upload_region(const vk::Texture* t, unsigned level, unsigned layer0, const NVNcopyRegion* r, const uint8_t* src,
+/// The same for the texels of a terrain tile or a glyph (W_TERRAIN, W_GLYPH: vk::UploadTexels)
+void image_upload_region(const vk::Texture* t, unsigned level, unsigned layer0, const NVNcopyRegion& r, const uint8_t* src,
                          uint64_t row, uint64_t img, uint8_t source);
 /// A view's swizzle on an image: the guest's (R..A, ZERO, ONE as VkComponentSwizzle) composed with an asset
 /// image's channel map (final[c] = map[guest[c] - R]); identity map for every other image
@@ -150,7 +147,8 @@ struct Sub {
     uint32_t bpb = 0;
     int bw = 1, bh = 1;
 };
-/// false (counted by the caller): no image, the placeholder, or a region outside it
+/// The part of t's image that a copy, a clear or an upload reads or writes. false: the region is empty, nothing to do, as on the
+/// console; a region that is not all inside the level ends the run
 bool image_sub(const vk::Texture* t, const vk::TextureView* v, const NVNcopyRegion& r, Sub& s);
 
 }  // namespace hsd

@@ -41,16 +41,15 @@ namespace {
 
 enum {
     S_SET_RT, S_EMPTY_RT, S_BEGUN, S_LOAD_CLEARS, S_CLEARS_IN, S_CLEAR_NO_TARGET, S_CLEAR_DISABLED,
-    S_DRAWS, S_DISPATCHES, S_BARRIERS, S_BARRIERS_NONE, S_DEPS, S_DEPS_DISPATCH, S_COPIES, S_CLEAR_TEX, S_BUF_OPS, S_UNRECORDED,
-    S_CUTS, S_OTHER_THREAD, S_JOB_OUTSIDE, S_EVENT_CUTS, S_TASK_JOB_STEPS, S_TASK_JOB_SPLITS, S_TASK_INLINE_SPLITS, S_TASK_JOB_AGAIN,
+    S_DRAWS, S_DISPATCHES, S_BARRIERS, S_BARRIERS_NONE, S_DEPS, S_DEPS_DISPATCH, S_COPIES, S_CLEAR_TEX,
+    S_CUTS, S_OTHER_THREAD, S_EVENT_CUTS, S_TASK_JOB_STEPS, S_TASK_JOB_SPLITS, S_TASK_INLINE_SPLITS, S_TASK_JOB_AGAIN,
     S_COUNT
 };
 const char* const kNames[S_COUNT] = {
     "SetRenderTargets", "with no target (drawn with no attachments)", "renderings begun", "clears as load ops",
     "clears in a rendering", "clears with no target", "clears not rendered", "draws",
     "dispatches", "barriers", "barriers that order nothing", "pipeline barriers recorded", "of them after a dispatch", "copies", "texture clears",
-    "buffer ops in lists that record nothing", "ops of lists that record nothing (job, load, packet)", "calls that cut a rendering",
-    "records on another thread", "ops a job's rendering cannot hold (skipped)", "command buffers cut at an event op",
+    "calls that cut a rendering", "records on another thread", "command buffers cut at an event op",
     "jobs' task steps executed", "of them in a begun rendering (ended and begun again)", "renderings ended for an inline task step",
     "jobs' task steps run again (a job called again)"};
 struct PassStats;
@@ -58,36 +57,24 @@ struct BarrierBits;
 ThreadCounters<PassStats, S_COUNT> st;
 ThreadCounters<BarrierBits, 16> st_bits;   // (barriers by NVN bit)
 thread_local const List* tl_list = nullptr;   // (the list pass_emit, pass_call or a job's begin is handling: strict's where)
-thread_local uint32_t tl_op = 0;
-struct Handling {   // (tl_list and tl_op for the scope of one call)
+struct Handling {   // (tl_list for the scope of one call)
     const List* prev;
-    uint32_t prev_op;
-    Handling(const List* l, uint32_t op) : prev(tl_list), prev_op(tl_op) { tl_list = l, tl_op = op; }
-    ~Handling() { tl_list = prev, tl_op = prev_op; }
+    explicit Handling(const List* l) : prev(tl_list) { tl_list = l; }
+    ~Handling() { tl_list = prev; }
 };
-void strict_pass(int k) {
-    char w[512] = "no list";
-    if (tl_list) pass_where(tl_list, w, sizeof w);
-    strict_event(kNames[k], "op %u (after %u); %s", tl_op, tl_list ? tl_list->last_op : 0u, w);
-}
-void count(int k) {
-    st.add(k);
-    // (the counters of a skipped or dropped clear, copy or op are strict's events)
-    if (strict_on() && (k == S_CLEAR_NO_TARGET || k == S_CLEAR_DISABLED || k == S_BUF_OPS || k == S_UNRECORDED || k == S_JOB_OUTSIDE))
-        strict_pass(k);
-}
+void count(int k) { st.add(k); }
 
 uint64_t thread_id() { return os_tid(); }
 
 // ---- jobs: the format table by pass key, the job's secondary, its execution at its call ----
 enum {
-    J_RECORDED, J_NO_FORMATS, J_NO_NESTING, J_EXECUTED, J_MISMATCH, J_UNENDED, J_NOT_SECONDARY, J_NO_PASS, J_SIZE, J_KNOWN,
+    J_RECORDED, J_NO_FORMATS, J_NO_NESTING, J_EXECUTED, J_MISMATCH, J_NOT_SECONDARY, J_SIZE, J_KNOWN,
     J_MISSED, J_INLINE, J_INLINE_NO_PASS, J_COUNT
 };
 const char* const kJobNames[J_COUNT] = {
     "recorded as secondaries", "recorded with no formats known (no secondary)", "recorded with no nested rendering",
-    "executed", "not executed: formats differ from the pass at the call (key forgotten)", "not executed: not ended at the call",
-    "called with no secondary", "called with no pass in the caller", "executed in a pass of another size",
+    "executed", "not executed: formats differ from the pass at the call (key forgotten)", "called with no secondary: its draws are missing",
+    "executed in a pass of another size",
     "recorder asked: key known", "recorder asked: key not known (the game's early return)", "passes drawn inline",
     "passes drawn inline with no targets set"};
 struct JobStats;
@@ -104,8 +91,7 @@ void strict_job(int k) {
 void jcount(int k) {
     st_jobs.add(k);
     // (a job not recorded, not executed or drawn inline is strict's event)
-    if (strict_on() && (k == J_NO_FORMATS || k == J_NO_NESTING || k == J_MISMATCH || k == J_UNENDED || k == J_NOT_SECONDARY || k == J_NO_PASS ||
-                        k == J_SIZE || k == J_INLINE_NO_PASS))
+    if (strict_on() && (k == J_NO_FORMATS || k == J_NO_NESTING || k == J_MISMATCH || k == J_NOT_SECONDARY || k == J_SIZE || k == J_INLINE_NO_PASS))
         strict_job(k);
 }
 
@@ -523,13 +509,13 @@ void copy_bt(List* l, uint64_t buf_addr, const vk::Texture* tex, const vk::Textu
     if (cap && !to_image) {
         const Image* im = s.im;
         logf("capture: T2B list kind %u at present %llu: tex %#llx -> buf %#llx (%dx%d): %s; image %u %ux%u pooled %d owner %d "
-             "claimed %llu written %#x placeholder %d", l->info.kind, (unsigned long long)present_count(),
-             (unsigned long long)(tex ? tex->GetGpuAddress() : 0), (unsigned long long)buf_addr, region.width, region.height, ok ? "found" : "NO IMAGE",
+             "claimed %llu written %#x", l->info.kind, (unsigned long long)present_count(),
+             (unsigned long long)(tex ? tex->GetGpuAddress() : 0), (unsigned long long)buf_addr, region.width, region.height, ok ? "found" : "empty",
              im ? im->id : 0, im ? im->width : 0, im ? im->height : 0, im ? (int)im->pooled : -1, im ? (int)im->owner.load() : -1,
-             im ? (unsigned long long)im->claimed.load() : 0ull, im ? im->written.load() : 0, im ? (int)im->placeholder : -1);
+             im ? (unsigned long long)im->claimed.load() : 0ull, im ? im->written.load() : 0);
     }
+    if (!ok) return;
     const char* why = flags & ~kCopyHints ? "mirrored"
-                      : !ok ? "no image, the placeholder or outside it"
                       : to_image && s.im->aspect == (VK_IMAGE_ASPECT_DEPTH_BIT | VK_IMAGE_ASPECT_STENCIL_BIT) ? "into depth and stencil"
                       : nvn_astc(s.im->nvn_format) ? "the buffer's bytes are ASTC blocks, the image BC7" : nullptr;
     if (why) copy_refused(why, to_image ? nullptr : tex, to_image ? tex : nullptr, region, s, s);
@@ -537,9 +523,7 @@ void copy_bt(List* l, uint64_t buf_addr, const vk::Texture* tex, const vk::Textu
     const uint64_t size = wb * s.bpb * hb * s.layers * s.d;   // (rows and layers packed)
     VkBuffer buf;
     VkDeviceSize off;
-    if (!memory_span(l, to_image ? MU_TEXELS : MU_COPY_DST, buf_addr, size, buf, off))
-        hos_fatal(nullptr, "a copy %s texture %#llx: its buffer %#llx + %#llx is in no memory pool", to_image ? "to" : "from", (unsigned long long)tex->GetGpuAddress(),
-                  (unsigned long long)buf_addr, (unsigned long long)size);
+    memory_span(l, to_image ? MU_TEXELS : MU_COPY_DST, buf_addr, size, buf, off);
     suspend(l);
     VkBufferImageCopy c{};
     c.bufferOffset = off;
@@ -563,8 +547,7 @@ void copy_bt(List* l, uint64_t buf_addr, const vk::Texture* tex, const vk::Textu
 void copy_tt(List* l, const vk::Texture* src, const vk::TextureView* sv, const NVNcopyRegion& sr,
              const vk::Texture* dst, const vk::TextureView* dv, const NVNcopyRegion& dr, int flags) {
     Sub s, d;
-    if (!image_sub(src, sv, sr, s) || !image_sub(dst, dv, dr, d))
-        copy_refused("no image, the placeholder or outside it", src, dst, sr, s, d);
+    if (!image_sub(src, sv, sr, s) || !image_sub(dst, dv, dr, d)) return;
     if (s.im == d.im && s.level == d.level && s.layer == d.layer) copy_refused("onto itself", src, dst, sr, s, d);
     const bool colour = s.aspect == VK_IMAGE_ASPECT_COLOR_BIT && d.aspect == VK_IMAGE_ASPECT_COLOR_BIT;
     if (!colour && s.im->format != d.im->format) copy_refused("depth of another format", src, dst, sr, s, d);
@@ -649,7 +632,7 @@ void clear_tex_part(List* l, const vk::Texture* tex, const vk::TextureView* view
 void clear_tex(List* l, const vk::Texture* tex, const vk::TextureView* view, const NVNcopyRegion& region, const void* color, uint32_t channels) {
     if (!channels) return;
     Sub s;
-    if (!image_sub(tex, view, region, s)) copy_refused("no image, the placeholder or outside it", nullptr, tex, region, s, s);
+    if (!image_sub(tex, view, region, s)) return;
     if (!(s.im->aspect & VK_IMAGE_ASPECT_COLOR_BIT) || s.im->compressed) copy_refused("a clear of a depth or a compressed texture", nullptr, tex, region, s, s);
     suspend(l);
     VkClearColorValue c;
@@ -670,22 +653,9 @@ void clear_tex(List* l, const vk::Texture* tex, const vk::TextureView* view, con
     count(S_CLEAR_TEX);
 }
 
-bool check_outside_op(List* l, uint32_t op) {
-    if (l->secondary) {
-        static std::atomic<int> told{0};
-        if (told++ < 12)
-            logf("direct: op %u in a job's rendering secondary (pass key %#llx): skipped, counted", op, (unsigned long long)l->info.pass_key);
-        count(S_JOB_OUTSIDE);
-        return false;
-    }
-    if (!records(l)) {
-        static std::atomic<int> told{0};
-        if (present_count() > 1200 && told++ < 12)
-            logf("direct: op %u in a list of kind %u that records nothing at this stage: counted", op, l->info.kind);
-        count(S_UNRECORDED);
-        return false;
-    }
-    return true;
+/// Before what cannot be inside a rendering: a job is one part of its caller's
+void outside_op(const List* l, const char* what) {
+    if (l->info.kind == GPU_LIST_JOB) hos_fatal(nullptr, "%s in a job's list (pass key %#llx), which is executed inside its caller's rendering", what, (unsigned long long)l->info.pass_key);
 }
 
 }  // namespace
@@ -698,29 +668,27 @@ void pass_set_viewports(List* l, int first, int n, const float (*rects)[4]) {
     if (first == 0 && n > 0 && rects) std::memcpy(l->pass.viewport, rects[0], sizeof l->pass.viewport);
 }
 void pass_report_counter(List* l, uint64_t type, uint64_t addr) {
-    const Handling handling(l, CMD_REPORT_COUNTER);
+    const Handling handling(l);
     query_report_counter(l, type, addr, l->pass.begun || l->secondary, &cmd);
 }
 void pass_reset_counter(List* l, uint64_t type) {
-    const Handling handling(l, CMD_RESET_COUNTER);
+    const Handling handling(l);
     query_reset_counter(l, type);
 }
 void pass_set_render_enable(List* l, bool enable) {
-    const Handling handling(l, CMD_SET_RENDER_ENABLE);
+    const Handling handling(l);
     query_set_render_enable(l);
     l->pass.render_enabled = enable;
 }
 void pass_set_render_enable_conditional(List* l, int mode, uint64_t addr) {
-    const Handling handling(l, CMD_SET_RENDER_ENABLE_CONDITIONAL);
+    const Handling handling(l);
     query_set_render_enable_conditional(l, mode, addr);
 }
 void pass_draw(List* l, const DrawCmd& dc) {
-    const uint32_t op = dc.kind == DrawCmd::Elements ? CMD_DRAW_ELEMENTS : dc.kind == DrawCmd::Indirect ? CMD_DRAW_INDIRECT
-                        : dc.kind == DrawCmd::Mesh ? CMD_DRAW_MESH : CMD_DRAW_ARRAYS;
-    const Handling handling(l, op);
+    const Handling handling(l);
     PassRec& p = l->pass;
     if (l->info.kind == GPU_LIST_GATE && draw_log_frame())
-        logf("direct: drawlog gate op %u (noted %d begun %d cur %p segs %zu)", op, (int)p.noted, (int)p.begun, (void*)l->cur, l->segs.size());
+        logf("direct: drawlog gate draw of kind %u (noted %d begun %d cur %p segs %zu)", (unsigned)dc.kind, (int)p.noted, (int)p.begun, (void*)l->cur, l->segs.size());
     count(S_DRAWS);
     l->draws = true;
     l->dirty |= List::DIRTY_GFX;
@@ -740,43 +708,42 @@ void pass_draw(List* l, const DrawCmd& dc) {
     draw_emit(l, dc, records(l) && p.begun);
 }
 void pass_dispatch(List* l, int x, int y, int z) {
-    const Handling handling(l, CMD_DISPATCH_COMPUTE);
+    const Handling handling(l);
     count(S_DISPATCHES);
-    if (l->secondary) return count(S_JOB_OUTSIDE);
-    if (records(l)) suspend(l), compute_dispatch(l, x, y, z, &cmd_dispatch);
+    outside_op(l, "a dispatch");
+    suspend(l), compute_dispatch(l, x, y, z, &cmd_dispatch);
 }
 void pass_dispatch_indirect(List* l, uint64_t addr) {
-    const Handling handling(l, CMD_DISPATCH_COMPUTE_INDIRECT);
+    const Handling handling(l);
     count(S_DISPATCHES);
-    if (l->secondary) return count(S_JOB_OUTSIDE);
-    if (records(l)) suspend(l), compute_dispatch_indirect(l, addr, &cmd_dispatch);
+    outside_op(l, "an indirect dispatch");
+    suspend(l), compute_dispatch_indirect(l, addr, &cmd_dispatch);
 }
 void pass_clear_buffer(List* l, uint64_t dst, uint64_t size, uint32_t value) {
-    const Handling handling(l, CMD_CLEAR_BUFFER);
-    if (l->secondary) return count(S_JOB_OUTSIDE);
-    if (!records(l)) return count(S_BUF_OPS);
+    const Handling handling(l);
+    outside_op(l, "a buffer clear");
     suspend(l), compute_clear_buffer(l, dst, size, value, &cmd);
 }
 void pass_set_render_targets(List* l, int n, const vk::Texture* const* colors, const vk::TextureView* const* cviews,
                              const vk::Texture* depth, const vk::TextureView* dview) {
-    const Handling handling(l, CMD_SET_RENDER_TARGETS);
-    if (!check_outside_op(l, CMD_SET_RENDER_TARGETS)) return;
+    const Handling handling(l);
+    outside_op(l, "SetRenderTargets");
     set_rt(l, n, colors, cviews, depth, dview);
 }
 void pass_clear_color(List* l, int index, const float rgba[4], int mask) {
-    const Handling handling(l, CMD_CLEAR_COLOR);
-    if (!records(l)) return count(S_UNRECORDED);
-    if (!(mask & 0xF)) return;
+    const Handling handling(l);
+    if (!records(l) || !(mask & 0xF)) return;   // (a job with no secondary: pass_call says so)
     PassRec& p = l->pass;
-    if (!p.noted || index < 0 || index >= p.n || p.color[index].format == VK_FORMAT_UNDEFINED) return count(S_CLEAR_NO_TARGET);
+    if (!p.noted || index < 0 || index >= p.n || p.color[index].format == VK_FORMAT_UNDEFINED)
+        return count(S_CLEAR_NO_TARGET);   // (the console writes nothing for a target that is not set)
     if ((mask & 0xF) != 0xF) hos_fatal(nullptr, "a clear of colour target %d with the channel mask %#x", index, mask);
     VkClearValue v;
     std::memcpy(&v.color, rgba, 16);
     clear(l, 1u << index, VK_IMAGE_ASPECT_COLOR_BIT, (uint32_t)index, v);
 }
 void pass_clear_depth_stencil(List* l, float depth, int depth_mask, int stencil, int stencil_mask) {
-    const Handling handling(l, CMD_CLEAR_DEPTH_STENCIL);
-    if (!records(l)) return count(S_UNRECORDED);
+    const Handling handling(l);
+    if (!records(l)) return;
     PassRec& p = l->pass;
     if (!p.noted || !p.depth.aspect) return count(S_CLEAR_NO_TARGET);
     const VkImageAspectFlags a = p.depth.aspect;
@@ -792,31 +759,31 @@ void pass_clear_depth_stencil(List* l, float depth, int depth_mask, int stencil,
 }
 void pass_clear_texture(List* l, const vk::Texture* tex, const vk::TextureView* view, const NVNcopyRegion* region,
                         const void* color, int mask) {
-    const Handling handling(l, CMD_CLEAR_TEXTURE);
-    if (!check_outside_op(l, CMD_CLEAR_TEXTURE)) return;
+    const Handling handling(l);
+    outside_op(l, "a texture clear");
     clear_tex(l, tex, view, *region, color, (uint32_t)mask & 0xF);
 }
 void pass_barrier(List* l, uint32_t bits) {
-    const Handling handling(l, CMD_BARRIER);
-    if (!check_outside_op(l, CMD_BARRIER)) return;
+    const Handling handling(l);
+    outside_op(l, "a barrier");
     barrier_impl(l, (int32_t)bits);
 }
 void pass_copy_buffer_to_texture(List* l, uint64_t buf, const vk::Texture* tex, const vk::TextureView* view,
                                  const NVNcopyRegion* region, int flags) {
-    const Handling handling(l, CMD_COPY_BUFFER_TO_TEXTURE);
-    if (!check_outside_op(l, CMD_COPY_BUFFER_TO_TEXTURE)) return;
+    const Handling handling(l);
+    outside_op(l, "a copy");
     copy_bt(l, buf, tex, view, *region, flags, true);
 }
 void pass_copy_texture_to_buffer(List* l, const vk::Texture* tex, const vk::TextureView* view,
                                  const NVNcopyRegion* region, uint64_t buf, int flags) {
-    const Handling handling(l, CMD_COPY_TEXTURE_TO_BUFFER);
-    if (!check_outside_op(l, CMD_COPY_TEXTURE_TO_BUFFER)) return;
+    const Handling handling(l);
+    outside_op(l, "a copy");
     copy_bt(l, buf, tex, view, *region, flags, false);
 }
 void pass_copy_texture_to_texture(List* l, const vk::Texture* src, const vk::TextureView* sv, const NVNcopyRegion* sr,
                                   const vk::Texture* dst, const vk::TextureView* dv, const NVNcopyRegion* dr, int flags) {
-    const Handling handling(l, CMD_COPY_TEXTURE_TO_TEXTURE);
-    if (!check_outside_op(l, CMD_COPY_TEXTURE_TO_TEXTURE)) return;
+    const Handling handling(l);
+    outside_op(l, "a copy");
     copy_tt(l, src, sv, *sr, dst, dv, *dr, flags);
 }
 
@@ -848,7 +815,7 @@ void pass_where(const List* l, char* out, size_t cap) {
 }
 
 void pass_call(List* l, const List* callee) {
-    const Handling handling(l, 0xffff);   // (a call)
+    const Handling handling(l);   // (a call)
     if (l->info.kind == GPU_LIST_GATE && draw_log_frame())
         logf("direct: drawlog gate call kind %u draws %d cmds %d (noted %d begun %d)", callee->info.kind, (int)callee->draws, (int)callee->has_cmds,
              (int)l->pass.noted, (int)l->pass.begun);
@@ -872,11 +839,15 @@ void pass_call(List* l, const List* callee) {
             jcount(k);
             if (l->dl) dlist_skip(l, kJobNames[k]);
         };
-        if (!records(l) || !l->pass.noted || l->secondary) return not_executed(J_NO_PASS);
+        if (!records(l) || !l->pass.noted || l->secondary)
+            hos_fatal(nullptr, "a job (pass key %#llx) is called in a list of kind %u with no render targets set", (unsigned long long)callee->info.pass_key, l->info.kind);
+        if (!callee->ended) hos_fatal(nullptr, "a job (pass key %#llx) is called before its list is ended", (unsigned long long)callee->info.pass_key);
         const PassFormats now = formats_of(l->pass);
-        if (!callee->secondary) return not_executed(J_NOT_SECONDARY), key_put(callee->info.pass_key, now);
+        if (!callee->secondary) {
+            if (callee->draws) not_executed(J_NOT_SECONDARY);
+            return key_put(callee->info.pass_key, now);
+        }
         KeySlot* ks = key_slot(callee->info.pass_key, true);
-        if (!callee->ended || !callee->sec) return not_executed(J_UNENDED);
         if (!callee->fmt.same(now)) {
             not_executed(J_MISMATCH);
             if (ks) ks->set.store(0, std::memory_order_release), ks->forgotten.fetch_add(1, std::memory_order_relaxed);
@@ -923,12 +894,7 @@ void pass_call(List* l, const List* callee) {
 }
 
 void pass_cut(List* l) {
-    if (!records(l)) return;
-    if (l->secondary) {
-        static std::atomic<int> told{0};
-        if (told++ < 12) logf("direct: an event op in a job's rendering secondary (pass key %#llx): not cut", (unsigned long long)l->info.pass_key);
-        return count(S_JOB_OUTSIDE);
-    }
+    outside_op(l, "an event");
     suspend(l);
     if (l->cur) vkEndCommandBuffer(l->cur), l->cur = VK_NULL_HANDLE, count(S_EVENT_CUTS);   // (what waits goes with the next command)
 }
@@ -969,7 +935,7 @@ bool PassFormats::same(const PassFormats& o) const {
 }
 
 void pass_job_begin(List* l) {
-    const Handling handling(l, 0xfffe);   // (a job begun)
+    const Handling handling(l);   // (a job begun)
     const KeySlot* ks = key_slot(l->info.pass_key, false);
     const uint32_t set = ks ? ks->set.load(std::memory_order_acquire) : 0;
     if (!set) return jcount(J_NO_FORMATS);

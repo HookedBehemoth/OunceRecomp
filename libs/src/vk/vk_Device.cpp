@@ -1,6 +1,5 @@
 #include "vk_Device.h"
 
-#include <atomic>
 #include <iterator>
 
 #include "host/host_Log.h"
@@ -41,7 +40,7 @@ constexpr s32 kIntegers[] = {
 };
 static_assert(std::size(kIntegers) == 0xc0);
 
-constinit std::atomic<nn::gfx::DepthMode> s_DepthMode{nn::gfx::DepthMode::NearIsMinusW};
+constexpr nn::gfx::DepthMode kDepthMode = nn::gfx::DepthMode::NearIsMinusW;
 
 }  // namespace
 
@@ -52,10 +51,9 @@ s32 GetDeviceInteger(nn::gfx::DeviceInfo info) {
 }
 
 void SetDepthMode(nn::gfx::DepthMode mode) {
-    if (s_DepthMode.exchange(mode, std::memory_order_relaxed) == mode) return;
-    host::Log("vk: the depth mode is another than the prepared shaders were made for: their vertex stages draw wrong");
+    if (mode != kDepthMode) host::Fatal("the depth mode %u is asked for: the prepared shaders' vertex stages are made for %u", nn::util::ToUnderlying(mode), nn::util::ToUnderlying(kDepthMode));
 }
 
-nn::gfx::DepthMode GetDepthMode() { return s_DepthMode.load(std::memory_order_relaxed); }
+nn::gfx::DepthMode GetDepthMode() { return kDepthMode; }
 
 }  // namespace vk

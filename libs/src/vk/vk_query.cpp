@@ -81,28 +81,30 @@ std::atomic<double> cal_host{0}, cal_scale{0};
 
 enum {
     Q_REPORTS, Q_SAMPLES, Q_TIMESTAMP, Q_TOP, Q_OTHER, Q_RESETS, Q_RESETS_OTHER, Q_QUERIES, Q_STRETCHES, Q_NO_RESET,
-    Q_SUMMED, Q_TOO_MANY, Q_NO_ROOM, Q_NOT_MEMORY, Q_UNRECORDED, Q_WRITTEN, Q_FLUSHES, Q_DISPATCHES, Q_IN_JOB,
-    Q_CONDS, Q_COND_JOB, Q_COND_BEGUN, Q_COND_DRAWS, Q_COND_CLEARS, Q_COND_PENDING, Q_COND_Y, Q_COND_HI, Q_COND_NOT_MEMORY,
+    Q_SUMMED, Q_WRITTEN, Q_FLUSHES, Q_DISPATCHES, Q_IN_JOB,
+    Q_CONDS, Q_COND_JOB, Q_COND_BEGUN, Q_COND_DRAWS, Q_COND_CLEARS, Q_COND_PENDING, Q_COND_Y, Q_COND_HI,
     Q_COND_AT_EXEC, Q_EXEC_COUNTING, Q_EXEC_OWN, Q_JOB_PENDING_LEFT, Q_CLOBBERED, Q_COUNT
 };
 const char* const kNames[Q_COUNT] = {
     "reports", "samples passed", "timestamp", "timestamp (top)", "other types", "resets of samples passed", "resets of other types",
     "occlusion queries", "stretches ended at a rendering's end", "samples reports with no reset in their list",
-    "reports summing stretches", "reports past 4 stretches (summed in part)", "reports with no room in the slot (not written)",
-    "reports not 8-byte aligned (not written)", "reports in lists that record nothing (not written)", "reports written by the GPU",
+    "reports summing stretches", "reports written by the GPU",
     "flushes", "resolve dispatches", "reports in job secondaries", "conditions", "of them in job secondaries",
     "conditions begun", "gated draws", "gated clears", "conditions on a report not written yet in their list",
     "conditions whose second word is not 0 (condcheck)", "conditions whose first word is past 32 bits (condcheck)",
-    "conditions not in a region (drawn)", "jobs executed under their caller's condition", "jobs executed in a counting rendering",
+    "jobs executed under their caller's condition", "jobs executed in a counting rendering",
     "jobs with counters of their own executed in a counting rendering", "job reports never executed", "reports after a job with counters of its own since their reset (not NVN's value)"};
 struct QueryStats;
 ThreadCounters<QueryStats, Q_COUNT> st;
 void count(int k, int64_t n = 1) {
     st.add(k, n);
-    // (a report not written, summed in part, or not NVN's value, and a condition not evaluated: strict's events)
-    if (strict_on() && (k == Q_TOO_MANY || k == Q_NO_ROOM || k == Q_NOT_MEMORY || k == Q_UNRECORDED || k == Q_COND_NOT_MEMORY ||
-                        k == Q_JOB_PENDING_LEFT || k == Q_CLOBBERED || k == Q_COND_PENDING))
+    // (a report that is not NVN's value or whose job was never executed, and a condition on a report that is not written yet: strict's events)
+    if (strict_on() && (k == Q_JOB_PENDING_LEFT || k == Q_CLOBBERED || k == Q_COND_PENDING))
         strict_event(kNames[k], "%lld at present %llu", (long long)n, (unsigned long long)present_count());
+}
+
+[[noreturn]] void no_room(const char* what, uint32_t most) {
+    hos_fatal(nullptr, "a command slot has room for %u %s, and its lists take more", most, what);
 }
 
 ListQuery& qx(List* l) {
@@ -111,7 +113,6 @@ ListQuery& qx(List* l) {
 }
 
 QSlot* slot_of(List* l) {
-    if (!l->slot) return nullptr;
     QSlot*& q = l->slot->q;
     if (q) return q;
     QSlot* n = new QSlot;
@@ -149,7 +150,7 @@ void stretch_end(ListQuery& x, VkCommandBuffer cb, bool keep) {
     if (keep) {
         if (x.segs_q != x.open_q) x.nsegs = 0, x.segs_q = x.open_q;   // (the counter's stretches all of one slot: a list's)
         if (x.nsegs < kSegs) x.segs[x.nsegs++] = (uint32_t)x.open;
-        else x.segs[kSegs - 1] = (uint32_t)x.open, x.over = true;   // (counted at a report that reads it)
+        else x.over = true;
     }
     x.open = -1, x.open_q = nullptr;
 }
@@ -226,11 +227,11 @@ void report(List* l, ListQuery& x, uint64_t type_in, uint64_t addr, bool renderi
     count(type == NVN_COUNTER_TYPE_SAMPLES_PASSED ? Q_SAMPLES : type == NVN_COUNTER_TYPE_TIMESTAMP ? Q_TIMESTAMP
                                                   : type == NVN_COUNTER_TYPE_TIMESTAMP_TOP ? Q_TOP : Q_OTHER);
     if (l->secondary) count(Q_IN_JOB);
-    if (!l->rec) return count(Q_UNRECORDED);
-    if (addr & 7) return count(Q_NOT_MEMORY);
+    if (!l->rec) return;   // (a job with no secondary: pass_call says so)
+    if (addr & 7) hos_fatal(nullptr, "a counter is reported to %#llx, which is not aligned to 8 bytes", (unsigned long long)addr);
     VkCommandBuffer cb = cmd(l);
     QSlot* q = slot_of(l);
-    if (!q || q->recs == kRecs) return count(Q_NO_ROOM);
+    if (q->recs == kRecs) no_room("reports", kRecs);
     const uint32_t ri = q->recs++;
     Rec& r = q->rec()[ri];
     r.addr = addr, r.kind = type | (memory_holds(addr, 16) ? kInRegion : 0), r.n = 0;
@@ -239,7 +240,7 @@ void report(List* l, ListQuery& x, uint64_t type_in, uint64_t addr, bool renderi
         stretch_end(x, cb, true);   // (the counter goes on: the next draw opens the next stretch)
         if (!x.counting) count(Q_NO_RESET);
         if (x.nsegs > 1) count(Q_SUMMED);
-        if (x.over) count(Q_TOO_MANY);
+        if (x.over) hos_fatal(nullptr, "a report counts the samples of more than %u renderings", kSegs);
         if (x.clobbered) count(Q_CLOBBERED);
         if (x.segs_q == q || !x.nsegs) {
             r.n = p.n = x.nsegs;
@@ -375,13 +376,10 @@ void query_draw(List* l, VkCommandBuffer cb) {
     ListQuery& x = *l->qctx;
     if (x.counting && x.open < 0) {
         QSlot* q = slot_of(l);
-        if (q && q->occs < kOcc) {
-            x.open = (int32_t)q->occs++, x.open_q = q;
-            pBeginQuery(cb, q->occ, (uint32_t)x.open, VK_QUERY_CONTROL_PRECISE_BIT);
-            count(Q_QUERIES);
-        } else {
-            count(Q_NO_ROOM);
-        }
+        if (q->occs == kOcc) no_room("occlusion queries", kOcc);
+        x.open = (int32_t)q->occs++, x.open_q = q;
+        pBeginQuery(cb, q->occ, (uint32_t)x.open, VK_QUERY_CONTROL_PRECISE_BIT);
+        count(Q_QUERIES);
     }
     query_condition(l, cb);
 }
@@ -393,7 +391,7 @@ void query_condition(List* l, VkCommandBuffer cb) {
     if (x.cond_want && !x.cond_on && !nocond) {
         VkBuffer b;
         VkDeviceSize off;
-        if (!memory_span(l, MU_CONDITION, x.cond_addr, 4, b, off)) return count(Q_COND_NOT_MEMORY);
+        memory_span(l, MU_CONDITION, x.cond_addr, 4, b, off);
         VkConditionalRenderingBeginInfoEXT bi{VK_STRUCTURE_TYPE_CONDITIONAL_RENDERING_BEGIN_INFO_EXT};
         bi.buffer = b, bi.offset = off;
         bi.flags = x.cond_mode == 0 ? VK_CONDITIONAL_RENDERING_INVERTED_BIT_EXT : 0;   // (render when equal to 0 / not)
@@ -429,29 +427,20 @@ void query_flush(List* l, CmdOf cmd) {
             for (uint32_t k = 0; k < x.pend[j].n; k++) occ.push_back(x.pend[j].occ[k]);
             j++;
         }
-        auto runs = [&](std::vector<uint32_t>& v, VkQueryPool pool, VkDeviceSize at, uint32_t cap) {
+        auto runs = [&](std::vector<uint32_t>& v, VkQueryPool pool, VkDeviceSize at) {
             std::sort(v.begin(), v.end());
             v.erase(std::unique(v.begin(), v.end()), v.end());
             for (size_t a = 0; a < v.size();) {
                 size_t b = a + 1;
                 while (b < v.size() && v[b] == v[b - 1] + 1) b++;
-                if (v[b - 1] >= cap) {   // (a query past its pool: not copied, the pool's end not read past; logged once)
-                    static std::atomic<bool> said{false};
-                    if (!said.exchange(true))
-                        logf("direct: query: a copy of queries %u..%u past the pool's %u at present %llu: not copied", v[a], v[b - 1], cap,
-                             (unsigned long long)present_count());
-                    count(Q_NO_ROOM, (int64_t)(b - a));
-                    a = b;
-                    continue;
-                }
                 pCopyResults(cb, pool, v[a], (uint32_t)(b - a), q->buf, at + 8ull * v[a], 8, VK_QUERY_RESULT_64_BIT | VK_QUERY_RESULT_WAIT_BIT);
                 a = b;
             }
         };
-        runs(occ, q->occ, QSlot::kOccAt, kOcc);
+        runs(occ, q->occ, QSlot::kOccAt);
         std::vector<uint32_t> ts;
         for (size_t k = i; k < j; k++) ts.push_back(x.pend[k].rec);
-        runs(ts, q->ts, QSlot::kTsAt, kRecs);
+        runs(ts, q->ts, QSlot::kTsAt);
         i = j;
     }
     VkMemoryBarrier2 mb{VK_STRUCTURE_TYPE_MEMORY_BARRIER_2};

@@ -120,7 +120,7 @@ bool block_of(const Rec& r, uint32_t& bpb, uint32_t& bw, uint32_t& bh) {
     int w = 1, h = 1, b = 0;
     switch (r.kind) {
     // (was nvn_block_size(r.nvn_format), an NVN format lookup given the BNTX code: 0 for every copied record, so each
-    // keyed as "an asset with no record" and drew the placeholder; the title screen's RGTC textures were three of them)
+    // keyed as "an asset with no record"; the title screen's RGTC textures were three of them)
     case KIND_COPY_BC: case KIND_COPY: b = bntx_block(r.nvn_format, w, h); break;
     case KIND_BC7: case KIND_BC5: b = 16, w = h = 4; break;
     case KIND_BC4: case KIND_BC1: b = 8, w = h = 4; break;
@@ -167,7 +167,7 @@ std::atomic<int64_t> f_n[S_N]{}, f_bytes[S_N]{}, t_n[S_N]{}, t_bytes[S_N]{}, t_n
 std::atomic<int64_t> st_loads{0}, st_inplace{0}, st_prepared{0}, st_miss_name{0}, st_miss_desc{0}, st_miss_place{0},
     st_miss_nobntx{0}, st_miss_nostore{0}, st_rebinds{0}, st_rebind_nolink{0}, st_created{0}, st_unarmed{0}, st_link_desc{0},
     st_unseen{0}, st_fills{0}, st_fill_bytes{0}, st_fill_zbytes{0}, st_fill_ns{0}, st_zstd_ns{0}, st_fill_uploads{0},
-    st_read_fail{0}, st_no_tex[S_N]{}, st_skipped[S_N]{}, st_tiles_unconverted{0}, st_jobs{0};
+    st_read_fail{0}, st_no_tex[S_N]{}, st_jobs{0};
 std::atomic<int64_t> st_staging_max{0};
 std::atomic<int64_t> st_kept_taken{0}, st_kept_had{0};   // (GPU_TEXELS_TERRAIN_KEPT)
 
@@ -336,10 +336,9 @@ int rebind_load(const gpu_asset_key* k) {
 }  // namespace
 
 namespace {
-std::atomic<int64_t> st_same{0}, st_same_rec{0}, st_same_plain{0}, st_same_nolink{0}, st_same_desc{0};
+std::atomic<int64_t> st_same{0}, st_same_rec{0}, st_same_plain{0};
 /// A load with no data whose texels are another texture's (a UnifyTex alias; the host names its target, the head
-/// of its alias chain): that texture's link, when the descriptors agree; else a plain image, counted, named and a strict
-/// event (its content is undefined)
+/// of its alias chain): that texture's link; its descriptor must agree
 int same_load(const gpu_asset_key* k) {
     st_same.fetch_add(1, std::memory_order_relaxed);
     Link l;
@@ -370,14 +369,8 @@ int same_load(const gpu_asset_key* k) {
     if (l.rec) st_same_rec.fetch_add(1, std::memory_order_relaxed), st_prepared.fetch_add(1, std::memory_order_relaxed);
     else if (l.plain) st_same_plain.fetch_add(1, std::memory_order_relaxed);
     else {
-        (!known ? st_same_nolink : st_same_desc).fetch_add(1, std::memory_order_relaxed);
-        l.plain = plain_ids.fetch_add(1, std::memory_order_relaxed) + 1;
-        st_plain.fetch_add(1, std::memory_order_relaxed);
-        name_once("'%.*s' (BNTX format %#x %ux%u x%u, %u mips, %u bytes): loaded with no data over another texture's content, but %s: a plain image",
-                  k->name ? (int)k->name_len : 0, k->name ? k->name : "", k->format, k->width, k->height, k->layers, k->mips,
-                  k->image_size, why);
-        strict_event("a texture loaded with no data over a content not resolved (undefined content)", "'%.*s': %s",
-                     k->name ? (int)k->name_len : 0, k->name ? k->name : "", why);
+        hos_fatal(nullptr, "'%.*s' (BNTX format %#x %ux%u x%u, %u mips, %u bytes) is loaded with no data over another texture's content, but %s",
+                  k->name ? (int)k->name_len : 0, k->name ? k->name : "", k->format, k->width, k->height, k->layers, k->mips, k->image_size, why);
     }
     links[k->tex] = l;
     return l.rec ? 1 : 0;
@@ -480,30 +473,14 @@ extern "C" void gpu_asset_pool(uint64_t lo, uint64_t hi) {
 void vk::UploadTexels(u32 source, const Texture& texture, u32 level, u32 layer0, const NVNcopyRegion& region, const u8* src, u64 row, u64 img) {
     using namespace hsd;
     const Texture* t = &texture;
-    const NVNcopyRegion* r = &region;
     const bool kept = source == GPU_TEXELS_TERRAIN_KEPT;
     const int si = source == GPU_TEXELS_TERRAIN || kept ? S_TERRAIN : source == GPU_TEXELS_GLYPH ? S_GLYPH : S_TEXELS;
     if (kept) {   // (the storage's bytes for a texture made there again: only into an image that holds nothing else)
         Image* im = image_find(t);
-        if (!im || im->placeholder || im->written.load(std::memory_order_relaxed)) return void(st_kept_had.fetch_add(1, std::memory_order_relaxed));
+        if (!im || im->written.load(std::memory_order_relaxed)) return void(st_kept_had.fetch_add(1, std::memory_order_relaxed));
         st_kept_taken.fetch_add(1, std::memory_order_relaxed);
     }
-    if (!src) {   // (a tile file that was not converted: its image is drawn as the placeholder)
-        if (Image* im = image_find(t); im && !im->placeholder) im->no_content = true;
-        st_tiles_unconverted.fetch_add(1, std::memory_order_relaxed);
-        name_once("a %s not converted (NVN format %#x %ux%u x%u at %#llx): the placeholder",
-                  si == S_TERRAIN ? "terrain tile" : "prepared file's texture", (int)t->GetFormat(), t->GetShape().width,
-                  t->GetShape().height, t->GetShape().depth, (unsigned long long)t->GetGpuAddress());
-        return;
-    }
-    if (!image_upload_region(t, level, layer0, r, src, row, img,
-                            si == S_TERRAIN ? W_TERRAIN : si == S_GLYPH ? W_GLYPH : W_TEXELS)) {
-        st_skipped[si].fetch_add(1, std::memory_order_relaxed);
-        name_once("a %s upload skipped (no image or outside it): NVN format %#x %ux%u, region %d,%d %dx%d x%d", kSrcNames[si],
-                  (int)t->GetFormat(), t->GetShape().width, t->GetShape().height, r->xoffset, r->yoffset, r->width, r->height, r->depth);
-        return;
-    }
-    if (Image* im = image_find(t); im) im->no_content = false;
+    image_upload_region(t, level, layer0, region, src, row, img, si == S_TERRAIN ? W_TERRAIN : si == S_GLYPH ? W_GLYPH : W_TEXELS);
 }
 
 namespace hsd {
@@ -671,7 +648,7 @@ void hold_for_checks(Image& im, uint32_t rec) {
 }
 }  // namespace
 
-bool assets_fill(Image& im, uint32_t rec) {
+void assets_fill(Image& im, uint32_t rec) {
     const int64_t t0 = hos_now_ns();
     Rec r;
     rec_at(rec - 1, r);
@@ -743,11 +720,7 @@ bool assets_fill(Image& im, uint32_t rec) {
         m0 = m1;
     }
     const int64_t dt = hos_now_ns() - t0;
-    if (!ok) {
-        st_read_fail.fetch_add(1, std::memory_order_relaxed);
-        name_once("'%.*s': its frames could not be read from the store: an empty image", (int)r.name_len, (const char*)S.str + r.name_off);
-        return false;
-    }
+    if (!ok) hos_fatal(nullptr, "the texels of '%.*s' cannot be read from the texture store", (int)r.name_len, (const char*)S.str + r.name_off);
     st_fills.fetch_add(1, std::memory_order_relaxed);
     st_fill_bytes.fetch_add((int64_t)r.raw, std::memory_order_relaxed);
     st_fill_zbytes.fetch_add(zbytes, std::memory_order_relaxed);
@@ -756,7 +729,6 @@ bool assets_fill(Image& im, uint32_t rec) {
     st_fill_uploads.fetch_add(uploads, std::memory_order_relaxed);
     assets_note_upload(W_STORE, r.raw, dt);
     hold_for_checks(im, rec);
-    return true;
 }
 
 void assets_note_upload(uint8_t source, uint64_t bytes, int64_t ns) {
@@ -1032,14 +1004,13 @@ void assets_stats(char* out, size_t cap, double frames) {
         k += std::snprintf(out + k, k < (int)cap ? cap - k : 0, " %s %.2f (%.1f KB)", kSrcNames[i], f_n[i].exchange(0) / frames,
                            f_bytes[i].exchange(0) / 1024.0 / frames);
     k += std::snprintf(out + k, k < (int)cap ? cap - k : 0, "; loads with no data over another texture's content %lld: its record %lld, its "
-                       "plain image %lld, no load of its target %lld, another descriptor %lld", (long long)st_same.load(), (long long)st_same_rec.load(),
-                       (long long)st_same_plain.load(), (long long)st_same_nolink.load(), (long long)st_same_desc.load());
+                       "plain image %lld", (long long)st_same.load(), (long long)st_same_rec.load(),
+                       (long long)st_same_plain.load());
     k += std::snprintf(out + k, k < (int)cap ? cap - k : 0, "; on the Presentation Thread:");
     for (int i = 0; i < S_N; i++) k += std::snprintf(out + k, k < (int)cap ? cap - k : 0, " %s %lld", kSrcNames[i], (long long)on_present[i].load());
-    k += std::snprintf(out + k, k < (int)cap ? cap - k : 0, "; terrain tiles not converted %lld, uploads skipped terrain %lld glyph %lld; "
+    k += std::snprintf(out + k, k < (int)cap ? cap - k : 0, "; "
                        "a tile's bytes kept for a texture made there again: taken %lld, its image had content %lld; "
-                       "by thread (uploads, MB, ms):", (long long)st_tiles_unconverted.load(), (long long)st_skipped[S_TERRAIN].load(),
-                       (long long)st_skipped[S_GLYPH].load(), (long long)st_kept_taken.load(), (long long)st_kept_had.load());
+                       "by thread (uploads, MB, ms):", (long long)st_kept_taken.load(), (long long)st_kept_had.load());
     std::lock_guard lk(stats_mu);
     for (ThreadStat* s : all_stats) {
         int64_t n = 0, b = 0, ns = 0;

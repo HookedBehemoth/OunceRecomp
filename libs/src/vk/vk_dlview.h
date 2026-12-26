@@ -40,7 +40,7 @@ struct DlImage {
     uint32_t format = 0;    // (the image's VkFormat)
     bool depth = false, stencil = false;   // (its aspects)
     bool written = false;   // (a target: some command writes it)
-    bool shown = true;      // (the view can draw it: not multisampled, not 3D, not the placeholder)
+    bool shown = true;      // (the view can draw it: not multisampled, not 3D)
     std::string name;       // (t<k> for a target, its size and format, then who first writes it; a read texture's pool name)
     std::string search;     // (the name, lower case: debug.dlist_target and the filter match it)
     std::vector<int64_t> writers;   // (the commands that write it, #n ascending)

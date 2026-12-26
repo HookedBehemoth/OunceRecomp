@@ -190,17 +190,14 @@ fn strict_every_skip_is_an_event() {
         assert!(block(&s.sources[name], "[[noreturn]] void refuse(const List* l, const char* why) {").contains("hos_fatal("), "{name}");
     }
     let passes = &s.sources["vk_pass.cpp"];
-    let pc = block(passes, "void count(int k) {");
-    for k in ["S_CLEAR_NO_TARGET", "S_CLEAR_DISABLED", "S_UNRECORDED", "S_JOB_OUTSIDE"] {
-        assert!(pc.contains(k), "{k}");
-    }
+    assert!(block(passes, "void outside_op(const List* l, const char* what) {").contains("hos_fatal("));
     let jc = block(passes, "void jcount(int k) {");
-    for k in ["J_NO_FORMATS", "J_MISMATCH", "J_UNENDED", "J_NOT_SECONDARY", "J_NO_PASS"] {
+    for k in ["J_NO_FORMATS", "J_MISMATCH", "J_NOT_SECONDARY"] {
         assert!(jc.contains(k), "{k}");
     }
     assert!(block(passes, "extern \"C\" int gpu_pass_known(").contains("strict_event(kJobNames[J_MISSED]"));
     let qc = block(&s.sources["vk_query.cpp"], "void count(int k, int64_t n = 1) {");
-    for k in ["Q_NO_ROOM", "Q_NOT_MEMORY", "Q_UNRECORDED", "Q_TOO_MANY"] {
+    for k in ["Q_JOB_PENDING_LEFT", "Q_CLOBBERED", "Q_COND_PENDING"] {
         assert!(qc.contains(k), "{k}");
     }
     // (Vulkan objects: one counter, made only through object_made)

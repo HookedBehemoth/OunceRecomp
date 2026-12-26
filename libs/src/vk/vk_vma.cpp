@@ -379,15 +379,15 @@ void mem_owner_stats(char* vram, char* main_mem, char* counts, size_t cap) {
     const auto M = [](uint64_t v) { return (long long)(v >> 20); };
 
     // (the counters are the sum, the walk only splits it: what the walk missed goes with "other")
-    uint64_t walked = im.placeholder;
+    uint64_t walked = 0;
     for (uint64_t v : im.kind) walked += v;
     const int64_t unwalked = b[MO_IMAGE_STORE][0] + b[MO_IMAGE][0] + b[MO_OTHER][0] - (int64_t)walked;
-    put("vram (MB): textures: store %lld, terrain %lld, glyphs %lld, texel writes %lld, copied or cleared %lld, never written %lld, "
-        "placeholder %.2f; targets: transient pool %lld allocated, in use %lld (shadow maps %lld, other depth %lld, colour %lld), "
+    put("vram (MB): textures: store %lld, terrain %lld, glyphs %lld, texel writes %lld, copied or cleared %lld, never written %lld; "
+        "targets: transient pool %lld allocated, in use %lld (shadow maps %lld, other depth %lld, colour %lld), "
         "outside it depth %lld, colour %lld; buffers: arenas %lld, task pools %lld, constants %lld, tables %lld, pool "
         "buffers %lld, others' on these heaps %lld; shots, dumps, offscreen and images beside the walk %lld; room free in VMA's blocks %lld",
         M(im.kind[ImageSplit::STORE]), M(im.kind[ImageSplit::TERRAIN]), M(im.kind[ImageSplit::GLYPH]), M(im.kind[ImageSplit::TEXELS]),
-        M(im.kind[ImageSplit::COPIED]), M(im.kind[ImageSplit::NEVER]), im.placeholder / 1048576.0, mb(b[MO_TRANSIENT][0]),
+        M(im.kind[ImageSplit::COPIED]), M(im.kind[ImageSplit::NEVER]), mb(b[MO_TRANSIENT][0]),
         M(im.pool_use[0] + im.pool_use[1] + im.pool_use[2]), M(im.pool_use[0]), M(im.pool_use[1]), M(im.pool_use[2]),
         M(im.kind[ImageSplit::TARGET_DEPTH]), M(im.kind[ImageSplit::TARGET_COLOUR]), mb(b[MO_ARENA][0]), mb(b[MO_TASK][0]),
         mb(b[MO_CONST][0]), mb(b[MO_TABLES][0]), mb(b[MO_POOL_MEM][0]),

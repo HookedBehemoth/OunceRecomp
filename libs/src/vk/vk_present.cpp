@@ -591,7 +591,7 @@ void present_run(const vk::Texture& t, const int crop[4]) {   // (vk_sync.cpp's 
         dst = images[index];
     }
     Image* src = t.GetGpuAddress() ? image_find(&t) : nullptr;
-    if (src && (src->placeholder || !(src->aspect & VK_IMAGE_ASPECT_COLOR_BIT))) src = nullptr;
+    if (src && !(src->aspect & VK_IMAGE_ASPECT_COLOR_BIT)) src = nullptr;
     (src ? st_shown : st_no_image).fetch_add(1, std::memory_order_relaxed);
     vkResetFences(dev.device, 1, &f.done);
     vkResetCommandPool(dev.device, f.pool, 0);

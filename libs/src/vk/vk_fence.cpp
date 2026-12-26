@@ -341,7 +341,7 @@ void fence_pass(List* l, VkCommandBuffer cb) {
     // (each attachment debug.dump would copy is a step; the ones a program row can select copied)
     auto step = [&](const Target& t, int att) {
         const Image* im = t.im;
-        if (!t.view || !im || im->placeholder || im->samples != VK_SAMPLE_COUNT_1_BIT) return;
+        if (!t.view || !im || im->samples != VK_SAMPLE_COUNT_1_BIT) return;
         if (!(im->aspect & VK_IMAGE_ASPECT_COLOR_BIT) && !(im->aspect & VK_IMAGE_ASPECT_DEPTH_BIT)) return;
         auto* it = new DumpItem;
         it->fence = 1, it->cb = cb, it->format = im->format, it->gpu = im->gpu, it->id = im->id;
@@ -363,7 +363,7 @@ void fence_pass(List* l, VkCommandBuffer cb) {
     for (const FenceUse& u : uses) {
         if (u.rule < 0 || u.rule >= kNRules || done[u.rule]) continue;
         const Image* im = pool_image(u.texture);
-        if (!im || im->placeholder || im->samples != VK_SAMPLE_COUNT_1_BIT || !im->image) continue;
+        if (!im || im->samples != VK_SAMPLE_COUNT_1_BIT || !im->image) continue;
         const bool depth = !(im->aspect & VK_IMAGE_ASPECT_COLOR_BIT);
         if (any_prog(kRules[u.rule]) && (!depth || im->layers < 2)) continue;   // (the any-program row: a layered depth image only)
         done[u.rule] = true;
@@ -379,7 +379,7 @@ void fence_pass(List* l, VkCommandBuffer cb) {
     if (!inputs.empty() && input_wanted(l->pass.last_prog))
         for (const FenceInput& u : inputs) {
             const Image* im = pool_image(u.texture);
-            if (!im || im->placeholder || im->asset || im->samples != VK_SAMPLE_COUNT_1_BIT || !im->image) continue;
+            if (!im || im->asset || im->samples != VK_SAMPLE_COUNT_1_BIT || !im->image) continue;
             auto* it = new DumpItem;
             it->fence = 3, it->cb = cb, it->format = im->format, it->gpu = im->gpu, it->id = im->id;
             it->src_w = im->width, it->src_h = im->height;

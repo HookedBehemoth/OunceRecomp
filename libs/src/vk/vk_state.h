@@ -96,6 +96,8 @@ void state_set_render_enable_conditional(DState& s);
 /// A driver bank word (c0 / c2) as the NVN driver lays it out for the graphics stage (shader-contract.md section 2,
 /// "Banks")
 uint32_t bank_word(const DState& s, int bank, int stage, uint32_t offset);
+/// Where the handle of a driver bank word is read at the submit, for a slot bound deferred; 0: the word is what bank_word says
+uint64_t bank_word_source(const DState& s, int bank, int stage, uint32_t offset);
 /// The first n bytes of a graphics stage's driver bank (c0, c2) or root table (kRootBank). A stage the list pushed no
 /// constants for has the console's blit block there, for a render area of w x h (shader-contract.md, "Banks")
 void bank_fill(const DState& s, int bank, int stage, uint8_t* d, uint32_t n, uint32_t w, uint32_t h);

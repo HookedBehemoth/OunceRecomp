@@ -189,6 +189,14 @@ uint32_t bank_word(const DState& s, int bank, int stage, uint32_t offset) {
     return 0;
 }
 
+uint64_t bank_word_source(const DState& s, int bank, int stage, uint32_t offset) {
+    if (bank != 2 || stage < 0 || stage >= kBankStages || !s.deferred[stage]) return 0;
+    if (offset >= 0x168 && offset < 0x168 + 8 * 128) return s.tex_src[stage][(offset - 0x168) / 8];
+    if (offset >= 0x120 && offset < 0x120 + 8 * 9) return s.img_src[stage][(offset - 0x120) / 8];
+    if (offset >= 0x20 && offset < 0x20 + 8 * 32) return s.tex_src[stage][(offset - 0x20) / 8];
+    return 0;
+}
+
 void bank_fill(const DState& s, int bank, int stage, uint8_t* d, uint32_t n, uint32_t w, uint32_t h) {
     std::memset(d, 0, n);
     if (stage < 0 || stage >= kBankStages) return;

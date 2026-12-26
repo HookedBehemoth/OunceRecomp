@@ -52,8 +52,6 @@ Each item is open at the time of writing. Remove an item when you close it.
 - **The SMAA edge list.** libs' SMAA pass (`SmaaRenderer::DrawCompute`, `libs/src/gsys/gsys_Smaa.cpp`) allocates
   `ndsr::smaa_edge_list` as a transient texture and uses its storage address as a buffer, as the game does. Give it a
   buffer of its own.
-- **The dump's three damaged terrain files** draw a placeholder and stop strict mode in the market. Give them a
-  neutral content where the tile is loaded (`tera::StreamManager::LoadTile`).
 
 ### Stability
 

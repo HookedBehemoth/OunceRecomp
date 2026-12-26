@@ -100,7 +100,7 @@ void to_general(VkCommandBuffer cb, VkImage image) {
 DumpItem* copy(VkCommandBuffer cb, const Target& t, const char* what) {
     const DebugObjects debug_aid;   // (its copies are not strict's events)
     Image* im = t.im;
-    if (!im || im->placeholder || im->samples != VK_SAMPLE_COUNT_1_BIT) return nullptr;
+    if (!im || im->samples != VK_SAMPLE_COUNT_1_BIT) return nullptr;
     auto* it = new DumpItem;
     it->cb = cb, it->format = im->format, it->gpu = im->gpu, it->id = im->id;
     it->what = std::string(what) + " #" + std::to_string(im->id);
@@ -351,7 +351,7 @@ void copy_image(VkCommandBuffer cb, uint32_t id, bool asset_too = false) {
     const DebugObjects debug_aid;
     constexpr uint64_t kTotal = 2048ull << 20;
     const Image* im = pool_image(id);
-    if (!im || im->placeholder || (im->asset && !asset_too) || im->samples != VK_SAMPLE_COUNT_1_BIT || !im->image) return;
+    if (!im || (im->asset && !asset_too) || im->samples != VK_SAMPLE_COUNT_1_BIT || !im->image) return;
     if (!tex_images.insert(im->id).second) return;
     const bool depth = !(im->aspect & VK_IMAGE_ASPECT_COLOR_BIT);
     if (depth && !(im->aspect & VK_IMAGE_ASPECT_DEPTH_BIT)) return;

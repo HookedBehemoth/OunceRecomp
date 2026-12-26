@@ -154,9 +154,9 @@ VkFormat widened(VkFormat f) {
 /// A sampled view of t's image as view type `type` (texture_view's rules); false: Vulkan allows no such view of it
 bool sampled_view(const Image* im, const vk::Texture* t, const vk::TextureView* v, VkImageViewType type, VkImageViewCreateInfo& vi) {
     const int nf = v && v->HasFormat() ? (int)v->GetFormat() : (int)t->GetFormat();
-    VkFormat f = im->placeholder ? VK_FORMAT_R8G8B8A8_UNORM : widened(vk_format(nf).format);
+    VkFormat f = widened(vk_format(nf).format);
     const bool depth = !(im->aspect & VK_IMAGE_ASPECT_COLOR_BIT);
-    if (depth || f == VK_FORMAT_UNDEFINED || im->placeholder) f = im->format;
+    if (depth || f == VK_FORMAT_UNDEFINED) f = im->format;
     // (an ASTC texture's image is in the store's format for it, BC7 or BC5: vk_format's BC7 would read a BC5 image's blocks
     // as BC7, which the size check below lets through)
     else if (nvn_astc(nf)) f = image_astc_view_format(im, nf);
@@ -213,14 +213,10 @@ bool sampled_view(const Image* im, const vk::Texture* t, const vk::TextureView* 
     vi.format = f;
     // (the game's swizzle names the source texture's channels; a prepared image keeps them where its record's channel map
     // says (BC4 / BC5 / RG8 move them: an ASTC normal map read R,A is stored R,G), so the view reads through that map too)
-    if (im->placeholder) {
-        vi.components = VkComponentMapping{};
-    } else {
-        const VkComponentMapping game{component(sw[0]), component(sw[1]), component(sw[2]), component(sw[3])};
-        static const bool unmapped = dbg(SET_DBG_NOCHANMAP);   // (a diagnosis: the game's swizzle alone)
-        vi.components = unmapped ? game : image_swizzle(im, game);
-        if (std::memcmp(&vi.components, &game, sizeof game)) st_remapped.fetch_add(1, std::memory_order_relaxed);
-    }
+    const VkComponentMapping game{component(sw[0]), component(sw[1]), component(sw[2]), component(sw[3])};
+    static const bool unmapped = dbg(SET_DBG_NOCHANMAP);   // (a diagnosis: the game's swizzle alone)
+    vi.components = unmapped ? game : image_swizzle(im, game);
+    if (std::memcmp(&vi.components, &game, sizeof game)) st_remapped.fetch_add(1, std::memory_order_relaxed);
     VkImageAspectFlags aspect = im->aspect;
     if (aspect == (VK_IMAGE_ASPECT_DEPTH_BIT | VK_IMAGE_ASPECT_STENCIL_BIT)) aspect = VK_IMAGE_ASPECT_DEPTH_BIT;
     vi.subresourceRange = {aspect, vl, nlevels, layer0, nlayers};
@@ -230,7 +226,7 @@ bool sampled_view(const Image* im, const vk::Texture* t, const vk::TextureView* 
 /// A storage view of t's image as view type `type` from its sampled view: one level, no swizzle, a format the device
 /// stores to (the view's, else the image's own); false: none
 bool storage_view(const Image* im, VkImageViewCreateInfo& vi) {
-    if (!im || !im->storage || im->placeholder || (im->aspect & ~VK_IMAGE_ASPECT_COLOR_BIT)) return false;
+    if (!im || !im->storage || (im->aspect & ~VK_IMAGE_ASPECT_COLOR_BIT)) return false;
     if (vi.viewType == VK_IMAGE_VIEW_TYPE_CUBE || vi.viewType == VK_IMAGE_VIEW_TYPE_CUBE_ARRAY) return false;
     static std::once_flag once;
     static uint8_t can[256];   // (VkFormat < 256: optimal tiling has STORAGE_IMAGE)
@@ -615,15 +611,6 @@ void pool_texture_registered(int id, const vk::Texture* t, const vk::TextureView
     answers[id].store((uint8_t)(texture_type(target) | (integer_format(vk_format(nf).format) ? 0x80 : 0)), std::memory_order_release);
     Image* im = t->GetTarget() == nvn::TextureTarget::TargetBuffer ? nullptr : image_find(t);
     if (!im && t->GetTarget() != nvn::TextureTarget::TargetBuffer) st_no_image.fetch_add(1, std::memory_order_relaxed);
-    if (im && im->placeholder) {   // (named: a registration that samples the placeholder)
-        static std::atomic<int> told{0};
-        if (told++ < 40) {
-            char why[256];
-            image_key_describe(t, why, sizeof why);
-            logf("direct: pools: id %d registered with the placeholder: texture %#llx %ux%u NVN format %#x target %d; %s", id,
-                 (unsigned long long)t->GetGpuAddress(), t->GetShape().width, t->GetShape().height, (int)t->GetFormat(), (int)t->GetTarget(), why);
-        }
-    }
     // (the views each view type's entries take, from the image's cache: made once per image and view)
     const uint32_t allowed = im ? regions_of(target) : 0;
     Slot want{im, {}};
@@ -753,8 +740,8 @@ void pool_describe(uint32_t id, char* out, size_t cap) {
         k += std::snprintf(out + k, cap - k, " view swizzle %u%u%u%u", st.view.GetSwizzle(0), st.view.GetSwizzle(1), st.view.GetSwizzle(2), st.view.GetSwizzle(3));
     k += std::snprintf(out + k, cap - k, ", ");
     const unsigned w = im ? im->written.load(std::memory_order_relaxed) : 0;   // (what has written it: W_* bits)
-    k += std::snprintf(out + k, cap - k, "image #%u %ux%u x%u L%u vk %d%s, written %s%s%s%s%s%s%s%s, entries", im ? im->id : 0, im ? im->width : 0,
-                       im ? im->height : 0, im ? std::max(im->layers, im->depth) : 0, im ? im->levels : 0, im ? (int)im->format : 0, im && im->placeholder ? " (placeholder)" : "", w ? "" : "never",
+    k += std::snprintf(out + k, cap - k, "image #%u %ux%u x%u L%u vk %d, written %s%s%s%s%s%s%s%s, entries", im ? im->id : 0, im ? im->width : 0,
+                       im ? im->height : 0, im ? std::max(im->layers, im->depth) : 0, im ? im->levels : 0, im ? (int)im->format : 0, w ? "" : "never",
                        w & W_ATTACHMENT ? "A" : "", w & W_COPY ? "C" : "", w & W_TEXELS ? "T" : "", w & W_CLEAR ? "L" : "",
                        w & W_STORE ? "S" : "", w & W_TERRAIN ? "R" : "", w & W_GLYPH ? "G" : "");
     if (im && im->asset) {   // (a prepared texture's name, for the per-draw trace)
@@ -782,8 +769,6 @@ void pool_brief(uint32_t id, char* out, size_t cap) {
         std::snprintf(out + k, k < (int)cap ? cap - k : 0, " '%.*s'", (int)std::min<uint32_t>(n, 96), name);
     } else if (!im) {
         std::snprintf(out + k, k < (int)cap ? cap - k : 0, " no-image");
-    } else if (im->placeholder) {
-        std::snprintf(out + k, k < (int)cap ? cap - k : 0, " placeholder");
     } else {
         const unsigned w = im->written.load(std::memory_order_relaxed);
         std::snprintf(out + k, k < (int)cap ? cap - k : 0, " %s", w & W_ATTACHMENT ? "target" : w & W_STORE ? "stored" : w & (W_COPY | W_TEXELS) ? "copied" : "image");
@@ -812,12 +797,10 @@ const Image* pool_image(uint32_t id) {
     return slots[id].im;
 }
 
-int pool_placeholder(uint32_t id) {
-    if (!ready || id >= kSlots) return 0;
+bool pool_no_image(uint32_t id) {
+    if (!ready || id >= kSlots) return false;
     std::lock_guard lk(pool_mu);
-    const Image* im = slots[id].im;
-    if (im) return im->placeholder ? 1 : 0;
-    return slot_tex[id].gpu && slot_tex[id].target != NVN_TEXTURE_TARGET_BUFFER ? 2 : 0;
+    return !slots[id].im && slot_tex[id].gpu && slot_tex[id].target != NVN_TEXTURE_TARGET_BUFFER;
 }
 
 int pool_stale(uint32_t id) {

@@ -24,7 +24,6 @@ static_assert(kPoolSampledBinding + VK_IMAGE_VIEW_TYPE_2D == 1 && kPoolStorageBi
 
 VkShaderEXT shader = VK_NULL_HANDLE;
 PFN_vkCmdDispatch pDispatch = nullptr;
-std::atomic<int> told{0};
 
 struct Push {   // (upscale.comp's)
     uint32_t src, dst;
@@ -39,11 +38,9 @@ constexpr Dep kBeforeUpscale{VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT | V
                              VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT | VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT,
                              VK_ACCESS_2_SHADER_SAMPLED_READ_BIT | VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT, 0};
 
-void refuse(const char* why, const gpu_upscale_args* a) {
-    if (told++ < 8)
-        logf("direct: upscale %ux%u (texture %u) to %ux%u (image %u), filter %u: not recorded, %s", a->src_w, a->src_h, a->src_id,
-             a->dst_w, a->dst_h, a->dst_id, a->filter, why);
-    strict_event("upscale not recorded", "%s", why);
+[[noreturn]] void refuse(const char* why, const gpu_upscale_args* a) {
+    hos_fatal(nullptr, "the upscale of %ux%u (texture %u) to %ux%u (image %u) with filter %u cannot be made: %s", a->src_w, a->src_h, a->src_id,
+              a->dst_w, a->dst_h, a->dst_id, a->filter, why);
 }
 
 }  // namespace
@@ -69,11 +66,11 @@ using namespace hsd;
 
 extern "C" void gpu_upscale(void* list, const gpu_upscale_args* a) {
     List* l = (List*)list;
-    if (!shader) return refuse("no shader", a);
-    if (!l || !l->rec || l->secondary) return refuse("not in a list that records outside a rendering", a);
-    if (a->filter != GPU_UPSCALE_BILINEAR && a->filter != GPU_UPSCALE_CATMULL_ROM) return refuse("no such filter", a);
+    if (!shader) refuse("no shader", a);
+    if (!l->rec || l->secondary) refuse("not in a list that records outside a rendering", a);
+    if (a->filter != GPU_UPSCALE_BILINEAR && a->filter != GPU_UPSCALE_CATMULL_ROM) refuse("no such filter", a);
     if (a->src_id >= kPoolNullSlot || a->dst_id >= kPoolNullSlot || !a->src_w || !a->src_h || !a->dst_w || !a->dst_h)
-        return refuse("an id or a size out of range", a);
+        refuse("an id or a size out of range", a);
     const VkCommandBuffer cb = pass_dispatch(l, kBeforeUpscale);
     const Push push{a->src_id, a->dst_id, {a->src_w, a->src_h}, {a->dst_w, a->dst_h}, a->filter};
     pool_bind(cb, VK_PIPELINE_BIND_POINT_COMPUTE);

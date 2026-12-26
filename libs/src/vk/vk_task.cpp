@@ -37,11 +37,10 @@ constexpr uint64_t kPoolFirst = 8ull << 20, kPoolMost = 512ull << 20;
 constexpr uint32_t kHeader = 64;
 
 enum {
-    T_DIRECT, T_INDIRECT, T_INLINE, T_JOB, T_CLIPPED, T_POOLS, T_GROWN, T_REFUSED, T_COUNT
+    T_DIRECT, T_INDIRECT, T_INLINE, T_JOB, T_POOLS, T_GROWN, T_REFUSED, T_COUNT
 };
 const char* const kNames[T_COUNT] = {"direct draws' task steps", "indirect draws' task steps (with a prep step)", "of them inline (a rendering ended)",
-                                     "of them in a job's task step", "draws with more task workgroups than a dispatch holds (held to it)",
-                                     "task pools made", "task pools grown", "indirect draws refused by a full pool (no task workgroup)"};
+                                     "of them in a job's task step", "task pools made", "task pools grown", "indirect draws refused by a full pool (no task workgroup)"};
 std::atomic<int64_t> st[T_COUNT], st_task_groups{0}, st_pool_most{0};
 void count(int k, int64_t n = 1) { st[k].fetch_add(n, std::memory_order_relaxed); }
 
@@ -103,13 +102,17 @@ void pipeline_barrier(VkCommandBuffer cb, VkPipelineStageFlags2 src, VkAccessFla
 
 void task_pool_reset(TaskPool* p) {
     if (!p || !p->map) return;
-    uint32_t w[2];
+    uint32_t w[3];
     std::memcpy(w, p->map, sizeof w);   // (the GPU is past the slot's last use: its counters, for the line and the size)
     const int64_t used = (int64_t)w[0] * 4;
     for (int64_t m = st_pool_most.load(std::memory_order_relaxed); used > m && !st_pool_most.compare_exchange_weak(m, used);) {}
-    if (w[1]) strict_event(kNames[T_REFUSED], "%u draws refused by a pool of %llu MB (its use %lld bytes)", w[1], (unsigned long long)(p->bytes >> 20),
-                           (long long)used);   // 
-    if (w[1] && p->bytes < kPoolMost) {
+    if (w[2]) hos_fatal(nullptr, "%u indirect task+mesh draws have more task workgroups than the %u that a dispatch holds", w[2], max_tasks);
+    if (w[1]) {   // (what an indirect draw needs is known only once the GPU has read its record: those draws are missing in that frame)
+        if (p->bytes >= kPoolMost)
+            hos_fatal(nullptr, "%u indirect task+mesh draws found no room in a task pool of %llu MB, the largest there is", w[1], (unsigned long long)(p->bytes >> 20));
+        logf("direct: error: %u indirect task+mesh draws were left out of a frame: their task pool of %llu MB was full (%lld bytes used); it grows", w[1],
+             (unsigned long long)(p->bytes >> 20), (long long)used);
+        strict_event(kNames[T_REFUSED], "%u draws refused by a pool of %llu MB (its use %lld bytes)", w[1], (unsigned long long)(p->bytes >> 20), (long long)used);
         count(T_REFUSED, w[1]);
         mapped_buffer_free(p->buffer, p->memory, MO_TASK);
         const uint64_t bytes = std::min(p->bytes * 2, kPoolMost);
@@ -117,7 +120,6 @@ void task_pool_reset(TaskPool* p) {
         if (pool_make(*p, bytes)) count(T_GROWN);
         return;
     }
-    if (w[1]) count(T_REFUSED, w[1]);
     std::memset(p->map, 0, kHeader);
 }
 
@@ -142,7 +144,7 @@ bool task_step(List* l, const DrawProg& p, bool indirect, uint64_t rec, uint32_t
     VkDeviceAddress rec_addr = 0;
     TaskPool* pool = nullptr;
     if (indirect) {
-        if (!memory_address(l, MU_TASK_RECORD, rec, 16, rec_addr)) return why = "its record not in guest memory", false;
+        rec_addr = memory_address(l, MU_TASK_RECORD, rec, 16);
         if (!l->slot->task) l->slot->task = new TaskPool;
         pool = l->slot->task;
         if (!pool->map && !pool_make(*pool, kPoolFirst)) return why = "no task pool", false;
@@ -150,11 +152,8 @@ bool task_step(List* l, const DrawProg& p, bool indirect, uint64_t rec, uint32_t
     // (the header, and a direct draw's map and payload area after it)
     uint32_t tasks = 0, groups = 0;
     if (!indirect) {
-        tasks = std::min(count_, max_tasks);
-        if (tasks < count_) {
-            count(T_CLIPPED);
-            strict_event(kNames[T_CLIPPED], "program %016llx: %u task workgroups, %u dispatched", (unsigned long long)p.key, count_, tasks);   // 
-        }
+        if (count_ > max_tasks) return why = "more task workgroups than a dispatch holds", false;
+        tasks = count_;
         groups = (uint32_t)std::min<uint64_t>((uint64_t)tasks * threads, max_groups);
     }
     const uint64_t bytes = kHeader + 4ull * groups + 4ull * tasks * pw;

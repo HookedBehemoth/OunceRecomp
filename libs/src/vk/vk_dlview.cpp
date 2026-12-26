@@ -472,7 +472,7 @@ struct Builder {
     }
     // ---- the images: one entry per texture's level and layer, held while the frame is
     int32_t image_of(Image* im, uint32_t level, uint32_t layer) {
-        if (!im || im->placeholder) return -1;
+        if (!im) return -1;
         level = std::min(level, im->levels - 1), layer = std::min(layer, im->layers - 1);
         const auto key = std::make_tuple((const Image*)im, level, layer);
         if (auto it = image_index.find(key); it != image_index.end()) return it->second;

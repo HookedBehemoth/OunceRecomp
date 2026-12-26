@@ -1056,15 +1056,13 @@ void dispatch_impl(List* l, bool indirect, int gx, int gy, int gz, uint64_t args
                     bump(me().updated_ubo);
                     break;
                 }
-            if (!memory_address(l, MU_UNIFORM, b.addr, bsize, entries[i])) refuse(l, "a uniform buffer is in no memory pool");
+            entries[i] = memory_address(l, MU_UNIFORM, b.addr, bsize);
         }
     }
     for (const auto& sb : v->info.storage_buffers_descriptors) {
-        const MemUse use = sb.is_written ? MU_STORAGE_WRITTEN : MU_STORAGE;
-        VkDeviceAddress unused;
         if (sb.cbuf_index == 0 && sb.cbuf_offset >= v->lay_ssbo_at && (sb.cbuf_offset - v->lay_ssbo_at) / 16 < std::min(v->lay_ssbo, 16u)) {
             const BufBind& b = c.ssbo[(sb.cbuf_offset - v->lay_ssbo_at) / 16];
-            if (b.addr) memory_address(l, use, b.addr, std::max<uint64_t>(b.size, 16), unused);
+            if (b.addr) memory_storage(l, sb.is_written, b.addr, std::max<uint64_t>(b.size, 16));
             continue;
         }
         for (uint32_t j = 0; j < std::max<uint32_t>(sb.count, 1); j++) {
@@ -1081,7 +1079,7 @@ void dispatch_impl(List* l, bool indirect, int gx, int gy, int gz, uint64_t args
             }
             const uint64_t a = w[0] | (uint64_t)w[1] << 32;
             if (a && w[2] && (sb.count <= 1 || memory_holds(a, std::max<uint32_t>(w[2], 16))))
-                memory_address(l, use, a, std::max<uint32_t>(w[2], 16), unused);
+                memory_storage(l, sb.is_written, a, std::max<uint32_t>(w[2], 16));
         }
     }
     uint8_t* tmap;
@@ -1089,7 +1087,10 @@ void dispatch_impl(List* l, bool indirect, int gx, int gy, int gz, uint64_t args
     std::memcpy(tmap, entries, 8 * nu);
     VkBuffer abuf = VK_NULL_HANDLE;
     VkDeviceSize aoff = 0;
-    if (indirect && ((args & 3) || !memory_span(l, MU_INDIRECT, args, 12, abuf, aoff))) refuse(l, "its indirect arguments are in no memory pool");
+    if (indirect) {
+        if (args & 3) refuse(l, "its indirect arguments are not aligned to 4 bytes");
+        memory_span(l, MU_INDIRECT, args, 12, abuf, aoff);
+    }
     uint8_t push[kTablePush + 8]{};
     {
         const float one = 1.0f;
@@ -1183,9 +1184,10 @@ void compute_clear_buffer(List* l, uint64_t dst, uint64_t size, uint32_t value, 
     VkBuffer db;
     VkDeviceSize dof;
     if (!size) return;
-    if ((dst & 3) || (size & 3) || !memory_span(l, MU_FILL, dst, size, db, dof))
-        hos_fatal(nullptr, "a buffer clear of %#llx + %#llx is unaligned or in no memory pool, in a list of kind %u", (unsigned long long)dst,
-                  (unsigned long long)size, l->info.kind);
+    if ((dst & 3) || (size & 3))
+        hos_fatal(nullptr, "a buffer clear of %#llx + %#llx is not aligned to 4 bytes, in a list of kind %u", (unsigned long long)dst, (unsigned long long)size,
+                  l->info.kind);
+    memory_span(l, MU_FILL, dst, size, db, dof);
     VkCommandBuffer cb = cmd(l);
     pFillBuffer(cb, db, dof, size, value);
     l->wait |= kAfterTransfer;

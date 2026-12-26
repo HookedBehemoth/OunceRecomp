@@ -1,6 +1,6 @@
 // (vk_task.cpp) An indirect task+mesh draw's task header made on the GPU, before its task step: the task workgroups
 // are the game's record's count (its first record, {x, 1, 1, n} in Vulkan's layout by the game patch, NVN's first 0), held to
-// the device's largest dispatch; its map (a word a mesh workgroup it can start) and payload area (one a task workgroup) are
+// the device's largest dispatch (one of more is counted in the pool's third word, which ends the run); its map (a word a mesh workgroup it can start) and payload area (one a task workgroup) are
 // taken from the recording thread's task pool for this frame slot. A draw that does not fit starts no task workgroup and is
 // counted in the pool's second word. Words of the header: emit_spirv.h TASK_HEADER_*.
 // Regenerate the header: glslangValidator -V --target-env vulkan1.3 --vn task_prep_spv -o task_prep_spv.h task_prep.comp
@@ -14,7 +14,7 @@ layout(buffer_reference, std430, buffer_reference_align = 4) buffer Words { uint
 layout(push_constant) uniform P {
     Words header;    // (the draw's task header, in the frame arena)
     Words record;    // (the game's indirect record)
-    Words pool;      // (the task pool: word 0 words used, word 1 draws refused; its room from word 16)
+    Words pool;      // (the task pool: word 0 words used, word 1 draws refused, word 2 draws past max_tasks; its room from word 16)
     uint pool_words; // (the pool's room)
     uint max_tasks;  // (maxComputeWorkGroupCount[0])
     uint max_groups; // (the mesh draw's most workgroups: maxMeshWorkGroupCount[0], maxMeshWorkGroupTotalCount)
@@ -24,6 +24,7 @@ layout(push_constant) uniform P {
 
 void main() {
     uint x = min(p.record.w[0], p.max_tasks);
+    if (p.record.w[0] > p.max_tasks) atomicAdd(p.pool.w[2], 1u);
     const uint64_t need = uint64_t(x) * (uint64_t(p.threads) + uint64_t(p.payload_words));
     uint base = 0;
     if (x != 0) {

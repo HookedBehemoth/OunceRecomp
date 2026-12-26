@@ -120,7 +120,7 @@ enum MemOwner : int {
     MO_POOL_MEM,
     MO_IMAGE_STORE,
     MO_IMAGE,       // (the game's images not from the store)
-    MO_OTHER,       // (the default: the placeholder, shots, dumps and readbacks)
+    MO_OTHER,       // (the default: shots, dumps and readbacks)
     // (the process's own memory: mem_account_main)
     MO_M_LISTS,
     MO_M_SCRATCH,   // (the store readers' scratch)
@@ -137,7 +137,7 @@ struct ImageSplit {
     enum { STORE, TERRAIN, GLYPH, TEXELS, COPIED, NEVER, TARGET_DEPTH, TARGET_COLOUR, KINDS };
     uint64_t kind[KINDS] = {};   // (images with memory of their own, by their first source; rendered ones by aspect)
     uint64_t pool_use[3] = {};   // (the transient pool's ranges owned now: square depth (shadow maps), other depth, colour)
-    uint64_t placeholder = 0, table = 0, images = 0;   // (table: the images' records, main memory)
+    uint64_t table = 0, images = 0;   // (table: the images' records, main memory)
 };
 void image_mem_split(ImageSplit& s);
 constexpr uint64_t kMemoryPeriod = 600;   // (presents between two blocks of the memory lines)
@@ -224,8 +224,11 @@ bool memory_in_region(uint64_t gpu);   // (diagnosis: a region holds gpu now)
 bool memory_holds(uint64_t gpu, uint64_t size);
 /// [gpu, gpu + size) as its region's buffer and offset (or device address), held by list l until it is freed. Fatal when
 /// no pool the GPU can use holds it, or for a write use of an uploaded pool
-bool memory_span(List* l, MemUse use, uint64_t gpu, uint64_t size, VkBuffer& buffer, VkDeviceSize& offset);
-bool memory_address(List* l, MemUse use, uint64_t gpu, uint64_t size, VkDeviceAddress& a);
+void memory_span(List* l, MemUse use, uint64_t gpu, uint64_t size, VkBuffer& buffer, VkDeviceSize& offset);
+VkDeviceAddress memory_address(List* l, MemUse use, uint64_t gpu, uint64_t size);
+/// The same for a storage buffer, which its program reaches through the window table: held only. One in the transient pool's range
+/// is reached through the pool's own buffer
+void memory_storage(List* l, bool written, uint64_t gpu, uint64_t size);
 void memory_list_free(List* l);   // (vk_lists.cpp: the list's holds on regions end)
 bool memory_pool_of(uint64_t addr, uint64_t& base, uint64_t& size, uint32_t& flags, bool& in_vram);   // (debug logs)
 /// The pool that holds an address, and its class (false: none)
