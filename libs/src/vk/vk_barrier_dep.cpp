@@ -27,6 +27,8 @@ constexpr VkAccessFlags2 kDataAccess = kAttachments | kTransfers |
 
 const Dep kAfterDispatch{kCompute, kGraphics | kCopies, kStorageWrite, kDataAccess, 0};
 const Dep kAfterTransfer{kCopies, kGraphics | kCompute | kCopies, VK_ACCESS_2_TRANSFER_WRITE_BIT, kDataAccess, 0};
+const Dep kAfterClearDraw{VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, kGraphics | kCompute | kCopies, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT,
+                          kDataAccess, 0};
 
 Dep nvn_barrier_dep(int32_t bits) {
     Dep d;

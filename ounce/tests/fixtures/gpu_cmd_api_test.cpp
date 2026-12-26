@@ -97,7 +97,7 @@ void pass_cut(List*) { g_cuts++; }
 void pass_set_render_targets(List*, int, const vk::Texture* const*, const vk::TextureView* const*, const vk::Texture*, const vk::TextureView*) { g_rt_sets++; }
 void pass_clear_color(List*, int, const float[4], int) {}
 void pass_clear_depth_stencil(List*, float, int, int, int) {}
-void pass_clear_texture(List*, const vk::Texture*, const vk::TextureView*, const NVNcopyRegion*, const void*, int, int) {}
+void pass_clear_texture(List*, const vk::Texture*, const vk::TextureView*, const NVNcopyRegion*, const void*, int) {}
 void pass_barrier(List*, uint32_t) { g_barriers++; }
 void pass_copy_buffer_to_texture(List*, uint64_t, const vk::Texture*, const vk::TextureView*, const NVNcopyRegion*, int) {}
 void pass_copy_texture_to_buffer(List*, const vk::Texture*, const vk::TextureView*, const NVNcopyRegion*, uint64_t, int) {}

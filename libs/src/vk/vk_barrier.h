@@ -56,6 +56,8 @@ Dep nvn_barrier_dep(int32_t bits);
 extern const Dep kAfterDispatch;
 /// A copy's, texture clear's or buffer op's writes before the work after it
 extern const Dep kAfterTransfer;
+/// A texture clear made as a rendering, before the work after it
+extern const Dep kAfterClearDraw;
 
 void record_dep(VkCommandBuffer cb, const Dep& d);
 

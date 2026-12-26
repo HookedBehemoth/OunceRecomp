@@ -44,6 +44,8 @@ void query_set_render_enable_conditional(List* l, int mode, uint64_t addr);
 void query_set_render_enable(List* l);
 /// Before a draw or a clear inside the list's rendering (or a job's secondary): the counter's query and the condition begun
 void query_draw(List* l, VkCommandBuffer cb);
+/// The same without the counter: before a draw that carries out a clear, whose samples NVN's counter does not count
+void query_condition(List* l, VkCommandBuffer cb);
 /// A clear is under a condition now (it cannot be a load op)
 bool query_cond_wanted(const List* l);
 /// Before the rendering ends (or a job's secondary ends): its query and condition ended

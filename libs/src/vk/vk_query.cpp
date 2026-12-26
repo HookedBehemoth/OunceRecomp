@@ -383,6 +383,12 @@ void query_draw(List* l, VkCommandBuffer cb) {
             count(Q_NO_ROOM);
         }
     }
+    query_condition(l, cb);
+}
+
+void query_condition(List* l, VkCommandBuffer cb) {
+    if (!ready || !l->qctx) return;
+    ListQuery& x = *l->qctx;
     static const bool nocond = dbg(SET_DBG_QNOCOND);   // (A/B aid: conditions not evaluated, their draws drawn)
     if (x.cond_want && !x.cond_on && !nocond) {
         VkBuffer b;

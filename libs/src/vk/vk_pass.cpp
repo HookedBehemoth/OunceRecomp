@@ -294,7 +294,7 @@ void begin(List* l) {
         da.storeOp = sa.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
         da.loadOp = p.load >> 8 & 1 ? VK_ATTACHMENT_LOAD_OP_CLEAR : VK_ATTACHMENT_LOAD_OP_LOAD;
         sa.loadOp = p.load >> 9 & 1 ? VK_ATTACHMENT_LOAD_OP_CLEAR : VK_ATTACHMENT_LOAD_OP_LOAD;
-        da.clearValue = sa.clearValue = p.clear[8];
+        da.clearValue = p.clear[8], sa.clearValue = p.clear[9];
         if (a & VK_IMAGE_ASPECT_DEPTH_BIT) ri.pDepthAttachment = &da;
         if (a & VK_IMAGE_ASPECT_STENCIL_BIT) ri.pStencilAttachment = &sa;
         p.depth.im->written.fetch_or(W_ATTACHMENT, std::memory_order_relaxed);
@@ -436,8 +436,7 @@ void clear(List* l, uint32_t bit_mask, VkImageAspectFlags aspect, uint32_t colou
     }
     if (!p.begun && whole && !query_cond_wanted(l)) {   // (a gated clear is no load op)
         for (int b = 0; b < 10; b++)
-            if (bit_mask >> b & 1) p.clear[b < 9 ? b : 8] = v;
-        if (bit_mask & 0x300) p.clear[8] = v;
+            if (bit_mask >> b & 1) p.clear[b] = v;
         p.load |= bit_mask;
         l->dirty |= List::DIRTY_GFX;
         return count(S_LOAD_CLEARS);
@@ -451,6 +450,21 @@ void clear(List* l, uint32_t bit_mask, VkImageAspectFlags aspect, uint32_t colou
     const VkClearRect cr{rect, 0, 1};
     query_draw(l, l->cur);
     vkCmdClearAttachments(l->cur, 1, &ca, 1, &cr);
+    count(S_CLEARS_IN);
+}
+
+/// A stencil clear of some bits only
+void clear_stencil_bits(List* l, uint32_t value, uint32_t mask) {
+    PassRec& p = l->pass;
+    if (!p.render_enabled) return count(S_CLEAR_DISABLED);
+    bool whole;
+    const VkRect2D rect = clear_rect(p, whole);
+    if (!rect.extent.width || !rect.extent.height) return;
+    if (!p.begun) begin(l);
+    l->dirty |= List::DIRTY_GFX;
+    query_suspend(l, l->cur);
+    query_condition(l, l->cur);
+    draw_clear_stencil(l, p, rect, value, mask);
     count(S_CLEARS_IN);
 }
 
@@ -499,7 +513,10 @@ void barrier_impl(List* l, int32_t bits) {
               region.xoffset, region.yoffset, region.zoffset, region.width, region.height, region.depth);
 }
 
-void copy_bt(List* l, uint64_t buf_addr, const vk::Texture* tex, const vk::TextureView* view, const NVNcopyRegion& region, bool to_image) {
+/// The flags of a copy that change no texel's place
+constexpr int kCopyHints = NVN_COPY_FLAGS_LINEAR_FILTER_BIT | NVN_COPY_FLAGS_ENGINE_2D_BIT;
+
+void copy_bt(List* l, uint64_t buf_addr, const vk::Texture* tex, const vk::TextureView* view, const NVNcopyRegion& region, int flags, bool to_image) {
     Sub s;
     const bool ok = image_sub(tex, view, region, s);
     static const bool cap = dbg(SET_DBG_CAPTURE);   // (debug.capture, diagnosis: each copy to a buffer, its source image)
@@ -511,7 +528,8 @@ void copy_bt(List* l, uint64_t buf_addr, const vk::Texture* tex, const vk::Textu
              im ? im->id : 0, im ? im->width : 0, im ? im->height : 0, im ? (int)im->pooled : -1, im ? (int)im->owner.load() : -1,
              im ? (unsigned long long)im->claimed.load() : 0ull, im ? im->written.load() : 0, im ? (int)im->placeholder : -1);
     }
-    const char* why = !ok ? "no image, the placeholder or outside it"
+    const char* why = flags & ~kCopyHints ? "mirrored"
+                      : !ok ? "no image, the placeholder or outside it"
                       : to_image && s.im->aspect == (VK_IMAGE_ASPECT_DEPTH_BIT | VK_IMAGE_ASPECT_STENCIL_BIT) ? "into depth and stencil"
                       : nvn_astc(s.im->nvn_format) ? "the buffer's bytes are ASTC blocks, the image BC7" : nullptr;
     if (why) copy_refused(why, to_image ? nullptr : tex, to_image ? tex : nullptr, region, s, s);
@@ -561,7 +579,8 @@ void copy_tt(List* l, const vk::Texture* src, const vk::TextureView* sv, const N
         if (!fits(s) || !fits(d)) copy_refused("off the 4x4 blocks", src, dst, sr, s, d);
     }
     s.layers = d.layers = std::min(s.layers, d.layers);
-    const bool same = s.w == d.w && s.h == d.h && s.d == d.d;
+    const bool mirrored = flags & ~kCopyHints;
+    const bool same = s.w == d.w && s.h == d.h && s.d == d.d && !mirrored;
     const VkImageSubresourceLayers sl{s.aspect, s.level, s.layer, s.layers}, dl{d.aspect, d.level, d.layer, d.layers};
     suspend(l);
     VkCommandBuffer cb = cmd(l);
@@ -571,15 +590,18 @@ void copy_tt(List* l, const vk::Texture* src, const vk::TextureView* sv, const N
     } else if (same && s.bpb == d.bpb && s.bw == d.bw && s.bh == d.bh && s.im->samples == d.im->samples) {
         const VkImageCopy c{sl, {s.x, s.y, s.z}, dl, {d.x, d.y, d.z}, {s.w, s.h, s.d}};
         vkCmdCopyImage(cb, s.im->image, VK_IMAGE_LAYOUT_GENERAL, d.im->image, VK_IMAGE_LAYOUT_GENERAL, 1, &c);
-    } else if (colour && !s.im->compressed && !d.im->compressed && s.im->samples == d.im->samples) {
+    } else if (colour && !s.im->compressed && !d.im->compressed && s.im->samples == VK_SAMPLE_COUNT_1_BIT && d.im->samples == VK_SAMPLE_COUNT_1_BIT) {
         VkImageBlit b{};
         b.srcSubresource = sl, b.dstSubresource = dl;
         b.srcOffsets[0] = {s.x, s.y, s.z}, b.srcOffsets[1] = {s.x + (int32_t)s.w, s.y + (int32_t)s.h, s.z + (int32_t)s.d};
         b.dstOffsets[0] = {d.x, d.y, d.z}, b.dstOffsets[1] = {d.x + (int32_t)d.w, d.y + (int32_t)d.h, d.z + (int32_t)d.d};
+        if (flags & NVN_COPY_FLAGS_MIRROR_X_BIT) std::swap(b.srcOffsets[0].x, b.srcOffsets[1].x);
+        if (flags & NVN_COPY_FLAGS_MIRROR_Y_BIT) std::swap(b.srcOffsets[0].y, b.srcOffsets[1].y);
+        if (flags & NVN_COPY_FLAGS_MIRROR_Z_BIT) std::swap(b.srcOffsets[0].z, b.srcOffsets[1].z);
         vkCmdBlitImage(cb, s.im->image, VK_IMAGE_LAYOUT_GENERAL, d.im->image, VK_IMAGE_LAYOUT_GENERAL, 1, &b,
                        flags & NVN_COPY_FLAGS_LINEAR_FILTER_BIT ? VK_FILTER_LINEAR : VK_FILTER_NEAREST);
     } else {
-        copy_refused("sizes or block shapes differ, a compressed side", src, dst, sr, s, d);
+        copy_refused(mirrored ? "mirrored" : "sizes or block shapes differ, a compressed side", src, dst, sr, s, d);
     }
     d.im->written.fetch_or(W_COPY, std::memory_order_relaxed);
     l->wait |= kAfterTransfer;
@@ -594,19 +616,55 @@ void copy_tt(List* l, const vk::Texture* src, const vk::TextureView* sv, const N
              (int)d.im->format, d.level);
 }
 
-void clear_tex(List* l, const vk::Texture* tex, const vk::TextureView* view, const NVNcopyRegion& region, const void* color) {
+/// A part of a level, or some of its channels: a rendering on each of its layers or slices
+void clear_tex_part(List* l, const vk::Texture* tex, const vk::TextureView* view, const NVNcopyRegion& region, const Sub& s, const VkClearColorValue& color,
+                    uint32_t channels) {
+    const VkCommandBuffer cb = cmd(l);
+    PassRec p;
+    p.n = 1, p.w = s.x + s.w, p.h = s.y + s.h, p.samples = s.im->samples;
+    const VkRect2D rect{{s.x, s.y}, {s.w, s.h}};
+    for (uint32_t i = 0; i < s.layers * s.d; i++) {
+        const uint32_t layer = s.layer + (uint32_t)s.z + i;
+        const VkImageView target = image_attachment_view(s.im, image_view_format(tex, view), s.level, layer, &p.color[0].format);
+        if (!target) copy_refused("a clear of a part of a texture that is no render target", nullptr, tex, region, s, s);
+        VkRenderingAttachmentInfo a{VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO};
+        a.imageView = target, a.imageLayout = VK_IMAGE_LAYOUT_GENERAL;
+        a.loadOp = VK_ATTACHMENT_LOAD_OP_LOAD, a.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+        VkRenderingInfo ri{VK_STRUCTURE_TYPE_RENDERING_INFO};
+        ri.renderArea = rect, ri.layerCount = 1, ri.colorAttachmentCount = 1, ri.pColorAttachments = &a;
+        vkCmdBeginRendering(cb, &ri);
+        if (channels == 0xF) {
+            const VkClearAttachment ca{VK_IMAGE_ASPECT_COLOR_BIT, 0, {.color = color}};
+            const VkClearRect cr{rect, 0, 1};
+            vkCmdClearAttachments(cb, 1, &ca, 1, &cr);
+        } else {
+            draw_clear_color(l, p, rect, color.float32, channels);
+        }
+        vkCmdEndRendering(cb);
+    }
+    l->wait |= kAfterClearDraw;
+    l->dirty |= List::DIRTY_GFX;
+}
+
+void clear_tex(List* l, const vk::Texture* tex, const vk::TextureView* view, const NVNcopyRegion& region, const void* color, uint32_t channels) {
+    if (!channels) return;
     Sub s;
-    const bool whole = image_sub(tex, view, region, s) && !s.x && !s.y && s.w == std::max(1u, s.im->width >> s.level) &&
-                       s.h == std::max(1u, s.im->height >> s.level) && s.im->type != VK_IMAGE_TYPE_3D;
-    if (!whole || !(s.im->aspect & VK_IMAGE_ASPECT_COLOR_BIT) || s.im->compressed)
-        copy_refused("a clear of anything but a whole level of a colour texture", nullptr, tex, region, s, s);
+    if (!image_sub(tex, view, region, s)) copy_refused("no image, the placeholder or outside it", nullptr, tex, region, s, s);
+    if (!(s.im->aspect & VK_IMAGE_ASPECT_COLOR_BIT) || s.im->compressed) copy_refused("a clear of a depth or a compressed texture", nullptr, tex, region, s, s);
     suspend(l);
     VkClearColorValue c;
     std::memcpy(&c, color, 16);
-    const VkImageSubresourceRange range{VK_IMAGE_ASPECT_COLOR_BIT, s.level, 1, s.layer, s.layers};
-    vkCmdClearColorImage(cmd(l), s.im->image, VK_IMAGE_LAYOUT_GENERAL, &c, 1, &range);
-    l->wait |= kAfterTransfer;
-    l->dirty |= List::DIRTY_XFER;
+    const bool whole = !s.x && !s.y && s.w == std::max(1u, s.im->width >> s.level) && s.h == std::max(1u, s.im->height >> s.level) &&
+                       s.im->type != VK_IMAGE_TYPE_3D;
+    if (whole && channels == 0xF) {
+        const VkImageSubresourceRange range{VK_IMAGE_ASPECT_COLOR_BIT, s.level, 1, s.layer, s.layers};
+        vkCmdClearColorImage(cmd(l), s.im->image, VK_IMAGE_LAYOUT_GENERAL, &c, 1, &range);
+        l->wait |= kAfterTransfer;
+        l->dirty |= List::DIRTY_XFER;
+    } else {
+        if (l->on_compute) copy_refused("a clear of a part of a texture in a compute queue's list", nullptr, tex, region, s, s);
+        clear_tex_part(l, tex, view, region, s, c, channels);
+    }
     if (passtime_on()) work_done(l, PT_CLEAR, s.w, s.h);
     s.im->written.fetch_or(W_CLEAR, std::memory_order_relaxed);
     count(S_CLEAR_TEX);
@@ -725,20 +783,18 @@ void pass_clear_depth_stencil(List* l, float depth, int depth_mask, int stencil,
     uint32_t bits = 0;
     VkImageAspectFlags aspect = 0;
     if (depth_mask && (a & VK_IMAGE_ASPECT_DEPTH_BIT)) bits |= 1u << 8, aspect |= VK_IMAGE_ASPECT_DEPTH_BIT;
-    if (stencil_mask && (a & VK_IMAGE_ASPECT_STENCIL_BIT)) bits |= 1u << 9, aspect |= VK_IMAGE_ASPECT_STENCIL_BIT;
-    if (!bits) return;
-    if (bits & (1u << 9) && (stencil_mask & 0xFF) != 0xFF) hos_fatal(nullptr, "a stencil clear with the mask %#x", stencil_mask);
+    const uint32_t stencil_bits = a & VK_IMAGE_ASPECT_STENCIL_BIT ? stencil_mask & 0xFF : 0;
+    if (stencil_bits == 0xFF) bits |= 1u << 9, aspect |= VK_IMAGE_ASPECT_STENCIL_BIT;
     VkClearValue v;
     v.depthStencil = {std::clamp(depth, 0.0f, 1.0f), (uint32_t)stencil & 0xFF};
-    clear(l, bits, aspect, 0, v);
+    if (bits) clear(l, bits, aspect, 0, v);
+    if (stencil_bits && stencil_bits != 0xFF) clear_stencil_bits(l, (uint32_t)stencil & 0xFF, stencil_bits);
 }
 void pass_clear_texture(List* l, const vk::Texture* tex, const vk::TextureView* view, const NVNcopyRegion* region,
-                        const void* color, int mask, int is_uint) {
-    (void)mask;
-    (void)is_uint;
+                        const void* color, int mask) {
     const Handling handling(l, CMD_CLEAR_TEXTURE);
     if (!check_outside_op(l, CMD_CLEAR_TEXTURE)) return;
-    clear_tex(l, tex, view, *region, color);
+    clear_tex(l, tex, view, *region, color, (uint32_t)mask & 0xF);
 }
 void pass_barrier(List* l, uint32_t bits) {
     const Handling handling(l, CMD_BARRIER);
@@ -747,17 +803,15 @@ void pass_barrier(List* l, uint32_t bits) {
 }
 void pass_copy_buffer_to_texture(List* l, uint64_t buf, const vk::Texture* tex, const vk::TextureView* view,
                                  const NVNcopyRegion* region, int flags) {
-    (void)flags;
     const Handling handling(l, CMD_COPY_BUFFER_TO_TEXTURE);
     if (!check_outside_op(l, CMD_COPY_BUFFER_TO_TEXTURE)) return;
-    copy_bt(l, buf, tex, view, *region, true);
+    copy_bt(l, buf, tex, view, *region, flags, true);
 }
 void pass_copy_texture_to_buffer(List* l, const vk::Texture* tex, const vk::TextureView* view,
                                  const NVNcopyRegion* region, uint64_t buf, int flags) {
-    (void)flags;
     const Handling handling(l, CMD_COPY_TEXTURE_TO_BUFFER);
     if (!check_outside_op(l, CMD_COPY_TEXTURE_TO_BUFFER)) return;
-    copy_bt(l, buf, tex, view, *region, false);
+    copy_bt(l, buf, tex, view, *region, flags, false);
 }
 void pass_copy_texture_to_texture(List* l, const vk::Texture* src, const vk::TextureView* sv, const NVNcopyRegion* sr,
                                   const vk::Texture* dst, const vk::TextureView* dv, const NVNcopyRegion* dr, int flags) {

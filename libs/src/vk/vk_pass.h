@@ -13,7 +13,7 @@ void pass_set_render_targets(List* l, int n, const vk::Texture* const* colors, c
 void pass_clear_color(List* l, int index, const float rgba[4], int mask);
 void pass_clear_depth_stencil(List* l, float depth, int depth_mask, int stencil, int stencil_mask);
 void pass_clear_texture(List* l, const vk::Texture* tex, const vk::TextureView* view, const NVNcopyRegion* region,
-                        const void* color, int mask, int is_uint);
+                        const void* color, int mask);
 void pass_barrier(List* l, uint32_t bits);
 void pass_copy_buffer_to_texture(List* l, uint64_t buf, const vk::Texture* tex, const vk::TextureView* view,
                                  const NVNcopyRegion* region, int flags);

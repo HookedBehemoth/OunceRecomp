@@ -27,7 +27,7 @@ struct PCopyBT { uint64_t buf; const vk::Texture* tex; vk::TextureView view; NVN
 struct PCopyTT { const vk::Texture* src; const vk::Texture* dst; vk::TextureView sv, dv; NVNcopyRegion sr, dr; int flags; uint8_t has_sv, has_dv; };
 struct PClearColor { int index, mask; float rgba[4]; };
 struct PClearDS { float depth; int depth_mask, stencil, stencil_mask; };
-struct PClearTex { const vk::Texture* tex; vk::TextureView view; NVNcopyRegion region; uint8_t color[16]; int mask, is_uint; uint8_t has_view; };
+struct PClearTex { const vk::Texture* tex; vk::TextureView view; NVNcopyRegion region; uint8_t color[16]; int mask; uint8_t has_view; };
 struct PSetRT { int n; const vk::Texture* color[8]; vk::TextureView cview[8]; uint8_t has_cview[8]; const vk::Texture* depth; vk::TextureView dview; uint8_t has_dview; };
 struct PViewports { int first, n; };
 struct PScissor { int x, y, w, h; };

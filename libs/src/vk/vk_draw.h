@@ -41,6 +41,10 @@ void draw_emit(List* l, const DrawCmd& cmd, bool recording);
 /// (the display-list viewer's highlight, vk_dlview.cpp) the list's last draw, just drawn, drawn again with a flat magenta
 /// fragment stage into its first colour target, with no depth or stencil test and no blending; the next draw sets all again
 void draw_flat(List* l, const DrawCmd& cmd);
+/// A clear of some channels of a colour target, or of some bits of the stencil: Vulkan's clears write them all. Drawn in the
+/// rendering of p's targets that is begun in l->cur; the next draw sets all its state again
+void draw_clear_color(List* l, const PassRec& p, const VkRect2D& rect, const float rgba[4], uint32_t channels);
+void draw_clear_stencil(List* l, const PassRec& p, const VkRect2D& rect, uint32_t value, uint32_t mask);
 /// The command buffer's state is undefined (a secondary was executed in it): the next draw sets all again
 void draw_invalidate(List* l);
 /// A compute step was recorded in the list's command buffer: its push data replaced the draws' (push data is shared by all

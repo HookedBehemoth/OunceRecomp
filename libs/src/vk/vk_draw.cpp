@@ -31,6 +31,8 @@
 #include "vk_task.h"
 #include "shader_recompiler/backend/spirv/emit_spirv.h"
 #include "vk_address_map.h"
+#include <shaders/clear_color_spv.h>
+#include <shaders/clear_spv.h>
 #include <shaders/dlist_flat_spv.h>
 
 namespace hsd {
@@ -1860,6 +1862,67 @@ void draw_emit(List* l, const DrawCmd& dc, bool recording) {
     count(l, R_DRAWN);
     if (ind) sub(l, R_DRAWN_INDIRECT);
     if (gated) st_gated.add(l->info.kind);
+}
+
+namespace {
+VkShaderEXT clear_shader(VkShaderStageFlagBits stage, VkShaderStageFlags next, const uint32_t* code, size_t size) {
+    VkShaderCreateInfoEXT ci{VK_STRUCTURE_TYPE_SHADER_CREATE_INFO_EXT};
+    pool_shader_layout(ci);
+    ci.stage = stage, ci.nextStage = next;
+    ci.codeType = VK_SHADER_CODE_TYPE_SPIRV_EXT;
+    ci.codeSize = size, ci.pCode = code;
+    ci.pName = "main";
+    VkShaderEXT s = VK_NULL_HANDLE;
+    if (const VkResult r = vkCreateShadersEXT(dev.device, 1, &ci, nullptr, &s); r != VK_SUCCESS) hos_fatal(nullptr, "a masked clear's shader was not made (%d)", (int)r);
+    object_made(1, "a masked clear's shader");
+    return s;
+}
+
+/// A triangle over rect with the state s: the colour's channels (rgba) or the stencil's bits (null)
+void clear_draw(List* l, const PassRec& p, const VkRect2D& rect, DState& s, const float* rgba) {
+    static const VkShaderEXT vertex = clear_shader(VK_SHADER_STAGE_VERTEX_BIT, VK_SHADER_STAGE_FRAGMENT_BIT, clear_spv, sizeof clear_spv);
+    static const VkShaderEXT color = clear_shader(VK_SHADER_STAGE_FRAGMENT_BIT, 0, clear_color_spv, sizeof clear_color_spv);
+    ListDraw& x = ctx(l);
+    const VkCommandBuffer cb = l->cur;
+    x.cb = VK_NULL_HANDLE;
+    cb_fresh(x, cb);
+    pool_bind(cb, VK_PIPELINE_BIND_POINT_GRAPHICS);
+    VkShaderStageFlagBits st[6] = {VK_SHADER_STAGE_VERTEX_BIT, VK_SHADER_STAGE_FRAGMENT_BIT};
+    VkShaderEXT sh[6] = {vertex, rgba ? color : VK_NULL_HANDLE};
+    uint32_t n = 2;
+    if (dev.features.tessellationShader) st[n++] = VK_SHADER_STAGE_TESSELLATION_CONTROL_BIT, st[n++] = VK_SHADER_STAGE_TESSELLATION_EVALUATION_BIT;
+    if (dev.features.geometryShader) st[n++] = VK_SHADER_STAGE_GEOMETRY_BIT;
+    if (caps.mesh) st[n++] = VK_SHADER_STAGE_MESH_BIT_EXT;
+    vkCmdBindShadersEXT(cb, n, st, sh);
+    s.scissor[0] = rect.offset.x, s.scissor[1] = rect.offset.y;
+    s.scissor[2] = (int32_t)rect.extent.width, s.scissor[3] = (int32_t)rect.extent.height;
+    DrawProg prog;
+    prog.frag_stores = rgba ? 1 : 0;
+    set_dynamic(x, cb, s, p, VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST, prog);
+    bool used[16]{};
+    set_vertex_input(x, cb, s, prog, used);
+    if (rgba) pool_push(cb, rgba, 4 * sizeof(float));
+    vkCmdDraw(cb, 3, 1, 0, 0);
+    draw_invalidate(l);
+}
+}  // namespace
+
+void draw_clear_color(List* l, const PassRec& p, const VkRect2D& rect, const float rgba[4], uint32_t channels) {
+    if (color_type(p.color[0].format) != 0)
+        hos_fatal(nullptr, "a clear of the channels %#x of an integer texture (vk %d)", channels, (int)p.color[0].format);
+    DState s;
+    s.ds.depthWrite = false;
+    s.chmask.channels = channels;
+    clear_draw(l, p, rect, s, rgba);
+}
+
+void draw_clear_stencil(List* l, const PassRec& p, const VkRect2D& rect, uint32_t value, uint32_t mask) {
+    DState s;
+    s.ds.depthWrite = false, s.ds.stencilTest = true;
+    s.ds.front.depthPass = s.ds.back.depthPass = nn::gfx::StencilOp::Replace;
+    s.stencil_ref[0] = s.stencil_ref[1] = value;
+    s.stencil_mask[0] = s.stencil_mask[1] = mask;
+    clear_draw(l, p, rect, s, nullptr);
 }
 
 void draw_flat(List* l, const DrawCmd& dc) {

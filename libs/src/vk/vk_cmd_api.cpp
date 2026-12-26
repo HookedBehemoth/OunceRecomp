@@ -75,8 +75,8 @@ void exec_clear_color(List* l, int index, const float rgba[4], int mask) { pass_
 void exec_clear_depth_stencil(List* l, float depth, int depth_mask, int stencil, int stencil_mask) {
     pass_clear_depth_stencil(l, depth, depth_mask, stencil, stencil_mask);
 }
-void exec_clear_texture(List* l, const vk::Texture* tex, const vk::TextureView* view, const NVNcopyRegion* region, const void* color, int mask, int is_uint) {
-    pass_clear_texture(l, tex, view, region, color, mask, is_uint);
+void exec_clear_texture(List* l, const vk::Texture* tex, const vk::TextureView* view, const NVNcopyRegion* region, const void* color, int mask) {
+    pass_clear_texture(l, tex, view, region, color, mask);
 }
 
 void exec_set_render_targets(List* l, int n, const vk::Texture* const* colors, const vk::TextureView* const* cviews,
@@ -416,7 +416,7 @@ void ClearTexture(NativeCommandList* list, const vk::Texture* tex, const vk::Tex
         pkt_put(l, CMD_CLEAR_TEXTURE, r);
         if (l->packet) return;
     }
-    exec_clear_texture(l, tex, view, region, rgba, mask, 0);
+    exec_clear_texture(l, tex, view, region, rgba, mask);
 }
 
 void SetRenderTargets(NativeCommandList* list, s32 n, const vk::Texture* const* colors, const vk::TextureView* const* cviews,
@@ -747,7 +747,7 @@ void cmd_replay_packet(List* l, const uint8_t* data, size_t size) {
         }
         case CMD_CLEAR_TEXTURE: {
             const auto r = pkt_get<PClearTex>(p);
-            exec_clear_texture(l, r.tex, r.has_view ? &r.view : nullptr, &r.region, r.color, r.mask, r.is_uint);
+            exec_clear_texture(l, r.tex, r.has_view ? &r.view : nullptr, &r.region, r.color, r.mask);
             break;
         }
         case CMD_SET_RENDER_TARGETS: {
