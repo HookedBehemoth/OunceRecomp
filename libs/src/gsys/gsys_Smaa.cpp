@@ -12,6 +12,8 @@
 #include "nn/gfx/gfx_Device.h"
 #include "nn/gfx/gfx_Texture.h"
 #include "nn/util/util_Math.h"
+#include "ounce/ounce_Picture.h"
+#include "ounce/ounce_RenderScale.h"
 #include "ounce/ounce_Upscale.h"
 
 namespace gsys {
@@ -23,7 +25,6 @@ using engine::TexturePlace;
 constexpr u32 kBarrierToIndirect = nn::gfx::BarrierBit_OrderPrimitives | nn::gfx::BarrierBit_OrderIndirectData;
 constexpr u32 kBarrierShader = nn::gfx::BarrierBit_OrderPrimitives;
 constexpr s32 kListPixelsPerWord = 8;
-constexpr u64 kListWords = u64{3840} * 2160 / kListPixelsPerWord;   // (the console's largest picture)
 constexpr s32 kEdgeBlock = 4;               // the edge texture has a texel for 4x4 pixels
 
 /// A texture with the id it is registered under
@@ -186,14 +187,22 @@ void Free(agl::DynamicTexture& texture) {
     agl::record::FreeTexture(pTexture);
 }
 
+/// The size of the largest picture's list: the 3D of the console's largest picture or of the boot's, with the 3D scale above it
+u64 GetEdgeListSize() {
+    const ounce::PixelSize picture = ounce::GetBootPictureSize();
+    const f32 scale = nn::util::Max(ounce::GetBootRenderScale(), 1.0f);
+    const auto scaled = [&](u32 size) { return static_cast<u64>(static_cast<f32>(size) * scale) + 1; };   // (UpdateScale rounds)
+    return nn::util::Max(u64{3840} * 2160, scaled(picture.width) * scaled(picture.height)) / kListPixelsPerWord * sizeof(u32);
+}
 /// The edges' list of a picture, from its first pass to its second: the GPU's alone, and every picture's in turn
 u64 GetEdgeList(u64 size) {
+    static const u64 s_Size = GetEdgeListSize();
     static const u64 s_Address = [] {
         static vk::MemoryPool s_Pool{};
-        s_Pool.InitializeGpuOnly(kListWords * sizeof(u32), {nn::gfx::PoolRole::Heap, "gsys::SmaaRenderer's edge list"});
+        s_Pool.InitializeGpuOnly(s_Size, {nn::gfx::PoolRole::Heap, "gsys::SmaaRenderer's edge list"});
         return s_Pool.GetGpuAddress();
     }();
-    if (size > kListWords * sizeof(u32)) engine::Fatal("an anti-aliased picture larger than 3840 x 2160");
+    if (size > s_Size) engine::Fatal("an anti-aliased picture larger than the boot's settings make it");
     return s_Address;
 }
 
