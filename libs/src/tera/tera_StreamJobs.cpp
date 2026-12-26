@@ -264,38 +264,38 @@ void StreamManager::RetireTexture(StreamTexture* texture, StreamNoticeFlag notic
 // ---- A texture's memory ----
 
 void StreamMemory::Lock() {
-    if (memory == nullptr) return;
-    if (GetHeap() != nullptr) GetHeap()->SetLocked(memory, true);
-    heap |= Heap_Locked;
+    if (pAddress == nullptr) return;
+    if (GetHeap() != nullptr) GetHeap()->SetLocked(GetAddress(), true);
+    Set(Flag::Locked);
 }
 
 void StreamMemory::Unlock() {
-    if (GetHeap() != nullptr) GetHeap()->SetLocked(memory, false);
-    heap &= ~Heap_Locked;
+    if (GetHeap() != nullptr) GetHeap()->SetLocked(GetAddress(), false);
+    Clear(Flag::Locked);
 }
 
 void StreamMemory::UnlockIfLocked() {
     if (GetHeap() != nullptr) {
-        if (!GetHeap()->IsLocked(memory)) return;
-        GetHeap()->SetLocked(memory, false);
+        if (!GetHeap()->IsLocked(GetAddress())) return;
+        GetHeap()->SetLocked(GetAddress(), false);
     }
-    heap &= ~Heap_Locked;
+    Clear(Flag::Locked);
 }
 
-void StreamMemory::Free(StreamHeap& from) {
-    if (memory == nullptr) return;
-    nn::os::AcquireWriteLock(&from.lock);
-    from.Free(reinterpret_cast<u64>(memory));
+void StreamMemory::Free(agl::CompactibleHeap& from) {
+    if (pAddress == nullptr) return;
+    nn::os::AcquireWriteLock(&from.GetLock());
+    from.Free(GetAddress());
     size = 0;
-    memory = nullptr;
-    nn::os::ReleaseWriteLock(&from.lock);
-    heap = 0;
+    pAddress = nullptr;
+    nn::os::ReleaseWriteLock(&from.GetLock());
+    heapAndFlags = 0;
 }
 
 void StreamManager::DestroyTexture(StreamTexture* texture) {
     const auto freeMemory = [&] {
-        if (texture->cpu.memory != nullptr) texture->cpu.Free(*texture->cpu_heaps->cpu);
-        if (texture->gpu.memory != nullptr) texture->gpu.Free(*texture->gpu_heaps->gpu);
+        if (texture->cpu.pAddress != nullptr) texture->cpu.Free(*texture->cpu_heaps->cpu);
+        if (texture->gpu.pAddress != nullptr) texture->gpu.Free(*texture->gpu_heaps->gpu);
     };
     freeMemory();
     ReleaseName(texture->name, texture->name_hash);

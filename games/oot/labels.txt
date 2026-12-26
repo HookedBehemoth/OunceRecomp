@@ -1205,6 +1205,7 @@
 807d78e0 stream_name_acquire
 807d82d0 stream_job_remove
 807d8590 stream_name_release
+807d8730 stream_thread_run  # the stream manager's thread: its jobs
 807da3f0 agl::TextureDataMgr::OnCompactionMessage
 807da480 agl::CompactibleHeap::Compact
 807da590 texheap_compaction_start  # decides if a compaction starts; called by the worker only
@@ -1212,7 +1213,7 @@
 807db4a0 texheap_compaction_move_c  # state 2: finishes the moves
 807dbd60 texheap_compaction_move_a  # states 0 / 3: to the work area
 807dbf90 texheap_compaction_move_b  # state 1: to the targets
-807dc980 stream_texture_load  # loads a job's file
+807dc980 tera::StreamManager::LoadTexture
 807e21b0 elink_event_prop_override  # (value, event, index)
 807e5bb0 model_group_sphere_calc
 807e9eb0 game::BindActorModelBoneRecord  # (record, &resource handle, heap)
@@ -3302,7 +3303,7 @@
 83ac7d40 stream_drop_now
 83ac8310 tera_stream_release  # (manager, scene, node, &kind, notify)
 83ac8490 stream_texture_notify_release
-83ac8550 stream_texture_destroy
+83ac8550 tera::StreamManager::DestroyTexture
 83ac87d0 tera_stream_free  # (manager, address) 0 when no heap holds it
 83ac90d0 draw_delegate_gate_slot30  # only for some views and flags
 83ac9fd0 tera_system_has_file

@@ -4,6 +4,7 @@
 
 #include "agl/agl_CompactibleHeap.h"
 #include "agl/agl_GPUMemBlock.h"
+#include "agl/agl_TextureData.h"
 #include "nn/os/os_Atomic.h"
 #include "nn/os/os_Mutex.h"
 #include "nn/os/os_ReaderWriterLock.h"
@@ -68,9 +69,9 @@ static_assert(sizeof(TerrainTextureKey) == 0x40);
 struct StreamNotice;
 
 // Is told of an event of a texture (one per event).
-class StreamListener {
+class GUEST_CLASS() StreamListener {
 public:
-    virtual bool Notify(const StreamNotice& notice) = 0;
+    GUEST_VIRTUAL(0x0) bool Notify(const StreamNotice& notice);
 };
 
 // Asks for a texture file.
@@ -117,24 +118,13 @@ template <typename E>
 inline void ClearBits(E& value, E bits) { nn::os::AtomicRef<E>(value).fetch_and(~bits); }
 
 // The memory of a texture of the stream manager
-struct StreamHeap;
 
-struct StreamMemory {
-    static constexpr u64 Heap_Locked = 1u << 0;
-    static constexpr u64 Heap_FlagMask = 7;
-
-    StreamHeap* GetHeap() const { return reinterpret_cast<StreamHeap*>(heap & ~Heap_FlagMask); }
+struct StreamMemory : agl::TextureMemory {
     void Lock();
     void LockIfUnlocked();
-    void SetOwner(u32 offset);
     void Unlock();
     void UnlockIfLocked();
-    void Free(StreamHeap& from);
-
-    void* memory;      // +0x00
-    u64 heap;          // +0x08: where it is from (bits 0..2: flags)
-    u32 owner;         // +0x10: how far its texture is behind the heaps' object, / 8
-    s32 size;          // +0x14
+    void Free(agl::CompactibleHeap& from);
 };
 static_assert(sizeof(StreamMemory) == 0x18);
 
@@ -169,14 +159,14 @@ class StreamFileDevice;
 struct StreamLoad;
 
 // Makes a texture of its file
-class StreamLoader {
+class GUEST_CLASS() StreamLoader {
 public:
-    virtual bool Load(StreamLoad& load, const char* const& path, const u8* file, u64 size) = 0;
+    GUEST_VIRTUAL(0x0) bool Load(StreamLoad& load, const char* const& path, const u8* file, u64 size);
 };
 
-class StreamOwner {
+class GUEST_CLASS() StreamOwner {
 public:
-    virtual s32 Notify(const StreamNotice& notice, s32 event) = 0;
+    GUEST_VIRTUAL(0x0) s32 Notify(const StreamNotice& notice, s32 event);
 };
 
 struct StreamHeaps;
@@ -267,43 +257,6 @@ static_assert(NN_OFFSETOF(StreamTexture, owner) == 0xd0);
 static_assert(NN_OFFSETOF(StreamTexture, key) == 0xd8);
 static_assert(sizeof(StreamTexture) == StreamTexture::kDataOffset);
 
-// A heap that the memory of textures is in (the engine's own; its vtable not labelled: +0x28 and +0x38 as
-// tera::StreamManager::RemoveHeaps calls them)
-struct GUEST_CLASS() StreamHeap {
-    GUEST_VIRTUAL(0x28) void unk_28();
-    // (the heap holding the others: the storage of one of them given back)
-    GUEST_VIRTUAL(0x38) void FreeStorage(void* storage);
-    GUEST_VIRTUAL(0x40) void* Alloc(u64 size, s32 align, u32 a, u32 b, u32 c);
-    GUEST_VIRTUAL(0x48) void Free(u64 address);
-    GUEST_VIRTUAL(0xa0) bool Contains(u64 address);
-
-    struct Block {
-        u8 unk_00[0x18];
-        u64 address;   // +0x18
-    };
-
-    // The engine's (f_83538d10, f_83538b70, f_807999d0, f_807998c0, f_807d66b0; not ported): what is known of a memory,
-    // whose it is, whether it may not be moved, the free parts that fit (the largest after `skipped` larger ones)
-    bool Describe(StreamMemory* out, void* memory);
-    void SetOwner(void* memory, u32 offset);
-    void SetLocked(void* memory, bool isLocked);
-    bool IsLocked(void* memory);
-    void* FindFree(u32 align, u64* size, u32 skipped);
-
-    // (with the lock)
-    u64 GetLargestFree();
-
-    const void* pVtable;
-    nn::os::ReaderWriterLockType lock;   // +0x08
-    u8 unk_038[0x1ed8 - 0x38];
-    const Block* first;   // +0x1ed8
-    const Block* last;    // +0x1ee0
-    u64 used;             // +0x1ee8
-
-    bool HasBlockAt(u64 address) const { return first->address <= address && address < last->address; }
-};
-static_assert(NN_OFFSETOF(StreamHeap, first) == 0x1ed8);
-
 // A heap that the textures themselves are in (the engine's own; its vtable not labelled: +0x20 as
 // tera::StreamManager::RemoveHeaps calls it)
 struct GUEST_CLASS() StreamFrameHeap {
@@ -323,10 +276,10 @@ static_assert(NN_OFFSETOF(StreamFrameHeap, first) == 0x1ed8);
 // The heaps of one group of textures
 struct StreamHeaps {
     agl::ResourceHeapMemory memory;     // +0x000: the GPU memory (its start the heaps' address) and its pool (0x298)
-    StreamHeap* whole;        // +0x298: holds the three
+    sead::Heap* whole;        // +0x298: holds the three
     StreamFrameHeap* frame;   // +0x2a0
-    StreamHeap* cpu;      // +0x2a8
-    StreamHeap* gpu;      // +0x2b0
+    agl::CompactibleHeap* cpu;   // +0x2a8
+    agl::CompactibleHeap* gpu;   // +0x2b0
     u8 unk_2b8[0x2d0 - 0x2b8];
 };
 static_assert(NN_OFFSETOF(StreamHeaps, whole) == 0x298);
@@ -600,9 +553,12 @@ static_assert(sizeof(StreamAllocation) == 0x30);
 
 // A read file
 struct StreamFile;
-class StreamFileOwner {
+class GUEST_CLASS() StreamFileOwner {
 public:
-    virtual void Release(StreamFile* file) = 0;
+    GUEST_VIRTUAL(0x0) void Release(StreamFile* file);
+
+private:
+    const void* m_pVirtuals;
 };
 
 struct StreamFile {
@@ -621,16 +577,18 @@ struct StreamFileRequest {
 static_assert(NN_OFFSETOF(StreamFileRequest, no_variant) == 0x14);
 
 // Reads files
-class StreamFileDevice {
+class GUEST_CLASS() StreamFileDevice {
 public:
-    virtual void unk_00() = 0;
-    virtual void unk_08() = 0;
     // 1 and 3 are good
-    virtual u32 Read(StreamFile* out, const StreamFileRequest& request) = 0;   // +0x10
+    GUEST_VIRTUAL(0x10) u32 Read(StreamFile* out, const StreamFileRequest& request);
 
-    // (the engine's)
-    static StreamFileDevice* GetDefault();
+private:
+    const void* m_pVirtuals;
+    StreamFileOwner m_Owner;   // +0x08: of the files it read into the stream manager's memory
+
 };
+/// The one of a stream manager that was given none
+__attribute__((weak)) extern StreamFileDevice s_DefaultFileDevice;
 
 // Loads the texture files of the tera resources and frees their memory.
 struct StreamManager {
@@ -712,8 +670,8 @@ struct StreamManager {
     // With less of the heaps free than the share, the update destroys released textures, not with this many or more
     s32 release_max_textures;                // +0x7eb8
     f32 release_free_share;                  // +0x7ebc
-    u64 used_cpu;                            // +0x7ec0: the memory in use at the last allocation
-    u64 used_gpu;                            // +0x7ec8
+    u64 free_cpu;                            // +0x7ec0: the free memory at the last allocation
+    u64 free_gpu;                            // +0x7ec8
     u64 range_cpu;                           // +0x7ed0: the heaps' ranges, summed when a group goes
     u64 range_gpu;                           // +0x7ed8
     u8 request_listeners[6][0x20];           // +0x7ee0: StreamListeners
@@ -748,9 +706,9 @@ struct StreamManager {
     StreamPost Cancel(const StreamDrop& drop);
     StreamPost Post(const StreamRequest& request, bool limited);
     void Drop(const StreamDrop& drop);
-    void DestroyTexture(StreamTexture* texture);
+    GUEST_REPLACE() void DestroyTexture(StreamTexture* texture);
     // Loads a job's texture now (a StreamLoadResult or the file device's)
-    u32 LoadTexture(StreamJobInfo& info);
+    GUEST_REPLACE() u32 LoadTexture(StreamJobInfo& info);
     // The largest free part of the CPU's and of the GPU's memory, over all heaps
     void GetLargestFree(u64* cpu, u64* gpu);
     // Memory for a texture; the oldest released textures go when there is too little. heaps is null without.

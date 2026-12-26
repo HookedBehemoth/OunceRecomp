@@ -13,16 +13,16 @@ bool IsGood(u32 status) { return (status & 0xfdu) == 1; }
 
 /// Where the texture's GPU memory is
 agl::GPUMemAddress GetGpuPlace(const StreamTexture& texture) {
-    if (texture.gpu.memory == nullptr) return {};
+    if (texture.gpu.pAddress == nullptr) return {};
     const agl::ResourceHeapMemory& memory = texture.gpu_heaps->memory;
     // (the difference's low 32 bits)
-    const s64 offset = static_cast<s32>(reinterpret_cast<u64>(texture.gpu.memory) - memory.start);
+    const s64 offset = static_cast<s32>(texture.gpu.GetAddress() - memory.start);
     return agl::GetGPUMemAddress(memory.block, static_cast<u64>(offset));
 }
 
 bool ReadFile(StreamManager& streams, StreamFile* out, const StreamJobInfo& info, const char* path, u32* status) {
     const System& system = System::GetInstance();
-    StreamFileDevice* device = StreamFileDevice::GetDefault();
+    StreamFileDevice* device = &s_DefaultFileDevice;
     StreamFileRequest request{};
     // (a path with a ':' names its device itself)
     if (NN_UTIL_HAS_ANY(system.flags, SystemFlag::Polishing) || std::strchr(path, ':') != nullptr) {
@@ -42,23 +42,18 @@ bool ReadFile(StreamManager& streams, StreamFile* out, const StreamJobInfo& info
 // ---- A texture ----
 
 void StreamMemory::LockIfUnlocked() {
-    if (memory == nullptr) return;
+    if (pAddress == nullptr) return;
     if (GetHeap() != nullptr) {
-        if (GetHeap()->IsLocked(memory)) return;
-        GetHeap()->SetLocked(memory, true);
+        if (GetHeap()->IsLocked(GetAddress())) return;
+        GetHeap()->SetLocked(GetAddress(), true);
     }
-    heap |= Heap_Locked;
-}
-
-void StreamMemory::SetOwner(u32 offset) {
-    if (GetHeap() != nullptr) GetHeap()->SetOwner(memory, offset);
-    owner = offset;
+    Set(Flag::Locked);
 }
 
 void StreamTexture::ClearMemory() {
-    if (cpu.memory != nullptr) std::memset(cpu.memory, 0, static_cast<usize>(cpu.size));
-    if (gpu.memory != nullptr && !NN_UTIL_HAS_ANY(gpu_heaps->memory.flags, agl::ResourceHeapMemoryFlag::NoPool)) {   // (no pool: the CPU cannot write the GPU memory)
-        std::memset(gpu.memory, 0, static_cast<usize>(gpu.size));
+    if (cpu.pAddress != nullptr) std::memset(cpu.pAddress, 0, static_cast<usize>(cpu.size));
+    if (gpu.pAddress != nullptr && !NN_UTIL_HAS_ANY(gpu_heaps->memory.flags, agl::ResourceHeapMemoryFlag::NoPool)) {   // (no pool: the CPU cannot write the GPU memory)
+        std::memset(gpu.pAddress, 0, static_cast<usize>(gpu.size));
     }
 }
 
@@ -71,11 +66,11 @@ StreamTexture* StreamManager::MakeTexture(const StreamAllocation& allocation, co
     texture->heaps = allocation.heaps;
     if (allocation.cpu_memory != nullptr) {
         texture->cpu_heaps = allocation.cpu_heaps;
-        allocation.cpu_heaps->cpu->Describe(&texture->cpu, allocation.cpu_memory);
+        allocation.cpu_heaps->cpu->Describe(texture->cpu, reinterpret_cast<u64>(allocation.cpu_memory));
     }
     if (allocation.gpu_memory != nullptr) {
         texture->gpu_heaps = allocation.gpu_heaps;
-        allocation.gpu_heaps->gpu->Describe(&texture->gpu, allocation.gpu_memory);
+        allocation.gpu_heaps->gpu->Describe(texture->gpu, reinterpret_cast<u64>(allocation.gpu_memory));
     }
     texture->cpu_align = static_cast<u16>(info.cpu_align);
     texture->gpu_align = static_cast<u16>(info.gpu_align);
@@ -154,7 +149,7 @@ u32 StreamManager::FillTexture(StreamJobInfo& info, StreamAllocation* allocation
     }
 
     const agl::GPUMemAddress place = GetGpuPlace(*texture);
-    load.cpu_memory = static_cast<u8*>(texture->cpu.memory);
+    load.cpu_memory = static_cast<u8*>(texture->cpu.pAddress);
     load.cpu_memory_size = texture->cpu.size;
     load.gpu_memory = &place;
     load.gpu_memory_size = texture->gpu.size;

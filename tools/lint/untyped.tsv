@@ -225,7 +225,7 @@ libs/include/tera/tera_Polish.h	2	2	0
 libs/include/tera/tera_SceneFile.h	24	0	0
 libs/include/tera/tera_SceneList.h	7	0	0
 libs/include/tera/tera_SceneSetup.h	8	0	0
-libs/include/tera/tera_System.h	62	7	2
+libs/include/tera/tera_System.h	57	2	0
 libs/include/ui2d/ui2d_Capture.h	0	0	4
 libs/include/ui2d/ui2d_Constants.h	1	2	4
 libs/include/ui2d/ui2d_Effects.h	0	0	5
@@ -553,7 +553,7 @@ libs/src/tera/tera_SceneList.cpp	2	0	0
 libs/src/tera/tera_SceneMaterials.cpp	3	0	0
 libs/src/tera/tera_SceneUnload.cpp	1	0	0
 libs/src/tera/tera_Stream.cpp	1	0	0
-libs/src/tera/tera_StreamAlloc.cpp	12	0	0
+libs/src/tera/tera_StreamAlloc.cpp	10	0	0
 libs/src/tera/tera_StreamJobs.cpp	4	0	0
 libs/src/tera/tera_StreamLoad.cpp	4	0	0
 libs/src/tera/tera_StreamQueue.cpp	4	0	0

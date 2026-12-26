@@ -132,9 +132,9 @@ StreamNotice StreamTexture::MakeNotice(StreamNoticeFlag noticeFlags) const {
     if (data_size != 0) {
         notice.data = GetData();
     }
-    notice.cpu_memory = cpu.memory;
-    notice.cpu_size = cpu.memory != nullptr ? cpu.size : 0;
-    notice.gpu_size = gpu.memory != nullptr ? gpu.size : 0;
+    notice.cpu_memory = cpu.pAddress;
+    notice.cpu_size = cpu.pAddress != nullptr ? cpu.size : 0;
+    notice.gpu_size = gpu.pAddress != nullptr ? gpu.size : 0;
     notice.gpu_memory = gpu_memory;
     return notice;
 }

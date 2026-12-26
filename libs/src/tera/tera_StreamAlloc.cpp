@@ -6,6 +6,7 @@
 #include "nn/os/os_Tick.h"
 #include "nn/util/util_Math.h"
 #include "nn/util/util_MinMax.h"
+#include "sead/sead_Heap.h"
 #include "tera/tera_System.h"
 
 namespace tera {
@@ -35,15 +36,15 @@ struct Wanted {
     bool AllocFrom(StreamAllocation* out, StreamHeaps* heaps) const {
         const bool isCpuTried = NeedsCpu(*out);
         if (isCpuTried) {
-            if (void* memory = heaps->cpu->Alloc(cpu_size, cpu_align, 0, 1, 1)) {
-                out->cpu_memory = memory;
+            if (const u64 memory = heaps->cpu->Allocate(cpu_size, cpu_align, 0, agl::CompactibleHeap::Search::BySize, true)) {
+                out->cpu_memory = reinterpret_cast<void*>(memory);
                 out->cpu_heaps = heaps;
                 AllocTexture(out, heaps);
             }
         }
         if (NeedsGpu(*out)) {
-            if (void* memory = heaps->gpu->Alloc(gpu_size, gpu_align, 0, 1, 1)) {
-                out->gpu_memory = memory;
+            if (const u64 memory = heaps->gpu->Allocate(gpu_size, gpu_align, 0, agl::CompactibleHeap::Search::BySize, true)) {
+                out->gpu_memory = reinterpret_cast<void*>(memory);
                 out->gpu_heaps = heaps;
                 AllocTexture(out, heaps);
             }
@@ -54,24 +55,26 @@ struct Wanted {
     }
 };
 
-}  // namespace
-
-u64 StreamHeap::GetLargestFree() {
+/// A heap's largest free part
+u64 GetLargestFreeOf(agl::CompactibleHeap& heap) {
+    nn::os::ReaderWriterLockType& lock = heap.GetLock();
     const bool isLocked = nn::os::IsWriteLockHeldByCurrentThread(&lock);
     if (!isLocked) nn::os::AcquireReadLock(&lock);
     u64 size = 0;
-    FindFree(8, &size, 0);
+    heap.FindFree(8, &size, 0);
     if (!isLocked) nn::os::ReleaseReadLock(&lock);
     return size;
 }
+
+}  // namespace
 
 void StreamManager::GetLargestFree(u64* cpu, u64* gpu) {
     nn::os::LockMutex(&heap_mutex);
     *gpu = 0;
     *cpu = 0;
     for (StreamHeaps* group : heaps) {
-        *cpu = nn::util::Max(*cpu, group->cpu->GetLargestFree());
-        *gpu = nn::util::Max(*gpu, group->gpu->GetLargestFree());
+        *cpu = nn::util::Max(*cpu, GetLargestFreeOf(*group->cpu));
+        *gpu = nn::util::Max(*gpu, GetLargestFreeOf(*group->gpu));
     }
     nn::os::UnlockMutex(&heap_mutex);
 }
@@ -85,12 +88,12 @@ StreamAllocation StreamManager::Allocate(u64 textureSize, u32 cpuSize, s32 cpuAl
     // (after a failure nothing is tried until a texture is retired)
     if (failed_allocations == 0) {
         nn::os::LockMutex(&heap_mutex);
-        used_gpu = 0;
-        used_cpu = 0;
+        free_gpu = 0;
+        free_cpu = 0;
         bool isDone = false;
         for (StreamHeaps* group : heaps) {
-            used_cpu += group->cpu->used;
-            used_gpu += group->gpu->used;
+            free_cpu += group->cpu->GetFreeSize();
+            free_gpu += group->gpu->GetFreeSize();
             if (!isDone) isDone = wanted.AllocFrom(&got, group);
         }
         nn::os::UnlockMutex(&heap_mutex);
@@ -153,10 +156,8 @@ namespace {
 // How long the removal sleeps between its tries of the drop lock: a 60th of a second (the game's constant)
 constexpr f32 kDropLockSleep = 1.0f / 60.0f;
 
-// Whether the mover compacts the heap now (the heap an agl::CompactibleHeap)
-bool IsCompacted(const agl::HeapMover& mover, const StreamHeap* heap) {
-    return reinterpret_cast<const StreamHeap*>(mover.pHeap) == heap;
-}
+// Whether the mover compacts the heap now
+bool IsCompacted(const agl::HeapMover& mover, const agl::CompactibleHeap* heap) { return mover.pHeap == heap; }
 
 // The share of the timing's span, at most 1
 f64 ClampShare(f64 share) { return share > 1.0 ? 1.0 : share; }
@@ -222,15 +223,15 @@ bool StreamManager::RemoveHeaps(StreamHeaps* group) {
                 memory.flags = memory.flags & ~(agl::ResourceHeapMemory::Flag::PoolMade | agl::ResourceHeapMemory::Flag::NoPool);
             }
             group->frame->unk_20();
-            group->whole->FreeStorage(group->frame);
+            group->whole->Free(group->frame);
             group->frame = nullptr;
-            void* cpuStorage = reinterpret_cast<void*>(group->cpu->first->address);
-            group->cpu->unk_28();
-            group->whole->FreeStorage(cpuStorage);
+            void* cpuStorage = reinterpret_cast<void*>(group->cpu->GetStart());
+            group->cpu->Finalize();
+            group->whole->Free(cpuStorage);
             group->cpu = nullptr;
-            void* gpuStorage = reinterpret_cast<void*>(group->gpu->first->address);
-            group->gpu->unk_28();
-            group->whole->FreeStorage(gpuStorage);
+            void* gpuStorage = reinterpret_cast<void*>(group->gpu->GetStart());
+            group->gpu->Finalize();
+            group->whole->Free(gpuStorage);
             group->gpu = nullptr;
             memory.start = 0;
             memory.size = 0;
@@ -245,13 +246,13 @@ bool StreamManager::RemoveHeaps(StreamHeaps* group) {
     nn::os::LockMutex(&heap_mutex);
     range_gpu = 0;
     range_cpu = 0;
-    used_gpu = 0;
-    used_cpu = 0;
+    free_gpu = 0;
+    free_cpu = 0;
     for (StreamHeaps* other : heaps) {
-        used_cpu += other->cpu->used;
-        used_gpu += other->gpu->used;
-        range_cpu += other->cpu->last->address - other->cpu->first->address;
-        range_gpu += other->gpu->last->address - other->gpu->first->address;
+        free_cpu += other->cpu->GetFreeSize();
+        free_gpu += other->gpu->GetFreeSize();
+        range_cpu += other->cpu->GetEnd() - other->cpu->GetStart();
+        range_gpu += other->gpu->GetEnd() - other->gpu->GetStart();
     }
     nn::os::UnlockMutex(&heap_mutex);
 

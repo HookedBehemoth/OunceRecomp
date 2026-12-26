@@ -68,11 +68,11 @@ tera::ResourceType::MakeExtra	0x50	tera::StreamManager::LoadTile+0x650
 tera::ResourceType::MakeImage	0x30	tera::ResourceData::Setup+0x664
 tera::ResourceType::Polish	0x40	tera::PolishTexture+0x5a4
 tera::ResourceType::ReadRecord	0xa0	tera_area_file_resource+0x130
+tera::StreamFileDevice::Read	0x10	tera::StreamManager::LoadTexture+0x210
+tera::StreamFileOwner::Release	0x0	tera::StreamManager::LoadTexture+0x6e4
 tera::StreamFrameHeap::Alloc	0x38	stream_allocate_from+0xc8	# the manager's +0x2a0
-tera::StreamFrameHeap::Free	0x40	stream_allocate+0x398,stream_texture_destroy+0x248	# the manager's +0x2a0
+tera::StreamFrameHeap::Free	0x40	stream_allocate+0x398,tera::StreamManager::DestroyTexture+0x248	# the manager's +0x2a0
 tera::StreamFrameHeap::unk_20	0x20	tera::StreamManager::RemoveHeaps+0x240
-tera::StreamHeap::Alloc	0x40	stream_allocate_from+0x78	# the manager's +0x2b0
-tera::StreamHeap::Contains	0xa0	tera_stream_free+0x58	# the manager's +0x298
-tera::StreamHeap::Free	0x48	stream_allocate+0x2f8	# the manager's +0x2a8
-tera::StreamHeap::FreeStorage	0x38	tera::StreamManager::RemoveHeaps+0x254
-tera::StreamHeap::unk_28	0x28	tera::StreamManager::RemoveHeaps+0x270
+tera::StreamListener::Notify	0x0	stream_thread_run+0x1014	# a texture's +0xb0
+tera::StreamLoader::Load	0x0	tera::StreamManager::LoadTexture+0x5bc,tera::StreamManager::LoadTexture+0x634	# a job's +0x50
+tera::StreamOwner::Notify	0x0	stream_texture_retire+0xb8,stream_texture_notify_release+0x9c	# a texture's +0xd0

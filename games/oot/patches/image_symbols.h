@@ -119,6 +119,7 @@ IMAGE_ALIAS(0x84c16990, engine::pWindowOwnerTypeVtable);
 IMAGE_ALIAS(0x84e9f6b8, agl::s_ViewportMode);
 IMAGE_ALIAS(0x84ea2d50, agl::lyr::s_pLayerProfiler);
 IMAGE_ALIAS(0x84eb0cf8, tera::s_pSystem);
+IMAGE_ALIAS(0x84eb0bb0, tera::s_DefaultFileDevice);
 IMAGE_ALIAS(0x84eb0920, tera::s_TerrainDescriptor);
 IMAGE_ALIAS(0x84e97e68, tera::s_pTerrainManager);
 IMAGE_DATA(0x84e5e258, void *, hr_pWorld);    /* +0x1e8 the scene ([[g_84c9e740]+0x1e8]; 0x84c9e740 is its GOT slot) */
