@@ -68,7 +68,9 @@ struct TextBox {
     u32 flags17c = 0;                     // +0x17c
     u8 reserved180[2] = {};
     u8 flags182 = 0;                      // +0x182
-    u8 reserved183[0xc5] = {};
+    u8 reserved183[0x1bc - 0x183] = {};
+    f32 letterSpacing = 0.0f;             // +0x1bc
+    u8 reserved1c0[0x248 - 0x1c0] = {};
     const u16* pSheetCounts = nullptr;    // +0x248: how many characters are in a texture
 
     bool IsWithGlyphs() const { return (flags17c & Flag17c_Hidden) != 0; }
@@ -82,6 +84,7 @@ static_assert(NN_OFFSETOF(TextBox, ppSheetTextures) == 0x110);
 static_assert(NN_OFFSETOF(TextBox, glyphsSize) == 0x120);
 static_assert(NN_OFFSETOF(TextBox, flags17c) == 0x17c);
 static_assert(NN_OFFSETOF(TextBox, flags182) == 0x182);
+static_assert(NN_OFFSETOF(TextBox, letterSpacing) == 0x1bc);
 static_assert(NN_OFFSETOF(TextBox, pSheetCounts) == 0x248);
 
 }  // namespace ui2d

@@ -408,6 +408,7 @@ nn_sources = files(
     'src/game/game_GameModule.cpp',
     'src/game/game_HeapBudgets.cpp',
     'src/game/game_ModuleStage.cpp',
+    'src/game/game_TextAnimator.cpp',
     'src/game/game_MovieScreen.cpp',
     'src/game/game_PlayerCamera.cpp',
     'src/game/game_ProcLink.cpp',

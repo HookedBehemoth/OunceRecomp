@@ -399,6 +399,9 @@ IMAGE_ALIAS(0x84c22d28, engine::pOcclusionQueryMemoryVirtuals); /* the reports' 
 IMAGE_ALIAS(0x83e246b4, engine::pOcclusionQueryName);   /* "agl::cull::OcclusionQuery" (gsys::QueryBlock::Allocate) */
 IMAGE_ALIAS(0x84d6454c, gsys::s_FrameTime60);
 IMAGE_ALIAS(0x84eb0e48, game::s_pHeapBudgets);
+IMAGE_ALIAS(0x84e9f558, game::s_pLanguageSetting);
+IMAGE_ALIAS(0x83f3a464, game::s_LanguageTable);
+IMAGE_ALIAS(0x83f859f0, game::s_FallbackLanguageRows);
 IMAGE_ALIAS(0x84d64548, gsys::s_UnitScale);           /* the world's unit scale (1; the system task's prepare sets it) */
 IMAGE_ALIAS(0x84ea2998, gsys::s_pArenaSlots);           /* the arenas' slots (gsys::CommitCullArena, the render jobs' scratch; GOT slot 0x84cb5a10) */
 IMAGE_ALIAS(0x84ea2cd0, gsys::s_OwnerlessDistanceRule);  /* 1: an instance with no LOD owner takes its LOD from its view depth (the instance culls' LOD choice) */

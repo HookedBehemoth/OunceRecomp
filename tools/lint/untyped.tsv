@@ -10,7 +10,7 @@ libs/include/agl/agl_DrawRecord.h	0	6	3
 libs/include/agl/agl_DynamicTextureAllocator.h	6	0	14
 libs/include/agl/agl_FilterAA.h	0	0	1
 libs/include/agl/agl_GPUMemBlock.h	0	16	0
-libs/include/agl/agl_GameLayer.h	3	21	0
+libs/include/agl/agl_GameLayer.h	2	19	0
 libs/include/agl/agl_GpuEvent.h	0	0	2
 libs/include/agl/agl_GraphicsSettings.h	0	0	3
 libs/include/agl/agl_Layer.h	10	3	4

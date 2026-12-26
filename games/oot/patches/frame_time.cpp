@@ -4,18 +4,11 @@
 #include "hos.h"
 #include "ounce/ounce_FrameTime.h"
 #include "ounce/ounce_FrameWhole.h"
-#include "ounce/ounce_SettingKeys.h"
 #include "patches.h"
 
 // (the rupees shown, which go to the wallet's count by a part of the step cut to whole ones: above 60 fps that was always 0)
 PATCH_AT(0x80a88300, word(0x1e38000c), instead, w12, rupee_count, as(add(x19, 864), counter), as(s0, amount)) {
     return ounce::WholeFrames(reinterpret_cast<const void*>(counter), amount);
-}
-
-// (ui_text_letter_anim: the time that moves the letters' clock and the pauses' timer, not that of the page's end)
-PATCH_AT(0x80b1e1bc, word(0x37201528), before, s0, text_time, as(s0, time)) {
-    constexpr float kSpeeds[] = {1, 2, 4, 1e6f};   // (text_speed's choices; the last: the page at once, as the game's own skip does)
-    return time * kSpeeds[host::GetSettings().Get(ounce::setting::TEXT_SPEED)];
 }
 
 // OptimizeChangeBanc's loop f_8002f7a0 walks the area's placed objects in rounds: the next at once, or after 16 ms when nothing was left to

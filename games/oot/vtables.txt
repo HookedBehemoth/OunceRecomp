@@ -190,3 +190,4 @@
 84c844c8 vt_scene_root         # the scene root as a module (+0x10 gsys::RmRoot::Step, +0x38 its making f_83b71980): game::Module
 84c84498 vt_scene_root_arg     # what it is made with (+0x10 its deleting destructor f_83b728d0): game::ModuleArg
 84bb8fe0 vt_module_factory     # the game's modules (+0x68 module_arg_create): game::ModuleFactory
+84c41470 vt_text_animator      # a message's letters (+0x28 game::TextAnimator::Step, +0x48 its end f_80b1e970): game::TextAnimator

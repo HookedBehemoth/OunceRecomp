@@ -1596,7 +1596,10 @@
 80b176e0 bake_light_resource_ctor
 80b19360 gsys::LensFlareOcclusion::WriteBlock
 80b1a950 actor_preactor_job  # handler of init / frch / trav / uprd
-80b1e140 ui_text_letter_anim  # one step of a pane's letters
+80b1dff0 game::ApplyTextTag
+80b1e0d0 game::ShowTextLetters
+80b1e140 game::TextAnimator::Step
+80b1e9f0 game::GetTextLetter
 80b24b10 engine::res::CancelJob
 80b2e5f0 tera_stream_cancel  # (stream manager, scene, node, &kind) only a load that has not started
 80b43a60 volume_fog_param_ctor
@@ -2053,6 +2056,8 @@
 811c9fe0 model_unit_construct
 811cc790 occl_query_decide  # loads the byte that decides if a query is used
 811ef5b0 config_create_ndsr_get  # gsys::ModelSceneConfigParam's CreateNdsr, own or inherited
+811f32f0 game::GetConsoleRegionGroup
+811f35f0 game::GetConsoleLanguageGroup
 811fb5a0 g3d_material_obj_init  # the file's values and textures
 812064b0 agl_layer_profiler_init  # (profiler, heap, debug heap, option) "GSys(%d)"
 81207a50 agl::DisplayFrame::WaitPresentAcquire
