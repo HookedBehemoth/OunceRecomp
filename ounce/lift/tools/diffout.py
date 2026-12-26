@@ -1,5 +1,4 @@
-"""Two ounce-lift outputs compared, every change with its reason: the gate of a lifter change that alters the output
-(ounce/lift/GOLDEN-CHANGES.md).
+"""Two ounce-lift outputs compared, every change with its reason: the gate of a lifter change that alters the output.
 
     work/venv/bin/python -I ounce/lift/tools/diffout.py <old> <new> [--show N] [--list FILE]
     work/venv/bin/python -I ounce/lift/tools/diffout.py --store <out> <golden dir>     (keep an output as a golden)
@@ -11,7 +10,7 @@ record) or of the facts of a function its IR names, or a change of a hook its IR
 hook's entries in gen/a64_hooks.ll); a function whose IR is the same but for its values' numbers is "renumbered" (the
 lift numbers values as it builds, a block it drops included); one that only adds or removes write-through stores to
 the context (and their slots' addresses) is "context stores only", counted apart: which stores the lift may omit is
-a rule of its own, each change of it argued in GOLDEN-CHANGES.md; a change with none is UNEXPLAINED. Exit status 1 when any change is unexplained.
+a rule of its own (docs/lifter-costs.md); a change with none is UNEXPLAINED. Exit status 1 when any change is unexplained.
 """
 import argparse
 import hashlib

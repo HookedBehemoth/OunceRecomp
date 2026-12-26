@@ -1,4 +1,4 @@
-//! ounce-lift: the lifter. AArch64 functions from the lift export (EXPORT.md) -> typed SSA IR (ir) through the semantic
+//! ounce-lift: the lifter. AArch64 functions -> typed SSA IR (ir) through the semantic
 //! templates (sem) -> textual LLVM IR (emit), byte for byte the Python lifter's text.
 
 pub mod bounds;

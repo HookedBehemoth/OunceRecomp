@@ -1,6 +1,6 @@
 //! ounce-lift <out dir> [-j N] [--parts a,b,...] [--skip] --game <dir> [--exefs <dir>] [--root <dir>]:
 //! the whole lift from the dump's exefs (--exefs, else the dump the user's config names for the game), the host's C and the game description: gen/, image/image.bin and one .ll per
-//! partition (EXPORT.md).
+//! partition.
 //! --skip: a function using a template not ported yet is left out and counted ("skipped: template X").
 
 use ounce_lift::game::Game;

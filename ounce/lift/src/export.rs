@@ -1,4 +1,4 @@
-//! The lift's typed records, in the shapes the export had them (ounce/lift/EXPORT.md): the scan's products (`Meta`),
+//! The lift's typed records, in the shapes the export had them: the scan's products (`Meta`),
 //! the partitions' functions with the words decoded once, the call-boundary records with the register masks as u128,
 //! every name a `Sym` (the `f_`/`sjcall_` ones as their address, the others interned in the partition's `Names`).
 
