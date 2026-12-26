@@ -3,6 +3,7 @@
 #include "agl/agl_DrawHolder.h"
 #include "agl/agl_GraphicsSettings.h"
 #include "agl/agl_TextureData.h"
+#include "engine/engine_Calls.h"
 #include "engine/engine_Resource.h"
 #include "engine/engine_System.h"
 #include "host/host_Log.h"
@@ -469,7 +470,7 @@ void GPUMemBlockBase::DeleteOwnPool() {
         pPool = m_pMemoryPool;
         if (pPool == nullptr) return;
     }
-    DeleteObject(pPool, sizeof(detail::MemoryPool));
+    engine::heap_delete(pPool, sizeof(detail::MemoryPool));
 }
 
 // f_80f6cbb0
@@ -519,7 +520,7 @@ void GPUMemBlockBase::Free() {
     } else {
         // (a block with memory and no pool is not expected: the game reads the null pool's flags here)
         if (pPool->IsInitialized()) pPool->Finalize();
-        if (!NN_UTIL_HAS_ANY(m_Flags, Flag::PoolInPlace | Flag::OwnsPool) && m_pMemory != nullptr) DeleteObject(m_pMemory, 1);
+        if (!NN_UTIL_HAS_ANY(m_Flags, Flag::PoolInPlace | Flag::OwnsPool) && m_pMemory != nullptr) engine::heap_delete(m_pMemory, 1);
     }
     FreeOwnPool();
     Clear();
@@ -542,7 +543,7 @@ void GameGPUMemBlock::Delete() {
     *reinterpret_cast<const void**>(this) = engine::pGPUMemBlockVirtuals;
     Release();
     if (NN_UTIL_HAS_ANY(GetFlags(), Flag::OwnsPool)) DeleteOwnPool();
-    DeleteObject(this, sizeof(GPUMemBlockBase));
+    engine::heap_delete(this, sizeof(GPUMemBlockBase));
 }
 
 // agl_memory_pool_create

@@ -1,7 +1,7 @@
 #include "agl/agl_DrawContext.h"
 #include "agl/agl_DrawHolder.h"
 #include "agl/agl_GameLayer.h"
-#include "agl/agl_TextureData.h"
+#include "engine/engine_Calls.h"
 #include "nn/gfx/gfx_Buffer.h"
 #include "sead/sead_Heap.h"
 
@@ -123,10 +123,10 @@ void UniformBlock::Finalize() {
         // (the members' table is given back with the size of one member, as the game sizes it)
         const UniformBlockMember* pMembers = m_pLayout->pMembers;
         if (pMembers != nullptr) {
-            DeleteObject(const_cast<UniformBlockMember*>(pMembers), sizeof(UniformBlockMember));
-            if (m_pLayout != nullptr) DeleteObject(const_cast<UniformBlockLayout*>(m_pLayout), sizeof(UniformBlockLayout));
+            engine::heap_delete(const_cast<UniformBlockMember*>(pMembers), sizeof(UniformBlockMember));
+            if (m_pLayout != nullptr) engine::heap_delete(const_cast<UniformBlockLayout*>(m_pLayout), sizeof(UniformBlockLayout));
         } else {
-            DeleteObject(const_cast<UniformBlockLayout*>(m_pLayout), sizeof(UniformBlockLayout));
+            engine::heap_delete(const_cast<UniformBlockLayout*>(m_pLayout), sizeof(UniformBlockLayout));
         }
         m_LayoutFlags &= static_cast<u8>(~LayoutFlag_OwnsLayout);
     }

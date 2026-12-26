@@ -204,7 +204,7 @@ void InitAnims(ModelUnit& unit, const ModelInitRecord& record, SetupAllocContext
     const auto& model = *static_cast<const ModelResourceModel*>(unit.GetModelObj().GetResource()->pUserPtr);
     if (model.autoAnims.count == 0) return;
     auto* pController = static_cast<AnimController*>(
-        agl::AllocateObject(sizeof(AnimController), context.pAllocator, alignof(AnimController)));
+        engine::heap_alloc(sizeof(AnimController), context.pAllocator, alignof(AnimController)));
     pController->Construct();
     unit.pAnim = pController;
     BindModelAutoAnimsOfGame(pController, &model.autoAnims, &unit, context.pAllocator);

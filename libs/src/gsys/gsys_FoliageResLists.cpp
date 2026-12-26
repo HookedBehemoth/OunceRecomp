@@ -4,7 +4,6 @@
 
 #include "agl/agl_DrawContext.h"
 #include "agl/agl_Parameter.h"
-#include "agl/agl_TextureData.h"
 #include "engine/engine_Calls.h"
 #include "engine/engine_Resource.h"
 #include "gsys/gsys_Env.h"
@@ -207,7 +206,7 @@ void BindItems(FoliageResList<T>& list, const void*& itemType) {
     list.pItems = nullptr;
     if (list.pRef != nullptr) {
         ReleaseRef(*list.pRef, false);
-        agl::DeleteObject(list.pRef, sizeof(FoliageResRef));
+        engine::heap_delete(list.pRef, sizeof(FoliageResRef));
     }
     list.pRef = nullptr;
 }

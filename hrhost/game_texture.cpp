@@ -24,17 +24,13 @@ void InitializePoolContext(TexturePoolContext& pool, u64 size, void* pMemory, co
     reinterpret_cast<GPUMemBlockBase*>(pool.aglPool)->CreateOwnPool(size, static_cast<u8*>(pMemory), pool.aglPool + 0x40, PoolProperty, maker);
     hrhost::guest::BindMemoryPool(pool.aglPool, pool.gfxPool);
 }
-void FinalizePoolContext(TexturePoolContext& pool) { hrhost::guest::FinalizeMemoryPool(pool.aglPool); }
-void DestroyPoolContext(TexturePoolContext& pool) { hrhost::guest::DestroyMemoryPool(pool.aglPool); }
+void FinalizePoolContext(TexturePoolContext& pool) { reinterpret_cast<GPUMemBlockBase*>(pool.aglPool)->Release(); }
+void DestroyPoolContext(TexturePoolContext& pool) { reinterpret_cast<GPUMemBlockBase*>(pool.aglPool)->Destruct(); }
 const void* GetCompactionThreadFunction() { return reinterpret_cast<const void*>(&f_texheap_compaction_thread); }
 const void* GetReplaceThreadFunction() { return reinterpret_cast<const void*>(&f_texdata_replace_thread); }
 const void* GetRetryThreadFunction() { return reinterpret_cast<const void*>(&f_texres_retry_thread); }
 engine::GuestCode GetRangeMallocFunction() { return engine::GuestCode{reinterpret_cast<u64>(&f_pool_allocator_range_malloc)}; }
 engine::GuestCode GetRangeFreeFunction() { return engine::GuestCode{reinterpret_cast<u64>(&f_pool_allocator_range_free)}; }
 u64 GetPoolPageSize() { return g_texture_pool_page; }
-void ConstructDisposer(void* pDisposer, sead::Heap* pHeap) {
-    constexpr u32 DisposerKind = 3;
-    hrhost::guest::ConstructDisposer(pDisposer, pHeap, DisposerKind);
-}
 
 }  // namespace agl

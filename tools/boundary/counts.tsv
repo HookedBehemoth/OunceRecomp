@@ -41,12 +41,12 @@ engine_p_use	vfx	3
 engine_place	engine_CallList	190
 engine_slot	engine_CallList	11
 extra_name	image_symbols	16
-guest_call	agl	33
+guest_call	agl	31
 guest_call	engine	25
 guest_call	game	25
 guest_call	gfx	3
 guest_call	gsys	118
-guest_call	hrhost	11
+guest_call	hrhost	7
 guest_call	image	7
 guest_call	mem	1
 guest_call	nv	3

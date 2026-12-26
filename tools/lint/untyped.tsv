@@ -27,7 +27,7 @@ libs/include/agl/agl_RecordTexture.h	0	3	0
 libs/include/agl/agl_RenderTarget.h	1	2	5
 libs/include/agl/agl_ShaderProgramArchive.h	0	1	2
 libs/include/agl/agl_TexResMgr.h	0	2	5
-libs/include/agl/agl_TextureData.h	3	11	0
+libs/include/agl/agl_TextureData.h	3	9	0
 libs/include/agl/agl_TextureDataInitializer.h	0	1	0
 libs/include/agl/agl_TextureDraw.h	2	1	1
 libs/include/agl/agl_TextureFileResource.h	0	1	0

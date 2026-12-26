@@ -472,14 +472,11 @@ void ConstructPoolContext(TexturePoolContext& pool);
 void InitializePoolContext(TexturePoolContext& pool, u64 size, void* pMemory, const nn::gfx::PoolMaker& maker);
 void FinalizePoolContext(TexturePoolContext& pool);
 /// The compaction's mover made (f_80f6cc40), its work area given (f_80f6d4f0), and its destruction (f_80941b40)
-/// The game's operator delete (of an object made in a sead heap)
-GUEST_CALL(heap_operator_delete_size) void DeleteObject(void* pObject, u64 size);
 /// The memory pools' page: the granularity of a pool's size and of a Replace's alignment
 u64 GetPoolPageSize();
 /// The pool context's objects destroyed (after FinalizePoolContext)
 void DestroyPoolContext(TexturePoolContext& pool);
-/// sead::IDisposer's construction for the manager's holder, and its destruction
-void ConstructDisposer(void* pDisposer, sead::Heap* pHeap);
+/// sead::IDisposer's destruction, for the manager's holder
 GUEST_CALL(sead_disposer_destruct) void DestroyDisposer(void* pDisposer);
 
 // (the engine's: the manager's holder's global, the holder's table, sead's member delegate table)

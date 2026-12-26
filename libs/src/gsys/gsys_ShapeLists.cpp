@@ -2,7 +2,7 @@
 #include "agl/agl_DrawHolder.h"
 #include "agl/agl_DrawRecord.h"
 #include "agl/agl_LayerList.h"
-#include "agl/agl_TextureData.h"
+#include "engine/engine_Calls.h"
 #include "engine/engine_System.h"
 #include "gsys/gsys_MaterialBind.h"
 #include "gsys/gsys_ModelUnit.h"
@@ -49,7 +49,7 @@ void ShapeResource::Destruct() {
         input.state.isMade = 0;
     }
     vertexInputCount = 0;
-    if (pVertexInputMemory != nullptr) agl::DeleteObject(pVertexInputMemory, 1);   // (the size that the game gives: a byte array's)
+    if (pVertexInputMemory != nullptr) engine::heap_delete(pVertexInputMemory, 1);   // (the size that the game gives: a byte array's)
     pVertexInputMemory = nullptr;
     // (a slot that lost its list's ownership to an earlier slot keeps the list: SetupVertexLists; the game leaves its memory)
     for (s32 slot = 0; slot < ShapeProgramSlots; ++slot) {
@@ -60,11 +60,11 @@ void ShapeResource::Destruct() {
     for (s32 slot = 0; slot < ShapeProgramSlots; ++slot) {
         const ShapeProgramSlot& programSlot = slots[slot];
         if (NN_UTIL_HAS_ANY(programSlot.flags, ShapeSlotFlag::OwnsTextures) && programSlot.pTextures != nullptr) {
-            agl::DeleteObject(const_cast<void*>(programSlot.pTextures), kProgramTexturesSize);
+            engine::heap_delete(const_cast<void*>(programSlot.pTextures), kProgramTexturesSize);
         }
         if (programSlot.vertexListOwner == slot && programSlot.pVertexList != nullptr) {
             programSlot.pVertexList->recorded.Reset();
-            agl::DeleteObject(programSlot.pVertexList, sizeof(agl::lyr::OwnControlList));
+            engine::heap_delete(programSlot.pVertexList, sizeof(agl::lyr::OwnControlList));
         }
     }
     const_cast<nn::g3d::ResShape*>(pFile)->pUserPtr = nullptr;

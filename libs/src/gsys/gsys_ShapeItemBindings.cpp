@@ -2,7 +2,6 @@
 #include <new>
 
 #include "agl/agl_GPUMemBlock.h"
-#include "agl/agl_TextureData.h"
 #include "engine/engine_Calls.h"
 #include "gsys/gsys_DrawList.h"
 #include "gsys/gsys_JobRecord.h"
@@ -148,10 +147,10 @@ void SetupShapeItem::Destruct() {
         // (the runs are one buffer of the model's, which its first shape's lists begin: AllocModelViewRunBuffer)
         const s32 views = shapeIndex == 0 ? GetModel(*this).GetViewCount() : 0;
         for (s32 v = 0; v < views; ++v) {
-            if (pViewLists[v].pRuns != nullptr) agl::DeleteObject(pViewLists[v].pRuns, sizeof(SubmeshRun));
+            if (pViewLists[v].pRuns != nullptr) engine::heap_delete(pViewLists[v].pRuns, sizeof(SubmeshRun));
             pViewLists[v].pRuns = nullptr;
         }
-        agl::DeleteObject(pViewLists, sizeof(ItemSubmeshRuns));
+        engine::heap_delete(pViewLists, sizeof(ItemSubmeshRuns));
         pViewLists = nullptr;
     }
     if (pOcclusionQuery != nullptr) {

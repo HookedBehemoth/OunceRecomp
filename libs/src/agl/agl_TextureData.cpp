@@ -7,6 +7,7 @@
 #include "agl/agl_DrawHolder.h"
 #include "agl/agl_TexResMgr.h"
 #include "agl/agl_TextureRegistry.h"
+#include "engine/engine_Calls.h"
 #include "engine/engine_Deviation.h"
 #include "gsys/gsys_FrameTimer.h"
 #include "nn/gfx/gfx_Device.h"
@@ -939,7 +940,7 @@ TexData* TextureDataMgr::MakeAlias(const TexNameKey& alias, const TexNameKey& ta
 
 void TextureDataMgr::FreeMemoryLater(TextureDataUnit& data) {
     const ScopedLock scopedLock(delayedFreeMutex);
-    auto* pRecord = static_cast<DelayedFree*>(AllocateObject(sizeof(DelayedFree), pUnitHeap, -8));
+    auto* pRecord = static_cast<DelayedFree*>(engine::heap_alloc(sizeof(DelayedFree), pUnitHeap, -8));
     new (pRecord) DelayedFree;
     pRecord->memory.Take(data.memory);
     pRecord->frames = ReplaceFrames;

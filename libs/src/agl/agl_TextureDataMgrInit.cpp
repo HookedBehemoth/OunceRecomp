@@ -4,6 +4,7 @@
 
 #include "agl/agl_TexResMgr.h"
 #include "agl/agl_TextureData.h"
+#include "engine/engine_Calls.h"
 #include "engine/engine_System.h"
 #include "nn/util/util_BitUtil.h"
 
@@ -66,11 +67,11 @@ void TextureDataMgr::InitializeHeap(const TextureDataMgrArg& arg) {
 
     // the heap's memory: the heap, the compaction's work area after it, then the heap's records
     const u64 recordAreaSize = CompactibleHeap::CalcRecordAreaSize(arg.textureCount, CompactibleHeap::Mode::Texture, true);
-    auto* pMover = static_cast<HeapMover*>(AllocateObject(sizeof(HeapMover), pManagerHeap, HeapAlignment));
+    auto* pMover = static_cast<HeapMover*>(engine::heap_alloc(sizeof(HeapMover), pManagerHeap, HeapAlignment));
     pMover->Construct(pManagerHeap, arg.compactionJobs);
     this->pMover = pMover;
     const u64 page = GetPoolPageSize();
-    auto* pMemory = static_cast<u8*>(AllocateObject(arg.heapSize + arg.compactionSize + recordAreaSize + page, pManagerHeap, PoolMemoryAlignment));
+    auto* pMemory = static_cast<u8*>(engine::heap_alloc(arg.heapSize + arg.compactionSize + recordAreaSize + page, pManagerHeap, PoolMemoryAlignment));
     pPoolMemory = pMemory;
     pool.base = reinterpret_cast<u64>(pMemory);
     const u64 used = arg.heapSize + arg.compactionSize;
@@ -105,7 +106,7 @@ void TextureDataMgr::InitializeHeap(const TextureDataMgrArg& arg) {
 }
 
 sead::Thread* TextureDataMgr::MakeThread(const char* pName, ThreadCall& call, s32 priority, const u32& affinity) {
-    void* pThread = AllocateObject(ThreadSize, pManagerHeap, HeapAlignment);
+    void* pThread = engine::heap_alloc(ThreadSize, pManagerHeap, HeapAlignment);
     const sead::SafeString threadName(pName);
     ConstructThread(pThread, threadName, pManagerHeap, priority, ThreadBlockType, ThreadQuitMessage, ThreadStackSize, ThreadQueueSize);
     auto* pBytes = static_cast<u8*>(pThread);
@@ -155,13 +156,13 @@ void TextureDataMgr::Shutdown() {
         pHeap = nullptr;
         if (this->pMover != nullptr) {
             this->pMover->Destruct();
-            DeleteObject(this->pMover, sizeof(HeapMover));
+            engine::heap_delete(this->pMover, sizeof(HeapMover));
         }
         this->pMover = nullptr;
     }
     if (pPoolMemory != nullptr) {
         FinalizePoolContext(pool);
-        DeleteObject(pPoolMemory, 1);
+        engine::heap_delete(pPoolMemory, 1);
         pPoolMemory = nullptr;
     }
     if (pUnitHeap != nullptr) {
@@ -180,9 +181,9 @@ void TextureDataMgr::Shutdown() {
 
 TextureDataMgr* CreateTextureDataMgr(sead::Heap* pHeap) {
     if (s_pTextureDataMgr != nullptr) return s_pTextureDataMgr;
-    auto* pMemory = static_cast<u8*>(AllocateObject(InstanceSize, pHeap, HeapAlignment));
+    auto* pMemory = static_cast<u8*>(engine::heap_alloc(InstanceSize, pHeap, HeapAlignment));
     void* pHolder = pMemory + HolderOffset;
-    ConstructDisposer(pHolder, pHeap);
+    sead::ConstructDisposer(static_cast<sead::IDisposer*>(pHolder), pHeap, sead::DisposerNullHeap::CurrentHeap);
     *reinterpret_cast<const void**>(pHolder) = s_TextureDataMgrHolderVirtuals;
     s_pTextureDataMgrHolder = pHolder;
     auto* pMgr = new (pMemory) TextureDataMgr;

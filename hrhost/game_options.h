@@ -81,9 +81,6 @@ struct alignas(16) MessageRef {
 /// not read; the game's own calls give 1 and 0)
 GUEST_CALL(ui_layout_set_bound_text) void SetBoundText(UiLayout* pLayout, const char* pName, const MessageRef* pRef, u64 unread,
                                                        u64 flags);
-/// ui_option_choice_row_setup(row, entry, flag) as the game calls it (which runs the wrap below): the Upscaler row set up
-/// again when the render scale changes
-GUEST_CALL(ui_option_choice_row_setup) void CallChoiceRowSetup(ChoiceRow* pRow, const OptionRow* pEntry, u32 flag);
 
 /// ui_option_screen_build_rows(screen, arg), first: the table made the game's entries, a separator, then ours
 GUEST_HOOK(ui_option_screen_build_rows) engine::PatchResult AddSettingsRows(OptionScreen* pScreen, OptionRowsArg* pArg);

@@ -1,6 +1,5 @@
 #include "agl/agl_Draw.h"
 #include "agl/agl_DrawHolder.h"
-#include "agl/agl_TextureData.h"
 #include "engine/engine_Calls.h"
 #include "sead/sead_Heap.h"
 #include "nn/util/util_BitUtil.h"
@@ -193,7 +192,7 @@ void IndexStream::Destruct() {
 void IndexStream::DestructAndDelete() {
     pVirtuals = engine::pIndexStreamVirtuals;
     if (memory.pPool != nullptr) GetRenderManager().FinalizeBuffer(&buffer, RenderManager::ObjectKind_IndexBuffer);
-    DeleteObject(this, AllocationSize);
+    engine::heap_delete(this, AllocationSize);
 }
 
 // agl_index_buffer_setup

@@ -109,10 +109,11 @@ static engine::res::ResourceMgr s_ResourceMgr = [] {   // no loader threads, no 
 engine::res::ResourceMgr* engine::res::s_pResourceMgr = &s_ResourceMgr;
 
 // The engine calls of the tested units: no memory for a new texture, nothing loaded
+void* engine::heap_alloc(u64 size, void*, s32 alignment) { return Allocate(size, alignment); }
+void engine::heap_delete(void*, u64) {}
 namespace agl {
 bool TextureMemberCall::IsSet() const { return false; }
 void TextureNameResolverCall::Resolve(sead::BufferedSafeString&, const char**, const char**, const ResFileTex*) const {}
-void* AllocateObject(u64 size, sead::Heap*, s32 alignment) { return Allocate(size, alignment); }
 void TextureUser::Notify(TexData&, void*) {}
 void ReplaceOwner::OnReplaceDone(const u32&, TexData&, bool finished) { ++g_Notified[finished ? 1 : 0]; }
 void ConstructPoolContext(TexturePoolContext&) {}
@@ -122,7 +123,6 @@ void InitializePoolContext(TexturePoolContext& pool, u64 size, void* pMemory, co
 void FinalizePoolContext(TexturePoolContext& pool) { pool.GetGfxPool()->Finalize(); }
 void DestroyPoolContext(TexturePoolContext&) {}
 void CopyMovedBytes(u64 to, u64 from, u64 size) { std::memmove(reinterpret_cast<void*>(to), reinterpret_cast<const void*>(from), size); }
-void DeleteObject(void*, u64) {}
 const void* GetCompactionThreadFunction() { return nullptr; }
 const void* GetReplaceThreadFunction() { return nullptr; }
 const void* GetRetryThreadFunction() { return nullptr; }

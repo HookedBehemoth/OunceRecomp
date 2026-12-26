@@ -1,6 +1,5 @@
 #include "gsys/gsys_ModelResource.h"
 
-#include "agl/agl_TextureData.h"
 #include "engine/engine_Calls.h"
 #include "engine/engine_System.h"
 #include "gsys/gsys_ModelItems.h"
@@ -75,8 +74,8 @@ void ModelResource::Destruct() {
     }
     for (u32 m = 0; m < pResFile->modelCount; m++) pModels[m].Destruct();
     GetBntxTextureCount(pResFile);
-    if (pUnk0a8 != nullptr) agl::DeleteObject(pUnk0a8, kDeleteSize);
-    if (pUnk0c8 != nullptr) agl::DeleteObject(pUnk0c8, kDeleteSize);
+    if (pUnk0a8 != nullptr) engine::heap_delete(pUnk0a8, kDeleteSize);
+    if (pUnk0c8 != nullptr) engine::heap_delete(pUnk0c8, kDeleteSize);
     for (u32 a = 0; a < pResFile->skeletalAnimCount; a++) {
         if (void* pBaked = ReleaseSkeletalAnim(pResFile->pSkeletalAnims + a * kSkeletalAnimSize)) sead::DeleteArray(pBaked);
     }

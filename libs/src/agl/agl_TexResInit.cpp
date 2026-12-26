@@ -32,7 +32,7 @@ void SetSystemTexture(SystemTexture& to, const SystemTexture& made) {
 
 /// sead::DelegateThread's constructor: the thread, its table and its member call
 sead::Thread* CreateRetryThread(const sead::SafeString& name, TextureMemberCall& call, sead::Heap* pHeap, s32 priority) {
-    void* pThread = AllocateObject(RetryThreadSize, pHeap, HeapAlignment);
+    void* pThread = engine::heap_alloc(RetryThreadSize, pHeap, HeapAlignment);
     ConstructThread(pThread, name, pHeap, priority, BlockType_NoBlock, QuitMessage, RetryThreadStackSize, RetryThreadQueueSize);
     auto* pBytes = static_cast<u8*>(pThread);
     *reinterpret_cast<const void**>(pBytes) = s_DelegateThreadVirtuals;

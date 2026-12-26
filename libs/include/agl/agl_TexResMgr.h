@@ -583,8 +583,6 @@ __attribute__((weak)) extern const engine::res::Factory s_TextureLoadTarget;
 
 // ---- engine calls (not ported) ----
 
-/// sead's operator new on a heap
-GUEST_CALL(heap_alloc_ptr) void* AllocateObject(u64 size, sead::Heap* pHeap, s32 alignment);
 /// sead::Thread's constructor (thread_sead_construct)
 GUEST_CALL(thread_sead_construct) void ConstructThread(void* pThread, const sead::SafeString& name, sead::Heap* pHeap, s32 priority, s32 blockType, s64 quitMessage,
                      s32 stackSize, s32 messageQueueSize);

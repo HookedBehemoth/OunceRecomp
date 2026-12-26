@@ -1,7 +1,6 @@
 #include "gsys/gsys_ModelShaderSet.h"
 
 #include "agl/agl_DrawHolder.h"
-#include "agl/agl_TextureData.h"
 #include "engine/engine_Calls.h"
 
 namespace gsys {
@@ -21,8 +20,8 @@ void ModelShaderSet::Destruct() {
     if (pUnk088 != nullptr && NN_UTIL_HAS_ANY(buffers.flags, ModelShaderBuffersFlag::Made)) {
         buffers.Finalize(agl::GetRenderManager().pDevice);
     }
-    if (pUnk088 != nullptr) agl::DeleteObject(pUnk088, kDeleteSize);
-    if (pUnk0b8 != nullptr) agl::DeleteObject(pUnk0b8, kDeleteSize);
+    if (pUnk088 != nullptr) engine::heap_delete(pUnk088, kDeleteSize);
+    if (pUnk0b8 != nullptr) engine::heap_delete(pUnk0b8, kDeleteSize);
     memory.Destruct();
 }
 

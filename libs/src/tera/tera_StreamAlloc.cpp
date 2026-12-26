@@ -1,6 +1,7 @@
 #include <cstdlib>
 
 #include "agl/agl_TextureData.h"
+#include "engine/engine_Calls.h"
 #include "nn/os/os_Atomic.h"
 #include "nn/os/os_Tick.h"
 #include "nn/util/util_Math.h"
@@ -238,7 +239,7 @@ bool StreamManager::RemoveHeaps(StreamHeaps* group) {
         group->whole = nullptr;
         group->memory.block.Destruct();
         // (the nn::gfx pool's destructor, f_8021d670, is empty)
-        agl::DeleteObject(group, sizeof(StreamHeaps));
+        engine::heap_delete(group, sizeof(StreamHeaps));
     }
     nn::os::UnlockMutex(&heap_mutex);
 

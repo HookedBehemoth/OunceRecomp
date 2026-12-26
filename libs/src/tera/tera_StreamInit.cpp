@@ -2,6 +2,7 @@
 
 #include "agl/agl_CompactibleHeap.h"
 #include "agl/agl_TexResMgr.h"
+#include "engine/engine_Calls.h"
 #include "engine/engine_Resource.h"
 #include "nn/os/os_Atomic.h"
 #include "nn/util/util_BitUtil.h"
@@ -54,7 +55,7 @@ void AllocateQueue(StreamQueue<T>& queue, sead::Heap* pHeap, s32 capacity) {
 
 /// A compaction's mover, with room for the jobs and the work area
 agl::HeapMover* MakeMover(sead::Heap* pHeap, s32 jobCount) {
-    auto* pMover = static_cast<agl::HeapMover*>(agl::AllocateObject(sizeof(agl::HeapMover), pHeap, kAlignment));
+    auto* pMover = static_cast<agl::HeapMover*>(engine::heap_alloc(sizeof(agl::HeapMover), pHeap, kAlignment));
     pMover->Construct(pHeap, jobCount);
     return pMover;
 }
@@ -90,7 +91,7 @@ void StreamManager::AllocateJobs(const StreamManagerArg& arg) {
 
 void StreamManager::StartThread(const StreamManagerArg& arg) {
     const s32 priority = arg.thread_priority != -1 ? arg.thread_priority : kDefaultThreadPriority;
-    void* pMemory = agl::AllocateObject(sizeof(sead::Thread), heap, kAlignment);
+    void* pMemory = engine::heap_alloc(sizeof(sead::Thread), heap, kAlignment);
     agl::ConstructThread(pMemory, sead::SafeString(kManagerName), heap, priority, kThreadBlockType, kThreadQuitMessage,
                          kThreadStackSize, kThreadQueueSize);
     auto* pThread = static_cast<sead::Thread*>(pMemory);

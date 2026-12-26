@@ -1,6 +1,5 @@
 #include "agl/agl_OcclusionQuery.h"
 #include "agl/agl_GameLayer.h"
-#include "agl/agl_TextureData.h"
 #include "sead/sead_Heap.h"
 
 #include "agl/agl_DrawRecord.h"
@@ -287,7 +286,7 @@ void OcclusionQuery::Destruct() {
 
 void OcclusionQuery::DestructAndDelete() {
     Destruct();
-    DeleteObject(this, AllocationSize);
+    engine::heap_delete(this, AllocationSize);
 }
 
 }  // namespace agl

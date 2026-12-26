@@ -3,8 +3,8 @@
 
 #include "agl/agl_DirtyWord.h"
 #include "agl/agl_ShaderReflection.h"
-#include "agl/agl_TextureData.h"
 #include "engine/engine_Calls.h"
+#include "sead/sead_Heap.h"
 
 namespace agl {
 
@@ -117,7 +117,7 @@ void ShaderProgram::Destroy() {
         auto* pHolder = const_cast<ShaderProgramVariations*>(pVariations);
         if (pHolder != nullptr) {
             pHolder->Release();
-            DeleteObject(pHolder, VariationsSize);
+            engine::heap_delete(pHolder, VariationsSize);
         }
         pVariations = nullptr;
     }

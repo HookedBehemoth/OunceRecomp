@@ -59,6 +59,7 @@ constexpr int N = sizeof settings / sizeof *settings;
 OptionRow* s_pOurRows;              // (the table's entries while they are ours)
 OptionRow* s_pEntryOf[N];           // (each row's table entry)
 ChoiceRow* s_pRowOf[N];             // (its row object once set up)
+engine::Original<void(ChoiceRow*, const OptionRow*, u32)> s_setUpRow{nullptr};   // (the game's, which SetUpSettingsRow wraps)
 u32 s_choiceValues[N][MaxChoices];  // (zeros: the writer, refused at key 0, is all that reads them)
 struct {
     int n, value[MaxChoices];
@@ -140,7 +141,7 @@ engine::PatchResult AddSettingsRows(OptionScreen*, OptionRowsArg*) {
 void SetUpSettingsRow(ChoiceRow* pRow, const OptionRow* pEntry, u32 flag,
                       engine::Original<void(ChoiceRow*, const OptionRow*, u32)> original) {
     const int i = SettingOfType(pEntry->type);
-    if (i >= 0) Offer(i), pRow->index = Place(i), s_pRowOf[i] = pRow;
+    if (i >= 0) Offer(i), pRow->index = Place(i), s_pRowOf[i] = pRow, s_setUpRow = original;
     original(pRow, pEntry, flag);
     if (i >= 0) SetText(pRow->pLayout, g_str_t_option, settings[i].title);
 }
@@ -159,7 +160,7 @@ void SetSettingsRowText(ChoiceRow* pRow, engine::Original<void(ChoiceRow*)> orig
             if (CALL_HOST(hos_upscaler_allows, CALL_HOST(hos_upscaler_get), CALL_HOST(hos_render_scale_chosen)) == 0)
                 CALL_HOST(hos_upscaler_set, HOS_UPSCALER_BILINEAR);
             if (s_pRowOf[RowUpscaler] != nullptr)   // (its setup again: its place, arrows and text)
-                CallChoiceRowSetup(s_pRowOf[RowUpscaler], s_pEntryOf[RowUpscaler], 0);
+                SetUpSettingsRow(s_pRowOf[RowUpscaler], s_pEntryOf[RowUpscaler], 0, s_setUpRow);
         }
     }
     SetText(pRow->pLayout, g_str_t_text, setting.choice[v]);
