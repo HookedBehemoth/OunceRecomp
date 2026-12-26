@@ -68,6 +68,18 @@ void MemoryPool::InitializeVirtual(u64 size, NvnMemoryPoolFlags flags, const nn:
     host::Log("nvn: virtual pool %#llx bytes at GPU %#llx: render-target storage (%s)", static_cast<Hex>(size), static_cast<Hex>(m_GpuAddress), GetName(maker));
 }
 
+void MemoryPool::InitializeGpuOnly(u64 size, const nn::gfx::PoolMaker& maker) {
+    if (!IsAllowed()) return;
+    constexpr NvnMemoryPoolFlags kFlags = NvnMemoryPoolFlags::CpuNoAccess | NvnMemoryPoolFlags::GpuCached;
+    if (ClassifyPool(kFlags, maker.role).poolClass != PoolClass::Vram) host::Fatal("a pool of video memory (size %#llx) of %s, whose role is another's", static_cast<Hex>(size), GetName(maker));
+    *this = {};
+    m_Magic = kMagic;
+    m_Flags = nn::util::ToUnderlying(kFlags);
+    m_Size = size;
+    m_GpuAddress = ReserveAddresses(0, size);
+    vk::memory_pool_create(m_GpuAddress, nullptr, size, kFlags, maker, m_Class);
+}
+
 void MemoryPool::Finalize() {
     if (!IsAllowed()) return;
     if (IsInitialized() && !IsVirtual()) {   // (a virtual pool's addresses are not given again)

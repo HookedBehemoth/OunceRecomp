@@ -25,7 +25,7 @@ struct AddressRange {
     bool isMapped = false;   // the CPU memory is a Vulkan mapping (RetargetAddresses)
 };
 
-/// Addresses for size bytes at a CPU address, 64 KB apart from any other's. Fatal when there are none left
+/// Addresses for size bytes at a CPU address (0: with no CPU memory behind them), 64 KB apart from any other's. Fatal when there are none left
 uint64_t ReserveAddresses(uint64_t cpu, uint64_t size);
 /// No CPU memory is behind the range that begins there any more: neither address leads to the other. The GPU addresses stay
 /// taken until ReleaseAddresses

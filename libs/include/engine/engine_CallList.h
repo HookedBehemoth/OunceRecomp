@@ -112,7 +112,6 @@
     ENGINE_PLACE(SunShadow) \
     ENGINE_PLACE(SmaaComputeEdge) \
     ENGINE_PLACE(SmaaComputeWeights) \
-    ENGINE_PLACE(SmaaComputeList) \
     ENGINE_PLACE(SmaaEdge) \
     ENGINE_PLACE(SmaaWeights) \
     ENGINE_PLACE(SmaaStencil) \

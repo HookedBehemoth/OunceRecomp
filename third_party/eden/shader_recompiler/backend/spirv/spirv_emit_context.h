@@ -360,8 +360,7 @@ public:
     bool ssbo_bda{};
     bool ssbo_bda_check{};
     bool bda_render_area{};           // (RX_VK_DESC_HEAP_BDA=2: a render-area stage, its area in ResolutionInfo at offset 0)
-    u32 window_table_member_index{};  // (WINDOW_TABLE_PUSH_OFFSET's member, then the virtual range's three: Bda::Pushed)
-    Bda::Pushed bda_pushed;           // (main's, loaded in the entry block)
+    u32 window_table_member_index{};  // (WINDOW_TABLE_PUSH_OFFSET's member)
     Id bda_table{};                   // (the window table's address, loaded in the entry block)
     std::vector<Id> bda_base;         // (each storage buffer's device address, in the entry block)
     std::vector<Id> bda_bound;        // (RX_VK_BDA_CHECK: and its bound in bytes)
@@ -373,8 +372,8 @@ public:
     bool entry_prologue{};
     /// The window table's address, each storage buffer's base (and bound)
     void EmitBdaPrologue();
-    /// The pushed table and virtual range, loaded here (in the function being emitted)
-    Bda::Pushed BdaPushed();
+    /// The window table's address, loaded here (in the function being emitted)
+    Id BdaTable();
     /// A storage access of `type_def`'s element (`size` bytes) at `offset` of `binding`, as Eden indexes it
     Bda::Access BdaAccess(const IR::Value& binding, const IR::Value& offset, const StorageTypeDefinition& type_def, u32 size,
                           u32 index_offset = 0);

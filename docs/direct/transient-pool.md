@@ -15,6 +15,7 @@ freed targets registered for long.
 - **Parking:** a freed target that the game asks for again each frame keeps its texture object and descriptor
   for 6 frames.
 - Persistent targets of the same allocator have memory of their own.
+- The range is no buffer: a draw or dispatch that names an address in it as one ends the program.
 
 ## What to look for
 

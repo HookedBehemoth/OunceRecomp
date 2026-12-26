@@ -39,16 +39,11 @@ void mem_account_main(MemOwner owner, int64_t bytes);
 void mem_main_mapped(size_t n);
 bool mem_image(const VkImageCreateInfo& ci, VkImage& image, Mem*& mem, MemOwner owner = MO_OTHER);
 void mem_image_free(VkImage image, Mem* mem);
-/// The transient pool over the storage addresses from lo, once: its memory type (one of type_bits) and, for the game's buffer uses of
-/// the range (OoT's tile light data), a sparse buffer over it. Its blocks get memory when something is in them first
-void mem_pool_make(uint64_t lo, uint64_t size, uint32_t type_bits);
+/// The transient pool of size bytes, once: its memory type (one of type_bits). Its blocks get memory when something is in them first
+void mem_pool_make(uint64_t size, uint32_t type_bits);
 uint64_t mem_pool_size();
 /// An image bound in the pool at offset (false: a memory type or alignment it cannot take, past its end)
 bool mem_pool_bind(VkImage image, uint64_t offset, const VkMemoryRequirements& req);
-/// A buffer use of the pool's range, its blocks given memory (false: not in the range), and the virtual range {lo, hi, delta} the
-/// draws and dispatches push for the programs' device addresses ({0, 0, 0} before the pool is made)
-bool mem_pool_buffer_use(uint64_t gpu, uint64_t size);
-void mem_pool_window(uint64_t out[3]);
 /// A buffer; host_visible: mapped (host-cached for reads where the device has it)
 bool mem_buffer(uint64_t size, VkBufferUsageFlags usage, bool host_visible, VkBuffer& buffer, Mem*& mem, void** mapped,
                 MemOwner owner = MO_OTHER);

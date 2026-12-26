@@ -23,12 +23,14 @@ public:
     void Initialize(u8* pStorage, u64 size, nn::gfx::NvnMemoryPoolFlags flags, const nn::gfx::PoolMaker& maker);
     /// A virtual pool: addresses of textures that the renderer has images for, which nothing reads or writes through
     void InitializeVirtual(u64 size, nn::gfx::NvnMemoryPoolFlags flags, const nn::gfx::PoolMaker& maker);
+    /// A pool of video memory for buffers that only the GPU reads and writes: no CPU memory is behind it
+    void InitializeGpuOnly(u64 size, const nn::gfx::PoolMaker& maker);
     /// The end of the pool, if the object holds one: a one-copy pool's bytes are in its storage again. The object is no pool
     /// then: a program archive that is set up again asks for the address, and makes one where it is 0
     void Finalize();
 
     bool IsInitialized() const { return m_Magic == kMagic; }
-    bool IsVirtual() const { return IsInitialized() && m_pStorage == nullptr; }
+    bool IsVirtual() const { return IsInitialized() && NN_UTIL_HAS_ANY(GetFlags(), nn::gfx::NvnMemoryPoolFlags::Virtual); }
     nn::gfx::NvnMemoryPoolFlags GetFlags() const { return static_cast<nn::gfx::NvnMemoryPoolFlags>(m_Flags); }
     u64 GetSize() const { return m_Size; }
     u64 GetGpuAddress() const { return m_GpuAddress; }

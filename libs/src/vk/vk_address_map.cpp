@@ -183,7 +183,7 @@ uint64_t ReserveAddresses(uint64_t cpu, uint64_t size) {
         if (gpu != 0) {
             const AddressRange range{gpu, cpu, size, false};
             s_ByGpu.insert(FirstByGpu(gpu), range);
-            InsertByCpu(range);
+            if (cpu != 0) InsertByCpu(range);
             s_Generation.fetch_add(1, std::memory_order_release);
         }
     }

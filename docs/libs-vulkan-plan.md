@@ -76,7 +76,7 @@ tiles included, and nothing asks any more which texture lives at an address. No 
 | 5 | (done) The renderer takes `vk::Texture` and `vk::TextureView`; its shape and storage layout are `vk::TextureShape` and `vk::TextureLayout`, in place of `nvn_tex` and `nvn_texdesc`. | none | `libs/src/vk`, `ounce_NvnTexels`, `ounce_TransientPool` | 2, 4 |
 | 6 | (done) A texture holds a counted reference to its image, beside the image's key (storage address and shape) | none | `vk_image`, `vk_pool`, `vk_pass`, the lists' kept textures | 5 |
 | 7 | (done) An image goes with its last texture, at once. A terrain tile holds what the GPU drew into its memory (`vk::HoldTile`) | none | `vk_image`, `tera_StreamLoad`, `tera_StreamJobs` | 6 |
-| 8 | A render target's slot owns its images; SMAA's edge data, a texture read as a buffer, gets a buffer | none | `agl::DynamicTextureAllocator`, `gsys_Smaa` | 7 |
+| 8 | (done) SMAA's list of edges, a texture used as a buffer, has a buffer, and the render targets' range is no buffer. A target's image is held by its texture (7), which a slot keeps while it is parked: 185 images made in 33,000 frames, so a slot has no use for images of its own | none | `gsys_Smaa` | 7 |
 
 #### Whose image it is
 

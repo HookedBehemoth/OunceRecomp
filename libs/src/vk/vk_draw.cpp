@@ -1213,9 +1213,6 @@ void draw_emit(List* l, const DrawCmd& dc, bool recording) {
         const float one = 1.0f;
         std::memcpy(push + 24, &one, 4);
         std::memcpy(push + 88, &window_table_address, 8);
-        uint64_t window[3];   // (the transient pool's range: its storage buffer uses, vk_vma.cpp)
-        mem_pool_window(window);
-        std::memcpy(push + 96, window, sizeof window);
         if (prog->uses_render_area) {
             const float ra[4] = {(float)p.w, (float)p.h, 0.0f, 0.0f};
             std::memcpy(push, ra, sizeof ra);

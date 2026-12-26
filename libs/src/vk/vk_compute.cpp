@@ -1044,9 +1044,6 @@ void dispatch_impl(List* l, bool indirect, int gx, int gy, int gz, uint64_t args
         const VkDeviceAddress wt = draw_window_table();
         std::memcpy(push + 24, &one, 4);
         std::memcpy(push + 88, &wt, 8);
-        uint64_t window[3];   // (the transient pool's range: its storage buffer uses, vk_vma.cpp)
-        mem_pool_window(window);
-        std::memcpy(push + 96, window, sizeof window);
         std::memcpy(push + kTablePush, &table_addr, 8);
     }
     // (recorded)

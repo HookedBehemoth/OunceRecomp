@@ -21,9 +21,8 @@ using engine::TexturePlace;
 
 constexpr u32 kBarrierToIndirect = nn::gfx::BarrierBit_OrderPrimitives | nn::gfx::BarrierBit_OrderIndirectData;
 constexpr u32 kBarrierShader = nn::gfx::BarrierBit_OrderPrimitives;
-constexpr u32 kListWidth = 0x800;
 constexpr s32 kListPixelsPerWord = 8;
-constexpr u64 kListRowSize = 0x2000;
+constexpr u64 kListWords = u64{3840} * 2160 / kListPixelsPerWord;   // (the console's largest picture)
 constexpr s32 kEdgeBlock = 4;               // the edge texture has a texel for 4x4 pixels
 
 /// A texture with the id it is registered under
@@ -186,6 +185,17 @@ void Free(agl::DynamicTexture& texture) {
     agl::record::FreeTexture(pTexture);
 }
 
+/// The edges' list of a picture, from its first pass to its second: the GPU's alone, and every picture's in turn
+u64 GetEdgeList(u64 size) {
+    static const u64 s_Address = [] {
+        static vk::MemoryPool s_Pool{};
+        s_Pool.InitializeGpuOnly(kListWords * sizeof(u32), {nn::gfx::PoolRole::Heap, "gsys::SmaaRenderer's edge list"});
+        return s_Pool.GetGpuAddress();
+    }();
+    if (size > kListWords * sizeof(u32)) engine::Fatal("an anti-aliased picture larger than 3840 x 2160");
+    return s_Address;
+}
+
 /// The texture registered again, as 32-bit words
 s32 RegisterWords(const vk::Texture* pNvnTexture, SmaaShared& ids) {
     const s32 id = ids.Take();
@@ -263,7 +273,6 @@ constexpr char kTwoStepName[] = "ndsr::two_step_upscale_input";
 constexpr char kOutputName[] = "ndsr::smaa_output";
 constexpr char kEdgeName[] = "ndsr::smaa_edge";
 constexpr char kWeightsName[] = "ndsr::smaa_blendweights";
-constexpr char kListName[] = "ndsr::smaa_edge_list";
 
 }  // namespace
 
@@ -293,13 +302,9 @@ void SmaaRenderer::Draw(agl::DrawHolder& holder, agl::DynamicTexture& color, Siz
                                 : arguments.output.id;
 
     arguments.list.size = static_cast<u64>(static_cast<s64>(size.width * size.height / kListPixelsPerWord) * 4);
-    const Size listSize = {static_cast<s32>(kListWidth), static_cast<s32>((arguments.list.size + kListRowSize - 1) / kListRowSize)};
-    agl::DynamicTexture& list = Allocate(holder, kListName, TexturePlace::SmaaComputeList, agl::TextureFormat::R8_G8_B8_A8_Unorm, listSize,
-                                         agl::DynamicTextureDescFlag::NotVirtual);
-    arguments.list.address = GetTexture(list).pNvn->GetGpuAddress();
+    arguments.list.address = GetEdgeList(arguments.list.size);   // DEVIATION(smaa-edge-list-buffer)
 
     RunCompute(holder.pCommands, arguments, GetNetwork());
-    Free(list);
     Free(weights);
     Free(edge);
     if ((drawFlags & DrawFlag_Barrier) != 0) nn::gfx::CommandBuffer(holder.pCommands).Barrier(kBarrierShader);

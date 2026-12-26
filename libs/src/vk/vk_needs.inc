@@ -96,7 +96,7 @@ NEED_FEATURE(mesh, 1, meshShader)
 NEED_FEATURE(conditional, 0, conditionalRendering)
 NEED_FEATURE(maintenance7, 0, maintenance7)
 
-// The null window and the transient pool's buffer: sparse, and what has no memory reads zero
+// The null window: sparse, and what has no memory reads zero
 NEED_CORE(44, sparseBinding)
 NEED_CORE(45, sparseResidencyBuffer)
 NEED_LIMIT(VkPhysicalDeviceProperties, 816, sparseProperties.residencyNonResidentStrict, 1)

@@ -48,6 +48,13 @@ void TestMemory() {
     NN_TEST_CHECK(!vk::ReadMemory(next + sizeof(s_Next) - 2, &read, 4));   // (past the last pool)
     vk::ReleaseAddresses(next);
     NN_TEST_CHECK(vk::ListAddressRanges({}) == 0);
+
+    // (video memory: addresses with no CPU memory behind them)
+    const uint64_t video = vk::ReserveAddresses(0, 0x10000);
+    vk::AddressRange found;
+    NN_TEST_CHECK(video != 0 && vk::GetCpuPointer(video) == nullptr && !vk::ReadMemory(video, &read, 4) && !vk::FindAddressRange(0x10000, &found));
+    vk::ReleaseAddresses(video);
+    NN_TEST_CHECK(vk::ListAddressRanges({}) == 0);
 }
 
 void TestVirtual() {

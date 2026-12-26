@@ -100,26 +100,16 @@ void mem_image_free(VkImage image, Mem* mem) {
 // when the first image is bound in it and kept: the host places its slots inside one block each and fills the blocks it
 // has before it takes a new one, so the memory follows the targets' working set, not the whole range. A target's image is
 // bound in its block at its storage offset, so targets alias as on the console and no memory is freed for them in play.
-// The game also binds parts of the range as storage buffers (OoT's per-tile light data, 80 x 45 tiles of 128 bytes at a
-// 1280 x 720 frame, written and read by the layer list begun at 0x8007b0c8): one sparse buffer spans the whole range, each
-// block bound into it as it is allocated (a buffer use allocates its block too), and the programs reach it through the
-// device addresses' virtual range (bda_emit.h Translate: guest address - lo + the buffer's address), so the pass that
-// writes and the pass that reads see the same bytes, in the same memory the images there alias, as on the console.
 namespace {
 std::mutex pool_mu;
 std::vector<VkDeviceMemory> pool_blocks;
 uint64_t pool_bytes = 0;
 int pool_type = -1;
-VkBuffer pool_buffer = VK_NULL_HANDLE;
-VkDeviceAddress pool_address = 0;
-std::atomic<uint64_t> pool_window_lo{0}, pool_window_hi{0}, pool_window_delta{0};
 
-/// block b's memory, allocated and bound into the sparse buffer when it has none (pool_mu held)
+/// block b's memory, allocated when it has none (pool_mu held)
 void pool_block(uint64_t b) {
     if (pool_blocks[b]) return;
-    VkMemoryAllocateFlagsInfo fi{VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_FLAGS_INFO};
-    fi.flags = VK_MEMORY_ALLOCATE_DEVICE_ADDRESS_BIT;   // (the sparse buffer is reached by device address)
-    VkMemoryAllocateInfo ai{VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO, &fi};
+    VkMemoryAllocateInfo ai{VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO};
     ai.allocationSize = std::min<uint64_t>(vk::kTransientBlock, pool_bytes - b * vk::kTransientBlock);
     ai.memoryTypeIndex = (uint32_t)pool_type;
     if (vkAllocateMemory(dev.device, &ai, nullptr, &pool_blocks[b]) != VK_SUCCESS)
@@ -127,74 +117,21 @@ void pool_block(uint64_t b) {
     mem_account(MO_TRANSIENT, (uint32_t)pool_type, (int64_t)ai.allocationSize);
     logf("direct: transient pool: block %llu of %zu allocated (%llu MB) at present %llu", (unsigned long long)b, pool_blocks.size(),
          (unsigned long long)(ai.allocationSize >> 20), (unsigned long long)present_count());
-    // (into the buffer before any later submission: the bind's fence is waited for here)
-    VkSparseMemoryBind mb{};
-    mb.resourceOffset = b * vk::kTransientBlock, mb.size = ai.allocationSize, mb.memory = pool_blocks[b];
-    VkSparseBufferMemoryBindInfo bb{pool_buffer, 1, &mb};
-    VkBindSparseInfo si{VK_STRUCTURE_TYPE_BIND_SPARSE_INFO};
-    si.bufferBindCount = 1, si.pBufferBinds = &bb;
-    VkFenceCreateInfo fci{VK_STRUCTURE_TYPE_FENCE_CREATE_INFO};
-    VkFence fence = VK_NULL_HANDLE;
-    vkCreateFence(dev.device, &fci, nullptr, &fence);
-    VkResult r;
-    {
-        std::lock_guard qk(dev.queue_mu);
-        r = vkQueueBindSparse(dev.queue, 1, &si, fence);
-    }
-    if (r == VK_SUCCESS) r = vkWaitForFences(dev.device, 1, &fence, VK_TRUE, UINT64_MAX);
-    vkDestroyFence(dev.device, fence, nullptr);
-    if (r != VK_SUCCESS) device_fatal("block %llu of the render targets' memory is not bound (VkResult %d)", (unsigned long long)b, (int)r);
-    fault_note(VK_OBJECT_TYPE_BUFFER, (uint64_t)pool_buffer, pool_address + mb.resourceOffset, mb.size, true);   // (debug.fault)
 }
 }  // namespace
 
-/// The range's memory type (device-local and not host-visible first: VRAM only) and the sparse buffer over it
-void mem_pool_make(uint64_t lo, uint64_t size, uint32_t type_bits) {
+/// The range's memory type: device-local and not host-visible first (VRAM only)
+void mem_pool_make(uint64_t size, uint32_t type_bits) {
     std::lock_guard lk(pool_mu);
-    VkBufferCreateInfo bi{VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO};
-    bi.flags = VK_BUFFER_CREATE_SPARSE_BINDING_BIT | VK_BUFFER_CREATE_SPARSE_RESIDENCY_BIT;
-    bi.size = size;
-    bi.usage = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT | VK_BUFFER_USAGE_TRANSFER_SRC_BIT |
-               VK_BUFFER_USAGE_TRANSFER_DST_BIT;
-    uint32_t fam[2];
-    share_concurrent(bi, fam);
-    if (const VkResult r = vkCreateBuffer(dev.device, &bi, nullptr, &pool_buffer); r != VK_SUCCESS)
-        device_fatal("the driver makes no sparse buffer of %llu MB for the render targets (VkResult %d)", (unsigned long long)(size >> 20), (int)r);
-    VkMemoryRequirements req{};
-    vkGetBufferMemoryRequirements(dev.device, pool_buffer, &req);
     for (int pass = 0; pass < 2 && pool_type < 0; pass++)
         for (uint32_t i = 0; i < dev.memory.memoryTypeCount && pool_type < 0; i++) {
             const VkMemoryPropertyFlags f = dev.memory.memoryTypes[i].propertyFlags;
-            if (!(type_bits & req.memoryTypeBits & 1u << i) || !(f & VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT)) continue;
+            if (!(type_bits & 1u << i) || !(f & VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT)) continue;
             if (pass == 1 || !(f & VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT)) pool_type = (int)i;
         }
-    if (pool_type < 0 || vk::kTransientBlock % req.alignment)
-        device_fatal("no video memory suits both images and a sparse buffer (types %#x and %#x, alignment %llu)", type_bits, req.memoryTypeBits,
-                     (unsigned long long)req.alignment);
-    VkBufferDeviceAddressInfo da{VK_STRUCTURE_TYPE_BUFFER_DEVICE_ADDRESS_INFO};
-    da.buffer = pool_buffer;
-    pool_address = vkGetBufferDeviceAddress(dev.device, &da);
-    object_made(1, "the transient pool's buffer");
+    if (pool_type < 0) device_fatal("no video memory suits the render targets (types %#x)", type_bits);
     pool_bytes = size;
     pool_blocks.assign((size + vk::kTransientBlock - 1) / vk::kTransientBlock, VK_NULL_HANDLE);
-    pool_window_delta.store(pool_address - lo, std::memory_order_relaxed);
-    pool_window_hi.store(lo + size, std::memory_order_relaxed);
-    pool_window_lo.store(lo, std::memory_order_release);
-}
-/// a buffer use of [gpu, gpu + size): true when it lies in the pool's range; its blocks are in the buffer then
-bool mem_pool_buffer_use(uint64_t gpu, uint64_t size) {
-    const uint64_t lo = pool_window_lo.load(std::memory_order_acquire);
-    if (!lo || gpu < lo || size > pool_window_hi.load(std::memory_order_relaxed) - gpu) return false;
-    std::lock_guard lk(pool_mu);
-    for (uint64_t b = (gpu - lo) / vk::kTransientBlock; b <= (gpu - lo + size - 1) / vk::kTransientBlock; b++)
-        pool_block(b);
-    return true;
-}
-/// the virtual range draws and dispatches push (bda_emit.h Pushed: lo, hi, delta; all 0 before the pool is made)
-void mem_pool_window(uint64_t out[3]) {
-    out[0] = pool_window_lo.load(std::memory_order_acquire);
-    out[1] = out[0] ? pool_window_hi.load(std::memory_order_relaxed) : 0;
-    out[2] = out[0] ? pool_window_delta.load(std::memory_order_relaxed) : 0;
 }
 uint64_t mem_pool_size() { return pool_bytes; }
 bool mem_pool_bind(VkImage image, uint64_t offset, const VkMemoryRequirements& req) {

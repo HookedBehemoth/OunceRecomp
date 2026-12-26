@@ -107,24 +107,16 @@ inline Id PointerAt(Sirit::Module& m, const Types& t, PtrTypes p, Id address) {
     return m.OpAccessChain(p.member, m.OpConvertUToPtr(p.block, address), m.Constant(t.u32, 0U));
 }
 
-/// What a draw pushes (WINDOW_TABLE_PUSH_OFFSET): the window table's address, and the draw's one virtual range [lo, hi)
-/// (a virtual pool's addresses, from 1 TB, which no window holds) with the distance from it to its memory's device address
-/// (vk_draw.cpp bda_virtual; lo = hi = 0: none)
-constexpr std::uint32_t kPushedWords = 4;
-struct Pushed {
-    Id table{}, lo{}, hi{}, delta{};
-};
-
 /// Guest address `guest` (u64) as a device address: its granule's (or split granule's page's) distance plus the address,
-/// rounded down to `alignment` (Eden's storage offsets are from the address so rounded: StorageOffset); in the draw's
-/// virtual range, the address plus its distance; from 512 GB otherwise the null window (its entry is the null window's
-/// address, and the offset the address's in a granule)
-inline Id Translate(Sirit::Module& m, const Types& t, PtrCache& ptrs, const Pushed& p, Id guest, std::uint64_t alignment) {
+/// rounded down to `alignment` (Eden's storage offsets are from the address so rounded: StorageOffset); from 512 GB on the
+/// null window (its entry is the null window's address, and the offset the address's in a granule). table: the address table's
+/// address, as a draw pushes it (WINDOW_TABLE_PUSH_OFFSET)
+inline Id Translate(Sirit::Module& m, const Types& t, PtrCache& ptrs, Id table, Id guest, std::uint64_t alignment) {
     const Id k{m.OpShiftRightLogical(t.u64, guest, m.Constant(t.u32, kTableShift))};
     const Id in_table{m.OpULessThan(t.u1, k, m.Constant(t.u64, std::uint64_t{kEntries}))};
     const Id entry_index{m.OpSelect(t.u64, in_table, k, m.Constant(t.u64, std::uint64_t{kNullEntry}))};
     const auto entry_at = [&](Id index) {
-        const Id slot{m.OpIAdd(t.u64, p.table, m.OpShiftLeftLogical(t.u64, index, m.Constant(t.u32, 3U)))};
+        const Id slot{m.OpIAdd(t.u64, table, m.OpShiftLeftLogical(t.u64, index, m.Constant(t.u32, 3U)))};
         return m.OpLoad(t.u64, PointerAt(m, t, ptrs.Get(m, t.u64), slot), spv::MemoryAccessMask::Aligned, 8U);
     };
     const Id first{entry_at(entry_index)};
@@ -135,18 +127,12 @@ inline Id Translate(Sirit::Module& m, const Types& t, PtrCache& ptrs, const Push
     const Id distance{entry_at(m.OpSelect(t.u64, split, page_index, entry_index))};
     const Id offset{m.OpSelect(t.u64, in_table, m.OpBitwiseAnd(t.u64, guest, m.Constant(t.u64, ~(alignment - 1))),
                                m.OpBitwiseAnd(t.u64, guest, m.Constant(t.u64, ((1ULL << kTableShift) - 1) & ~(alignment - 1))))};
-    const Id in_window{m.OpIAdd(t.u64, distance, offset)};
-    if (!Sirit::ValidId(p.delta)) {
-        return in_window;
-    }
-    const Id aligned{m.OpBitwiseAnd(t.u64, guest, m.Constant(t.u64, ~(alignment - 1)))};
-    const Id in_virtual{m.OpLogicalAnd(t.u1, m.OpUGreaterThanEqual(t.u1, guest, p.lo), m.OpULessThan(t.u1, guest, p.hi))};
-    return m.OpSelect(t.u64, in_virtual, m.OpIAdd(t.u64, aligned, p.delta), in_window);
+    return m.OpIAdd(t.u64, distance, offset);
 }
 
 /// A storage buffer's device address from its guest address (as Translate, rounded down to min_ssbo_alignment)
-inline Id Base(Sirit::Module& m, const Types& t, PtrCache& ptrs, const Pushed& p, Id guest, std::uint64_t alignment) {
-    return Translate(m, t, ptrs, p, guest, alignment);
+inline Id Base(Sirit::Module& m, const Types& t, PtrCache& ptrs, Id table, Id guest, std::uint64_t alignment) {
+    return Translate(m, t, ptrs, table, guest, alignment);
 }
 
 /// (RX_VK_BDA_CHECK) a buffer's bound in bytes from its aligned base, as the classic binding's length: its size word plus

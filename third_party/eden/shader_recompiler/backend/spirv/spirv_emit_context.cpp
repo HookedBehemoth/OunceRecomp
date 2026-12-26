@@ -783,7 +783,6 @@ EmitContext::EmitContext(const Profile& profile_, const RuntimeInfo& runtime_inf
 EmitContext::~EmitContext() = default;
 
 thread_local u32 bda_check_id{};
-static_assert(PUSH_CONSTANTS_END == WINDOW_TABLE_PUSH_OFFSET + 8 * Bda::kPushedWords, "the push range holds Bda::Pushed");
 
 void EmitContext::EmitEntryPrologue() {
     entry_prologue = true;
@@ -813,8 +812,7 @@ void EmitContext::EmitBdaPrologue() {
         return;
     }
     const Bda::Types t{U1, U32[1], U64, void_id};
-    bda_pushed = BdaPushed();
-    bda_table = bda_pushed.table;
+    bda_table = BdaTable();
     const u64 alignment{std::max<u64>(profile.min_ssbo_alignment, 1)};
     const auto word{[&](u32 cbuf, u32 offset) {
         return CbufLoad(U32[1], cbuf, &UniformDefinitions::U32, 4, Const(offset / 4));
@@ -829,19 +827,16 @@ void EmitContext::EmitBdaPrologue() {
         }
         const Id guest{OpBitcast(U64, OpCompositeConstruct(U32[2], word(d.cbuf_index, d.cbuf_offset),
                                                            word(d.cbuf_index, d.cbuf_offset + 4)))};
-        bda_base.push_back(Bda::Base(*this, t, bda_ptrs, bda_pushed, guest, alignment));
+        bda_base.push_back(Bda::Base(*this, t, bda_ptrs, bda_table, guest, alignment));
         if (ssbo_bda_check) {
             bda_bound.push_back(Bda::Bound(*this, t, word(d.cbuf_index, d.cbuf_offset + 8), guest, alignment));
         }
     }
 }
 
-Bda::Pushed EmitContext::BdaPushed() {
-    const auto load{[&](u32 i) {
-        return OpLoad(U64, OpAccessChain(TypePointer(spv::StorageClass::PushConstant, U64), rescaling_push_constants,
-                                         Const(window_table_member_index + i)));
-    }};
-    return {load(0), load(1), load(2), load(3)};
+Id EmitContext::BdaTable() {
+    return OpLoad(U64, OpAccessChain(TypePointer(spv::StorageClass::PushConstant, U64), rescaling_push_constants,
+                                     Const(window_table_member_index)));
 }
 
 Bda::Access EmitContext::BdaAccess(const IR::Value& binding, const IR::Value& offset, const StorageTypeDefinition& type_def,
@@ -1503,7 +1498,7 @@ void EmitContext::DefineGlobalMemoryFunctions(const Info& info) {
                           : ssbo_member == &StorageDefinitions::U32x2 ? U32[2]
                                                                       : U32[1]};
             const Bda::Types t{U1, U32[1], U64, void_id};
-            const Id at{Bda::Translate(*this, t, bda_ptrs, BdaPushed(), addr, 1)};
+            const Id at{Bda::Translate(*this, t, bda_ptrs, BdaTable(), addr, 1)};
             callback(Bda::PointerAt(*this, t, bda_ptrs.Get(*this, type), at));
             AddLabel();
             return;
@@ -2024,12 +2019,9 @@ void EmitContext::DefineRescalingInputPushConstant() {
             mesh_fallback_indirect_input_member_index = member_index++;
         }
     }
-    if (ssbo_bda) {   // (fork, RX_VK_DESC_HEAP_BDA: the window table and the draw's virtual range, after the others: offsets ascend)
-        window_table_member_index = member_index;
-        for (u32 i = 0; i < Bda::kPushedWords; ++i) {
-            members.push_back(U64);
-            member_index++;
-        }
+    if (ssbo_bda) {   // (fork, RX_VK_DESC_HEAP_BDA: the window table, after the others: offsets ascend)
+        members.push_back(U64);
+        window_table_member_index = member_index++;
     }
     if (profile.pool_handles) {   // (the uniform buffers' table, after them: UNIFORM_TABLE_PUSH_OFFSET)
         if (!Sirit::ValidId(U64)) {
@@ -2092,12 +2084,8 @@ void EmitContext::DefineRescalingInputPushConstant() {
         }
     }
     if (ssbo_bda) {
-        static constexpr const char* names[Bda::kPushedWords]{"window_table", "virtual_lo", "virtual_hi", "virtual_delta"};
-        for (u32 i = 0; i < Bda::kPushedWords; ++i) {
-            MemberDecorate(push_constant_struct, window_table_member_index + i, spv::Decoration::Offset,
-                           WINDOW_TABLE_PUSH_OFFSET + 8 * i);
-            MemberName(push_constant_struct, window_table_member_index + i, names[i]);
-        }
+        MemberDecorate(push_constant_struct, window_table_member_index, spv::Decoration::Offset, WINDOW_TABLE_PUSH_OFFSET);
+        MemberName(push_constant_struct, window_table_member_index, "window_table");
     }
     if (profile.pool_handles) {
         MemberDecorate(push_constant_struct, uniform_table_member_index, spv::Decoration::Offset,

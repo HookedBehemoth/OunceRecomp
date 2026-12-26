@@ -568,7 +568,7 @@ void SetTransientRange(uint64_t lo, uint64_t hi) {
     vkGetImageMemoryRequirements(dev.device, probe, &req);
     vkDestroyImage(dev.device, probe, nullptr);
     pool.lo = lo, pool.hi = hi;
-    mem_pool_make(lo, hi - lo, req.memoryTypeBits);
+    mem_pool_make(hi - lo, req.memoryTypeBits);
     pool.on.store(true, std::memory_order_release);
     logf("direct: transient pool: %llu MB of storage addresses for the game's transient targets at %#llx..%#llx, backed by device "
          "memory in blocks of %llu MB as images are bound in them; their images are bound at their storage offsets",

@@ -66,11 +66,11 @@ constexpr u32 MESH_FALLBACK_PAYLOAD_PUSH_OFFSET = MESH_FALLBACK_PUSH_OFFSET;
 constexpr u32 MESH_FALLBACK_RECORDS_PUSH_OFFSET = MESH_FALLBACK_PUSH_OFFSET + 8;
 constexpr u32 MESH_FALLBACK_INDIRECT_INPUT_PUSH_OFFSET = MESH_FALLBACK_PUSH_OFFSET + 16;
 constexpr u32 MESH_FALLBACK_PUSH_END = MESH_FALLBACK_PUSH_OFFSET + 24;
-// (fork, RX_VK_DESC_HEAP_BDA) the layer-0 window table's device address and the draw's virtual range (bda_emit.h Pushed: four
-// u64), for the stages whose storage buffers are read through device addresses (Info::ssbo_bda). Pushed to every program; the
+// (fork, RX_VK_DESC_HEAP_BDA) the address table's device address (bda_emit.h), a
+// u64, for the stages whose storage buffers are read through device addresses (Info::ssbo_bda). Pushed to every program; the
 // end of the push constants
 constexpr u32 WINDOW_TABLE_PUSH_OFFSET = MESH_FALLBACK_PUSH_END;
-constexpr u32 PUSH_CONSTANTS_END = WINDOW_TABLE_PUSH_OFFSET + 8 * 4;
+constexpr u32 PUSH_CONSTANTS_END = WINDOW_TABLE_PUSH_OFFSET + 8;
 // (direct back end, Profile::pool_handles) a stage's uniform buffers by device address: constant buffer descriptor i (in
 // Info::constant_buffer_descriptors order) is at the address in entry i of a table of u64 addresses, whose own address is
 // pushed at UNIFORM_TABLE_PUSH_OFFSET + 8 * UniformTableSlot(stage). Stages drawn together have a slot each (a task stage's

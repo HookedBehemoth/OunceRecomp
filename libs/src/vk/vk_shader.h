@@ -95,7 +95,7 @@ struct DrawProg {
     char shape[160]{};   // (logs: per stage the textures by their handle's source, images, storage buffers, global memory)
 };
 
-constexpr uint32_t kTablePush = 120;   // (Eden's UNIFORM_TABLE_PUSH_OFFSET: after its block)
+constexpr uint32_t kTablePush = 96;   // (Eden's UNIFORM_TABLE_PUSH_OFFSET: after its block)
 constexpr uint32_t kMeshFirstPush = 56;   // (a mesh draw's first workgroup, a u32: Eden's MESH_FIRST_PUSH_OFFSET)
 
 /// (the thread that makes the program) its stages read and its kept variants made, on a worker

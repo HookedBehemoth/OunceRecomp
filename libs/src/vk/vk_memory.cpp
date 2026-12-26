@@ -257,7 +257,6 @@ std::atomic<int64_t> st_pools_created{0}, st_pools_destroyed{0}, st_class_made[k
 std::atomic<int64_t> st_regions_freed{0}, st_submits_synced{0}, st_submits_copied{0}, st_uploads{0};
 std::atomic<int64_t> st_upload_bytes{0}, st_initial_bytes{0}, st_zero_pages{0};
 std::atomic<int64_t> st_sync_ns{0}, st_chunks{0}, st_chunks_peak{0}, st_lock_ns{0};
-std::atomic<int64_t> st_pool_buffer_uses{0};   // (buffer uses of the transient pool's range its sparse buffer serves)
 std::atomic<uint64_t> assign_gen{1};
 
 Arena& arena_of(PoolClass cls) {
@@ -484,19 +483,11 @@ Region* region_over(uint64_t gpu, uint64_t hi) {
     return r;
 }
 
-/// The region of a use; null: a storage buffer in the transient pool's range
+/// The region of a use
 Region* resolve_use(List* l, MemUse use, uint64_t gpu, uint64_t size) {
     if (!size) fatal_use("an empty GPU use", nullptr, l, use, gpu, size);
     if (gpu >= guest_bytes || size > guest_bytes - gpu) {
-        // (a storage buffer in the transient pool's range (OoT's tile light data): its programs reach it through the
-        // pool's sparse buffer, by the virtual range the draws push (vk_vma.cpp), so the writer and the reader share it)
-        if ((use == MU_STORAGE || use == MU_STORAGE_WRITTEN) && mem_pool_buffer_use(gpu, size)) {
-            if (st_pool_buffer_uses.fetch_add(1, std::memory_order_relaxed) < 4)
-                logf("direct: memory: %s use of %#llx+%#llx: render-target storage, served by the transient pool's buffer",
-                     kUseNames[use], (unsigned long long)gpu, (unsigned long long)size);
-            return nullptr;
-        }
-        // (any other use of a virtual pool's range: render-target storage, which the host's images have)
+        // (a use of a virtual pool's range: render-target storage, which the host's images have)
         fatal_use("a buffer use of render-target storage", nullptr, l, use, gpu, size);
     }
     const uint64_t hi = gpu + size;
