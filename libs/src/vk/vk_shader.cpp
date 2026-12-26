@@ -1711,7 +1711,7 @@ const DrawProg* shader_pick(const DState& s, const uint8_t color_types[8], const
     }
     if (found) return check_textures(s, *found), why = SM_NONE, found;
     std::lock_guard lk(slot->fam->mu);
-    return why = slot->fam->failed.count(key) ? SM_FAILED : SM_TRANSLATING, nullptr;   // (the latter: released meanwhile)
+    return why = slot->fam->failed.count(key) ? SM_FAILED : SM_RELEASED, nullptr;
 }
 
 // ---- ahead of the draws: a program from its stages' bytes (shader_warm, the game's --precompile) ----

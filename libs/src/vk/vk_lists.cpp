@@ -68,7 +68,7 @@ double tsc_per_ns() {
     return r;
 }
 std::atomic<int64_t> st_pkt_bytes{0}, st_pkt_lists{0};
-enum { PK_CALLS, PK_OPS, PK_NESTED, PK_UNENDED, PK_COUNT };
+enum { PK_CALLS, PK_OPS, PK_NESTED, PK_COUNT };
 struct PacketStats;
 ThreadCounters<PacketStats, PK_COUNT> st_pkt;   // (packets expanded at their calls)
 std::atomic<int64_t> st_ops[CMD_COUNT_], st_kinds[GPU_LIST_KINDS], st_calls{0}, st_live{0}, st_dropped{0}, st_uncalled{0};
@@ -224,9 +224,9 @@ void lists_stats(char* out, size_t cap, double frames) {
     for (int i = 0; i < GPU_LIST_KINDS; i++)
         if (calls[i] > 0) k += std::snprintf(out + k, k < (int)cap ? cap - k : 0, " %s %.3f", kKindNames[i], calls[i]);
     k += std::snprintf(out + k, k < (int)cap ? cap - k : 0, "); packets: %lld live (%.1f MB), %.1f calls a frame expanding %.1f ops, "
-                       "%.1f called by packets (in place), %lld called before their end", (long long)st_pkt_lists.load(),
+                       "%.1f called by packets (in place)", (long long)st_pkt_lists.load(),
                        st_pkt_bytes.load() / 1048576.0, st_pkt.take(PK_CALLS) / frames, st_pkt.take(PK_OPS) / frames,
-                       st_pkt.take(PK_NESTED) / frames, (long long)st_pkt.total(PK_UNENDED));
+                       st_pkt.take(PK_NESTED) / frames);
     k += std::snprintf(out + k, k < (int)cap ? cap - k : 0, ", calls %.1f; %lld lists live, %lld dropped unended, %lld job lists with draws never called, "
                        "%.1f packets submitted by themselves (drawn as immediate lists); cmds a frame:",
                        st_calls.exchange(0) / frames, (long long)st_live.load(), (long long)st_dropped.load(), (long long)st_uncalled.load(),
@@ -287,10 +287,7 @@ extern "C" void gpu_list_call(void* list, void* const* callees, uint32_t n) {
         if (c->packet) {
             l->counts[CMD_CALL]++;
             site_calls.add(c->site * GPU_LIST_KINDS + (int)l->info.kind);
-            if (!c->ended) {
-                st_pkt.add(PK_UNENDED);
-                continue;
-            }
+            if (!c->ended) hos_fatal(nullptr, "a list of kind %s is called before it is ended", kKindNames[c->info.kind]);
             if (l->packet) {
                 l->pkt.insert(l->pkt.end(), c->pkt.begin(), c->pkt.end());
                 l->programs.insert(l->programs.end(), c->programs.begin(), c->programs.end());

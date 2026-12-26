@@ -23,7 +23,7 @@ struct DState;
 
 /// Why a draw has no program to draw with (vk_draw.cpp counts them)
 enum ShaderMiss : uint8_t {
-    SM_NONE, SM_NO_PROGRAM, SM_NOT_PARSED, SM_NOT_GRAPHICS, SM_TRANSLATING, SM_FAILED, SM_UNSUPPORTED, SM_TASK_MESH, SM_COUNT
+    SM_NONE, SM_NO_PROGRAM, SM_NOT_PARSED, SM_NOT_GRAPHICS, SM_RELEASED, SM_FAILED, SM_UNSUPPORTED, SM_TASK_MESH, SM_COUNT
 };
 
 /// A ready program variant, as a draw reads it

@@ -9,9 +9,8 @@
 // summary line is in every 600-present block and at a clean exit. With debug.strict any warning or error ends the run
 // (exit code 87) unless its id is on the known list below.
 //
-// Strict (debug.strict[:<present>]). Armed at the first present that is at least <present> (default 1200) and at least
-// kStrictQuiet presents after the last program miss (a draw or dispatch skipped because its program was not read or its
-// variant was being translated). Once armed, the first event of any reason not on the known list is logged with what and
+// Strict (debug.strict[:<present>]). Armed at the first present that is at least <present> (default 1200). Its events are what the
+// picture may suffer from and the run goes on after; what cannot be drawn at all ends every run. Once armed, the first event of any reason not on the known list is logged with what and
 // where and ends the run (exit code 86). Events of a known reason are logged (the first few of each, with the entry's
 // reason) and counted, and the run goes on. debug.strict,strictall: a survey, every reason's first events after arming logged
 // and the run not stopped. Without strict every event is only counted, as before; strict_stats gives the

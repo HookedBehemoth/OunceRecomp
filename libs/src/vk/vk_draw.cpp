@@ -1352,7 +1352,8 @@ void strict_draw(List* l, Reason r);
 void count(List* l, Reason r) {
     if (cap_pass(l)) logf("capture: a draw into the 543x306 target: %s (list kind %u, present %llu)", kReasons[r], l->info.kind,
                           (unsigned long long)present_count());
-    if (r != R_DRAWN && strict_on()) strict_draw(l, r);
+    // (rendering that the game disabled and a task draw of no workgroup draw nothing on the console either)
+    if (r != R_DRAWN && r != R_DISABLED && r != R_EMPTY && strict_on()) strict_draw(l, r);
     if (r != R_DRAWN && l->dl) dlist_skip(l, kReasons[r]);   // (debug.dlist: beside the draw's record)
     if (r == R_DRAWN) l->n_drawn++;
     if (l->info.kind == GPU_LIST_JOB) {   // (the first job draw, the scene's first frame: the start time's end)
@@ -1585,7 +1586,7 @@ void draw_emit(List* l, const DrawCmd& dc, bool recording) {
     }
     if (!prog) {
         static const char* const kMisses[SM_COUNT] = {"no reason", "no program is bound", "its program is not read", "its program has no vertex and fragment stage",
-                                                      "its variant is still translated", "its variant does not translate", "its variant is not drawable",
+                                                      "its program was released, or its code changed, while the draw waited for its variant", "its variant does not translate", "its variant is not drawable",
                                                       "its task+mesh program is not drawable"};
         refuse(l, kMisses[why]);
     }

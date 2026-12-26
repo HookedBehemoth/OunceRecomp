@@ -24,8 +24,8 @@ again, and no step looks back to decide what an earlier command was.
 ## Rules
 
 1. **One path.** The back end has no per-feature switches. A debug aid is a build option or a `debug.*` setting.
-2. **No fallback.** Every miss has one defined behavior: wait (at load time only), or skip the work and count it (in
-   play). `debug.strict` stops at the first miss. Steady play counts zero.
+2. **No fallback.** What the game asks for is carried out, waited for, or ends the run with what was asked: nothing is
+   skipped and counted. `debug.strict` also stops at what only may harm the picture. Steady play counts zero.
 3. **Known when recorded.** If a command needs data that is not final when it is recorded, move the data: to load time,
    to a read on the GPU, or to one flat copy at the guest's submit. Never add a per-draw step at submit.
 4. **Prepare offline.** The romfs can be changed. If a build-time tool can remove a problem, don't solve it at run time.

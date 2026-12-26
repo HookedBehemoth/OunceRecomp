@@ -176,7 +176,7 @@ fn settings_one_reader() {
 fn strict_every_skip_is_an_event() {
     let s = strict();
     let draw = &s.sources["vk_draw.cpp"];
-    assert!(block(draw, "void count(List* l, Reason r) {").contains("if (r != R_DRAWN && strict_on()) strict_draw(l, r);"));
+    assert!(block(draw, "void count(List* l, Reason r) {").contains("if (r != R_DRAWN && r != R_DISABLED && r != R_EMPTY && strict_on()) strict_draw(l, r);"));
     let sd = block(draw, "void strict_draw(List* l, Reason r) {");
     assert!(sd.contains("strict_event(kReasons[r]"));
     // (every draw skip returns through count(): no other early return in draw_emit records a skip)
