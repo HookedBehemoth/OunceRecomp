@@ -24,7 +24,7 @@ nn::util::Float4 CalcColorTemperature(f32 kelvin, f32 tint);
 /// Fills a fog set with the palette's values. (The bytes +0 and +1 stay.)
 void FillVolumeFogSet(EnvFogRecord* pSet, EnvWorldParams& world, u32 kind);
 
-/// A curve's value (not ported)
+/// A curve's value
 f32 CalcParameterCurve(const agl::utl::ParameterCurve& curve, f32 x);
 
 /// Gives one of the scene's character lights its color, direction and intensity from the palette

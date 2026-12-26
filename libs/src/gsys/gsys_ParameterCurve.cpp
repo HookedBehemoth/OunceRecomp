@@ -8,6 +8,8 @@ namespace gsys {
 
 namespace {
 
+using nn::util::math::fma;
+
 enum CurveType : u32 {
     CurveType_Linear = 0,        // values at even steps
     CurveType_Hermite = 1,       // value, slope at even steps
@@ -22,11 +24,16 @@ enum CurveType : u32 {
     CurveType_SplitKeys = 11,    // time, value, slope before, slope after
 };
 
-f32 CalcHermite(f32 from, f32 fromSlope, f32 to, f32 toSlope, f32 t) {
+/// length: of the part, in the slopes' unit
+f32 CalcHermite(f32 from, f32 fromSlope, f32 to, f32 toSlope, f32 t, f32 length) {
     const f32 t2 = t * t;
-    const f32 t3 = t2 * t;
-    return (3.0f * t2 - 2.0f * t3) * to + (2.0f * t3 - 3.0f * t2 + 1.0f) * from + (t3 - 2.0f * t2 + t) * fromSlope +
-           (t3 - t2) * toSlope;
+    const f32 twice = t * (t + t);
+    const f32 thrice = t * (t * 3.0f);
+    const f32 fromWeight = fma(twice, t, -thrice) + 1.0f;
+    const f32 toWeight = fma(t * (t * -2.0f), t, thrice);
+    const f32 fromSlopeWeight = length * (t + fma(t2, t, -twice));
+    const f32 toSlopeWeight = length * fma(t2, t, -t2);
+    return fma(toSlope, toSlopeWeight, fma(fromSlope, fromSlopeWeight, fma(from, fromWeight, to * toWeight)));
 }
 
 /// t: 0 to 1 over the values
@@ -36,18 +43,18 @@ f32 CalcLinear(const f32* pValues, s32 valueCount, f32 t) {
     if (index >= valueCount - 1) index = valueCount - 2;
     index = nn::util::Max(index, 0);
     const f32 from = pValues[index];
-    return from + (position - static_cast<f32>(index)) * (pValues[index + 1] - from);
+    return fma(pValues[index + 1] - from, position - static_cast<f32>(index), from);
 }
 
 f32 CalcHermiteSteps(const f32* pValues, s32 valueCount, f32 t) {
     if (valueCount & 1) return 0.0f;
     const s32 last = valueCount / 2 - 1;
     const f32 position = t * static_cast<f32>(last);
-    if (!(t >= 0.0f)) return pValues[0] + position * pValues[1];
+    if (!(t >= 0.0f)) return fma(pValues[1], position, pValues[0]);
     const s32 index = static_cast<s32>(position);
-    if (index >= last) return pValues[2 * last] + (position - static_cast<f32>(last)) * pValues[2 * last + 1];
+    if (index >= last) return fma(pValues[2 * last + 1], position - static_cast<f32>(last), pValues[2 * last]);
     const f32* pFrom = &pValues[2 * index];
-    return CalcHermite(pFrom[0], pFrom[1], pFrom[2], pFrom[3], position - static_cast<f32>(index));
+    return CalcHermite(pFrom[0], pFrom[1], pFrom[2], pFrom[3], position - static_cast<f32>(index), 1.0f);
 }
 
 f32 CalcLinearKeys(const f32* pValues, s32 valueCount, f32 x) {
@@ -62,7 +69,7 @@ f32 CalcLinearKeys(const f32* pValues, s32 valueCount, f32 x) {
         }
     }
     const f32* pKey = &pValues[2 * index];
-    return pKey[1] + (x - pKey[0]) / (pKey[2] - pKey[0]) * (pKey[3] - pKey[1]);
+    return fma(pKey[3] - pKey[1], (x - pKey[0]) / (pKey[2] - pKey[0]), pKey[1]);
 }
 
 f32 CalcStepKeys(const f32* pValues, s32 valueCount, f32 x) {
@@ -78,14 +85,13 @@ f32 CalcStepKeys(const f32* pValues, s32 valueCount, f32 x) {
 /// hasTimeScale: the slopes are per unit of x, else of the part
 f32 CalcHermiteKeys(const f32* pValues, s32 valueCount, f32 x, bool hasTimeScale) {
     const s32 keyCount = valueCount / 3;
-    if (x <= pValues[0]) return pValues[1] - (hasTimeScale ? pValues[2] * (pValues[0] - x) : 0.0f);
+    if (x <= pValues[0]) return hasTimeScale ? fma(-(pValues[0] - x), pValues[2], pValues[1]) : pValues[1];
     const f32* pLast = &pValues[3 * (keyCount - 1)];
-    if (pLast[0] <= x) return pLast[1] - (hasTimeScale ? pLast[2] * (pLast[0] - x) : 0.0f);
+    if (pLast[0] <= x) return hasTimeScale ? fma(-(pLast[0] - x), pLast[2], pLast[1]) : pLast[1];
     for (const f32* pKey = pValues; pKey < pLast; pKey += 3) {
         if (x < pKey[3]) {
             const f32 length = pKey[3] - pKey[0];
-            const f32 scale = hasTimeScale ? length : 1.0f;
-            return CalcHermite(pKey[1], scale * pKey[2], pKey[4], scale * pKey[5], (x - pKey[0]) / length);
+            return CalcHermite(pKey[1], pKey[2], pKey[4], pKey[5], (x - pKey[0]) / length, hasTimeScale ? length : 1.0f);
         }
     }
     return 0.0f;
@@ -93,13 +99,13 @@ f32 CalcHermiteKeys(const f32* pValues, s32 valueCount, f32 x, bool hasTimeScale
 
 f32 CalcSplitKeys(const f32* pValues, s32 valueCount, f32 x) {
     const s32 keyCount = valueCount / 4;
-    if (x <= pValues[0]) return pValues[1] - pValues[2] * (pValues[0] - x);
+    if (x <= pValues[0]) return fma(-(pValues[0] - x), pValues[2], pValues[1]);
     const f32* pLast = &pValues[4 * (keyCount - 1)];
-    if (pLast[0] <= x) return pLast[1] - pLast[3] * (pLast[0] - x);
+    if (pLast[0] <= x) return fma(-(pLast[0] - x), pLast[3], pLast[1]);
     for (const f32* pKey = pValues; pKey < pLast; pKey += 4) {
         if (x < pKey[4]) {
             const f32 length = pKey[4] - pKey[0];
-            return CalcHermite(pKey[1], length * pKey[3], pKey[5], length * pKey[6], (x - pKey[0]) / length);
+            return CalcHermite(pKey[1], pKey[3], pKey[5], pKey[6], (x - pKey[0]) / length, length);
         }
     }
     return 0.0f;
