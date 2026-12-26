@@ -33,6 +33,7 @@
 #include "vk_fault.h"
 #include "vk_dump.h"
 #include "vk_internal.h"
+#include "vk_needs.h"
 #include "vk_lists.h"
 #include "vk_dlist.h"
 #include "vk_marks.h"
@@ -709,24 +710,17 @@ std::unique_lock<std::mutex> lock_mu() {
     return lk;
 }
 
-bool sync_init() {
+void sync_init() {
     gputime_init();
     VkSemaphoreTypeCreateInfo ti{VK_STRUCTURE_TYPE_SEMAPHORE_TYPE_CREATE_INFO};
     ti.semaphoreType = VK_SEMAPHORE_TYPE_TIMELINE;
     VkSemaphoreCreateInfo si{VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO};
     si.pNext = &ti;
-    if (vkCreateSemaphore(dev.device, &si, nullptr, &timeline) != VK_SUCCESS) {
-        logf("direct: no timeline semaphore");
-        return false;
-    }
-    if (vkCreateSemaphore(dev.device, &si, nullptr, &cmp_timeline) != VK_SUCCESS) {
-        logf("direct: no async compute timeline semaphore");
-        return false;
-    }
+    for (VkSemaphore* semaphore : {&timeline, &cmp_timeline})
+        if (const VkResult r = vkCreateSemaphore(dev.device, &si, nullptr, semaphore); r != VK_SUCCESS) device_fatal("no timeline semaphore was made (VkResult %d)", (int)r);
     os_thread_release(os_thread_start([](void*) { sender_main(); }, nullptr, 0, "direct sender"));
     readback_init();
     atexit(sender_drain_at_exit);
-    return true;
 }
 void sync_send_handed() { send_handed(); }
 uint64_t sync_pushed(bool on_compute) { return (on_compute ? cmp_sent : sent).load(std::memory_order_acquire); }

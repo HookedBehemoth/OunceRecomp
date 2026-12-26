@@ -40,8 +40,10 @@ void hos_fatal(struct GuestContext*, const char* pFormat, ...) {
     va_end(args);
     std::_Exit(1);
 }
-int renderer_wait_jobs(int64_t) { return 1; }
 }
+namespace vk {
+bool WaitShaderJobs(int64_t) { return true; }
+}  // namespace vk
 namespace ounce {
 void DeviationRan(const char*) {}
 bool Scene::IsWatched() { return false; }

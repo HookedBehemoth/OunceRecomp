@@ -14,7 +14,7 @@
 #include <utility>
 #include <vector>
 
-#include "rx_nvn.h"
+#include "nvn_api.h"
 #include "vk_Texture.h"
 #include "vk_Queue.h"
 

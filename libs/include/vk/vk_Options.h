@@ -3,7 +3,7 @@
 #include <cstdint>
 #include <string>
 
-/// What the host asks of the renderer: handed over by the host, which reads its settings (libs/src/ounce/ounce_RxBackend.cpp).
+/// What the host asks of the renderer: handed over by the host, which reads its settings (libs/src/ounce/ounce_RendererOptions.cpp).
 /// The renderer's diagnoses (debug.*) are not here: each is read once where it is used.
 namespace vk {
 
@@ -17,8 +17,8 @@ struct PictureOptions {
 /// Which present the shots' numbers count from
 enum class ShotOrigin : uint8_t {
     FirstPresent,
-    InPlay,     ///< the first present after Link is in play (gpu_shots_anchor)
-    Scenario,   ///< the scenario's anchor command (gpu_shots_anchor)
+    InPlay,     ///< the first present after Link is in play (SetShotsAnchor)
+    Scenario,   ///< the scenario's anchor command (SetShotsAnchor)
 };
 
 /// Pictures of the presented frame: every `interval` presents a 1280x720 PNG of what is shown, <folder>/vk_<present>.png

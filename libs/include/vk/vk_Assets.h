@@ -1,0 +1,59 @@
+// The textures' texels: from the prepared store, whose record a load names before its texture is made, or from the CPU
+// (libs/src/vk/vk_assets.cpp; docs/direct/texture-streaming.md). Any thread
+#pragma once
+
+#include <string_view>
+
+#include "nn/types.h"
+#include "vk/nvn_api.h"
+
+namespace vk {
+
+class Texture;
+
+/// What a load does to a texture
+enum class AssetLoad : u32 {
+    File,         ///< its data comes from its file's
+    InPlace,      ///< its data is its file's, where the file was read to
+    Rebind,       ///< a live texture gets another file's data: a record found replaces the one it had, else that stays
+    Alias,        ///< it has the texels of another texture, which was loaded before, and no data
+    MadeByGame,   ///< the game's code made its texels: they are not in the store, and UploadTexels brings them
+};
+
+/// The texture that a load initializes next, as its file describes it
+struct AssetKey {
+    const Texture* pTexture = nullptr;
+    AssetLoad load = AssetLoad::File;
+    std::string_view name;   ///< its name in the file (null: the data is not from a file)
+    u32 format = 0;          ///< and its description there: an nn::gfx ImageFormat
+    u32 width = 0;
+    u32 height = 0;
+    u32 layers = 0;
+    u32 mips = 0;
+    u32 imageSize = 0;
+    u32 index = 0;        ///< (InPlace) its number in the file
+    u32 dataOffset = 0;   ///< (InPlace) where its first level lies in the file
+    /// (else) its first level where the file was read to: the record is the one whose file's header lies that far before it.
+    /// Null: it has no data, and its name and description tell
+    const void* pData = nullptr;
+    const Texture* pAliased = nullptr;   ///< (Alias)
+};
+
+/// The store's folder (index.bin, pack_NNN.bin), once
+void OpenAssets(const char* pFolder);
+void LoadAsset(const AssetKey& key);
+/// The pool of the game's texture heap: a texture there needs a load
+void SetAssetHeap(u64 begin, u64 end);
+
+/// Where the texels that the CPU brings are from
+enum class TexelSource : u32 {
+    Game,        ///< written by the game's code
+    Tile,        ///< a terrain tile's, loaded
+    KeptTile,    ///< a terrain tile's that its memory still held when a texture was made there again: only into an image that
+                 ///< nothing has written
+};
+/// A region of the texture's level and first layer (rows and layers of so many bytes; 0: packed)
+void UploadTexels(TexelSource source, const Texture& texture, u32 level, u32 firstLayer, const NVNcopyRegion& region, const u8* pTexels,
+                  u64 rowSize, u64 layerSize);
+
+}  // namespace vk

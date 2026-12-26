@@ -12,7 +12,7 @@
 #include "nn/util/util_BitUtil.h"
 #include "os.h"
 #include "ounce/ounce_TextureStore.h"
-#include "rx_nvn.h"
+#include "nvn_api.h"
 #include "vk_storage.h"
 #include "vk_address_map.h"
 

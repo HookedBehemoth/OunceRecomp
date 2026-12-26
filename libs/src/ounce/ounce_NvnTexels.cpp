@@ -6,8 +6,10 @@
 #include "ounce/ounce_TextureStore.h"
 #include "hos.h"
 #include "os.h"
-#include "renderer.h"
-#include "gpu_object_api.h"
+#include "host/host_Log.h"
+#include "nvn_api.h"
+#include "vk_Assets.h"
+#include "vk_Texture.h"
 
 #include <atomic>
 #include <cstdio>
@@ -19,7 +21,7 @@
 
 namespace ounce {
 
-bool UploadStorage(u32 source, const vk::Texture& texture, const u8* pStorage, u64 size, StorageTexelCounts& counts) {
+bool UploadStorage(vk::TexelSource source, const vk::Texture& texture, const u8* pStorage, u64 size, StorageTexelCounts& counts) {
     const vk::TextureShape& shape = texture.GetShape();
     const vk::FormatBlock block = vk::GetFormatBlock(shape.format);
     if (block.bytes <= 0 || size != texture.GetStorageSize()) return false;
@@ -57,27 +59,21 @@ void UploadGameMade(const vk::Texture& texture, u64 storage) {
     const u64 size = texture.GetStorageSize();
     const char* pWhy = texture.GetLevels() > 1 ? "more than one level"
                      : !hos_guest_range(storage, size) ? "its data outside guest memory"
-                     : !UploadStorage(GPU_TEXELS_CPU, texture, reinterpret_cast<const u8*>(storage), size, s_Counts) ? "a layout not deswizzled" : nullptr;
-    if (pWhy == nullptr) return;
-    char line[200];
-    std::snprintf(line, sizeof line, "texture %dx%d format %#x at %#llx: %s", texture.GetWidth(), texture.GetHeight(), static_cast<u32>(texture.GetFormat()),
-                  static_cast<unsigned long long>(texture.GetGpuAddress()), pWhy);
-    hos_log("texels: ERROR: a texture the game's code made, not handed over: %s", line);
-    gpu_host_event("a texture the game's code made, not handed over", line);
-}
-
-void ReportNotUploaded(const char* pWhat, u64 address, u64 size, const vk::Texture* pTexture) {
-    static std::atomic<s32> s_Told;
-    char line[240];
-    std::snprintf(line, sizeof line, "%s: %#llx (%llu bytes) is no live texture's whole storage (%s %llu bytes)", pWhat,
-                  static_cast<unsigned long long>(address), static_cast<unsigned long long>(size),
-                  pTexture != nullptr ? "the texture there has" : "no texture there",
-                  static_cast<unsigned long long>(pTexture != nullptr ? pTexture->GetStorageSize() : 0));
-    if (++s_Told <= 16) hos_log("texels: ERROR: a CPU texel write not handed over: %s", line);
-    gpu_host_event("a CPU texel write not handed over", line);
+                     : !UploadStorage(vk::TexelSource::Game, texture, reinterpret_cast<const u8*>(storage), size, s_Counts) ? "a layout not deswizzled" : nullptr;
+    if (pWhy != nullptr) {
+        host::Fatal("a texture that the game's code made has no texels: %dx%d format %#x at %#llx: %s", texture.GetWidth(), texture.GetHeight(),
+                    static_cast<u32>(texture.GetFormat()), static_cast<unsigned long long>(texture.GetGpuAddress()), pWhy);
+    }
 }
 
 namespace {
+
+/// Texels that the CPU wrote and that no image takes (the texture there, or null)
+[[noreturn]] void FailUpload(const char* pWhat, u64 address, u64 size, const vk::Texture* pTexture) {
+    host::Fatal("%s: %#llx (%llu bytes) is no live texture's whole storage (%s %llu bytes)", pWhat, static_cast<unsigned long long>(address),
+                static_cast<unsigned long long>(size), pTexture != nullptr ? "the texture there has" : "no texture there",
+                static_cast<unsigned long long>(pTexture != nullptr ? pTexture->GetStorageSize() : 0));
+}
 
 const vk::Texture* GetRegistered(const agl::TextureData& texture) {
     if (texture.textureId == agl::TextureData::NoTexture) return nullptr;
@@ -90,7 +86,7 @@ bool HandOverStorageTexels(const agl::TextureData& texture, const void* pTexels,
     static StorageTexelCounts s_Counts;
     static volatile int64_t s_Refused = 0;
     const vk::Texture* pNvnTexture = GetRegistered(texture);
-    if (pNvnTexture != nullptr && UploadStorage(GPU_TEXELS_CPU, *pNvnTexture, static_cast<const u8*>(pTexels), size, s_Counts)) {
+    if (pNvnTexture != nullptr && UploadStorage(vk::TexelSource::Game, *pNvnTexture, static_cast<const u8*>(pTexels), size, s_Counts)) {
         return true;
     }
     if (os_atomic_inc(&s_Refused) <= 5) {
@@ -102,7 +98,6 @@ bool HandOverStorageTexels(const agl::TextureData& texture, const void* pTexels,
 
 namespace {
 StorageTexelCounts s_LoadedTiles, s_KeptTiles;
-std::atomic<s64> s_RefusedTiles;
 std::mutex s_WrittenMutex;
 std::unordered_set<const tera::ResourceData*> s_WrittenTiles;   // (under s_WrittenMutex)
 }  // namespace
@@ -118,7 +113,7 @@ bool TakeTileWritten(const tera::ResourceData* pTile) {
 }
 
 TileCounts GetTileCounts() {
-    return {s_LoadedTiles.uploads, s_KeptTiles.uploads, s_LoadedTiles.bytes + s_KeptTiles.bytes, s_RefusedTiles,
+    return {s_LoadedTiles.uploads, s_KeptTiles.uploads, s_LoadedTiles.bytes + s_KeptTiles.bytes,
             static_cast<f64>(s_LoadedTiles.ns + s_KeptTiles.ns) / 1e6};
 }
 
@@ -127,19 +122,17 @@ void HandOverTile(const agl::TextureData& tile, TileEvent event) {
     const vk::Texture* pNvnTexture = GetRegistered(tile);
     const auto* pTexels = tile.GetCpuAddress();
     if (pNvnTexture != nullptr && pTexels != nullptr &&
-        UploadStorage(isLoaded ? GPU_TEXELS_TERRAIN : GPU_TEXELS_TERRAIN_KEPT, *pNvnTexture, pTexels, tile.shape.size,
+        UploadStorage(isLoaded ? vk::TexelSource::Tile : vk::TexelSource::KeptTile, *pNvnTexture, pTexels, tile.shape.size,
                       isLoaded ? s_LoadedTiles : s_KeptTiles)) {
         return;
     }
-    ++s_RefusedTiles;
-    ReportNotUploaded("a terrain tile", reinterpret_cast<uintptr_t>(pTexels), tile.shape.size, pNvnTexture);
+    FailUpload("a terrain tile", reinterpret_cast<uintptr_t>(pTexels), tile.shape.size, pNvnTexture);
 }
 
 void HandOverWrittenStorage(const agl::TextureData& texture) {
     const void* pStorage = texture.GetCpuAddress();
     if (pStorage == nullptr || HandOverStorageTexels(texture, pStorage, texture.shape.size)) return;
-    ReportNotUploaded("a texture's written storage", static_cast<uint64_t>(reinterpret_cast<uintptr_t>(pStorage)), texture.shape.size,
-                          GetRegistered(texture));
+    FailUpload("a texture's written storage", reinterpret_cast<uintptr_t>(pStorage), texture.shape.size, GetRegistered(texture));
 }
 
 }  // namespace ounce

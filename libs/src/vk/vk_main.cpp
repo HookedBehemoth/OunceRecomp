@@ -1,5 +1,5 @@
 // The direct back end's start: libvulkan, the instance, the device (one graphics and compute queue), and the functions
-// the host calls (libs/include/vk/vk_api.h, rx_nvn.h).
+// the host calls (libs/include/vk/vk_Renderer.h).
 
 #include <cstdarg>
 #include <cstdio>
@@ -19,7 +19,8 @@
 #include "gpu_object_api.h"
 #include "guest/guest_Thread.h"
 #include "os.h"
-#include "vk_list_api.h"
+#include "vk_Renderer.h"
+#include "vk_TransientPool.h"
 #include "vk_image.h"
 #include "vk_pool.h"
 #include "vk_shader.h"
@@ -104,13 +105,10 @@ bool has_extension(const std::vector<VkExtensionProperties>& all, const char* na
     return false;
 }
 
-bool create_instance() {
+void create_instance() {
     uint32_t version = VK_API_VERSION_1_0;
     if (vkEnumerateInstanceVersion) vkEnumerateInstanceVersion(&version);
-    if (version < VK_API_VERSION_1_3) {
-        logf("direct: the Vulkan loader is %u.%u: 1.3 is needed", VK_VERSION_MAJOR(version), VK_VERSION_MINOR(version));
-        return false;
-    }
+    if (version < VK_API_VERSION_1_3) device_fatal("the Vulkan loader is %u.%u: 1.3 is needed", VK_VERSION_MAJOR(version), VK_VERSION_MINOR(version));
     uint32_t n = 0;
     vkEnumerateInstanceExtensionProperties(nullptr, &n, nullptr);
     std::vector<VkExtensionProperties> all(n);
@@ -127,16 +125,12 @@ bool create_instance() {
     validation_instance_info(ci, exts, all);   // (the messenger, when the validation layer is in the process)
     ci.enabledExtensionCount = (uint32_t)exts.size();
     ci.ppEnabledExtensionNames = exts.data();
-    if (vkCreateInstance(&ci, nullptr, &dev.instance) != VK_SUCCESS) {
-        logf("direct: vkCreateInstance failed");
-        return false;
-    }
+    if (const VkResult r = vkCreateInstance(&ci, nullptr, &dev.instance); r != VK_SUCCESS) device_fatal("no Vulkan instance was made (VkResult %d)", (int)r);
 #define GPU_VK_LOAD(f) f = (PFN_##f)get_instance_proc(dev.instance, #f);
     GPU_VK_INSTANCE(GPU_VK_LOAD)
 #undef GPU_VK_LOAD
     validation_instance_made(dev.instance);
     fault_instance_made(dev.instance);   // (HOOKSHOT_GPU_FAULT: the binding reports' messenger)
-    return true;
 }
 
 void pick_device() {   // (the discrete GPU: this PC has one)
@@ -157,7 +151,7 @@ void pick_device() {   // (the discrete GPU: this PC has one)
     vkGetPhysicalDeviceMemoryProperties(dev.physical, &dev.memory);
 }
 
-bool create_device() {
+void create_device() {
     uint32_t n = 0;
     vkEnumerateDeviceExtensionProperties(dev.physical, nullptr, &n, nullptr);
     std::vector<VkExtensionProperties> exts(n);
@@ -198,10 +192,8 @@ bool create_device() {
     ci.pQueueCreateInfos = qs;
     ci.enabledExtensionCount = (uint32_t)want.size();
     ci.ppEnabledExtensionNames = want.data();
-    if (vkCreateDevice(dev.physical, &ci, nullptr, &dev.device) != VK_SUCCESS) {
-        logf("direct: vkCreateDevice failed");
-        return false;
-    }
+    if (const VkResult r = vkCreateDevice(dev.physical, &ci, nullptr, &dev.device); r != VK_SUCCESS)
+        device_fatal("%s made no Vulkan device (VkResult %d)", dev.props.deviceName, (int)r);
 #define GPU_VK_LOAD(f) f = (PFN_##f)vkGetDeviceProcAddr(dev.device, #f);
     GPU_VK_DEVICE(GPU_VK_LOAD)
 #undef GPU_VK_LOAD
@@ -209,7 +201,6 @@ bool create_device() {
     vkGetDeviceQueue(dev.device, dev.compute_family, 0, &dev.compute_queue);
     logf("direct: async compute queue: family %u; graphics family %u", dev.compute_family, dev.queue_family);
     fault_device_made();
-    return true;
 }
 
 // ---- the object layer: registrations accepted and counted (nothing reads them) ----
@@ -217,18 +208,6 @@ enum { R_TEX, R_SAMP, R_TEX_MADE, R_TEX_GONE, R_WRITE_TEXELS, R_COUNT };
 std::atomic<int64_t> regs[R_COUNT];
 void count(int k) { regs[k].fetch_add(1, std::memory_order_relaxed); }
 
-int start(bool window) {
-    if (!sync_init()) return 0;
-    memory_init();
-    shader_warm();
-    dlview_init();   // (debug.dlist_view)
-    return present_start(window);
-}
-// (the host's bench: draws recorded since the start, shader jobs queued or running now)
-void stats(int64_t* draws, int64_t* pipelines) {
-    *draws = draws_recorded();
-    *pipelines = (int64_t)work::pending();
-}
 void register_texture(int id, const vk::Texture* t, const vk::TextureView* v) {
     count(R_TEX);
     pool_texture_registered(id, t, v);
@@ -239,25 +218,7 @@ void register_sampler(int id, const nn::gfx::SamplerState* p) {
 }
 }  // namespace
 }  // namespace hsd
-extern "C" int64_t gpu_vram_free(void) {   // (-1 not known yet)
-    return hsd::vram_free_now.load(std::memory_order_relaxed);
-}
-extern "C" void gpu_vram_textures(int64_t out[3]) {   // (-1: not known yet)
-    out[0] = hsd::vram_textures_now.load(std::memory_order_relaxed);
-    out[1] = hsd::vram_heap_size.load(std::memory_order_relaxed);
-    out[2] = hsd::vram_usage_now.load(std::memory_order_relaxed);
-}
-// (the transient pool, docs/direct/transient-pool.md)
-extern "C" void gpu_transient_pool(uint64_t lo, uint64_t hi) { hsd::image_pool_range(lo, hi); }
-extern "C" void gpu_transient_slot(uint64_t gpu, uint64_t cap) { hsd::image_pool_slot(gpu, cap); }
-extern "C" void gpu_host_event(const char* reason, const char* what) {
-    hsd::strict_event(reason, "%s", what ? what : "");
-}
 namespace hsd {
-namespace {
-void wait_writebacks_reading(const void*, uint64_t) {}
-
-}  // namespace
 
 /// The registrations since the start, for the 600-present line
 void regs_stats(char* out, size_t cap) {
@@ -272,23 +233,15 @@ void regs_stats(char* out, size_t cap) {
 
 }  // namespace hsd
 
-extern "C" int renderer_init(void) {
+void vk::CreateDevice() {
     using namespace hsd;
-    {   // (the settings read once)
-        strict_enabled = dbg(SET_DBG_STRICT);
-        shots_init();
-    }
-    if (!load_global()) {
-        logf("direct: %s not found", OS_LIB("libvulkan.so.1", "vulkan-1.dll"));
-        return 0;
-    }
-    if (!create_instance()) return 0;
+    strict_enabled = dbg(SET_DBG_STRICT);
+    shots_init();
+    if (!load_global()) device_fatal("%s is not found: install the graphics driver", OS_LIB("libvulkan.so.1", "vulkan-1.dll"));
+    create_instance();
     pick_device();
-    if (!create_device()) return 0;
-    if (!vma_init()) {
-        logf("direct: no memory allocator");
-        return 0;
-    }
+    create_device();
+    if (!vma_init()) device_fatal("no memory allocator was made for %s", dev.props.deviceName);
     draw_device_created();   // (the pools' set, the draws' functions)
     query_device_created();  // (queries, conditions, the resolve step)
     upscale_device_created();
@@ -297,17 +250,26 @@ extern "C" int renderer_init(void) {
     passtime_init();
     logf("direct: %s, Vulkan %u.%u, driver %#x: the direct back end", dev.props.deviceName,
          VK_VERSION_MAJOR(dev.props.apiVersion), VK_VERSION_MINOR(dev.props.apiVersion), dev.props.driverVersion);
-    return 1;
 }
 
-// ---- the back end's functions the host calls (libs/include/vk/vk_api.h, rx_nvn.h)
-extern "C" {
-int renderer_start(int window) { return hsd::start(window != 0); }
-void renderer_resize(int width, int height) { hsd::present_resize(width, height); }
-void renderer_stats(int64_t* draws, int64_t* pipelines) { hsd::stats(draws, pipelines); }
-int renderer_wait_jobs(int64_t timeout_ns) { return hsd::work::wait_all(timeout_ns); }
-void rx_wait_writebacks_reading(const void* p, uint64_t n) { hsd::wait_writebacks_reading(p, n); }
+void vk::StartPresents(bool isWindow) {
+    using namespace hsd;
+    sync_init();
+    memory_init();
+    shader_warm();
+    dlview_init();   // (debug.dlist_view)
+    present_start(isWindow);
 }
+void vk::ResizePresents(s32 width, s32 height) { hsd::present_resize(width, height); }
+vk::RendererCounts vk::GetRendererCounts() { return {.draws = hsd::draws_recorded(), .shaderJobs = (s64)hsd::work::pending()}; }
+bool vk::WaitShaderJobs(s64 timeoutNs) { return hsd::work::wait_all(timeoutNs); }
+vk::VideoMemoryUse vk::GetVideoMemoryUse() {
+    return {.textures = hsd::vram_textures_now.load(std::memory_order_relaxed), .heap = hsd::vram_heap_size.load(std::memory_order_relaxed),
+            .process = hsd::vram_usage_now.load(std::memory_order_relaxed), .free = hsd::vram_free_now.load(std::memory_order_relaxed)};
+}
+
+void vk::SetTransientRange(u64 begin, u64 end) { hsd::image_pool_range(begin, end); }
+void vk::SetTransientPlace(u64 address, u64 size) { hsd::image_pool_slot(address, size); }
 
 void vk::Present(NativeQueue* pQueue, const Texture& texture, const s32 (&crop)[4]) { hsd::present(pQueue, texture, crop); }
 void vk::TextureCached(const Texture& texture, bool isCached) { hsd::image_texture_cached(&texture, isCached); }

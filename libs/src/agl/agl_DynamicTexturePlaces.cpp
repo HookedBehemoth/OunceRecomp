@@ -2,11 +2,13 @@
 #include "nn/util/util_MinMax.h"
 
 #include <algorithm>
+#include <cstdio>
 #include <cstring>
 
 #include "engine/engine_Calls.h"
 #include "engine/engine_System.h"
 #include "nn/util/util_BitUtil.h"
+#include "vk/vk_TransientPool.h"
 
 namespace agl {
 
@@ -15,9 +17,9 @@ namespace {
 constexpr u64 kNoOffset = ~u64{0};
 constexpr u64 kSlotAlignment = 0x10000;
 constexpr u64 kMaxAlignment = 0x1000000;
-// The renderer allocates the range's memory in chunks, each with the first slot in it (GPU_TRANSIENT_BLOCK). No slot crosses
+// The renderer allocates the range's memory in chunks, each with the first slot in it (vk::kTransientBlock). No slot crosses
 // a chunk's edge
-constexpr u64 kChunkSize = u64{128} << 20;
+constexpr u64 kChunkSize = vk::kTransientBlock;
 // Large slots go to the range's end, the others to its beginning: many small ones that come and go would else cut up
 // the room the large ones need
 constexpr u64 kLargeSlot = u64{8} << 20;
@@ -146,8 +148,10 @@ void DynamicTexturePlaces::Place(DynamicTextureBlock& block, const DynamicTextur
         offset = GetPlace(block, request, nn::util::Max(imageSize, block.size), nn::util::Max(textureAlignment, kSlotAlignment));
     }
     if (offset == kNoOffset) {
-        engine::TransientOutside(request.desc.pName, shape.width, shape.height, block.size);
-        return;
+        char message[200];
+        std::snprintf(message, sizeof(message), "agl: the transient target %.60s, %ux%u, %llu KB, has no place in the range", request.desc.pName != nullptr ? request.desc.pName : "?",
+                      shape.width, shape.height, static_cast<unsigned long long>(block.size >> 10));
+        engine::Fatal(message);
     }
     if (block.secondMemory.pPool != nullptr) block.secondMemory.offset += offset - block.memory.offset;
     block.memory.offset = offset;

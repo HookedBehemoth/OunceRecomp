@@ -1,10 +1,7 @@
 #include "ounce/ounce_TransientPool.h"
 
-#include <cstdio>
-
-#include "hos.h"
-#include "renderer.h"
-#include "gpu_object_api.h"
+#include "vk_Texture.h"
+#include "vk_TransientPool.h"
 #include "vk_address_map.h"
 
 namespace ounce {
@@ -15,7 +12,7 @@ u64 TransientRangeSize(u64 poolSize) {
     return size < vk::kVirtualTail ? size : vk::kVirtualTail;
 }
 
-void TransientPool(u64 begin, u64 end) { gpu_transient_pool(begin, end); }
+void TransientPool(u64 begin, u64 end) { vk::SetTransientRange(begin, end); }
 
 u64 TransientImageNeed(u32 target, u32 format, u32 samples, u32 width, u32 height, u32 depth, u32 levels, u64* pAlignment) {
     vk::TextureShape shape = {};
@@ -29,14 +26,7 @@ u64 TransientImageNeed(u32 target, u32 format, u32 samples, u32 width, u32 heigh
     return vk::MeasureImage(shape, pAlignment);
 }
 
-void TransientSlot(u64 address, u64 size) { gpu_transient_slot(address, size); }
-
-void TransientOutside(const char* pName, u32 width, u32 height, u64 size) {
-    char w[160];
-    std::snprintf(w, sizeof w, "%.60s %ux%u, %llu KB", pName ? pName : "?", width, height,
-                  static_cast<unsigned long long>(size >> 10));
-    gpu_host_event("a transient target placed outside the slots", w);
-}
+void TransientSlot(u64 address, u64 size) { vk::SetTransientPlace(address, size); }
 
 void TargetGiven(const vk::Texture& texture, u64 address) {
     if (texture.IsInitialized() && texture.GetGpuAddress() == address) vk::TargetGiven(texture);

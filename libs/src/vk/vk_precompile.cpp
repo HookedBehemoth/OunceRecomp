@@ -1,7 +1,7 @@
 // Shaders ahead of the game: the shader pack beside the executable (shaders.pack, made by the builder from the romfs,
 // ounce/shaders) read, and each of its programs made as its first draw or dispatch would make it (vk_shader.h
 // shader_precompile), into the program and compute caches and the driver binaries. Two ways in:
-// - the game's --precompile (renderer_precompile): every program on every core, the build's last step, so the first boot is
+// - the game's --precompile (vk::PrecompileShaders): every program on every core, the build's last step, so the first boot is
 //   warm;
 // - at every start (shader_warm): when the caches' stamp (the translator, the device, the driver's binary UUID and
 //   version) is not the one the last complete precompile wrote into ounce_renderer_shaders.stamp, as after a driver
@@ -19,7 +19,7 @@
 #include <vector>
 
 #include "os.h"
-#include "vk_api.h"
+#include "vk_Renderer.h"
 #include "vk_check.h"
 #include "vk_internal.h"
 #include "vk_shader.h"
@@ -205,9 +205,9 @@ static void progress(int done, int of, int made, int kept, int failed) {
     std::printf("@@shaders %d %d %d %d %d\n", done, of, made, kept, failed);
     std::fflush(stdout);
 }
-extern "C" int renderer_precompile(void) {
+int vk::PrecompileShaders() {
     using namespace hsd;
-    if (!renderer_init()) return logf("direct: precompile: the device was not made"), 1;
+    CreateDevice();
     const uint64_t size = pack_size();
     if (!size) return logf("direct: precompile: no shader pack %s", pack_path().c_str()), 1;
     const std::string want = stamp_text(size);

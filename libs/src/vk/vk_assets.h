@@ -1,6 +1,6 @@
 // Prepared assets: the texture store of
 // ounce tool textures (index.bin and pack_NNN.bin, mapped; ounce/tex/src/store.rs describes the format) and the links from
-// the host's loader hooks (gpu_asset_load: a texture object -> its record) to the images vk_image makes. An asset
+// the host's loader hooks (vk::LoadAsset: a texture object -> its record) to the images vk_image makes. An asset
 // texture's image is made in the record's format when the texture is initialized, keyed by the record's content, and
 // filled from the packs on the initializing thread (its uploads, sent at once with their own timeline values): so before
 // the texture is registered, and so before any list can draw it. A texture whose load found no record ends

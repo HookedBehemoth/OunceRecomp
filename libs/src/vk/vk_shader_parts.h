@@ -12,7 +12,7 @@
 #include "shader_recompiler/shader_info.h"
 
 #include "vk_internal.h"
-#include "rx_nvn.h"
+#include "nvn_api.h"
 
 namespace hsd::shader_parts {
 

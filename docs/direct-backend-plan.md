@@ -10,8 +10,8 @@ works, see [the back end's architecture](direct/architecture.md); for what is kn
 The direct back end is the only renderer in the tree. It records the game's NVN commands as Vulkan commands. NVN is the
 console's graphics API; the back end replaces it on a PC with Vulkan.
 
-- It lives in `renderer`. It shares its interface with the host through `libs/include/vk` (`vk_api.h`, `rx_nvn.h`,
-  `vk_list_api.h`); the host's side of `vk_api.h` is `libs/src/ounce/ounce_RxBackend.cpp`.
+- It lives in `renderer`. Its interface is `libs/include/vk`, a header for each subject; the host starts it in
+  `libs/src/ounce/ounce_RendererOptions.cpp`.
 - The engine code above NVN is libs' (`libs/`), linked into the game ([the module in the game's
   process](graphics/hr-in-process.md)).
 - It targets one PC: an AMD RX 6950 XT on Mesa's RADV driver, with every extension Mesa offers. RADV is Mesa's Vulkan

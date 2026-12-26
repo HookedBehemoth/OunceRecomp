@@ -15,7 +15,7 @@
 
 #include "vk_internal.h"
 #include "vk_program.h"
-#include "rx_nvn.h"
+#include "nvn_api.h"
 
 namespace hsd {
 

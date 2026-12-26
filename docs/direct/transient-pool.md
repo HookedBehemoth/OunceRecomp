@@ -6,7 +6,7 @@ freed targets registered for long.
 
 - libs places the targets in slots of the range (`libs/src/agl/agl_DynamicTexturePlaces.cpp`), sized by what the device
   needs. The renderer binds an image at its slot's offset; images whose ranges overlap share memory. The range is backed in
-  blocks of `GPU_TRANSIENT_BLOCK`, each when it is first used. The interface is in `libs/include/vk/vk_list_api.h`.
+  blocks of `vk::kTransientBlock`, each when it is first used. The interface is in `libs/include/vk/vk_TransientPool.h`.
 - **The last image given out owns its range.** A claim starts with a barrier from `UNDEFINED` and a clear: Vulkan asks for it
   before an alias is used, and it resets the driver's compression metadata.
 - **A slot goes to another image only 3 presents after its last use** (`kReuseAfter`), because a list can reach the queue up

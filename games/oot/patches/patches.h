@@ -1,7 +1,7 @@
 /* What the game's patch files share: their calls of each other, over the runtime's hook points (game_hooks.h) */
 #pragma once
 #include "game_hooks.h"
-#include "renderer.h"
+#include "hos.h"
 
 #ifdef __cplusplus
 /* A value in the guest's memory */

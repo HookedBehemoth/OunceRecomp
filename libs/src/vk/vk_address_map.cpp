@@ -8,7 +8,6 @@
 
 #include "host.h"
 #include "host/host_Mutex.h"
-#include "rx_nvn.h"
 
 namespace vk {
 namespace {
@@ -301,19 +300,3 @@ size_t ListMappedRanges(std::span<AddressRange> out) {
 }
 
 }  // namespace vk
-
-// ---- for the runtime's C (rx_nvn.h) ----
-
-static_assert(sizeof(nvn_address_range) == sizeof(vk::AddressRange) &&
-              offsetof(nvn_address_range, is_mapped) == offsetof(vk::AddressRange, isMapped));
-
-extern "C" {
-uint8_t* nvn_gpu_host(uint64_t gpu) { return vk::GetCpuPointer(gpu); }
-uint64_t nvn_cpu_to_gpu(uint64_t cpu) { return vk::GetGpuAddress(cpu); }
-size_t nvn_gpu_maps_list(nvn_address_range* out, size_t cap) {
-    return vk::ListAddressRanges({reinterpret_cast<vk::AddressRange*>(out), cap});
-}
-size_t nvn_gpu_mapped_list(nvn_address_range* out, size_t cap) {
-    return vk::ListMappedRanges({reinterpret_cast<vk::AddressRange*>(out), cap});
-}
-}

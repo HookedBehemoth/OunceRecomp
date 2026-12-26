@@ -15,8 +15,8 @@
 #include "ounce/ounce_FrameTime.h"
 #include "ounce/ounce_SettingKeys.h"
 #include "ounce_Scene.h"
-#include "vk_api.h"
 #include "vk_CommandList.h"
+#include "vk_Renderer.h"
 
 namespace ounce {
 
@@ -165,8 +165,7 @@ void Bench::Wait(int64_t present) {
 
 void Bench::OnPresent(int64_t present, int64_t nowNs) {
     Totals now{};
-    int64_t jobs;
-    renderer_stats(&now.draws, &jobs);
+    now.draws = vk::GetRendererCounts().draws;
     const vk::ListCounts lists = vk::GetListCounts();
     now.lists = lists.begun, now.listCalls = lists.called;
     now.nowNs = nowNs, now.fileReads = GetScene().GetFileReads(), now.clock = GetGameClock();
@@ -180,7 +179,7 @@ void Bench::OnPresent(int64_t present, int64_t nowNs) {
                              .lists = now.lists - m_Last.lists,
                              .listCalls = now.listCalls - m_Last.listCalls,
                              .clock = now.clock - m_Last.clock},
-                            jobs});
+                            vk::GetRendererCounts().shaderJobs});
         if (m_Frames.size() == static_cast<size_t>(GetRequest().frames)) Finish();
     }
     m_Last = now;

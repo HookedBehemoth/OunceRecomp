@@ -1,10 +1,7 @@
-/* The direct back end's start on the host's side (libs/include/vk/vk_api.h): the device, then the presents' target. The
-   host calls the back end's other functions by name (rx_nvn.h, vk_list_api.h, gpu_cmd_api.h), and it calls the host's
-   (libs/include/vk/host.h). */
+// The renderer's start with the settings as they are, and the settings it takes while the game runs
 #include "hos.h"
-#include "renderer.h"
 #include "vk_Options.h"
-#include "vk_api.h"
+#include "vk_Renderer.h"
 
 #include <cstdio>
 #include <cstdlib>
@@ -37,17 +34,12 @@ vk::RendererOptions ReadRendererOptions() {
 
 void UpdatePictureOptions() { vk::SetPictureOptions(ReadPictureOptions()); }
 
-}  // namespace ounce
-
-extern "C" {
-
-int rx_start(int window) {
-    vk::SetOptions(ounce::ReadRendererOptions());
-    if (!renderer_init()) hos_fatal(nullptr, "rx: the direct back end made no device");
-    int w = 0, h = 0;
-    if (!window && std::sscanf(setting_str(SET_WINDOW_SIZE), "%dx%d", &w, &h) == 2 && w >= 64 && h >= 64) renderer_resize(w, h);
-    if (!renderer_start(window)) hos_fatal(nullptr, "rx: the direct back end did not start");
-    return 1;
+void StartRenderer(bool isWindow) {
+    vk::SetOptions(ReadRendererOptions());
+    vk::CreateDevice();
+    int width = 0, height = 0;
+    if (!isWindow && std::sscanf(setting_str(SET_WINDOW_SIZE), "%dx%d", &width, &height) == 2 && width >= 64 && height >= 64) vk::ResizePresents(width, height);
+    vk::StartPresents(isWindow);
 }
 
-}  // extern "C"
+}  // namespace ounce

@@ -12,8 +12,7 @@
 // Strict (debug.strict[:<present>]). Armed at the first present that is at least <present> (default 1200). Its events are what the
 // picture may suffer from and the run goes on after; what cannot be drawn at all ends every run. Once armed, the first event of any reason not on the known list is logged with what and
 // where and ends the run (exit code 86). Events of a known reason are logged (the first few of each, with the entry's
-// reason) and counted, and the run goes on. debug.strict,strictall: a survey, every reason's first events after arming logged
-// and the run not stopped. Without strict every event is only counted, as before; strict_stats gives the
+// reason) and counted, and the run goes on. Without strict every event is only counted, as before; strict_stats gives the
 // events by reason, before and after arming, in the 600-present block.
 #pragma once
 
@@ -35,7 +34,7 @@ void validation_instance_made(VkInstance instance);
 void validation_stats(char* out, size_t cap);
 
 // ---- strict ----
-extern bool strict_enabled;   // (debug.strict: set by renderer_init)
+extern bool strict_enabled;   // (debug.strict: set by vk::CreateDevice)
 inline bool strict_on() { return strict_enabled; }
 /// A rule-2 event. reason: a fixed string, the event's kind (the known list matches it); where: what and where, as printf.
 /// Cheap when strict is off: one test (the callers count the event themselves, as before).

@@ -1,5 +1,6 @@
 // The host's upscale (vk_upscale.h).
 #include "vk_upscale.h"
+#include "vk_Upscale.h"
 
 #include <atomic>
 #include <cstring>
@@ -38,9 +39,9 @@ constexpr Dep kBeforeUpscale{VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT | V
                              VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT | VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT,
                              VK_ACCESS_2_SHADER_SAMPLED_READ_BIT | VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT, 0};
 
-[[noreturn]] void refuse(const char* why, const gpu_upscale_args* a) {
-    hos_fatal(nullptr, "the upscale of %ux%u (texture %u) to %ux%u (image %u) with filter %u cannot be made: %s", a->src_w, a->src_h, a->src_id,
-              a->dst_w, a->dst_h, a->dst_id, a->filter, why);
+[[noreturn]] void refuse(const char* why, const vk::Upscale& u) {
+    hos_fatal(nullptr, "the upscale of %ux%u (texture %u) to %ux%u (image %u) with filter %u cannot be made: %s", u.sourceWidth, u.sourceHeight, u.sourceId,
+              u.outputWidth, u.outputHeight, u.outputId, (uint32_t)u.filter, why);
 }
 
 }  // namespace
@@ -63,19 +64,17 @@ void upscale_device_created() {
 
 using namespace hsd;
 
-extern "C" void gpu_upscale(void* list, const gpu_upscale_args* a) {
-    List* l = (List*)list;
-    if (!l->rec || l->secondary) refuse("not in a list that records outside a rendering", a);
-    if (a->filter != GPU_UPSCALE_BILINEAR && a->filter != GPU_UPSCALE_CATMULL_ROM) refuse("no such filter", a);
-    if (a->src_id >= kPoolNullSlot || a->dst_id >= kPoolNullSlot || !a->src_w || !a->src_h || !a->dst_w || !a->dst_h)
-        refuse("an id or a size out of range", a);
+void vk::RecordUpscale(nn::gfx::NativeCommandList* l, const Upscale& u) {
+    if (!l->rec || l->secondary) refuse("not in a list that records outside a rendering", u);
+    if (u.sourceId >= kPoolNullSlot || u.outputId >= kPoolNullSlot || !u.sourceWidth || !u.sourceHeight || !u.outputWidth || !u.outputHeight)
+        refuse("an id or a size out of range", u);
     const VkCommandBuffer cb = pass_dispatch(l, kBeforeUpscale);
-    const Push push{a->src_id, a->dst_id, {a->src_w, a->src_h}, {a->dst_w, a->dst_h}, a->filter};
+    const Push push{u.sourceId, u.outputId, {u.sourceWidth, u.sourceHeight}, {u.outputWidth, u.outputHeight}, (uint32_t)u.filter};
     pool_bind(cb, VK_PIPELINE_BIND_POINT_COMPUTE);
     const VkShaderStageFlagBits st = VK_SHADER_STAGE_COMPUTE_BIT;
     vkCmdBindShadersEXT(cb, 1, &st, &shader);
     pool_push(cb, &push, sizeof push);
-    const uint32_t gx = (a->dst_w + 7) / 8, gy = (a->dst_h + 7) / 8;
+    const uint32_t gx = (u.outputWidth + 7) / 8, gy = (u.outputHeight + 7) / 8;
     pDispatch(cb, gx, gy, 1);
     l->after_dispatch = true;
     l->dirty |= List::DIRTY_COMPUTE;
@@ -84,7 +83,7 @@ extern "C" void gpu_upscale(void* list, const gpu_upscale_args* a) {
     if (passtime_on()) {
         PassLabel pl;
         pl.what = PT_DISPATCH, pl.kind = l->kind(), pl.w = gx, pl.h = gy, pl.targets = 1;
-        pl.prog = 0x7570736361000000ull | a->filter;   // ("upsca" and the filter: the profile's name for the pass)
+        pl.prog = 0x7570736361000000ull | (uint32_t)u.filter;   // ("upsca" and the filter: the profile's name for the pass)
         passtime_end(cb, pl);
     }
 }

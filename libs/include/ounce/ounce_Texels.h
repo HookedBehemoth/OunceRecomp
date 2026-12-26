@@ -34,7 +34,7 @@ bool TakeTileWritten(const tera::ResourceData* pTile);
 /// kept one only when nothing is in the image yet: what the GPU drew into a tile is in its image and never in its memory
 void HandOverTile(const agl::TextureData& tile, TileEvent event);
 struct TileCounts {
-    s64 loaded, kept, bytes, refused;
+    s64 loaded, kept, bytes;
     f64 milliseconds;
 };
 TileCounts GetTileCounts();

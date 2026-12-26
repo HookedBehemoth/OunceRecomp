@@ -106,7 +106,7 @@ void PlayerInput::ReadKeysAndMouse(int64_t nowNs, PadState* pState) {
     Controls& controls = GetControls();
     PadState keys;
     for (int i = 0; i < Controls::kButtonCount; ++i) {
-        if (controls.IsDown(i, false)) keys.buttons |= uint64_t{1} << i;
+        if (controls.IsDown(static_cast<Control>(i), false)) keys.buttons |= uint64_t{1} << i;
     }
     pState->Merge(keys);
 
@@ -142,12 +142,12 @@ void PlayerInput::ReadKeysAndMouse(int64_t nowNs, PadState* pState) {
     PadState bound;
     if (isCaptured) {
         for (int i = 0; i < Controls::kButtonCount; ++i) {
-            if (controls.IsDown(i, true)) bound.buttons |= uint64_t{1} << i;
+            if (controls.IsDown(static_cast<Control>(i), true)) bound.buttons |= uint64_t{1} << i;
         }
     }
-    const auto getAxis = [&](int most, int least) { return (static_cast<int>(controls.IsDown(most, isCaptured)) - static_cast<int>(controls.IsDown(least, isCaptured))) * PadState::kMost; };
-    bound.sticks[0] = getAxis(HOS_KEY_MOVE_RIGHT, HOS_KEY_MOVE_LEFT), bound.sticks[1] = getAxis(HOS_KEY_MOVE_UP, HOS_KEY_MOVE_DOWN);
-    bound.sticks[2] = getAxis(HOS_KEY_CAM_RIGHT, HOS_KEY_CAM_LEFT), bound.sticks[3] = getAxis(HOS_KEY_CAM_UP, HOS_KEY_CAM_DOWN);
+    const auto getAxis = [&](Control most, Control least) { return (static_cast<int>(controls.IsDown(most, isCaptured)) - static_cast<int>(controls.IsDown(least, isCaptured))) * PadState::kMost; };
+    bound.sticks[0] = getAxis(Control::MoveRight, Control::MoveLeft), bound.sticks[1] = getAxis(Control::MoveUp, Control::MoveDown);
+    bound.sticks[2] = getAxis(Control::CameraRight, Control::CameraLeft), bound.sticks[3] = getAxis(Control::CameraUp, Control::CameraDown);
     pState->Merge(bound);
 }
 

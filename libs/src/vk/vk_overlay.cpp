@@ -26,7 +26,8 @@
 #include <shaders/dlist_view_u_spv.h>
 
 #include "host/host_Notice.h"
-#include "vk_api.h"
+#include "host/media/host_Window.h"
+#include "vk_Viewer.h"
 #include "vk_dlview.h"
 #include "vk_image.h"
 #include "vk_pool.h"
@@ -35,10 +36,11 @@ namespace hsd {
 namespace {
 
 using clk = std::chrono::steady_clock;
+using host::media::PanelEvent;
 
 // ---- the input, from the window's loop (main thread), taken at the next panel frame
 std::mutex in_mu;
-std::vector<RendererOverlayEvent> inbox;
+std::vector<PanelEvent> inbox;
 
 ImGuiKey key_of(int sc) {   // (SDL's scancodes, USB HID usages)
     if (sc >= 4 && sc <= 29) return (ImGuiKey)(ImGuiKey_A + (sc - 4));
@@ -77,29 +79,28 @@ ImGuiKey key_of(int sc) {   // (SDL's scancodes, USB HID usages)
 }
 
 void feed(ImGuiIO& io) {
-    std::vector<RendererOverlayEvent> evs;
+    std::vector<PanelEvent> evs;
     {
         std::lock_guard lk(in_mu);
         evs.swap(inbox);
     }
-    for (const RendererOverlayEvent& e : evs) {
+    for (const PanelEvent& e : evs) {
         switch (e.kind) {
-        case RENDERER_OVL_MOTION: io.AddMousePosEvent(e.x, e.y); break;
-        case RENDERER_OVL_LEAVE: io.AddMousePosEvent(-FLT_MAX, -FLT_MAX); break;
-        case RENDERER_OVL_BUTTON:
+        case PanelEvent::Kind::Motion: io.AddMousePosEvent(e.x, e.y); break;
+        case PanelEvent::Kind::Leave: io.AddMousePosEvent(-FLT_MAX, -FLT_MAX); break;
+        case PanelEvent::Kind::Button:
             io.AddMousePosEvent(e.x, e.y);
-            if (e.button >= 1 && e.button <= 3) io.AddMouseButtonEvent(e.button == 1 ? 0 : e.button == 3 ? 1 : 2, e.down != 0);
+            if (e.button >= 1 && e.button <= 3) io.AddMouseButtonEvent(e.button == 1 ? 0 : e.button == 3 ? 1 : 2, e.isDown);
             break;
-        case RENDERER_OVL_WHEEL: io.AddMouseWheelEvent(0, e.wheel); break;
-        case RENDERER_OVL_KEY:
-            io.AddKeyEvent(ImGuiMod_Ctrl, (e.mod & 0x00C0) != 0);
-            io.AddKeyEvent(ImGuiMod_Shift, (e.mod & 0x0003) != 0);
-            io.AddKeyEvent(ImGuiMod_Alt, (e.mod & 0x0300) != 0);
-            io.AddKeyEvent(ImGuiMod_Super, (e.mod & 0x0C00) != 0);
-            if (const ImGuiKey k = key_of(e.scancode); k != ImGuiKey_None) io.AddKeyEvent(k, e.down != 0);
+        case PanelEvent::Kind::Wheel: io.AddMouseWheelEvent(0, e.wheel); break;
+        case PanelEvent::Kind::Key:
+            io.AddKeyEvent(ImGuiMod_Ctrl, (e.modifiers & 0x00C0) != 0);
+            io.AddKeyEvent(ImGuiMod_Shift, (e.modifiers & 0x0003) != 0);
+            io.AddKeyEvent(ImGuiMod_Alt, (e.modifiers & 0x0300) != 0);
+            io.AddKeyEvent(ImGuiMod_Super, (e.modifiers & 0x0C00) != 0);
+            if (const ImGuiKey k = key_of(e.scancode); k != ImGuiKey_None) io.AddKeyEvent(k, e.isDown);
             break;
-        case RENDERER_OVL_TEXT: io.AddInputCharactersUTF8(e.text); break;
-        default: break;
+        case PanelEvent::Kind::Text: io.AddInputCharactersUTF8(e.text); break;
         }
     }
 }
@@ -1181,10 +1182,10 @@ void overlay_close() {
 
 }  // namespace hsd
 
-extern "C" int renderer_overlay_toggle(void) { return hsd::dlview_toggle() ? 1 : 0; }
-extern "C" int renderer_overlay_open(void) { return hsd::dlview_armed.load(std::memory_order_relaxed) ? 1 : 0; }
-extern "C" void renderer_overlay_event(const RendererOverlayEvent* e) {
-    if (!e || !hsd::dlview_armed.load(std::memory_order_relaxed)) return;
+void vk::ToggleViewer() { hsd::dlview_toggle(); }
+bool vk::IsViewerOpen() { return hsd::dlview_armed.load(std::memory_order_relaxed); }
+void vk::SendViewerEvent(const host::media::PanelEvent& event) {
+    if (!IsViewerOpen()) return;
     std::lock_guard lk(hsd::in_mu);
-    if (hsd::inbox.size() < 4096) hsd::inbox.push_back(*e);
+    if (hsd::inbox.size() < 4096) hsd::inbox.push_back(event);
 }

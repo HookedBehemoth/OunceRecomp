@@ -154,7 +154,7 @@ uint64_t strict_from() {
 
 }  // namespace
 
-bool strict_enabled;   // (set by renderer_init, once the host is known)
+bool strict_enabled;   // (set by vk::CreateDevice, once the host is known)
 
 void validation_instance_info(VkInstanceCreateInfo& ci, std::vector<const char*>& exts, const std::vector<VkExtensionProperties>& all) {
     auto enum_layers = (PFN_vkEnumerateInstanceLayerProperties)get_instance_proc(nullptr, "vkEnumerateInstanceLayerProperties");

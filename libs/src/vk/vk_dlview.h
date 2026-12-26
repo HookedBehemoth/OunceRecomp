@@ -14,7 +14,7 @@
 
 #include <vulkan/vulkan.h>
 
-#include "rx_nvn.h"
+#include "nvn_api.h"
 #include "vk_dlist.h"
 
 namespace hsd {
@@ -23,7 +23,7 @@ struct Image;
 
 /// (present) a present asks for the viewer's turn
 extern std::atomic<bool> dlview_armed;
-/// (renderer_start) the settings: debug.dlist_view arms the viewer for its frame
+/// (vk::StartPresents) the settings: debug.dlist_view arms the viewer for its frame
 void dlview_init();
 /// (dlist_present) the viewer's frame, captured: held, its lists referenced again
 void dlview_frame(const DlFrame& f);

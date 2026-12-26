@@ -7,7 +7,7 @@
 #include <cstring>
 
 #include "nn/gfx/gfx_FixedState.h"
-#include "rx_nvn.h"
+#include "nvn_api.h"
 #include "vk_TextureView.h"
 #include "vk_program.h"
 

@@ -17,9 +17,8 @@
 #include "ounce_StorageTexels.h"
 #include "ounce/ounce_Texels.h"
 #include "os.h"
-#include "rx_nvn.h"
 #include "ounce/ounce_Settings.h"
-#include "vk_list_api.h"
+#include "vk_Assets.h"
 #include "vk_address_map.h"
 
 namespace ounce {
@@ -71,8 +70,8 @@ void Report(void*) {
                 static_cast<long long>(s_SkippedCopies), static_cast<long long>(s_Loads), Megabytes(static_cast<u64>(s_SkippedBytes.load())),
                 static_cast<long long>(s_InPlace), static_cast<long long>(s_Rebinds));
         const TileCounts tiles = GetTileCounts();
-        hos_log("assets: terrain tiles: %lld loaded, %lld from memory kept (%lld MB, %.1f ms), %lld not handed over", (long long)tiles.loaded,
-                (long long)tiles.kept, Megabytes(static_cast<u64>(tiles.bytes)), tiles.milliseconds, (long long)tiles.refused);
+        hos_log("assets: terrain tiles: %lld loaded, %lld from memory kept (%lld MB, %.1f ms)", (long long)tiles.loaded,
+                (long long)tiles.kept, Megabytes(static_cast<u64>(tiles.bytes)), tiles.milliseconds);
         const TextureEventCounts events = GetTextureEventCounts();
         const HeapCopyCounts copies = GetHeapCopyCounts();
         hos_log("assets: texture events: created %lld, aliases %lld, moved %lld, released to the cache %lld, taken back %lld, "
@@ -92,7 +91,7 @@ void OpenStore() {
     hos_log("assets: the prepared store: %s (prepared)", folder);
     char textures[1100];
     std::snprintf(textures, sizeof(textures), "%s/tex", folder);
-    gpu_assets_open(textures);
+    vk::OpenAssets(textures);
 }
 /// The store opened, with the first texture
 void EnsureStore() {
@@ -112,7 +111,7 @@ void FindHeap(u64 block) {
         s_HeapBegin = pool.cpu;
         s_HeapEnd = pool.cpu + pool.size;
         EnsureStore();
-        gpu_asset_pool(pool.gpu, pool.gpu + pool.size);
+        vk::SetAssetHeap(pool.gpu, pool.gpu + pool.size);
     });
 }
 
@@ -122,20 +121,17 @@ const vk::Texture* GetNvnObject(const ResTexture& texture) {
 }
 
 /// What the store is asked for: the texture's name and description, for that object
-gpu_asset_key MakeKey(const ResTexture& texture, const vk::Texture* pObject, u32 path) {
-    gpu_asset_key key = {};
-    key.tex = pObject;
-    key.path = path;
+vk::AssetKey MakeKey(const ResTexture& texture, const vk::Texture* pObject, vk::AssetLoad load) {
+    vk::AssetKey key;
+    key.pTexture = pObject;
+    key.load = load;
+    if (texture.pName != nullptr) key.name = {texture.pName->text, texture.pName->length};
     key.format = texture.info.format;
     key.width = static_cast<u32>(texture.info.width);
     key.height = static_cast<u32>(texture.info.height);
     key.layers = static_cast<u32>(texture.info.arrayLength);
     key.mips = texture.info.mipCount;
-    key.image_size = texture.imageSize;
-    if (texture.pName != nullptr) {
-        key.name = texture.pName->text;
-        key.name_len = texture.pName->length;
-    }
+    key.imageSize = texture.imageSize;
     return key;
 }
 
@@ -151,17 +147,17 @@ bool OnTextureLoad(TextureDataUnit& data, const void* pTexels, bool madeByGame) 
     if (data.memory.pAddress != nullptr) FindHeap(data.memory.GetAddress() + TextureMemory::HeaderSize);
     EnsureStore();
     if (data.texture.pTexture == nullptr) return false;
-    gpu_asset_key key = MakeKey(data.texture, GetNvnObject(data.texture), madeByGame ? GPU_ASSET_CPU : GPU_ASSET_LOAD);
+    vk::AssetKey key = MakeKey(data.texture, GetNvnObject(data.texture), madeByGame ? vk::AssetLoad::MadeByGame : vk::AssetLoad::File);
     // (the record is found by where its texels lie in their file: the one whose file header is that far before them)
-    key.data = pTexels;
+    key.pData = pTexels;
     // (without texels: an alias, whose image is that of the texture it has its memory from)
     TextureDataUnit& owner = data.GetMemoryOwner();
     const bool isAlias = pTexels == nullptr && &owner != &data && owner.texture.pTexture != nullptr;
     if (isAlias) {
-        key.path = GPU_ASSET_SAME;
-        key.same_as = GetNvnObject(owner.texture);
+        key.load = vk::AssetLoad::Alias;
+        key.pAliased = GetNvnObject(owner.texture);
     }
-    gpu_asset_load(&key);
+    vk::LoadAsset(key);
     NoteTextureMade(&data, isAlias);
     ++s_Loads;
     if (pTexels == nullptr) return false;
@@ -178,9 +174,9 @@ void OnTextureRebind(TextureDataUnit& data, const TexData& description) {
     EnsureStore();
     if (data.texture.pTexture == nullptr) return;
     ++s_Rebinds;
-    gpu_asset_key key = MakeKey(description, GetNvnObject(data.texture), GPU_ASSET_REBIND);
-    key.data = description.ppMips != nullptr ? description.ppMips[0] : nullptr;
-    gpu_asset_load(&key);
+    vk::AssetKey key = MakeKey(description, GetNvnObject(data.texture), vk::AssetLoad::Rebind);
+    key.pData = description.ppMips != nullptr ? description.ppMips[0] : nullptr;
+    vk::LoadAsset(key);
 }
 
 }  // namespace agl
@@ -190,13 +186,13 @@ namespace nn::gfx {
 void OnFileTextureInitialize(const ResTexture& texture) {
     ounce::EnsureStore();
     const auto& file = *util::ContainerOf(texture.pContainer, &ResTextureFile::container);
-    gpu_asset_key key = ounce::MakeKey(texture, ounce::GetNvnObject(texture), GPU_ASSET_INPLACE);
+    vk::AssetKey key = ounce::MakeKey(texture, ounce::GetNvnObject(texture), vk::AssetLoad::InPlace);
     s32 index = 0;
     while (index < file.container.textureCount && file.GetResTexture(index) != &texture) ++index;
     key.index = static_cast<u32>(index);
-    key.data_offset = static_cast<u32>(texture.ppMips[0] - reinterpret_cast<const u8*>(&file));
-    if (index == file.container.textureCount) key.name = nullptr;   // (a description made outside its file: no record)
-    gpu_asset_load(&key);
+    key.dataOffset = static_cast<u32>(texture.ppMips[0] - reinterpret_cast<const u8*>(&file));
+    if (index == file.container.textureCount) key.name = {};   // (a description made outside its file: no record)
+    vk::LoadAsset(key);
     ++ounce::s_InPlace;
 }
 

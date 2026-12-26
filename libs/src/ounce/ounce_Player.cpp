@@ -5,7 +5,7 @@
 #include "host/host_Settings.h"
 #include "ounce/ounce_SettingKeys.h"
 #include "ounce_PresentNumber.h"
-#include "vk_list_api.h"
+#include "vk_Renderer.h"
 
 namespace ounce {
 
@@ -38,7 +38,7 @@ ShotsFrom GetShotsFrom() { return static_cast<ShotsFrom>(host::GetSettings().Get
 void SetShotsAnchor(int64_t present) {
     int64_t none = -1;
     if (!s_ShotsAnchor.compare_exchange_strong(none, present)) return;
-    gpu_shots_anchor();
+    vk::SetShotsAnchor();
     if (GetShotsFrom() == ShotsFrom::Scenario) game_streams_from_here();
 }
 int64_t GetShotsAnchor() { return s_ShotsAnchor.load(std::memory_order_relaxed); }

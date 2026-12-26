@@ -12,7 +12,7 @@
 #include "hos.h"
 #include "ounce/ounce_TextureStore.h"
 #include "gpu_object_api.h"
-#include "vk_list_api.h"
+#include "vk_Renderer.h"
 
 extern "C" volatile int64_t hos_present_count;
 
@@ -54,27 +54,11 @@ void NoteTextureMade(const void* pData, bool isAlias) {
 
 namespace {
 
-/// What the card can give the textures: the budget in bytes, and what they use of it
-struct VideoMemory {
-    s64 used = -1;       // the store's images, less those that wait for their end
-    s64 budget = -1;     // three quarters of the card less this process's other use of it
-    s64 free = -1;       // as the driver sees it (other processes count)
-
-    static VideoMemory Get();
-};
-
-VideoMemory VideoMemory::Get() {
+/// The bytes that the card can give the textures: three quarters of it less this process's other use (-1: not known yet)
+s64 GetTextureBudget(const vk::VideoMemoryUse& use) {
     // (what the console's texture heap holds, in the store's formats: BC7 for ASTC, about 1.8 times)
     constexpr s64 kLeastBudget = 4378ll << 20;
-    int64_t figures[3] = {-1, -1, -1};   // the textures, the card, this process's use of it
-    gpu_vram_textures(figures);
-    VideoMemory memory;
-    memory.used = figures[0];
-    memory.free = gpu_vram_free();
-    if (figures[0] >= 0 && figures[1] > 0 && figures[2] >= 0) {
-        memory.budget = std::max(figures[1] / 4 * 3 - (figures[2] - figures[0]), kLeastBudget);
-    }
-    return memory;
+    return use.textures >= 0 ? std::max(use.heap / 4 * 3 - (use.process - use.textures), kLeastBudget) : -1;
 }
 
 }  // namespace
@@ -133,21 +117,22 @@ u64 GetTextureEvictionThreshold(u64 heapFree, u64 threshold) {   // DEVIATION(te
     static bool s_IsOverBudget = false;
     static s64 s_RaisedFrames = 0, s_BudgetFrames = 0, s_LastLog = -1;
 
-    const VideoMemory memory = VideoMemory::Get();
-    if (memory.budget > 0 && memory.used >= 0) {
-        s_IsOverBudget = memory.used > (s_IsOverBudget ? memory.budget - kSlack : memory.budget);
+    const vk::VideoMemoryUse memory = vk::GetVideoMemoryUse();
+    const s64 budget = GetTextureBudget(memory);
+    if (budget > 0) {
+        s_IsOverBudget = memory.textures > (s_IsOverBudget ? budget - kSlack : budget);
     }
     // the heap's free bytes stand for the card's: so many more, in the manager's own order, while there is one to evict
     s64 more = 0;
     if (s_InCache > 0) {
-        if (s_IsOverBudget) more = memory.used - (memory.budget - kSlack);
+        if (s_IsOverBudget) more = memory.textures - (budget - kSlack);
         if (memory.free >= 0) more = std::max(more, kLeastFree - memory.free);
     }
     if (hos_present_count / kLogInterval != s_LastLog) {
         s_LastLog = hos_present_count / kLogInterval;
         hos_log("assets: VRAM eviction: textures %lld MB of a budget of %lld MB, free VRAM %lld MB (margin %lld MB), textures in agl's "
                 "cache %lld, the threshold raised in %lld frames (%lld of them over the budget)",
-                (long long)(memory.used >> 20), (long long)(memory.budget >> 20),
+                (long long)(memory.textures >> 20), (long long)(budget >> 20),
                 (long long)(memory.free >> 20), (long long)(kLeastFree >> 20), (long long)s_InCache, (long long)s_RaisedFrames,
                 (long long)s_BudgetFrames);
     }

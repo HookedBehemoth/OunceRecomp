@@ -7,7 +7,7 @@
 
 #include "nn/gfx/gfx_FixedState.h"
 #include "vk_internal.h"
-#include "rx_nvn.h"
+#include "nvn_api.h"
 #include "vk_program.h"
 
 namespace hsd {

@@ -9,7 +9,7 @@
 #include "nn/gfx/gfx_CommandList.h"
 #include "nn/gfx/gfx_FixedState.h"
 #include "nn/types.h"
-#include "rx_nvn.h"
+#include "nvn_api.h"
 #include "vk_Queue.h"
 #include "vk_TextureView.h"
 

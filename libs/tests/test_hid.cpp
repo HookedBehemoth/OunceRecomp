@@ -82,9 +82,11 @@ volatile int64_t hos_present_count = 0;
 int hos_fps_max(void) { return 60; }
 int hos_display_refresh_mhz(void) { return 60000; }
 int game_loading(void) { return g_IsLoading; }
-void gpu_shots_anchor(void) {}
 int game_textures_settled(void) { return 1; }
 }
+namespace vk {
+void SetShotsAnchor() {}
+}  // namespace vk
 
 namespace {
 
@@ -95,42 +97,39 @@ void Release() { std::memset(g_Held, 0, sizeof(g_Held)); }
 void TestControls() {
     ounce_test::g_Values[SET_KEY_MOVE_UP].pText = "90,0";
     Controls& controls = GetControls();
-    NN_TEST_CHECK(controls.GetKey(HOS_KEY_MOVE_UP, 0) == 'Z' && controls.GetKey(HOS_KEY_MOVE_LEFT, 0) == 'A');
-    NN_TEST_CHECK(controls.GetKey(HOS_SW_Y, 0) == kMouseLeft && controls.GetKey(HOS_SW_ZL, 1) == kMouseRight);
-    // (no gamepad input for a control that is keys alone)
-    NN_TEST_CHECK(controls.GetPadInput(HOS_KEY_MOVE_UP) == -1);
+    NN_TEST_CHECK(controls.GetKey(Control::MoveUp, 0) == 'Z' && controls.GetKey(Control::MoveLeft, 0) == 'A');
+    NN_TEST_CHECK(controls.GetKey(Control::Y, 0) == kMouseLeft && controls.GetKey(Control::ZL, 1) == kMouseRight);
     Release(), g_Held['Z'] = true;
-    NN_TEST_CHECK(controls.IsDown(HOS_KEY_MOVE_UP, false));
+    NN_TEST_CHECK(controls.IsDown(Control::MoveUp, false));
     Release(), g_Held[kLeft] = true;
-    NN_TEST_CHECK(controls.IsDown(HOS_KEY_CAM_LEFT, false));
+    NN_TEST_CHECK(controls.IsDown(Control::CameraLeft, false));
 
     // The mouse's button that is held when the capture begins counts once it was let go, and only while it is captured
     Release(), g_Held[kMouseLeft] = true;
     controls.ArmMouse(true);
-    NN_TEST_CHECK(!controls.IsDown(HOS_SW_Y, true));
+    NN_TEST_CHECK(!controls.IsDown(Control::Y, true));
     Release(), controls.ArmMouse(true), g_Held[kMouseLeft] = true, controls.ArmMouse(true);
-    NN_TEST_CHECK(controls.IsDown(HOS_SW_Y, true) && !controls.IsDown(HOS_SW_Y, false));
+    NN_TEST_CHECK(controls.IsDown(Control::Y, true) && !controls.IsDown(Control::Y, false));
     controls.ArmMouse(false);
-    NN_TEST_CHECK(!controls.IsDown(HOS_SW_Y, true));
+    NN_TEST_CHECK(!controls.IsDown(Control::Y, true));
 
     // A key is taken from the control that had it, a gamepad's input changes places
-    controls.SetKey(HOS_KEY_CAM_UP, 0, 'E');
-    NN_TEST_CHECK(controls.GetKey(HOS_SW_A, 0) == 0 && controls.GetKey(HOS_KEY_CAM_UP, 0) == 'E');
-    controls.SetPadInput(HOS_KEY_CAM_UP, HOS_PAD_SOUTH);   // (it has no gamepad input)
-    NN_TEST_CHECK(controls.GetPadInput(HOS_SW_B) == HOS_PAD_SOUTH);
-    controls.SetPadInput(HOS_SW_A, HOS_PAD_SOUTH);
-    NN_TEST_CHECK(controls.GetPadInput(HOS_SW_A) == HOS_PAD_SOUTH && controls.GetPadInput(HOS_SW_B) == HOS_PAD_EAST);
-    NN_TEST_CHECK(controls.MapPad(uint64_t{1} << HOS_PAD_SOUTH | uint64_t{1} << HOS_PAD_EAST) == (ToBit(Button::A) | ToBit(Button::B)));
+    controls.SetKey(Control::CameraUp, 0, 'E');
+    NN_TEST_CHECK(controls.GetKey(Control::A, 0) == 0 && controls.GetKey(Control::CameraUp, 0) == 'E');
+    NN_TEST_CHECK(controls.GetPadInput(Button::B) == PadInput::South);
+    controls.SetPadInput(Button::A, PadInput::South);
+    NN_TEST_CHECK(controls.GetPadInput(Button::A) == PadInput::South && controls.GetPadInput(Button::B) == PadInput::East);
+    NN_TEST_CHECK(controls.MapPad(ToBit(PadInput::South) | ToBit(PadInput::East)) == (ToBit(Button::A) | ToBit(Button::B)));
 
     // Alt+Enter is fullscreen, not Plus
     Release(), g_Held[kReturn] = true;
-    NN_TEST_CHECK(controls.IsDown(HOS_SW_PLUS, false));
+    NN_TEST_CHECK(controls.IsDown(Control::Plus, false));
     g_Held[kAlt] = true;
-    NN_TEST_CHECK(!controls.IsDown(HOS_SW_PLUS, false));
+    NN_TEST_CHECK(!controls.IsDown(Control::Plus, false));
     g_Held[kTab] = true;   // (Alt hides no other key)
-    NN_TEST_CHECK(controls.IsDown(HOS_SW_PLUS, false));
+    NN_TEST_CHECK(controls.IsDown(Control::Plus, false));
     controls.Reset();
-    NN_TEST_CHECK(controls.GetKey(HOS_KEY_MOVE_UP, 0) == 'W' && controls.GetKey(HOS_SW_A, 0) == 'E' && controls.GetPadInput(HOS_SW_A) == HOS_PAD_EAST);
+    NN_TEST_CHECK(controls.GetKey(Control::MoveUp, 0) == 'W' && controls.GetKey(Control::A, 0) == 'E' && controls.GetPadInput(Button::A) == PadInput::East);
     Release();
 }
 
@@ -344,7 +343,7 @@ void TestTaps(guest::ReturnAddress caller) {
     usleep(1100000);
     NN_TEST_CHECK(read() == 0);
     // The side buttons
-    GetControls().SetKey(HOS_SW_A, 1, 5), GetControls().SetKey(HOS_SW_B, 1, 6);
+    GetControls().SetKey(Control::A, 1, 5), GetControls().SetKey(Control::B, 1, 6);
     g_Held[5] = true;
     NN_TEST_CHECK(read() == kA);
     g_Held[6] = true;
@@ -446,11 +445,11 @@ void TestNpad() {
     Release();
     // The pad beside the keyboard: the larger deflection; Back and Start together are the menu's
     g_Held['D'] = true;
-    g_PadInputs = uint64_t{1} << HOS_PAD_EAST, g_PadSticks = {{-1000, 2000, 0, 0}};
+    g_PadInputs = ToBit(PadInput::East), g_PadSticks = {{-1000, 2000, 0, 0}};
     usleep(3000);   // (it is read every 2 ms)
     GetNpadStates(states, 1, 0, kCaller);
     NN_TEST_CHECK(states[0].buttons == 1 && states[0].leftStick[0] == PadState::kMost && states[0].leftStick[1] == 2000);
-    g_PadInputs = uint64_t{1} << HOS_PAD_BACK | uint64_t{1} << HOS_PAD_START;
+    g_PadInputs = ToBit(PadInput::Back) | ToBit(PadInput::Start);
     usleep(3000);
     GetNpadStates(states, 1, 0, kCaller);
     NN_TEST_CHECK(states[0].buttons == 0);

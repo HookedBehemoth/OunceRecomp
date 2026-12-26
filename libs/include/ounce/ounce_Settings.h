@@ -120,7 +120,7 @@ extern "C" {
     S(DBG_STATECMP_OUT, "debug.statecmp_out", DEV, "", "<file>: where debug.statecmp's dumps go")                            \
     I(DBG_STRESS, "debug.stress", DEV, 0, 0, 256, "test-only: <n> host threads spin from the start to the end, a load like other programs' (ounce check --stress: what follows the timing)") \
 
-/* the controls (ounce_Controls.h): the gamepad input that presses each Switch button (HOS_PAD_* position, -1 none, -2 the
+/* the controls (ounce_Controls.h): the gamepad input that presses each Switch button (PadInput, -1 none, -2 the
    default) and its two keys (<code>,<code>; "" the default), the keys of the sticks after them */
 #define OUNCE_SETTINGS_CONTROLS(I, S)                                                                                          \
     I(PAD_A, "pad_a", USER, -2, -2, 31, "") I(PAD_B, "pad_b", USER, -2, -2, 31, "") I(PAD_X, "pad_x", USER, -2, -2, 31, "")   \

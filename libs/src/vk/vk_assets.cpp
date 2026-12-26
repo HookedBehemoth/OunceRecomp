@@ -18,7 +18,7 @@
 
 #include <zstd.h>
 
-#include "vk_list_api.h"
+#include "vk_Assets.h"
 #include "os.h"
 #include "vk_check.h"
 #include "vk_assets.h"
@@ -140,7 +140,7 @@ struct Link {
     uint64_t plain = 0;
 };
 std::atomic<uint64_t> plain_ids{0};
-std::atomic<int64_t> st_cpu_made{0};   // (GPU_ASSET_CPU loads: textures the game's code made)
+std::atomic<int64_t> st_cpu_made{0};   // (AssetLoad::MadeByGame: textures the game's code made)
 std::atomic<int64_t> st_plain{0};
 std::mutex links_mu;
 std::unordered_map<const void*, Link> links;
@@ -149,9 +149,9 @@ std::unordered_map<uint64_t, AssetRef> by_serial;
 std::atomic<uint64_t> pool_lo{0}, pool_hi{0};
 
 // ---- counters ----
-enum { S_STORE, S_TERRAIN, S_GLYPH, S_TEXELS, S_N };
-const char* const kSrcNames[S_N] = {"store", "terrain", "glyph", "texel writes"};
-int src_index(uint8_t bit) { return bit == W_STORE ? S_STORE : bit == W_TERRAIN ? S_TERRAIN : bit == W_GLYPH ? S_GLYPH : S_TEXELS; }
+enum { S_STORE, S_TERRAIN, S_TEXELS, S_N };
+const char* const kSrcNames[S_N] = {"store", "terrain", "texel writes"};
+int src_index(uint8_t bit) { return bit == W_STORE ? S_STORE : bit == W_TERRAIN ? S_TERRAIN : S_TEXELS; }
 struct ThreadStat {
     char name[32] = {};
     uint32_t tid = 0;
@@ -167,7 +167,7 @@ std::atomic<int64_t> st_loads{0}, st_inplace{0}, st_prepared{0}, st_miss_name{0}
     st_unseen{0}, st_fills{0}, st_fill_bytes{0}, st_fill_zbytes{0}, st_fill_ns{0}, st_zstd_ns{0}, st_fill_uploads{0},
     st_read_fail{0}, st_jobs{0};
 std::atomic<int64_t> st_staging_max{0};
-std::atomic<int64_t> st_kept_taken{0}, st_kept_had{0};   // (GPU_TEXELS_TERRAIN_KEPT)
+std::atomic<int64_t> st_kept_taken{0}, st_kept_had{0};   // (TexelSource::KeptTile)
 
 ThreadStat& thread_stat() {
     if (!me_stat) {
@@ -199,16 +199,18 @@ void name_once(const char* fmt, ...) {
 }  // namespace
 
 // ---- the store, opened by the host ----
-extern "C" int gpu_assets_open(const char* dir) {
+}  // namespace hsd
+
+void vk::OpenAssets(const char* dir) {
+    using namespace hsd;
     std::lock_guard lk(open_mu);
-    if (S.ok) return (int)S.ntex;
-    if (!dir) return 0;
+    if (S.ok) hos_fatal(nullptr, "the prepared texture store is opened twice: %s after %s", dir, S.dir.c_str());
     S.dir = dir;
     S.idx = map_file(S.dir + "/index.bin", S.idx_n);
     if (!S.idx || S.idx_n < 128 || std::memcmp(S.idx, "HKTXIDX1", 8) || rd<uint32_t>(S.idx + 8) != 1) {
         logf("direct: assets: no prepared texture store at %s (index.bin %s): every asset texture is an error", dir,
              S.idx ? "of another version" : "not found");
-        return 0;
+        return;
     }
     S.nfiles = rd<uint32_t>(S.idx + 24), S.ntex = rd<uint32_t>(S.idx + 28), S.nmips = rd<uint32_t>(S.idx + 32);
     S.nframes = rd<uint32_t>(S.idx + 36), S.npacks = rd<uint32_t>(S.idx + 40), S.nstr = rd<uint32_t>(S.idx + 44);
@@ -218,7 +220,7 @@ extern "C" int gpu_assets_open(const char* dir) {
         rd<uint16_t>(S.idx + 94) != 32 || o[1] + (uint64_t)S.ntex * 128 > S.idx_n || o[2] + (uint64_t)S.nmips * 16 > S.idx_n ||
         o[3] + (uint64_t)S.nframes * 32 > S.idx_n || o[4] + S.nstr > S.idx_n) {
         logf("direct: assets: %s/index.bin: record sizes or offsets not this reader's", dir);
-        return 0;
+        return;
     }
     S.files = S.idx + o[0], S.texs = S.idx + o[1], S.mipr = S.idx + o[2], S.framer = S.idx + o[3], S.str = S.idx + o[4];
     uint64_t packed = 0;
@@ -247,9 +249,9 @@ extern "C" int gpu_assets_open(const char* dir) {
     S.ok = true;
     logf("direct: assets: the prepared texture store at %s: %u textures (%u usable) of %u files, %u packs (%.1f GB), mapped", dir,
          S.ntex, ok, S.nfiles, S.npacks, packed / 1073741824.0);
-    return (int)S.ntex;
 }
 
+namespace hsd {
 namespace {
 /// A BNTX header at data - off (a texture's mip 0 is at off in its file), inside mapped CPU memory
 /// ... and the BRTI at index in its texture table has the name (pointers relocated by the loader, or offsets in the file)
@@ -276,33 +278,32 @@ std::atomic<int64_t> st_ambiguous{0}, st_by_name{0};
 namespace {
 std::atomic<int64_t> st_rebind_rec{0}, st_rebind_same{0}, st_rebind_changed{0}, st_rebind_kept{0};
 /// A rebind whose resource is a file's BRTI with its data there: that record (the texture's data now), else the link as it was
-int rebind_load(const gpu_asset_key* k) {
+void rebind_load(const vk::AssetKey& k) {
     uint32_t found = 0;
-    if (S.ok && k->name && k->data)
-        for (uint32_t e = S.bucket[name_hash(k->name, k->name_len) & (S.nbucket - 1)]; e && !found; e = S.next[e]) {
+    if (S.ok && k.name.data() && k.pData)
+        for (uint32_t e = S.bucket[name_hash(k.name.data(), (uint32_t)k.name.size()) & (S.nbucket - 1)]; e && !found; e = S.next[e]) {
             Rec r;
             rec_at(e - 1, r);
-            if (r.name_len != k->name_len || std::memcmp(S.str + r.name_off, k->name, k->name_len) || r.nvn_format != k->format ||
-                r.w != k->width || r.h != k->height || r.layers != k->layers || r.mips != k->mips || r.isz != k->image_size)
+            if (r.name_len != k.name.size() || std::memcmp(S.str + r.name_off, k.name.data(), (uint32_t)k.name.size()) || r.nvn_format != k.format ||
+                r.w != k.width || r.h != k.height || r.layers != k.layers || r.mips != k.mips || r.isz != k.imageSize)
                 continue;
-            if (bntx_at((const uint8_t*)k->data, r.doff, r.index, k->name, k->name_len)) found = e;
+            if (bntx_at((const uint8_t*)k.pData, r.doff, r.index, k.name.data(), (uint32_t)k.name.size())) found = e;
         }
     st_rebinds.fetch_add(1, std::memory_order_relaxed);
     std::lock_guard lk(links_mu);
-    auto it = links.find(k->tex);
+    auto it = links.find(k.pTexture);
     if (found) {
         st_rebind_rec.fetch_add(1, std::memory_order_relaxed);
         if (it != links.end() && it->second.rec == found) st_rebind_same.fetch_add(1, std::memory_order_relaxed);
         else st_rebind_changed.fetch_add(1, std::memory_order_relaxed);
         Link l;
         l.rec = found, l.armed = true;
-        links[k->tex] = l;
-        return 1;
+        links[k.pTexture] = l;
+        return;
     }
-    if (it == links.end()) return st_rebind_nolink.fetch_add(1, std::memory_order_relaxed), 0;
+    if (it == links.end()) return void(st_rebind_nolink.fetch_add(1, std::memory_order_relaxed));
     st_rebind_kept.fetch_add(1, std::memory_order_relaxed);
     it->second.armed = true;
-    return it->second.rec ? 1 : 0;
 }
 }  // namespace
 
@@ -310,12 +311,12 @@ namespace {
 std::atomic<int64_t> st_same{0}, st_same_rec{0}, st_same_plain{0};
 /// A load with no data whose texels are another texture's (a UnifyTex alias; the host names its target, the head
 /// of its alias chain): that texture's link; its descriptor must agree
-int same_load(const gpu_asset_key* k) {
+void same_load(const vk::AssetKey& k) {
     st_same.fetch_add(1, std::memory_order_relaxed);
     Link l;
     l.armed = true;
     std::lock_guard lk(links_mu);
-    auto it = links.find(k->same_as);
+    auto it = links.find(k.pAliased);
     const bool known = it != links.end();
     const char* why = nullptr;
     char whyb[256];
@@ -325,8 +326,8 @@ int same_load(const gpu_asset_key* k) {
         const uint32_t rec = it->second.rec;
         Rec r;
         rec_at(rec - 1, r);
-        if (r.nvn_format == k->format && r.w == k->width && r.h == k->height && r.layers == k->layers && r.mips == k->mips &&
-            r.isz == k->image_size)
+        if (r.nvn_format == k.format && r.w == k.width && r.h == k.height && r.layers == k.layers && r.mips == k.mips &&
+            r.isz == k.imageSize)
             l.rec = rec;
         else
             std::snprintf(whyb, sizeof whyb, "its record has another descriptor ('%.*s', BNTX format %#x %ux%u x%u, %u mips, %u bytes)",
@@ -341,109 +342,105 @@ int same_load(const gpu_asset_key* k) {
     else if (l.plain) st_same_plain.fetch_add(1, std::memory_order_relaxed);
     else {
         hos_fatal(nullptr, "'%.*s' (BNTX format %#x %ux%u x%u, %u mips, %u bytes) is loaded with no data over another texture's content, but %s",
-                  k->name ? (int)k->name_len : 0, k->name ? k->name : "", k->format, k->width, k->height, k->layers, k->mips, k->image_size, why);
+                  (int)k.name.size(), k.name.data(), k.format, k.width, k.height, k.layers, k.mips, k.imageSize, why);
     }
-    links[k->tex] = l;
-    return l.rec ? 1 : 0;
+    links[k.pTexture] = l;
 }
 }  // namespace
 
-extern "C" int gpu_asset_load(const gpu_asset_key* k) {
-    if (!k || !k->tex) return 0;
-    if (k->path == GPU_ASSET_REBIND) return rebind_load(k);
-    if (k->path == GPU_ASSET_SAME) return same_load(k);
-    if (k->path == GPU_ASSET_CPU) {   // (texels the game's code made: a plain image the patch's upload fills)
+}  // namespace hsd
+
+void vk::LoadAsset(const AssetKey& k) {
+    using namespace hsd;
+    if (k.load == AssetLoad::Rebind) return rebind_load(k);
+    if (k.load == AssetLoad::Alias) return same_load(k);
+    if (k.load == AssetLoad::MadeByGame) {   // (a plain image, which UploadTexels fills)
         Link l;
         l.armed = true;
         l.plain = plain_ids.fetch_add(1, std::memory_order_relaxed) + 1;
         st_cpu_made.fetch_add(1, std::memory_order_relaxed);
         std::lock_guard lk(links_mu);
-        links[k->tex] = l;
-        return 0;
+        links[k.pTexture] = l;
+        return;
     }
-    (k->path == GPU_ASSET_INPLACE ? st_inplace : st_loads).fetch_add(1, std::memory_order_relaxed);
+    (k.load == AssetLoad::InPlace ? st_inplace : st_loads).fetch_add(1, std::memory_order_relaxed);
     Link l;
     l.armed = true;
     if (!S.ok) {
         l.why = "no prepared store";
         st_miss_nostore.fetch_add(1, std::memory_order_relaxed);
-    } else if (!k->name) {
+    } else if (!k.name.data()) {
         l.why = "its data is not from a BNTX";
         st_miss_nobntx.fetch_add(1, std::memory_order_relaxed);
-        name_once("a texture load whose data is not from a BNTX: '%.*s' BNTX format %#x %ux%u x%u, %u mips, %u bytes: no image",
-                  k->name ? (int)k->name_len : 0, k->name ? k->name : "", k->format, k->width, k->height, k->layers, k->mips, k->image_size);
+        name_once("a texture load whose data is not from a BNTX: format %#x %ux%u x%u, %u mips, %u bytes: no image",
+                  k.format, k.width, k.height, k.layers, k.mips, k.imageSize);
     } else {
         int why = 1;   // (1 no record of the name, 2 of the descriptor, 3 of its place in the file)
         uint64_t hash = 0;
-        for (uint32_t e = S.bucket[name_hash(k->name, k->name_len) & (S.nbucket - 1)]; e; e = S.next[e]) {
+        for (uint32_t e = S.bucket[name_hash(k.name.data(), (uint32_t)k.name.size()) & (S.nbucket - 1)]; e; e = S.next[e]) {
             Rec r;
             rec_at(e - 1, r);
-            if (r.name_len != k->name_len || std::memcmp(S.str + r.name_off, k->name, k->name_len)) continue;
+            if (r.name_len != k.name.size() || std::memcmp(S.str + r.name_off, k.name.data(), (uint32_t)k.name.size())) continue;
             why = std::max(why, 2);
-            if (r.nvn_format != k->format || r.w != k->width || r.h != k->height || r.layers != k->layers || r.mips != k->mips ||
-                r.isz != k->image_size)
+            if (r.nvn_format != k.format || r.w != k.width || r.h != k.height || r.layers != k.layers || r.mips != k.mips ||
+                r.isz != k.imageSize)
                 continue;
             why = std::max(why, 3);
             // (a load with no data (src 0: the game fills the slot some other way, or never) is told by its name and
             // descriptor alone, when every record of them has the one content)
-            const bool nodata = !k->data_offset && !k->data;
-            if (!nodata && (k->data_offset ? r.index != k->index || r.doff != k->data_offset
-                                           : !bntx_at((const uint8_t*)k->data, r.doff, r.index, k->name, k->name_len)))
+            const bool nodata = !k.dataOffset && !k.pData;
+            if (!nodata && (k.dataOffset ? r.index != k.index || r.doff != k.dataOffset
+                                           : !bntx_at((const uint8_t*)k.pData, r.doff, r.index, k.name.data(), (uint32_t)k.name.size())))
                 continue;
             if (!l.rec) {
                 l.rec = e, hash = r.hash;
             } else if (r.hash != hash) {   // (two contents match: a load with data takes the first; one without none)
                 st_ambiguous.fetch_add(1, std::memory_order_relaxed);
-                name_once("'%.*s': records of two contents match its load%s", (int)k->name_len, k->name,
+                name_once("'%.*s': records of two contents match its load%s", (int)k.name.size(), k.name.data(),
                           nodata ? " (it has no data): no image" : ": the first taken");
                 if (nodata) l.rec = 0, why = 4;
                 break;
             }
         }
-        if (l.rec && !k->data_offset && !k->data) st_by_name.fetch_add(1, std::memory_order_relaxed);
+        if (l.rec && !k.dataOffset && !k.pData) st_by_name.fetch_add(1, std::memory_order_relaxed);
         if (l.rec) {
             st_prepared.fetch_add(1, std::memory_order_relaxed);
-        } else if (!k->data_offset && !k->data && why == 1) {
+        } else if (!k.dataOffset && !k.pData && why == 1) {
             // (no data at its load and no BNTX of its name: not an asset; written by the GPU (copies, rendering), so a plain
             // image, kept across its moves; counted and named)
             l.plain = plain_ids.fetch_add(1, std::memory_order_relaxed) + 1;
             st_plain.fetch_add(1, std::memory_order_relaxed);
-            name_once("'%.*s' (BNTX format %#x %ux%u x%u, %u mips): loaded with no data and in no BNTX: a plain image", (int)k->name_len,
-                      k->name, k->format, k->width, k->height, k->layers, k->mips);
+            name_once("'%.*s' (BNTX format %#x %ux%u x%u, %u mips): loaded with no data and in no BNTX: a plain image", (int)k.name.size(),
+                      k.name.data(), k.format, k.width, k.height, k.layers, k.mips);
         } else {
             l.why = why == 1 ? "no record of its name" : why == 2 ? "no record of its descriptor"
                   : why == 3 ? "no record of its place in its file" : "no data and records of two contents";
             (why == 1 ? st_miss_name : why == 2 ? st_miss_desc : st_miss_place).fetch_add(1, std::memory_order_relaxed);
-            name_once("'%.*s' (BNTX format %#x %ux%u x%u, %u mips, #%d at %#x in its BNTX, %s): %s: no image", (int)k->name_len,
-                      k->name, k->format, k->width, k->height, k->layers, k->mips, k->data_offset ? (int)k->index : -1, k->data_offset,
-                      k->path == GPU_ASSET_INPLACE ? "in place" : "loaded", l.why);
+            name_once("'%.*s' (BNTX format %#x %ux%u x%u, %u mips, #%d at %#x in its BNTX, %s): %s: no image", (int)k.name.size(),
+                      k.name.data(), k.format, k.width, k.height, k.layers, k.mips, k.dataOffset ? (int)k.index : -1, k.dataOffset,
+                      k.load == AssetLoad::InPlace ? "in place" : "loaded", l.why);
         }
     }
     std::lock_guard lk(links_mu);
-    links[k->tex] = l;
-    return l.rec ? 1 : 0;
+    links[k.pTexture] = l;
 }
 
-extern "C" void gpu_asset_pool(uint64_t lo, uint64_t hi) {
+void vk::SetAssetHeap(u64 lo, u64 hi) {
+    using namespace hsd;
     pool_lo.store(lo, std::memory_order_relaxed);
     pool_hi.store(hi, std::memory_order_release);
     logf("direct: assets: the asset heap's pool %#llx + %llu MB: a texture there with no load seen has no image",
          (unsigned long long)lo, (unsigned long long)((hi - lo) >> 20));
 }
 
-}  // namespace hsd
-
-void vk::UploadTexels(u32 source, const Texture& texture, u32 level, u32 layer0, const NVNcopyRegion& region, const u8* src, u64 row, u64 img) {
+void vk::UploadTexels(TexelSource source, const Texture& texture, u32 level, u32 layer0, const NVNcopyRegion& region, const u8* src, u64 row, u64 img) {
     using namespace hsd;
-    const Texture* t = &texture;
-    const bool kept = source == GPU_TEXELS_TERRAIN_KEPT;
-    const int si = source == GPU_TEXELS_TERRAIN || kept ? S_TERRAIN : source == GPU_TEXELS_GLYPH ? S_GLYPH : S_TEXELS;
-    if (kept) {   // (the storage's bytes for a texture made there again: only into an image that holds nothing else)
-        Image* im = image_find(t);
+    if (source == TexelSource::KeptTile) {
+        Image* im = image_find(&texture);
         if (!im || im->written.load(std::memory_order_relaxed)) return void(st_kept_had.fetch_add(1, std::memory_order_relaxed));
         st_kept_taken.fetch_add(1, std::memory_order_relaxed);
     }
-    image_upload_region(t, level, layer0, region, src, row, img, si == S_TERRAIN ? W_TERRAIN : si == S_GLYPH ? W_GLYPH : W_TEXELS);
+    image_upload_region(&texture, level, layer0, region, src, row, img, source == TexelSource::Game ? W_TEXELS : W_TERRAIN);
 }
 
 namespace hsd {

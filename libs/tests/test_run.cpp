@@ -39,12 +39,14 @@ static std::string g_Folder;
 extern "C" {
 alignas(16) uint8_t hos_image_mem[0x1000];
 extern const uint64_t hos_image_base = 0x80000000, hos_image_end = 0x80001000, hos_program_id = 0x0123456789abcdef;
-void gpu_shots_anchor(void) {}
 void hos_statecmp_enter(guest::Context* pContext, uint64_t entry);
 void hos_statecmp_leave(guest::Context* pContext, uint64_t entry);
 /// (one function of the game's)
 uint64_t a64_guest_of(uint64_t value) { return value == 0x123456789 ? 0x80000500 : value; }
 }
+namespace vk {
+void SetShotsAnchor() {}
+}  // namespace vk
 
 static uint64_t g_Pool[4] = {1, 2, 3, 4};   ///< (behind a Vulkan mapping)
 size_t vk::ListMappedRanges(std::span<AddressRange> out) {

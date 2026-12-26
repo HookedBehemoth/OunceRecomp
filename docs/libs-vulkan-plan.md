@@ -100,7 +100,7 @@ of 2 and 3 itself where a function under the twin needs them.
 
 ### 6. Removal
 
-`gpu_cmd_api.h`, `vk_list_api.h`, `nvn_api.h` and `rx_nvn.h` end here: no `extern "C"`, no `void *` for an object, no
+`gpu_cmd_api.h` and `nvn_api.h` end here: no `extern "C"`, no `void *` for an object, no
 NVN type between libs and the renderer.
 
 The object storage types and the table of 735 procs (`gfx_GameProcs.cpp`) leave OoT's build.

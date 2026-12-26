@@ -10,7 +10,7 @@
 #include <vector>
 
 #include "ounce/ounce_Settings.h"
-#include "rx_nvn.h"
+#include "nvn_api.h"
 #include "test_harness.h"
 #include "test_process.h"
 #include "vk_Buffer.h"

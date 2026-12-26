@@ -31,7 +31,7 @@
 #include "ounce_Mods.h"
 #include "ounce_Scene.h"
 #include "ounce_Version.h"
-#include "vk_api.h"
+#include "vk_Renderer.h"
 
 /// What the lift writes into the build (gen/hos_image.ll): what main.npdm says of the main thread, each module's DT_INIT in the
 /// order of rtld, and the SDK's functions that the start calls
@@ -168,7 +168,7 @@ int Main(int argumentCount, char** ppArguments) {
     argumentCount = settings_init(argumentCount, ppArguments);
     const bool isUnrandomized = GetSettings().Get(setting::FIXED_ADDRESSES) && host::DisableAddressRandomization(asGiven.data());   // (before any thread starts)
     // The builder's last step: the shader pack beside the executable into its shader caches (libs/src/vk/vk_precompile.cpp)
-    if (argumentCount == 2 && std::strcmp(ppArguments[1], "--precompile") == 0) return renderer_precompile();
+    if (argumentCount == 2 && std::strcmp(ppArguments[1], "--precompile") == 0) return vk::PrecompileShaders();
 
     // The window is the main thread's, as SDL wants it, and the game runs on one of its own, with the stack that lifted code needs
     using host::media::Window;

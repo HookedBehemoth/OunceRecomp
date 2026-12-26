@@ -11,9 +11,8 @@
 
 #include <vulkan/vulkan.h>
 
-#include "vk_list_api.h"
+#include "nvn_api.h"
 #include "vk_Queue.h"
-#include "vk_api.h"   // (the back end's functions the host calls)
 #include "host.h"     // (the host's functions the back end calls)
 #include "ounce/ounce_Settings.h"   // (the settings, the host's)
 #include "vk_PoolClass.h"
@@ -155,7 +154,7 @@ void mem_invalidate(Mem* mem);
 uint64_t mem_size(Mem* mem);
 void mem_stats(char* out, size_t cap);
 void mem_budget_sample();   // (free VRAM once a present)
-extern std::atomic<int64_t> vram_textures_now, vram_heap_size, vram_usage_now;   // (gpu_vram_textures)
+extern std::atomic<int64_t> vram_textures_now, vram_heap_size, vram_usage_now;   // (vk::GetVideoMemoryUse)
 extern std::atomic<int64_t> vram_free_now;   // (the heaps' usage and budget, VMA's blocks)
 extern std::atomic<int64_t> st_objects;   // (Vulkan objects made since the start: images, views, buffers, pools, command buffers)
 
@@ -167,7 +166,7 @@ bool mapped_buffer(VkDeviceSize size, VkBufferUsageFlags usage, VkBuffer& buffer
 void mapped_buffer_free(VkBuffer buffer, VkDeviceMemory memory, MemOwner owner);
 
 // ---- vk_sync.cpp: the queues' timelines, the engine's queues and fences ----
-bool sync_init();
+void sync_init();
 uint64_t sync_pushed(bool on_compute = false);      // (timeline values sent)
 uint64_t sync_completed(bool on_compute = false);   // (reached on the GPU)
 bool sync_wait_value(uint64_t value, uint64_t timeout_ns, bool on_compute = false);
@@ -190,13 +189,13 @@ void sites_stats(char* out, size_t cap, double frames);
 void regs_stats(char* out, size_t cap);
 
 // ---- vk_present.cpp ----
-int present_start(bool window);
+void present_start(bool window);
 void shots_init();   // (vk_Options.h ShotOptions; before the swapchain is made)
 void present_resize(int width, int height);
 void present(vk::NativeQueue* queue, const vk::Texture& t, const int crop[4]);   // (vk::Present: noted, run in the queue's order)
 /// The present's GPU work, when every submission handed to its queue before it has been sent (vk_sync.cpp's mu held)
 void present_run(const vk::Texture& t, const int crop[4]);
-bool shots_anchor_seen();   // (the shots' anchor was reached: gpu_shots_anchor)
+bool shots_anchor_seen();   // (vk::SetShotsAnchor was called)
 uint64_t present_count();   // (presents the host asked for so far: the frame number)
 
 // ---- vk_memory.cpp: the memory pools' Vulkan backing by class (libs/include/vk/vk_PoolClass.h, docs/graphics/memory.md) ----

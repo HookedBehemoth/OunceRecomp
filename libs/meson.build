@@ -625,7 +625,7 @@ ounce_lib = static_library('ounce', files(
     'src/ounce/ounce_Presents.cpp',
     'src/ounce/ounce_RenderScale.cpp',
     'src/ounce/ounce_RenderTargetPool.cpp',
-    'src/ounce/ounce_RxBackend.cpp',
+    'src/ounce/ounce_RendererOptions.cpp',
     'src/ounce/ounce_Scenario.cpp',
     'src/ounce/ounce_ScenarioScript.cpp',
     'src/ounce/ounce_Scene.cpp',

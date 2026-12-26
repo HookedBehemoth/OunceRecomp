@@ -625,7 +625,7 @@ void pool_describe(uint32_t id, char* out, size_t cap) {
     k += std::snprintf(out + k, cap - k, "image #%u %ux%u x%u L%u vk %d, written %s%s%s%s%s%s%s%s, entries", im ? im->id : 0, im ? im->width : 0,
                        im ? im->height : 0, im ? std::max(im->layers, im->depth) : 0, im ? im->levels : 0, im ? (int)im->format : 0, w ? "" : "never",
                        w & W_ATTACHMENT ? "A" : "", w & W_COPY ? "C" : "", w & W_TEXELS ? "T" : "", w & W_CLEAR ? "L" : "",
-                       w & W_STORE ? "S" : "", w & W_TERRAIN ? "R" : "", w & W_GLYPH ? "G" : "");
+                       w & W_STORE ? "S" : "", w & W_TERRAIN ? "R" : "");
     if (im && im->asset) {   // (a prepared texture's name, for the per-draw trace)
         uint32_t n = 0;
         const char* name = assets_name(im->asset, &n);

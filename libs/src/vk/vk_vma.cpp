@@ -9,7 +9,7 @@
 #include "vk_fault.h"
 #include "os.h"
 #include "host.h"   // (hos_mem_ledger: libs/src/ounce/ounce_MemoryReport.cpp)
-#include "vk_list_api.h"    // (GPU_TRANSIENT_BLOCK)
+#include "vk_TransientPool.h"
 #include <vk_mem_alloc.h>
 
 #include <algorithm>
@@ -90,7 +90,7 @@ void mem_image_free(VkImage image, Mem* mem) {
 
 // ---- the transient pool (docs/direct/transient-pool.md) ----
 // Device memory for the game's transient render targets (libs/src/agl/agl_DynamicTexturePlaces.cpp's slot range), in blocks of
-// GPU_TRANSIENT_BLOCK of the range, each its own vkAllocateMemory outside VMA's blocks (nothing else may land in them), made
+// vk::kTransientBlock of the range, each its own vkAllocateMemory outside VMA's blocks (nothing else may land in them), made
 // when the first image is bound in it and kept: the host places its slots inside one block each and fills the blocks it
 // has before it takes a new one, so the memory follows the targets' working set, not the whole range. A target's image is
 // bound in its block at its storage offset, so targets alias as on the console and no memory is freed for them in play.
@@ -114,7 +114,7 @@ void pool_block(uint64_t b) {
     VkMemoryAllocateFlagsInfo fi{VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_FLAGS_INFO};
     fi.flags = VK_MEMORY_ALLOCATE_DEVICE_ADDRESS_BIT;   // (the sparse buffer is reached by device address)
     VkMemoryAllocateInfo ai{VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO, &fi};
-    ai.allocationSize = std::min<uint64_t>(GPU_TRANSIENT_BLOCK, pool_bytes - b * GPU_TRANSIENT_BLOCK);
+    ai.allocationSize = std::min<uint64_t>(vk::kTransientBlock, pool_bytes - b * vk::kTransientBlock);
     ai.memoryTypeIndex = (uint32_t)pool_type;
     if (vkAllocateMemory(dev.device, &ai, nullptr, &pool_blocks[b]) != VK_SUCCESS)
         device_fatal("out of video memory: %llu MB for the render targets", (unsigned long long)(ai.allocationSize >> 20));
@@ -123,7 +123,7 @@ void pool_block(uint64_t b) {
          (unsigned long long)(ai.allocationSize >> 20), (unsigned long long)present_count());
     // (into the buffer before any later submission: the bind's fence is waited for here)
     VkSparseMemoryBind mb{};
-    mb.resourceOffset = b * GPU_TRANSIENT_BLOCK, mb.size = ai.allocationSize, mb.memory = pool_blocks[b];
+    mb.resourceOffset = b * vk::kTransientBlock, mb.size = ai.allocationSize, mb.memory = pool_blocks[b];
     VkSparseBufferMemoryBindInfo bb{pool_buffer, 1, &mb};
     VkBindSparseInfo si{VK_STRUCTURE_TYPE_BIND_SPARSE_INFO};
     si.bufferBindCount = 1, si.pBufferBinds = &bb;
@@ -162,7 +162,7 @@ void mem_pool_make(uint64_t lo, uint64_t size, uint32_t type_bits) {
             if (!(type_bits & req.memoryTypeBits & 1u << i) || !(f & VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT)) continue;
             if (pass == 1 || !(f & VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT)) pool_type = (int)i;
         }
-    if (pool_type < 0 || GPU_TRANSIENT_BLOCK % req.alignment)
+    if (pool_type < 0 || vk::kTransientBlock % req.alignment)
         device_fatal("no video memory suits both images and a sparse buffer (types %#x and %#x, alignment %llu)", type_bits, req.memoryTypeBits,
                      (unsigned long long)req.alignment);
     VkBufferDeviceAddressInfo da{VK_STRUCTURE_TYPE_BUFFER_DEVICE_ADDRESS_INFO};
@@ -170,7 +170,7 @@ void mem_pool_make(uint64_t lo, uint64_t size, uint32_t type_bits) {
     pool_address = vkGetBufferDeviceAddress(dev.device, &da);
     object_made(1, "the transient pool's buffer");
     pool_bytes = size;
-    pool_blocks.assign((size + GPU_TRANSIENT_BLOCK - 1) / GPU_TRANSIENT_BLOCK, VK_NULL_HANDLE);
+    pool_blocks.assign((size + vk::kTransientBlock - 1) / vk::kTransientBlock, VK_NULL_HANDLE);
     pool_window_delta.store(pool_address - lo, std::memory_order_relaxed);
     pool_window_hi.store(lo + size, std::memory_order_relaxed);
     pool_window_lo.store(lo, std::memory_order_release);
@@ -180,7 +180,7 @@ bool mem_pool_buffer_use(uint64_t gpu, uint64_t size) {
     const uint64_t lo = pool_window_lo.load(std::memory_order_acquire);
     if (!lo || gpu < lo || size > pool_window_hi.load(std::memory_order_relaxed) - gpu) return false;
     std::lock_guard lk(pool_mu);
-    for (uint64_t b = (gpu - lo) / GPU_TRANSIENT_BLOCK; b <= (gpu - lo + size - 1) / GPU_TRANSIENT_BLOCK; b++)
+    for (uint64_t b = (gpu - lo) / vk::kTransientBlock; b <= (gpu - lo + size - 1) / vk::kTransientBlock; b++)
         pool_block(b);
     return true;
 }
@@ -193,9 +193,9 @@ void mem_pool_window(uint64_t out[3]) {
 uint64_t mem_pool_size() { return pool_bytes; }
 bool mem_pool_bind(VkImage image, uint64_t offset, const VkMemoryRequirements& req) {
     std::lock_guard lk(pool_mu);
-    const uint64_t b = offset / GPU_TRANSIENT_BLOCK, in = offset % GPU_TRANSIENT_BLOCK;
+    const uint64_t b = offset / vk::kTransientBlock, in = offset % vk::kTransientBlock;
     if (!(req.memoryTypeBits >> pool_type & 1) || offset % std::max<VkDeviceSize>(req.alignment, 1) ||
-        offset + req.size > pool_bytes || in + req.size > GPU_TRANSIENT_BLOCK)
+        offset + req.size > pool_bytes || in + req.size > vk::kTransientBlock)
         return false;
     pool_block(b);
     return vkBindImageMemory(dev.device, image, pool_blocks[b], in) == VK_SUCCESS;
@@ -256,10 +256,10 @@ void mem_fault_snapshot() {
 }
 
 /// Free VRAM: the largest device-local heap's budget minus its usage (heap_budgets), plus the bytes of images already
-/// waiting to be destroyed; sampled once a present (present path), read by the host (gpu_vram_free) for the game's cache
+/// waiting to be destroyed; sampled once a present (present path), read by the host (vk::GetVideoMemoryUse) for the game's cache
 /// eviction patch
 std::atomic<int64_t> vram_free_now{-1};
-/// This process's own figures for the texture budget (gpu_vram_textures): the store's and the game's other images on the
+/// This process's own figures for the texture budget: the store's and the game's other images on the
 /// device-local heaps less those waiting to be destroyed, the largest device-local heap's size, and this process's usage of
 /// it (VK_EXT_memory_budget's heapUsage is the process's own)
 std::atomic<int64_t> vram_textures_now{-1}, vram_heap_size{-1}, vram_usage_now{-1};

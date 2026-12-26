@@ -5,7 +5,7 @@
 
 namespace ounce {
 
-/// The Switch's buttons by their bit in an npad state (HOS_SW_* is the same order)
+/// The Switch's buttons by their bit in an npad state
 enum class Button : uint8_t { A, B, X, Y, LeftStick, RightStick, L, R, ZL, ZR, Plus, Minus, Left, Up, Right, Down };
 constexpr uint64_t ToBit(Button button) { return uint64_t{1} << static_cast<int>(button); }
 

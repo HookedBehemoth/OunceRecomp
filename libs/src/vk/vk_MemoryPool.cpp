@@ -3,7 +3,6 @@
 #include "host/host_Log.h"
 #include "host/host_Memory.h"
 #include "ounce/ounce_Settings.h"
-#include "rx_nvn.h"
 #include "vk_UploadGuard.h"
 #include "vk_address_map.h"
 #include "vk_pool_memory.h"
@@ -89,7 +88,3 @@ void MemoryPool::Finalize() {
 }
 
 }  // namespace vk
-
-// ---- for nn::fs ----
-
-void nvn_pool_file_read(uint64_t address, uint64_t size, int done) { done ? vk::EndFileRead(address, size) : vk::BeginFileRead(address, size); }

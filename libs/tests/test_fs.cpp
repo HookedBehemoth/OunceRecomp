@@ -212,8 +212,11 @@ void TestMounts() {
 
 extern "C" {
 extern const uint64_t hos_program_id = 0x0123456789abcdef;
-void nvn_pool_file_read(uint64_t, uint64_t, int isDone) { g_Uploaded += isDone; }
 }
+namespace vk {
+void BeginFileRead(u64, u64) {}
+void EndFileRead(u64, u64) { ++g_Uploaded; }
+}  // namespace vk
 namespace ounce {
 void BeginWatchedRead(uint64_t, uint64_t) { ++g_Announced; }
 void EndWatchedRead() { --g_Announced; }

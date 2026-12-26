@@ -3,7 +3,7 @@
 #include "host/host_Log.h"
 #include "nn/gfx/gfx_CommandBuffer.h"
 #include "ounce/ounce_SettingKeys.h"
-#include "renderer.h"
+#include "vk_Upscale.h"
 
 namespace ounce {
 
@@ -21,11 +21,10 @@ const char* GetUpscalerName(Upscaler upscaler) { return kNames[static_cast<int>(
 
 void RecordUpscale(NvnCommandBufferObject* pCommands, const Upscale& upscale) {
     const Upscaler upscaler = GetUpscaler();
-    const gpu_upscale_args arguments = {
-        upscaler == Upscaler::CatmullRom ? GPU_UPSCALE_CATMULL_ROM : GPU_UPSCALE_BILINEAR,
-        upscale.colorId,  upscale.width,       upscale.height,
-        upscale.outputId, upscale.outputWidth, upscale.outputHeight,
-        upscale.sharpness,
+    const vk::Upscale arguments = {
+        .filter = upscaler == Upscaler::CatmullRom ? vk::UpscaleFilter::CatmullRom : vk::UpscaleFilter::Bilinear,
+        .sourceId = upscale.colorId, .sourceWidth = upscale.width, .sourceHeight = upscale.height,
+        .outputId = upscale.outputId, .outputWidth = upscale.outputWidth, .outputHeight = upscale.outputHeight,
     };
     static bool s_IsLogged;
     if (!s_IsLogged) {
@@ -33,7 +32,7 @@ void RecordUpscale(NvnCommandBufferObject* pCommands, const Upscale& upscale) {
         host::Log("upscale: %s, %ux%u (texture %u) to %ux%u (image %u), the game's parameter %.3f", GetUpscalerName(upscaler), upscale.width, upscale.height, upscale.colorId,
                   upscale.outputWidth, upscale.outputHeight, upscale.outputId, static_cast<double>(upscale.sharpness));
     }
-    gpu_upscale(nn::gfx::CommandBuffer(pCommands).GetOpenList(), &arguments);
+    vk::RecordUpscale(nn::gfx::CommandBuffer(pCommands).GetOpenList(), arguments);
 }
 
 }  // namespace ounce

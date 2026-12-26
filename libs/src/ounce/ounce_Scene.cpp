@@ -16,7 +16,7 @@
 #include "ounce/ounce_SettingKeys.h"
 #include "ounce_Bench.h"
 #include "ounce_Player.h"
-#include "vk_api.h"
+#include "vk_Renderer.h"
 
 namespace ounce {
 
@@ -132,10 +132,8 @@ void Scene::CountPaced(int64_t present) {
 
 void Scene::OnPresent(int64_t present) {
     LogProgress();
-    int64_t draws, jobs;
-    renderer_stats(&draws, &jobs);
     const int64_t reads = GetFileReads() - m_SoundReads.load(std::memory_order_relaxed);
-    m_State = {.settled = 0, .shaderJobs = jobs, .fileReads = reads - m_LastSceneReads, .resourceMessages = TakeResourceMessages()};
+    m_State = {.settled = 0, .shaderJobs = vk::GetRendererCounts().shaderJobs, .fileReads = reads - m_LastSceneReads, .resourceMessages = TakeResourceMessages()};
     m_LastSceneReads = reads;
     const auto note = [&](ScenePart part, bool isSettled) { m_State.settled |= isSettled ? SceneState::ToBit(part) : 0; };
     note(ScenePart::Play, !Bench::NeedsPlay() || GetPlayer().IsInPlay(present));

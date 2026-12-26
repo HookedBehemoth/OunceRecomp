@@ -14,46 +14,17 @@
 #include "ounce/ounce_Picture.h"
 #include "ounce/ounce_SettingKeys.h"
 #include "ounce_InputRecording.h"
-#include "vk_api.h"
+#include "ounce/ounce_RendererOptions.h"
+#include "vk_Renderer.h"
+#include "vk_Viewer.h"
 
 extern "C" {
-int rx_start(int window);                    // (ounce_RxBackend.cpp)
 extern volatile int64_t hos_present_count;   // (ounce_Presents.cpp)
 }
 
 namespace ounce {
 
 namespace {
-
-using host::media::PanelEvent;
-
-int ToRenderer(PanelEvent::Kind kind) {
-    switch (kind) {
-        case PanelEvent::Kind::Motion: return RENDERER_OVL_MOTION;
-        case PanelEvent::Kind::Button: return RENDERER_OVL_BUTTON;
-        case PanelEvent::Kind::Wheel: return RENDERER_OVL_WHEEL;
-        case PanelEvent::Kind::Key: return RENDERER_OVL_KEY;
-        case PanelEvent::Kind::Text: return RENDERER_OVL_TEXT;
-        case PanelEvent::Kind::Leave: break;
-    }
-    return RENDERER_OVL_LEAVE;
-}
-
-/// The display-list viewer's panel (libs/src/vk/vk_overlay.cpp, docs/dlist.md)
-void SendPanel(const PanelEvent& event) {
-    RendererOverlayEvent out{};
-    out.kind = ToRenderer(event.kind);
-    out.x = event.x;
-    out.y = event.y;
-    out.wheel = event.wheel;
-    out.button = event.button;
-    out.down = event.isDown;
-    out.scancode = event.scancode;
-    out.mod = event.modifiers;
-    static_assert(sizeof(out.text) == sizeof(event.text));
-    std::memcpy(out.text, event.text, sizeof(out.text));
-    renderer_overlay_event(&out);
-}
 
 /// debug.resize=<w>x<h>@<present>[+<w>x<h>@<present>...] resizes as a window would, for headless tests
 void RunDebugResize() {
@@ -64,7 +35,7 @@ void RunDebugResize() {
     const char* pEnd = std::strpbrk(s_pNext, "+,");
     s_pNext = pEnd && *pEnd == '+' ? pEnd + 1 : "";
     host::Log("display: debug.resize to %dx%d", width, height);
-    renderer_resize(width, height);
+    vk::ResizePresents(width, height);
     host::media::GetWindow().NoteSize(width, height);
 }
 
@@ -76,16 +47,16 @@ void SetUpWindow() {
         .pName = "OunceRecomp",
         .pAppId = "io.github.HookedBehemoth.OunceRecomp",   // (a desktop entry names it as its StartupWMClass)
         .getAspect = GetPictureAspect,
-        .start = [](bool hasWindow) { rx_start(hasWindow); },
-        .resize = renderer_resize,
+        .start = StartRenderer,
+        .resize = vk::ResizePresents,
         .settle =
             [](int width, int height) {
                 if (InputRecording::IsWanted()) GetInputRecording().NoteResize(width, height);
                 ResizeFrame({static_cast<uint32_t>(width), static_cast<uint32_t>(height)});
             },
-        .togglePanel = [] { renderer_overlay_toggle(); },
-        .isPanelOpen = [] { return renderer_overlay_open() != 0; },
-        .sendPanel = SendPanel,
+        .togglePanel = vk::ToggleViewer,
+        .isPanelOpen = vk::IsViewerOpen,
+        .sendPanel = vk::SendViewerEvent,
     });
 }
 

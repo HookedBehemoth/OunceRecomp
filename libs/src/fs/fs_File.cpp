@@ -17,11 +17,7 @@
 #include "nn/fs/fs_HostFiles.h"
 #include "ounce/ounce_FileReadWatch.h"
 #include "ounce/ounce_SettingKeys.h"
-
-extern "C" {
-// A read writes the game's memory without a fault, so who watches or uploads that memory is told before and after
-void nvn_pool_file_read(uint64_t address, uint64_t size, int isDone);   // (vk_MemoryPool.cpp)
-}
+#include "vk/vk_MemoryPool.h"
 
 namespace nn::fs {
 
@@ -74,8 +70,9 @@ u64 ReadAt(FileHandle handle, s64 offset, void* pBuffer, u64 size) {
     if (offset < 0 || !IsBuffer(pBuffer, size)) return 0;
     if (const auto onRead = GetHostFiles().onRead) onRead();
     const u64 address = reinterpret_cast<u64>(pBuffer);
+    // (a read writes the game's memory without a fault: who watches or uploads that memory is told)
     ounce::BeginWatchedRead(address, size);
-    nvn_pool_file_read(address, size, 0);
+    vk::BeginFileRead(address, size);
     s64 count = 0;
     const auto readAll = [&] {
         count = file.file.ReadAt(std::span(static_cast<std::byte*>(pBuffer), size), static_cast<u64>(offset));
@@ -87,7 +84,7 @@ u64 ReadAt(FileHandle handle, s64 offset, void* pBuffer, u64 size) {
     };
     if (file.pJournal) ReadSave(file.path, readAll);
     else if (const host::Error error = readAll(); error != host::Error::None) host::Log("fs: %s cannot be read: %s", file.path, host::GetErrorText(error));
-    nvn_pool_file_read(address, size, 1);
+    vk::EndFileRead(address, size);
     ounce::EndWatchedRead();
     return count > 0 ? static_cast<u64>(count) : 0;
 }

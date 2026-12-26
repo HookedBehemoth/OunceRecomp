@@ -26,6 +26,9 @@
 #include "vk_dlist.h"
 #include "vk_dlview.h"
 #include "vk_internal.h"
+#include "vk_needs.h"
+#include "vk_Renderer.h"
+#include "host/media/host_Window.h"
 #include "vk_overlay.h"
 #include "vk_readback.h"
 #include "vk_pass.h"
@@ -94,7 +97,7 @@ Mem* shot_image_mem = nullptr;
 bool shot_failed = false;
 int64_t run_count = 0;   // (presents run)
 // shots_from=in_play|scenario: the shots count their presents from the first present after the shots' anchor (Link first
-// in play, or the scenario's anchor command: gpu_shots_anchor, libs/src/ounce/ounce_Scenario.h), and none is taken before it, so a
+// in play, or the scenario's anchor command: vk::SetShotsAnchor, libs/src/ounce/ounce_Scenario.h), and none is taken before it, so a
 // test's shot N is the same moment after its anchor whatever present the anchor came at
 std::atomic<bool> anchor_seen{false};
 int64_t shot_origin = 0;   // (the present the shots' numbers count from; -1: waiting for the anchor)
@@ -445,7 +448,7 @@ void log_line() {
 
 }  // namespace
 
-int present_start(bool window) {
+void present_start(bool window) {
     VkCommandPoolCreateInfo pi{VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO};
     pi.queueFamilyIndex = dev.queue_family;
     VkFenceCreateInfo fi{VK_STRUCTURE_TYPE_FENCE_CREATE_INFO};
@@ -453,31 +456,26 @@ int present_start(bool window) {
     VkSemaphoreCreateInfo si{VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO};
     for (Frame& f : frames) {
         VkCommandBufferAllocateInfo ai{VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO};
-        if (vkCreateCommandPool(dev.device, &pi, nullptr, &f.pool) != VK_SUCCESS) return 0;
+        if (vkCreateCommandPool(dev.device, &pi, nullptr, &f.pool) != VK_SUCCESS) device_fatal("no command pool was made for the presents");
         ai.commandPool = f.pool, ai.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY, ai.commandBufferCount = 1;
         if (vkAllocateCommandBuffers(dev.device, &ai, &f.cmd) != VK_SUCCESS || vkCreateFence(dev.device, &fi, nullptr, &f.done) != VK_SUCCESS ||
             vkCreateSemaphore(dev.device, &si, nullptr, &f.acquired) != VK_SUCCESS)
-            return 0;
+            device_fatal("no command buffer, fence or semaphore was made for the presents");
     }
     if (!window) {   // (headless: an image of the size a resize before the start asked for, else 1920x1080)
         dev.offscreen = true;
         if (const uint64_t want = resize_to.exchange(0, std::memory_order_acquire)) extent = {(uint32_t)(want >> 32), (uint32_t)want};
         logf("direct: no window: presents clear an image of their own (%ux%u)", extent.width, extent.height);
-        return make_offscreen() ? 1 : 0;
+        if (!make_offscreen()) device_fatal("no image of %ux%u was made for the presents", extent.width, extent.height);
+        return;
     }
-    if (!hos_window_vulkan_surface((void*)dev.instance, (void*)&dev.surface)) {
-        logf("direct: SDL_Vulkan_CreateSurface failed");
-        return 0;
-    }
+    if (!host::media::GetWindow().CreateSurface(dev.instance, &dev.surface)) device_fatal("the window has no Vulkan surface");
     VkBool32 ok = VK_FALSE;
     vkGetPhysicalDeviceSurfaceSupportKHR(dev.physical, dev.queue_family, dev.surface, &ok);
     int width = 0, height = 0;
-    hos_window_pixel_size(&width, &height);
-    if (!ok || width <= 0 || height <= 0 || !create_swapchain((uint32_t)width, (uint32_t)height)) {
-        logf("direct: no swapchain for the window (%dx%d, present support %u)", width, height, ok);
-        return 0;
-    }
-    return 1;
+    host::media::GetWindow().GetPixelSize(&width, &height);
+    if (!ok || width <= 0 || height <= 0 || !create_swapchain((uint32_t)width, (uint32_t)height))
+        device_fatal("no swapchain was made for the window (%dx%d, present support %u)", width, height, ok);
 }
 
 void present_resize(int width, int height) {   // (the window's thread: noted; the next present makes the swapchain or image)
@@ -646,5 +644,5 @@ void hsd::shots_init() {
     if (options.origin != vk::ShotOrigin::FirstPresent) shot_origin = -1;
 }
 
-extern "C" void gpu_shots_anchor(void) { hsd::anchor_seen.store(true, std::memory_order_relaxed); }
+void vk::SetShotsAnchor() { hsd::anchor_seen.store(true, std::memory_order_relaxed); }
 bool hsd::shots_anchor_seen() { return anchor_seen.load(std::memory_order_relaxed); }

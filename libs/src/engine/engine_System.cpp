@@ -64,7 +64,6 @@ u64 TransientImageNeed(u32 target, u32 format, u32 samples, u32 width, u32 heigh
     return ounce::TransientImageNeed(target, format, samples, width, height, depth, levels, pAlignment);
 }
 void TransientSlot(u64 address, u64 size) { ounce::TransientSlot(address, size); }
-void TransientOutside(const char* pName, u32 width, u32 height, u64 size) { ounce::TransientOutside(pName, width, height, size); }
 void TargetGiven(const vk::Texture& texture, u64 address) { ounce::TargetGiven(texture, address); }
 void CountVfx(VfxCount count, s64 amount, const char* pEffect) { ounce::CountVfx(static_cast<s32>(count), amount, pEffect); }
 void DeviationRan(const char* pId) { ounce::DeviationRan(pId); }

@@ -26,17 +26,6 @@ void TextureEnded(const Texture& texture);
 /// agl let go of the texture into its cache (registered still, its texels kept), or took it back: counted, nothing goes
 void TextureCached(const Texture& texture, bool isCached);
 
-/// Texels from the CPU that the game stores with no command: a region of the texture's level and first layer (rows and
-/// layers of so many bytes; 0: packed), from a GPU_TEXELS_* source (vk_list_api.h). Null: there are none to give, and the
-/// texture is drawn as the placeholder
-void UploadTexels(u32 source, const Texture& texture, u32 level, u32 firstLayer, const NVNcopyRegion& region, const u8* pTexels, u64 rowSize,
-                  u64 layerSize);
-
-/// The transient targets (vk_list_api.h's gpu_transient_pool): the bytes and the alignment that an image of the shape needs
-/// in the pool, by which the host sizes the game's blocks and its slots (0: there is no image of it)
-u64 MeasureImage(const TextureShape& shape, u64* pAlignment);
-/// The game's allocator gave the target out: its image claims its range if another has owned memory of it since
-void TargetGiven(const Texture& texture);
 void RegisterSampler(s32 id, const nn::gfx::SamplerState& sampler);
 
 /// A program: its stages' code. The renderer copies pStages and reads the code itself later, on its workers: the code and

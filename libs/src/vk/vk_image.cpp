@@ -17,7 +17,7 @@
 #include "vk_cmd.h"
 #include "vk_pool.h"
 #include "vk_image.h"
-#include "vk_list_api.h"   // (GPU_TRANSIENT_BLOCK)
+#include "vk_TransientPool.h"
 #include "vk_storage.h"
 
 namespace hsd {
@@ -572,7 +572,7 @@ void image_pool_range(uint64_t lo, uint64_t hi) {
     logf("direct: transient pool: %llu MB of storage addresses for the game's transient targets at %#llx..%#llx, backed by device "
          "memory in blocks of %llu MB as images are bound in them; their images are bound at their storage offsets",
          (unsigned long long)((hi - lo) >> 20), (unsigned long long)lo, (unsigned long long)hi,
-         (unsigned long long)(GPU_TRANSIENT_BLOCK >> 20));
+         (unsigned long long)(vk::kTransientBlock >> 20));
 }
 
 void image_pool_slot(uint64_t gpu, uint64_t cap) {
@@ -895,7 +895,6 @@ void image_mem_split(ImageSplit& s) {
         else if (w & (W_COPY | W_CLEAR)) s.kind[ImageSplit::COPIED] += b;
         else if (w & W_STORE) s.kind[ImageSplit::STORE] += b;
         else if (w & W_TERRAIN) s.kind[ImageSplit::TERRAIN] += b;
-        else if (w & W_GLYPH) s.kind[ImageSplit::GLYPH] += b;
         else if (w & W_TEXELS) s.kind[ImageSplit::TEXELS] += b;
         else s.kind[ImageSplit::NEVER] += b;
     }
@@ -903,7 +902,7 @@ void image_mem_split(ImageSplit& s) {
 }
 
 void image_stats(char* out, size_t cap) {
-    int64_t live = 0, color = 0, depth = 0, bc = 0, rendered = 0, copied = 0, texels = 0, store = 0, terrain = 0, glyph = 0,
+    int64_t live = 0, color = 0, depth = 0, bc = 0, rendered = 0, copied = 0, texels = 0, store = 0, terrain = 0,
             untouched = 0, assets = 0, unfilled = 0, nd = 0, nd_bits[8] = {}, nd_never = 0;
     uint64_t own_live[3] = {}, own_tile[3] = {}, own_n[3] = {}, refs_hist[4] = {}, many_refs_bytes = 0;
     uint64_t cache_n = 0, cache_bytes = 0, cache_part = 0;   // (images every texture of which is in agl's LRU cache)
@@ -939,19 +938,18 @@ void image_stats(char* out, size_t cap) {
             else if (w & (W_COPY | W_CLEAR)) copied++;
             else if (w & W_STORE) store++;
             else if (w & W_TERRAIN) terrain++;
-            else if (w & W_GLYPH) glyph++;
             else if (w & W_TEXELS) texels++;
             else untouched++;
         }
     }
     std::snprintf(out, cap, "images: %lld made since the last line (%lld since the start), %lld destroyed; %lld "
                   "live (%lld colour, %lld depth, %lld compressed; by their first source: %lld rendered, %lld copied or cleared, %lld "
-                  "from the store, %lld terrain uploads, %lld glyph uploads, %lld texel writes, %lld never written), %.0f MB (assets: "
+                  "from the store, %lld terrain uploads, %lld texel writes, %lld never written), %.0f MB (assets: "
                   "%lld images, %.0f MB, %lld not filled; %lld textures found their content's image made, %lld waited for its fill), "
                   "buffer textures %lld; texel writes %lld",
                   (long long)st_made.exchange(0), (long long)st_made_total.load(), (long long)st_destroyed.exchange(0),
                   (long long)live, (long long)color, (long long)depth, (long long)bc,
-                  (long long)rendered, (long long)copied, (long long)store, (long long)terrain, (long long)glyph, (long long)texels,
+                  (long long)rendered, (long long)copied, (long long)store, (long long)terrain, (long long)texels,
                   (long long)untouched, st_bytes.load() / 1048576.0, (long long)assets, st_asset_bytes.load() / 1048576.0,
                   (long long)unfilled, (long long)st_asset_shared.load(), (long long)st_asset_fill_waits.load(),
                   (long long)st_buffer_tex.load(), (long long)st_texels.load());

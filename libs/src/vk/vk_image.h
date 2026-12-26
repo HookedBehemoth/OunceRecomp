@@ -88,15 +88,15 @@ struct Image {
     };
     std::vector<PoolView> pool_views;
 };
-enum : uint8_t { W_ATTACHMENT = 1, W_COPY = 2, W_TEXELS = 4, W_CLEAR = 8, W_STORE = 16, W_TERRAIN = 32, W_GLYPH = 64 };
+enum : uint8_t { W_ATTACHMENT = 1, W_COPY = 2, W_TEXELS = 4, W_CLEAR = 8, W_STORE = 16, W_TERRAIN = 32 };
 
 /// The image of a texture that is made, with a count for it (null: a buffer texture); the count goes with the
 /// texture's end
 Image* image_texture_created(const vk::Texture* t, const char* maker);
 void image_texture_released(const vk::Texture* t);
-/// (the transient pool) The host names the pool's range of storage addresses, once (gpu_transient_pool)
+/// (the transient pool) The host names the pool's range of storage addresses, once (vk::SetTransientRange)
 void image_pool_range(uint64_t lo, uint64_t hi);
-/// The bytes of the slot at storage address gpu, for the texture initialized there next (gpu_transient_slot)
+/// The bytes of the slot at storage address gpu, for the texture initialized there next (vk::SetTransientPlace)
 void image_pool_slot(uint64_t gpu, uint64_t cap);
 /// What an image of a texture of this description needs in the pool: bytes and alignment (0: no image of it)
 uint64_t image_need(const vk::TextureShape& d, uint64_t* align);
@@ -124,7 +124,7 @@ VkFormat image_astc_view_format(const Image* im, int nvn_format);
 /// WriteTexels: the linear texels copied into the image at the call (the calling thread's upload, sent at once)
 void image_write_texels(const vk::Texture* t, unsigned level, unsigned layer0, const NVNcopyRegion* r, const uint8_t* src,
                         uint64_t row, uint64_t img);
-/// The same for the texels of a terrain tile or a glyph (W_TERRAIN, W_GLYPH: vk::UploadTexels)
+/// The same for the texels of a terrain tile (W_TERRAIN: vk::UploadTexels)
 void image_upload_region(const vk::Texture* t, unsigned level, unsigned layer0, const NVNcopyRegion& r, const uint8_t* src,
                          uint64_t row, uint64_t img, uint8_t source);
 /// A view's swizzle on an image: the guest's (R..A, ZERO, ONE as VkComponentSwizzle) composed with an asset
