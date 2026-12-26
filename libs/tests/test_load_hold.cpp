@@ -159,6 +159,7 @@ void TestMidFrame() {
 }
 
 std::atomic<bool> s_IsWanted{false};
+std::atomic<int> s_Looks{0};
 std::atomic<int> s_Rounds{0};
 
 // A loader that looks for its work, an hour between two looks, finds in the hold what another made in it
@@ -167,10 +168,11 @@ void TestLooker() {
         t_pName = "PreActorModelCompose";
         for (;;) {
             if (s_IsWanted.exchange(false)) s_pB->Send(Finish);
+            ++s_Looks;
             host::SleepForGame(s64{3600} * 1000000000, 2);
         }
     }, nullptr, 0, "PreActorModelCompose");
-    ounce::HoldForLoads();
+    while (s_Looks == 0) ounce::HoldForLoads();   // (until it has looked the first time)
     s_Done = 0;
     s_pA->Send([] {
         host::SleepNs(kWorkNs);
