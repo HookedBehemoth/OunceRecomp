@@ -1,157 +1,22 @@
-// The direct back end's shared state (libs/src/vk/, linked into the game's executable; docs/direct-backend-plan.md).
-// Linux and RADV only.
-// Vulkan is loaded from libvulkan.so.1 at start (VK_NO_PROTOTYPES, ounce/builder): the functions below, global, instance
-// and device level.
+// What the renderer shares across its topics. The device and the loaded functions are vk_device.h; the memory accounts
+// are vk_account.h. This file keeps the calls between topics.
 #pragma once
 
 #include <atomic>
 #include <cstdint>
-#include <mutex>
 #include <vector>
 
 #include <vulkan/vulkan.h>
 
 #include "nn/gfx/gfx_Enum.h"
 #include "vk_Queue.h"
-#include "ounce/ounce_Settings.h"   // (the settings, the host's)
 #include "vk_PoolClass.h"
 #include "vk_Texture.h"
 #include "vk_TextureView.h"
-
-#define GPU_VK_GLOBAL(X) X(vkCreateInstance) X(vkEnumerateInstanceExtensionProperties) X(vkEnumerateInstanceVersion)
-#define GPU_VK_INSTANCE(X)                                                                                             \
-    X(vkEnumeratePhysicalDevices) X(vkGetPhysicalDeviceProperties) X(vkGetPhysicalDeviceProperties2)                    \
-    X(vkGetPhysicalDeviceFeatures2) X(vkGetPhysicalDeviceQueueFamilyProperties) X(vkGetPhysicalDeviceMemoryProperties) \
-    X(vkEnumerateDeviceExtensionProperties) X(vkCreateDevice) X(vkGetDeviceProcAddr)                                    \
-    X(vkGetPhysicalDeviceSurfaceSupportKHR) X(vkGetPhysicalDeviceSurfaceCapabilitiesKHR)                                \
-    X(vkGetPhysicalDeviceSurfaceFormatsKHR) X(vkGetPhysicalDeviceSurfacePresentModesKHR)                                \
-    X(vkGetPhysicalDeviceFormatProperties) X(vkGetPhysicalDeviceImageFormatProperties)
-#define GPU_VK_DEVICE(X)                                                                                               \
-    X(vkGetDeviceQueue) X(vkDeviceWaitIdle) X(vkQueueSubmit2) X(vkQueueBindSparse) X(vkCreateSwapchainKHR)             \
-    X(vkDestroySwapchainKHR) X(vkGetSwapchainImagesKHR) X(vkAcquireNextImageKHR) X(vkQueuePresentKHR)                  \
-    X(vkCreateCommandPool) X(vkResetCommandPool) X(vkAllocateCommandBuffers) X(vkFreeCommandBuffers) X(vkBeginCommandBuffer) \
-    X(vkEndCommandBuffer) X(vkCmdPipelineBarrier2) X(vkCmdClearColorImage) X(vkCreateFence) X(vkWaitForFences) X(vkDestroyFence)       \
-    X(vkResetFences) X(vkCreateSemaphore) X(vkDestroySemaphore) X(vkWaitSemaphores) X(vkGetSemaphoreCounterValue)      \
-    X(vkCreateImage) X(vkGetImageMemoryRequirements) X(vkBindImageMemory) X(vkAllocateMemory) X(vkFreeMemory)          \
-    X(vkCreateBuffer) X(vkGetBufferMemoryRequirements) X(vkGetBufferDeviceAddress) X(vkGetMemoryFdPropertiesKHR)         \
-    X(vkGetMemoryHostPointerPropertiesEXT)                                                                             \
-    X(vkDestroyImage) X(vkCreateImageView) X(vkDestroyImageView) X(vkDestroyBuffer) X(vkCmdBeginRendering)               \
-    X(vkCmdEndRendering) X(vkCmdClearAttachments) X(vkCmdCopyBufferToImage) X(vkCmdCopyImageToBuffer) X(vkCmdCopyImage) \
-    X(vkCmdBlitImage) X(vkCmdResolveImage) X(vkCmdClearDepthStencilImage) X(vkDestroyCommandPool) X(vkResetCommandBuffer)      \
-    X(vkCmdExecuteCommands)
-
-#define GPU_VK_DECLARE(f) extern PFN_##f f;
-namespace vk::vkfn {
-GPU_VK_GLOBAL(GPU_VK_DECLARE)
-GPU_VK_INSTANCE(GPU_VK_DECLARE)
-GPU_VK_DEVICE(GPU_VK_DECLARE)
-}  // namespace vk::vkfn
-#undef GPU_VK_DECLARE
+#include "vk_device.h"
+#include "vk_account.h"
 
 namespace vk {
-using namespace vkfn;
-
-void logf(const char* fmt, ...);
-/// A line longer than logf's buffer, in pieces: the first as it is, the rest each "<prefix>+ ..."
-void log_long(const char* line, const char* prefix);
-/// A debug aid (a debug.* setting, libs/include/ounce/ounce_Settings.h) is on: a bool set, or a string given
-bool dbg(setting_id id);   // (a diagnosis; what the host asks for is in vk_Options.h)
-/// A debug aid's value (null: not given)
-const char* dbg_value(setting_id id);
-/// The Vulkan loader's own variables (VK_LOADER_LAYERS_ENABLE, VK_INSTANCE_LAYERS) enable a layer whose name has part
-bool loader_layer_enabled(const char* part);
-
-struct Device {
-    VkInstance instance = VK_NULL_HANDLE;
-    VkPhysicalDevice physical = VK_NULL_HANDLE;
-    VkPhysicalDeviceProperties props{};
-    VkPhysicalDeviceMemoryProperties memory{};
-    VkPhysicalDeviceFeatures features{};
-    VkDevice device = VK_NULL_HANDLE;
-    uint32_t queue_family = 0;
-    VkQueue queue = VK_NULL_HANDLE;   // (graphics+compute queue: graphics submits, uploads, presents, under queue_mu)
-    std::mutex queue_mu;
-    uint32_t compute_family = UINT32_MAX;
-    VkQueue compute_queue = VK_NULL_HANDLE;   // (dedicated async-compute queue, under compute_queue_mu)
-    std::mutex compute_queue_mu;
-    // the window (none: presents clear an image of their own)
-    bool offscreen = false;
-    VkSurfaceKHR surface = VK_NULL_HANDLE;
-};
-extern Device dev;
-extern PFN_vkGetInstanceProcAddr get_instance_proc;   // (vk_main.cpp: VMA's functions come from it)
-
-/// Share a buffer or image concurrently across the graphics and async-compute queue families
-inline void share_concurrent(VkBufferCreateInfo& bi, uint32_t fam[2]) {
-    fam[0] = dev.queue_family, fam[1] = dev.compute_family;
-    bi.sharingMode = VK_SHARING_MODE_CONCURRENT, bi.queueFamilyIndexCount = 2, bi.pQueueFamilyIndices = fam;
-}
-inline void share_concurrent(VkImageCreateInfo& ii, uint32_t fam[2]) {
-    fam[0] = dev.queue_family, fam[1] = dev.compute_family;
-    ii.sharingMode = VK_SHARING_MODE_CONCURRENT, ii.queueFamilyIndexCount = 2, ii.pQueueFamilyIndices = fam;
-}
-
-// ---- vk_vma.cpp: images and buffers in VMA's blocks ----
-struct Mem;   // (a VmaAllocation)
-bool vma_init();
-/// Memory by owner. Each allocation of device memory and each of the back end's larger heap allocations is counted to an
-/// owner; the periodic memory lines print them against the driver's and the process's totals
-enum MemOwner : int {
-    MO_ARENA,
-    MO_TASK,
-    MO_QUERY,       // (the report buffers; the query pools are the driver's)
-    MO_CONST,       // (the programs' constants)
-    MO_TABLES,      // (the window table, the zero buffer)
-    MO_UPLOAD,
-    MO_TRANSIENT,
-    MO_POOL_MEM,
-    MO_IMAGE_STORE,
-    MO_IMAGE,       // (the game's images not from the store)
-    MO_OTHER,       // (the default: shots, dumps and readbacks)
-    // (the process's own memory: mem_account_main)
-    MO_M_LISTS,
-    MO_M_SCRATCH,   // (the store readers' scratch)
-    MO_M_SHADERS,   // (the variants' SPIR-V and constants, kept)
-    MO_N
-};
-/// bytes of Vulkan memory type `type` made, or freed when negative. Lock-free
-void mem_account(MemOwner owner, uint32_t type, int64_t bytes);
-/// The bytes counted to each owner: device-local, host, and the process's own
-void mem_owners(int64_t device[MO_N], int64_t host[MO_N], int64_t process[MO_N]);
-void mem_account_main(MemOwner owner, int64_t bytes);
-/// A file mapped for reading: named in the main memory line, not summed (its resident part is not known)
-void mem_main_mapped(size_t n);
-/// What the images hold now, in bytes, by what they are for (a walk of the images under their lock)
-bool mem_image(const VkImageCreateInfo& ci, VkImage& image, Mem*& mem, MemOwner owner = MO_OTHER);
-void mem_image_free(VkImage image, Mem* mem);
-/// The transient pool over the storage addresses from lo, once: its memory type (one of type_bits) and, for the game's buffer uses of
-/// the range (OoT's tile light data), a sparse buffer over it. Its blocks get memory when something is in them first
-void mem_pool_make(uint64_t lo, uint64_t size, uint32_t type_bits);
-uint64_t mem_pool_size();
-/// An image bound in the pool at offset (false: a memory type or alignment it cannot take, past its end)
-bool mem_pool_bind(VkImage image, uint64_t offset, const VkMemoryRequirements& req);
-/// A buffer use of the pool's range, its blocks given memory (false: not in the range), and the virtual range {lo, hi, delta} the
-/// draws and dispatches push for the programs' device addresses ({0, 0, 0} before the pool is made)
-bool mem_pool_buffer_use(uint64_t gpu, uint64_t size);
-void mem_pool_window(uint64_t out[3]);
-/// A buffer; host_visible: mapped (host-cached for reads where the device has it)
-bool mem_buffer(uint64_t size, VkBufferUsageFlags usage, bool host_visible, VkBuffer& buffer, Mem*& mem, void** mapped,
-                MemOwner owner = MO_OTHER);
-void mem_buffer_free(VkBuffer buffer, Mem* mem);
-void mem_flush(Mem* mem);
-void mem_invalidate(Mem* mem);
-uint64_t mem_size(Mem* mem);
-void mem_budget_sample();   // (free VRAM once a present)
-extern std::atomic<int64_t> vram_textures_now, vram_heap_size, vram_usage_now;   // (vk::GetVideoMemoryUse)
-extern std::atomic<int64_t> vram_free_now;   // (the heaps' usage and budget, VMA's blocks)
-extern std::atomic<int64_t> st_objects;   // (Vulkan objects made since the start: images, views, buffers, pools, command buffers)
-
-// ---- vk_pool.cpp: mapped buffers with an allocation of their own ----
-/// A buffer in device-local, host-visible memory (the BAR) where there is one, mapped, with its device address
-bool mapped_buffer(VkDeviceSize size, VkBufferUsageFlags usage, VkBuffer& buffer, VkDeviceMemory& memory, uint8_t*& map,
-                   VkDeviceAddress& address, MemOwner owner);
-/// One of them destroyed and its memory freed (the GPU is past it)
-void mapped_buffer_free(VkBuffer buffer, VkDeviceMemory memory, MemOwner owner);
 
 // ---- vk_sync.cpp: the queues' timelines, the engine's queues and fences ----
 void sync_init();

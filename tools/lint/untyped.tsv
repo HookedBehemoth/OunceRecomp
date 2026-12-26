@@ -587,7 +587,8 @@ libs/src/vk/vk_dlist.h	0	2	0
 libs/src/vk/vk_draw.cpp	0	3	0
 libs/src/vk/vk_draw.h	0	1	0
 libs/src/vk/vk_fault.cpp	0	3	0
-libs/src/vk/vk_internal.h	0	1	0
+libs/src/vk/vk_account.h	0	1	0
+libs/src/vk/vk_internal.h	0	0	0
 libs/src/vk/vk_marks.cpp	0	2	0
 libs/src/vk/vk_marks.h	0	1	0
 libs/src/vk/vk_memory.cpp	0	3	0
