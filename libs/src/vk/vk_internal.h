@@ -60,7 +60,6 @@ bool memory_holds(uint64_t gpu, uint64_t size);
 /// [gpu, gpu + size) as its pool's buffer and offset (or device address). Fatal when no pool the GPU can use
 /// holds it, or for a write use of an uploaded pool
 void memory_span(MemUse use, uint64_t gpu, uint64_t size, VkBuffer& buffer, VkDeviceSize& offset);
-// (vk_pass.cpp's call still names its list)
 VkDeviceAddress memory_address(MemUse use, uint64_t gpu, uint64_t size);
 /// The same for a storage buffer, which its program reaches by its address: checked only. One in the transient pool's range
 /// is reached through the pool's own buffer
