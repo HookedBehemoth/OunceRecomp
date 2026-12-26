@@ -481,7 +481,7 @@ NN_UTIL_ENUM_FLAGS(ResourceHeapMemoryFlag)
 /// Res" and "Terrain Host Res" heaps): its range, an nn::gfx view of its agl pool, the block and the pool's place
 struct ResourceHeapMemory {
     /// The block's own pool over the range (CPU-cached), an nn::gfx view of it, and Flag::PoolMade (agl_res_memory_pool_create;
-    /// the pool's role Host: never bound, docs/direct/pool-claims.md)
+    /// the pool's role Host: never bound)
     GUEST_REPLACE(agl_res_memory_pool_create) void CreatePool();
 
     using Flag = ResourceHeapMemoryFlag;

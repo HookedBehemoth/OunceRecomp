@@ -1,79 +1,34 @@
 # The shader census
 
-This page describes the tools that measure what the game's shaders cost, offline and in the game, and what their
-results tell you about where shader work would pay. It also shows how to predict the programs a scene needs and time
-making them ahead of their draws. Read it before you rewrite a shader by hand or change the
-translator for speed.
-
-## What the numbers say
-
-The figures are indicative: they come from a few scenes and from ACO's static estimates. ACO is the shader compiler in
-RADV, Mesa's Vulkan driver for AMD GPUs.
-
-- **The game has about 43,000 shader stages** in about 39,000 programs, and the translator takes all but a few dozen. A
-  scene uses a few hundred programs: Kokiri about 350, Hyrule Field about 460.
-- **RADV removes most of the translation's bulk.** A median fragment stage compiles to about 1.6 times its native
-  instruction count.
-- **Most of the GPU's frame is not shader ALU work.** ACO's estimate explains under a third of the measured command
-  time. The rest is memory latency, fixed function, and many small draws and dispatches with barriers between them.
-- **Smaller is not faster.** Hand-written mesh stages that compile much smaller, and a rewritten fog composite, run
-  exactly as fast as the translator's in the harness. The limit is outside the stage's ALU and occupancy.
-
-So the order that pays is: per-command overhead first, then translator-wide costs that RADV
-cannot clean up (sub-word shared stores, the mesh stage buffer in shared memory, duplicated NaN guards). Rewriting
-stages one by one does not pay.
+What it taught: rewriting single stages does not pay. RADV removes most of the translation's bulk, and hand-written stages
+that compile much smaller run as fast as the translator's. Memory latency and many small commands with barriers cost more
+than shader arithmetic.
 
 ## Measure one frame in the game
 
-Run with `debug.pstats=<present>` (or `pstats:bench`, the first frame a benchmark measures). At that present the back end puts a pipeline-statistics query and two timestamps
-around every command and writes the results; `tools/shadercensus/scene.py` turns them into a per-program table.
-`debug.gputime` logs the GPU's busy time a frame.
-
-Take timings with the frame cap off, on an idle machine, with one game process. Under other load, the numbers are not
-a result.
+`debug.pstats=<present>` (or `=bench`) puts a statistics query and two timestamps around every command;
+`tools/shadercensus/scene.py` makes a table per program. `debug.gputime` logs the GPU's busy time a frame. Take timings
+without a frame cap and with nothing else running.
 
 ## Run the offline census
 
-1. Build `censustool` into `work/shadercensus/`: `tools/shadercensus/build.sh`.
-2. Make the shader seed, every shader program in the romfs:
+It translates every stage of the romfs as the back end does and has RADV compile it. It draws nothing and needs no lock.
 
-   ```
-   ounce tool shaders <romfs> --all --game games/<game> --out work/shadercensus/<game>.seed
-   ```
+```
+tools/shadercensus/build.sh                              # censustool, into work/shadercensus/
+ounce tool shaders <romfs> --all --game games/<game> --out work/shadercensus/<game>.seed
+work/venv/bin/python -I tools/shadercensus/census.py <seed> --out <dir> --compile
+```
 
-   `tools/shadercensus/seed.py` makes the same seed and also names the control sections no reader claimed.
-
-3. Run the census, which is sharded and resumable:
-
-   ```
-   work/venv/bin/python -I tools/shadercensus/census.py <seed> --out <dir> --compile
-   ```
-
-4. Aggregate it with `tools/shadercensus/report.py`.
-
-The census translates each stage as the back end does and, with `--compile`, has RADV compile it and records its
-statistics. It draws nothing and needs no GPU lock. Its output is made from the game's code and stays under `work/`.
-`ounce profile --shaders` reads the newest `work/shadercensus/*/census_<game>/stages.jsonl`.
+`tools/shadercensus/report.py` sums it up; `ounce profile --shaders` reads the newest census.
 
 ## Find the programs a scene needs
 
-`tools/shadercensus/shadermap.py` reads the game's models and shader archives and predicts, before anything draws,
-which programs each model's materials select. Its subcommands:
-
-- `map <romfs> --out work/shadermap/<game>` resolves every material to its programs, with the vertex layouts, the
-  fixed-function state and the texture types it uses.
-- `stats` summarizes the map: how many materials reach one program, programs no model reaches, and how many shader
-  objects and pipelines a load would make.
-- `scene <romfs> <banc files>... --to <models>` lists the models a scene's own placement files name.
-- `check <map> <log>` compares one frame's draws (`debug.drawlog=<present>`) against the prediction.
+`tools/shadercensus/shadermap.py` predicts them from the models and archives: `map` (each material's programs), `stats`,
+`scene` (the models of placement files), `check` (one frame's `debug.drawlog` against the prediction).
 
 ## Time a precompile
 
-Every player's game folder holds `shaders.pack`, the programs its models' materials reach and those of the other
-shader archives, and its shader caches filled by the game's `--precompile` ([the player builder](../builder-plan.md),
-"Shaders"). To time it in a developer's build, run `ounce build <game> --exclusive --shaders`: the build prints the
-pack's counts and the precompile's time, and the game folder's `ounce_precompile_log.txt` has the renderer's line
-(programs translated, kept and failed, and the seconds), and a line for each compute program whose compile took over
-2 s. A second run finds the caches current and returns at once;
-delete `ounce_renderer_shaders.stamp` and the three `ounce_renderer_*.bin` files and their `.idx` files beside the
-executable for a cold one, and run with `MESA_SHADER_CACHE_DISABLE=true` so the driver's own cache does not help.
+`ounce build <game> --exclusive --shaders` prints the time; `ounce_precompile_log.txt` in the game folder has the counts. A
+second run finds the caches current. For a cold one delete `ounce_renderer_shaders.stamp` and the `ounce_renderer_*.bin` files
+with their `.idx`, and set `MESA_SHADER_CACHE_DISABLE=true`.

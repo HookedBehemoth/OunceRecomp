@@ -1,44 +1,23 @@
 # Uniform data
 
-This page describes how OoT's uniform data reaches the GPU. How the pools are backed is in
-[memory](../graphics/memory.md). The facts come from the code and from the runs in `work/assets/native/uniform-buffers.md`.
+How the pools are backed is in [memory](../graphics/memory.md).
 
-## The paths
+- **Object blocks** (`agl::UniformBlock`): the owner flips to its other copy right before it writes, so it never writes the
+  copy bound last frame. Static models have one copy. The flips and writes are inlined in hundreds of the game's functions:
+  no patch on one method sees them all.
+- **The ring** (`agl::UniformRing`, 16 MB): data is complete when the call returns. Nothing fences it against the GPU; it
+  lasts several hundred frames.
+- **Inline updates:** the 2D's.
 
-| Path | Made by | Written by | Bytes |
-|---|---|---|---|
-| Object blocks | `ubo_object_pool_alloc`, in the general pools (0x22) | their owners, in place | 40 to 60 KB written a frame; 0.55 to 0.97 MB bound |
-| The dynamic ring | `agl_dynamic_uniform_block_init` (from `dta_create`): 16 MB | `ubo_ring_16mb` copies the data in when it allocates | about 26 allocations a frame of 256 to 1,280 bytes |
-| Inline updates | the 64 KB block of `dta_create` | `nvnCommandBufferUpdateUniformBuffer`, about 80 a frame, 2 KB | the 2D path; the CPU never writes it |
+**Blocks are written after their binds are recorded** (camera, shape and skeleton), up to the frame's gate. Code that reads a
+uniform's contents when a bind is recorded gets them wrong. About ten blocks a frame change between the submit and the gate's
+signal, so the GPU must not start before the signal.
 
-`cull_query_block_alloc` (0x8366d570, also inlined at 0x83647b20) makes report slots and storage, not uniform buffers.
-
-**Object blocks** (`agl::UniformBlock`, `libs/include/agl/agl_DrawContext.h`). An owner flips the copy right before it
-writes, so it never writes the copy bound last frame. Static
-models have one copy. Blocks at 60 fps:
-
-| Block | Size | Writers |
-|---|---|---|
-| Camera, per view | 13,568 B, 2 copies | `ubo_view_camera_write`, `ubo_model_scene_view_write`, `ubo_view_pool_write`; 10.8 KB written, 11.4 KB read back |
-| Environment, per view | 16,960 B, 2 copies | `ubo_env_block_write`, at the first bind each frame; 0.8 KB |
-| Small, per view | 240 B | `ubo_param_dirty_write`, `ubo_view_small_block_write`, `f_80680730`; 0.5 KB |
-| Shape, material, skeleton | 256 B, 976 B, 13,440 B | `ubo_shape_block_write`, `ubo_param_dirty_write` (the next frame's calc jobs), `f_80bd1d00`, `f_800a8ae0`, `f_8051c740`, `f_800acfa0`; 1.8 KB |
-| Deformable, per instance | 150 to 180 B | `draw_deformable_model`, the binder itself; 2.5 KB |
-| Sky, Vfx3 | 464 to 2,432 B | `sysbind_ubo_block`, `vfx_emitter_ubo_write`, `vfx_emitter_c14_write` |
-
-Camera, shape and skeleton blocks are written after their binds are recorded and before the frame's gate. Code that reads
-uniform contents when a bind is recorded gets them wrong.
-
-**The ring** (`agl::UniformRing`, `libs/include/agl/agl_UniformRing.h`). `ubo_ring_16mb` bumps an offset with a compare-and-swap and starts again at 0 when a request does not fit. Nothing
-fences it against the GPU: 16 MB lasts several hundred frames. The data is complete when the call returns.
+**A race in the game:** the next frame's calc jobs write material parameters (`ubo_param_dirty_write`) while the GPU draws,
+about one write a frame.
 
 ## How far the GPU runs behind
 
-Two copies are enough while the GPU is at most one frame behind. The game ensures it, and the back end keeps it:
-
-- `frame_end_wait_and_gate` waits for the previous frame's fence, then the window's, and only then signals the gate that
-  the next frame's work waits for.
-- A CPU wait on an NVN fence waits until its submission is sent, then for its value on the GPU.
-- Work after the gate's wait is held on the host until the CPU signals.
-- The present has three slots and waits for the fence of three presents ago. Lists reach the queue up to two presents after
-  they were begun (the transient pool's `REUSE_AFTER`).
+Two copies are enough only while the GPU is at most one frame behind. `frame_end_wait_and_gate` ensures it: it waits for the
+previous frame's fence, then signals the gate that the next frame's work waits for. Work behind the gate is held on the host
+until then.

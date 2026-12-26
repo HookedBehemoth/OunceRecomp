@@ -1,4 +1,4 @@
-// sead's framework: the run nnMain calls (docs/direct/boot-to-main-loop.md), the main loop (docs/direct/frame-loop.md),
+// sead's framework: the run nnMain calls, the main loop (docs/direct/frame-loop.md),
 // the task manager's startup step and prepare
 #include "sead/sead_Framework.h"
 

@@ -1,89 +1,26 @@
 # The transient pool
 
-This page explains how the game's transient render targets get device memory: one constant allocation in which the
-targets alias each other, as they do on the console. Read it before you change
-`libs/src/agl/agl_DynamicTexturePlaces.cpp`, the pool code in
-`libs/src/vk/vk_vma.cpp` and `libs/src/vk/vk_image.cpp`, or anything that decides when an image's memory may be
-reused. What the targets are is in [render targets](render-targets.md).
+The game's transient render targets share one range of memory, as on the console, where a freed target's memory is another
+target's the moment after. An image for each address and shape would grow with every new address, and the game keeps ids of
+freed targets registered for long.
 
-## Why one allocation
+- libs places the targets in slots of the range (`libs/src/agl/agl_DynamicTexturePlaces.cpp`), sized by what the device
+  needs. The renderer binds an image at its slot's offset; images whose ranges overlap share memory. The range is backed in
+  blocks of `GPU_TRANSIENT_BLOCK`, each when it is first used. The interface is in `libs/include/vk/vk_list_api.h`.
+- **The last image given out owns its range.** A claim starts with a barrier from `UNDEFINED` and a clear: Vulkan asks for it
+  before an alias is used, and it resets the driver's compression metadata.
+- **A slot goes to another image only 3 presents after its last use** (`kReuseAfter`), because a list can reach the queue up
+  to 2 presents after it was begun. The discard is sent at once, so an unsent list that still used the old owner would break.
+- An image object holds no memory and is kept for the next texture of its storage and shape.
+- **Parking:** a freed target that the game asks for again each frame keeps its texture object and descriptor
+  (`rt.park_frames`, `rt.park_fill`).
+- Persistent targets of the same allocator have memory of their own.
 
-On the console, every transient target of the game's allocator aliases one memory pool, and a freed target's memory is
-some other target's the moment after. On a PC, an image per (address, shape) would grow with every new address a target
-lands on, and the game keeps descriptor ids registered for freed targets for a long time. Binding every transient
-target into one fixed allocation at its slot's offset gives the console's behavior: the targets cost a constant amount
-of VRAM, made once, and nothing is allocated or freed for them in play.
+## What to look for in the log
 
-## How it works
+Every 600 presents: `direct: transient pool`, `rt slots`, and `lists handed to the queue 0, 1, 2, 3+ presents after they were
+begun`. A count under "3+" means that 3 presents are no longer safe.
 
-1. **libs names the range once.** The allocator's slots lie past the end of the game's pool, at GPU addresses
-   `runtime/nvn_native.c` leaves unused (`libs/src/ounce/ounce_TransientPool.cpp`: twice the game's pool, at least
-   512 MB, `rt_slots_mb` overrides it). The range is handed to the back end (`gpu_transient_pool`). It is address
-   space: the back end backs it in blocks of `GPU_TRANSIENT_BLOCK` (128 MB), one `vkAllocateMemory` each, made when the
-   first image is bound in the block and kept. The slots (`libs/src/agl/agl_DynamicTexturePlaces.cpp`) never cross a
-   block's edge and fill blocks that have memory before new ones, so the memory follows the targets' working set (at
-   most 521 MB in 214 s of play) instead of the whole range (1,374 MB at 3840 x 2160).
-2. **Slots are sized by the device's need.** Before placing a target, libs asks the back end how much memory an
-   image of that format and shape needs (`vk::MeasureImage`), and tells it each slot's bytes before a texture is
-   initialized there.
-3. **An image is bound at its slot's offset.** A texture initialized inside the range gets a `VkImage` with no memory of
-   its own, bound in the pool's allocation. Images whose ranges overlap share memory.
-4. **The allocator tells the back end who owns a range.** Every entry the game's allocator gives out is told to the back
-   end by its own texture object (`vk::TargetGiven`). The image of that object claims the range.
-
-### Claims and the discard
-
-When an image claims a range another image owned, the back end ends the old ownership and initializes the new image: a
-barrier from `UNDEFINED` and a clear to zero. That is the discard Vulkan requires before an alias is used after another
-wrote the memory, and it resets the driver's compression metadata. The discard is sent at once, on the claiming
-thread's upload buffer.
-
-That is correct only if no unsent list still uses the old owner. The slots guarantee it: a slot's memory goes to
-another image only 3 presents after its last use (`REUSE_AFTER`), because a list can reach the device up to 2 presents
-after it was begun.
-
-### Image objects are kept
-
-A pooled image holds no memory, so it is not destroyed when its texture goes. It stays for the next texture of the same
-storage and shape. Past 1,024 objects, the ones longest unclaimed go.
-
-## What the strict events mean
-
-Each of these is a strict event (`debug.strict` stops at it) and should count 0:
-
-| Event | Meaning |
-|---|---|
-| a transient target does not fit its slot | the image needs more than the slot's bytes; it gets the placeholder |
-| a transient target placed outside the slots | the slot range is full; the target gets memory of its own |
-| a transient target's memory taken while it may be in use | a claim within 2 presents of the old owner's last use |
-| a transient target sampled after another took its memory | a draw binds an image that no longer owns its range |
-| the transient pool was not made | the back end could not allocate the range |
-
-If "placed outside the slots" appears, the range is too small for the scene: raise `rt_slots_mb` and report the
-scene. Scene loads are the peak, because the dynamic resolution steps through several sizes in a few presents and each
-size is a full set of targets.
-
-## Log lines
-
-Every 600 presents:
-
-- `direct: transient pool: N MB of device memory (constant), ...`: image objects kept, claims, targets given out, and
-  the counts behind the strict events since the start.
-- `lists handed to the queue 0, 1, 2, 3+ presents after they were begun`: the basis of
-  `REUSE_AFTER`. A count in the "3+" column means 3 presents is no longer safe.
-- `rt slots: libs, N slots ...`: the slots, and the peak use of the range.
-
-`nvn.log_tex=<w>x<h>` logs each texture of one size as it is made (with its maker), moved and ended.
-
-## Parking
-
-When the game frees a transient target that it will ask for again, libs keeps the whole entry (texture object and
-descriptor) and hands it back at the next request for the same target. An entry not handed back for `rt.park_frames`
-presents, or when the arena is fuller than `rt.park_fill`, is freed for real. Parking keeps the game from initializing
-and registering the same target again each frame.
-
-## Limits
-
-- Persistent targets of the same allocator are outside the slots and have memory of their own.
-- The pool's size is measured on a few routes only; see the open work in
-  [the direct back end plan](../direct-backend-plan.md).
+"A transient target placed outside the slots" or one that does not fit means that the range is too small: raise
+`rt_slots_mb` and report the scene. Scene loads are the peak, because the dynamic resolution steps through several sizes.
+`nvn.log_tex=<w>x<h>` logs each texture of a size as it is made, moved and ended.
