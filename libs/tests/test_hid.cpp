@@ -84,7 +84,6 @@ int game_state_text(char*, size_t) { return 0; }
 void gpu_shots_anchor(void) {}
 int game_textures_settled(void) { return 1; }
 void game_frame_size(uint32_t, uint32_t, int) {}
-int hos_binding(int set, int button, int slot);
 void hos_bind(int set, int button, int slot, int code);
 int hos_input_mouse_camera(int32_t* pX, int32_t* pY);
 extern double hos_mouse_sens;
@@ -102,7 +101,7 @@ void TestControls() {
     NN_TEST_CHECK(controls.GetKey(HOS_KEY_MOVE_UP, 0) == 'Z' && controls.GetKey(HOS_KEY_MOVE_LEFT, 0) == 'A');
     NN_TEST_CHECK(controls.GetKey(HOS_SW_Y, 0) == kMouseLeft && controls.GetKey(HOS_SW_ZL, 1) == kMouseRight);
     // (no gamepad input for a control that is keys alone)
-    NN_TEST_CHECK(hos_binding(HOS_BIND_PAD, HOS_KEY_MOVE_UP, 0) == -1 && hos_binding(HOS_BIND_KEY, HOS_KEY_MOVE_UP, 0) == 'Z');
+    NN_TEST_CHECK(controls.GetPadInput(HOS_KEY_MOVE_UP) == -1);
     Release(), g_Held['Z'] = true;
     NN_TEST_CHECK(controls.IsDown(HOS_KEY_MOVE_UP, false));
     Release(), g_Held[kLeft] = true;

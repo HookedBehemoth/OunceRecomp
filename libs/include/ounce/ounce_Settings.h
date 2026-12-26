@@ -38,7 +38,6 @@ extern "C" {
     /* ---- the game */                                                                                                       \
     E(LANGUAGE, "language", USER, 0, "en-US|en-GB|fr|fr-CA|de|it|es|es-419|pt-BR|nl|pl|ru|ja|ko|zh-Hans|zh-Hant", "the game's language; applies at the next start") \
     E(TEXT_SPEED, "text_speed", USER, 0, "normal|2x|4x|instant", "how fast the game's texts appear")                          \
-    E(BUTTON_PROMPTS, "button_prompts", USER, 0, "auto|switch|xbox|ps4|ps5|steamdeck", "the button icons; applies at the next start") \
     /* ---- sound */                                                                                                          \
     E(AUDIO_OUTPUT, "audio_output", USER, 0, "auto|stereo|5.1", "the speakers the game mixes for; applies at the next start")  \
     B(AUDIO, "audio", DEV, 1, "sound on (headless runs: off)")                                                                \

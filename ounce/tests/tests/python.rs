@@ -22,12 +22,6 @@ fn label_syms() {
     python("ounce/tests/py/label_syms.py", &[]);
 }
 
-/// The button prompts' font patch (games/oot/patches/prompts.c) on a cmap made as the build makes it (tools/prompts).
-#[test]
-fn prompt_font_bind() {
-    python("ounce/tests/py/prompt_font_bind.py", &["--cc", &cc()]);
-}
-
 /// tools/re/emu.py (re emu) on code of its own; with work/venv's Python, which has unicorn, where there is one.
 #[test]
 fn re_emu() {

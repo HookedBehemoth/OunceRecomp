@@ -1,9 +1,9 @@
-# The Python packages of the development and RE tools (tools/re, tools/dump, the tests' picture check), and of the
-# button-prompt generator (tools/prompts). From the clone:
+# The Python packages of the development and RE tools (tools/re, tools/dump, the tests' picture check). From the clone:
 #   python3 -m venv work/venv && work/venv/bin/pip install -r requirements.txt
 lz4==4.4.5
 numpy==2.5.4
 capstone==5.0.9
 unicorn==2.1.4
 zstandard==0.25.0
--r tools/prompts/prompt_requirements.txt
+pillow==13.0.0
+texture2ddecoder==1.0.6

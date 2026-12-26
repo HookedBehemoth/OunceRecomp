@@ -61,10 +61,3 @@ networks. A game that still sets a left-out code logs an error and raises a stri
 
 `ounce probe` prints what the back end needs of the GPU and whether it is there. An item should fail only when the back end
 does not start without it, and warn when it starts without it.
-
-## Button prompts
-
-Parked: no build makes the button prompts of other controllers, and without them the game shows the Switch's icons.
-`tools/prompts/prompt_assets.py --romfs <romfs> --out <game>/prompts` makes them for OoT by hand (packages:
-`tools/prompts/prompt_requirements.txt`). A port into `ounce` needs a small CFF rewriter for the font. The textures the tool also
-writes are not used: the back end takes texels from the store, so each face's images would have to become store records.

@@ -89,7 +89,7 @@ void SetUpFiles(const GameFiles& files) {
     nn::fs::SetHostFiles({
         .pRomFolder = files.romFolder.empty() ? nullptr : files.romFolder.c_str(),
         .pUserFolder = files.userFolder.c_str(),
-        .findModFile = [](const char* pPath, char* pOut, size_t capacity) { return GetMods().FindFile(pPath, pOut, capacity) || game_romfs_file(ToLower(pPath).c_str(), pOut, capacity) != 0; },
+        .findModFile = [](const char* pPath, char* pOut, size_t capacity) { return GetMods().FindFile(pPath, pOut, capacity); },
         .visitModFolder = [](const char* pPath, void (*add)(void*, const char*, bool, u64), void* pContext) { return GetMods().VisitFolder(pPath, add, pContext); },
         .onRead = [] { GetScene().OnFileRead(); },
     });

@@ -93,7 +93,6 @@ void TestMods() {
     };
     NN_TEST_CHECK(list("UI") == "a.bin:2 Deep/ Layout.pack.rsizetable.zs:1 link.bin:7 " && list("ui/Deep/") == "c.bin:3 " && list("U").empty() && list("Other").empty());
     NN_TEST_CHECK(list("") == "ui/ ");
-    NN_TEST_CHECK(loaded.HasFile("ui/layout", ".rsizetable.zs") && !loaded.HasFile("ui/layout", ".zs.x") && !loaded.HasFile("ui/deep", "deep") && !loaded.HasFile("layout", ".zs"));
     Mods none;
     NN_TEST_CHECK(none.Load(g_Folder + "/nothing") == 0 && !none.FindFile("a", path, sizeof(path)) && !none.VisitFolder("", nullptr, nullptr));
 }

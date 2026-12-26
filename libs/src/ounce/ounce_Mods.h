@@ -28,9 +28,6 @@ public:
     bool FindFile(std::string_view path, char* pOut, size_t capacity);
     /// Calls add for each entry directly in a folder of the RomFS: whether there are any
     bool VisitFolder(std::string_view path, void (*add)(void* pContext, const char* pName, bool isFolder, uint64_t size), void* pContext) const;
-    /// Whether a mod has a file whose path, in lower case, starts and ends so
-    bool HasFile(std::string_view start, std::string_view end) const;
-
 private:
     struct Entry {
         std::string hostPath;
@@ -42,9 +39,6 @@ private:
 
     std::map<std::string, Entry, std::less<>> m_Entries;   ///< by the path in the RomFS, in lower case
 };
-
-/// The path in lower case, as the mods and the game's patches (game_romfs_file) name a file of the RomFS
-std::string ToLower(std::string_view path);
 
 Mods& GetMods();
 /// The mods of the setting's folder, or of the one beside the executable

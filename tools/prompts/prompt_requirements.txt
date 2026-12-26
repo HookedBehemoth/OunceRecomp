@@ -1,8 +1,0 @@
-# (prompts) What tools/prompts/prompt_assets.py draws the button prompts with, at build time only: the icon font (fontTools), the
-# controller pictures and leader lines (Pillow), and the textures' ASTC blocks (astc-encoder-py, texture2ddecoder). Without
-# them the game is built all the same and shows the Switch's icons (requirements.txt includes this file).
-fonttools==4.68.0
-pillow==13.0.0
-astc-encoder-py==0.1.12
-archspec==0.2.7  # astc-encoder-py's runtime dependency (the Windows package installs with --no-deps)
-texture2ddecoder==1.0.6

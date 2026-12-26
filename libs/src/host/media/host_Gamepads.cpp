@@ -153,11 +153,6 @@ int Gamepads::ReadMotion(std::span<MotionSample> out) const {
     return count;
 }
 
-void Gamepads::CopyFirstName(char* pOut, size_t capacity) const {
-    const ScopedReadLock lock(m_StateLock);
-    std::snprintf(pOut, capacity, "%s", m_FirstName);
-}
-
 void Gamepads::SetMotors(float heavy, float light) {
     const auto toStrength = [](float value) { return static_cast<int32_t>((value < 0 ? 0 : value > 1 ? 1 : value) * 65535); };
     m_Vibrations.fetch_add(1, std::memory_order_relaxed);
@@ -270,10 +265,9 @@ void Gamepads::Poll(int64_t nowNs) {
     uint64_t buttons = 0;
     StickState sticks{};
     int count = 0;
-    const char* pFirstName = "";
     for (Pad& pad : m_Pads) {
         if (!pad.pGamepad) continue;
-        if (count++ == 0) pFirstName = GetName(pad.pGamepad);
+        count++;
         uint64_t held = 0;
         for (int i = 0; i < kButtons; ++i) {
             if (SDL_GetGamepadButton(pad.pGamepad, static_cast<SDL_GamepadButton>(i))) held |= uint64_t{1} << i;
@@ -298,7 +292,6 @@ void Gamepads::Poll(int64_t nowNs) {
     m_Buttons = buttons;
     m_Sticks = sticks;
     m_Count = count;
-    std::snprintf(m_FirstName, sizeof(m_FirstName), "%s", pFirstName);
 }
 
 /// The pad's sensors on or off

@@ -223,7 +223,6 @@ void hos_mouse_give_back(int32_t dx, int32_t dy);
 
 /* ---- the pads (host/media/host_Gamepads.h) ------------------------------------------------------------------------------ */
 int hos_sdl_pads(uint64_t *buttons, int32_t stick[4]);
-void hos_sdl_pad_first_name(char *out, size_t cap);
 
 #ifdef __cplusplus
 }

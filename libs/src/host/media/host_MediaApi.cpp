@@ -26,6 +26,5 @@ int hos_sdl_pads(uint64_t* buttons, int32_t stick[4]) {
     for (int i = 0; i < 4; ++i) stick[i] = sticks.axes[i];
     return count;
 }
-void hos_sdl_pad_first_name(char* out, size_t cap) { GetGamepads().CopyFirstName(out, cap); }
 
 }  // extern "C"

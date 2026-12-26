@@ -47,8 +47,7 @@ void FindMods(const std::string& folder, const std::string& name, int depth, std
     }
 }
 
-}  // namespace
-
+/// The mods name the files of the RomFS in lower case
 std::string ToLower(std::string_view path) {
     std::string lower(path);
     for (char& c : lower) {
@@ -56,6 +55,8 @@ std::string ToLower(std::string_view path) {
     }
     return lower;
 }
+
+}  // namespace
 
 Mods& GetMods() {
     static Mods* const s_pInstance = new Mods;
@@ -133,13 +134,6 @@ bool Mods::VisitFolder(std::string_view path, void (*add)(void* pContext, const 
     return hasAny;
 }
 
-bool Mods::HasFile(std::string_view start, std::string_view end) const {
-    for (auto at = m_Entries.lower_bound(start); at != m_Entries.end() && at->first.starts_with(start); ++at) {
-        if (!at->second.isFolder && at->first.size() >= start.size() + end.size() && at->first.ends_with(end)) return true;
-    }
-    return false;
-}
-
 void LoadMods() {
     std::string folder = host::GetSettings().Get(setting::MODS);
     if (folder.empty()) {
@@ -154,6 +148,3 @@ void LoadMods() {
 }
 
 }  // namespace ounce
-
-/// (games/oot/patches/prompts.c)
-extern "C" int hos_mods_has(const char* pStart, const char* pEnd) { return ounce::GetMods().HasFile(pStart, pEnd); }

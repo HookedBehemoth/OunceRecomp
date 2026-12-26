@@ -152,13 +152,7 @@ bool Controls::IsDown(int control, bool withMouse) {
 
 extern "C" {
 
-// (the menu's Controls page, games/oot/patches/prompts.c: `set` HOS_BIND_PAD or HOS_BIND_KEY)
-int hos_binding(int set, int button, int slot) {
-    ounce::Controls& controls = ounce::GetControls();
-    if (set != HOS_BIND_PAD) return controls.GetKey(button, slot);
-    return slot == 0 ? controls.GetPadInput(button) : -1;
-}
-/// button -1: every control at its default
+/// `set` HOS_BIND_PAD or HOS_BIND_KEY; button -1: every control at its default
 void hos_bind(int set, int button, int slot, int code) {
     ounce::Controls& controls = ounce::GetControls();
     if (button < 0) controls.Reset();

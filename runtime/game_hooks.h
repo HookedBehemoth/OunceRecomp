@@ -33,13 +33,6 @@ int game_loading(void);
 /* a line of the game's state that input the game was given decides (an input recording's check that a replay keeps to
    the recorded session: the player camera's angles and position); 0 when not known */
 int game_state_text(char *out, size_t cap);
-/* the button-prompt face the game shows (HOS_PROMPT_*), -1 none (the renderer's menu) */
-int game_prompts_face(void);
-
-/* ---- files ---- */
-/* 1 and the host file of a RomFS path ("UI/x.zs", lower case) the patches serve, where no mod has it; 0 */
-int game_romfs_file(const char *key, char *out, size_t cap);
-
 #ifdef __cplusplus
 }
 #endif

@@ -489,9 +489,7 @@ void TestPads() {
     SDL_Gamepad& xbox = g_Pads[2];
     xbox.type = SDL_GAMEPAD_TYPE_XBOXONE;
     Input input = Run(s_Pads, kSecond + kPollNs);
-    char name[32];
-    s_Pads.CopyFirstName(name, sizeof(name));
-    NN_TEST_CHECK(input.count == 2 && input.buttons == 0 && std::strcmp(name, "first") == 0);
+    NN_TEST_CHECK(input.count == 2 && input.buttons == 0);
 
     // The buttons of both, a trigger as a button, the larger deflection of each axis; SDL's y points down
     pro.buttons = 1u << SDL_GAMEPAD_BUTTON_SOUTH;
@@ -614,8 +612,7 @@ void TestPads() {
     // Unplugged
     pro.isConnected = xbox.isConnected = joyCon.isConnected = false;
     input = Run(s_Pads, kSecond + kPollNs);
-    s_Pads.CopyFirstName(name, sizeof(name));
-    NN_TEST_CHECK(input.count == 0 && input.buttons == 0 && name[0] == 0);
+    NN_TEST_CHECK(input.count == 0 && input.buttons == 0);
 }
 
 // ---- the sound ----

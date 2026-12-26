@@ -61,8 +61,6 @@ public:
     uint64_t TakePresses() { return m_Presses.exchange(0, std::memory_order_relaxed); }
     /// The motion's last readings, newest first: how many; 0 without motion
     int ReadMotion(std::span<MotionSample> out) const;
-    /// The first open pad's, "" with none
-    void CopyFirstName(char* pOut, size_t capacity) const;
 
     /// The game's vibration as two motors, 0 to 1. It plays while the game goes on sending (it does so all the time, silence too:
     /// about 200 a second) and its window is in front
@@ -144,7 +142,6 @@ private:
     uint64_t m_Buttons = 0;
     StickState m_Sticks{};
     int m_Count = 0;
-    char m_FirstName[128] = {};
     MotionSample m_Motion[kMotionHistory]{};   ///< (the newest at m_MotionHead)
     int m_MotionHead = 0, m_MotionCount = 0;
 };
