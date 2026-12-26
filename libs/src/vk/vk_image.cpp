@@ -107,13 +107,12 @@ void tile_put(TileMemory* tile, uint64_t address) {
     tile_places.emplace(address, tile);
 }
 // The transient pool (vk_image.h, docs/direct/transient-pool.md): the range of storage addresses the host named
-// (libs/src/agl/agl_DynamicTexturePlaces.cpp), its images, and the slot sizes the host told (images_mu; on, lo and hi are set once before
+// (libs/src/agl/agl_DynamicTexturePlaces.cpp), and its images (images_mu; on, lo and hi are set once before
 // the first texture in the range is initialized).
 struct Pool {
     std::atomic<bool> on{false};
     uint64_t lo = 0, hi = 0;
     std::vector<Image*> images;
-    std::unordered_map<uint64_t, uint64_t> caps;   // (storage address -> the bytes of its slot)
 } pool;
 constexpr uint64_t kPoolInUse = 2;     // (presents: a target claimed this recently may still be drawn or sampled by lists not sent)
 std::atomic<int64_t> st_pool_made{0}, st_pool_claims{0}, st_pool_gone{0}, st_pool_took_live{0},
@@ -293,13 +292,10 @@ void pool_image(const VkImageCreateInfo& ci, Image& im, const Source& t) {
     VkMemoryRequirements req{};
     vkGetImageMemoryRequirements(dev.device, im.image, &req);
     const uint64_t off = t.gpu - pool.lo;
-    auto cap = pool.caps.find(t.gpu);
-    const uint64_t room = cap != pool.caps.end() ? cap->second : 0;
-    if (req.size > room || !mem_pool_bind(im.image, off, req)) {
+    if (!mem_pool_bind(im.image, off, req)) {
         char why[240];
-        std::snprintf(why, sizeof why, "it needs %llu bytes aligned to %llu; its slot of the transient pool at +%#llx has %llu (0: the host named none), "
-                      "the pool %llu", (unsigned long long)req.size, (unsigned long long)req.alignment, (unsigned long long)off, (unsigned long long)room,
-                      (unsigned long long)mem_pool_size());
+        std::snprintf(why, sizeof why, "it needs %llu bytes aligned to %llu at +%#llx of the transient pool, which has %llu", (unsigned long long)req.size,
+                      (unsigned long long)req.alignment, (unsigned long long)off, (unsigned long long)mem_pool_size());
         no_image(t, why);
     }
     im.pooled = true, im.pool_off = off, im.pool_size = req.size;
@@ -554,12 +550,6 @@ void SetTransientRange(uint64_t lo, uint64_t hi) {
          "memory in blocks of %llu MB as images are bound in them; their images are bound at their storage offsets",
          (unsigned long long)((hi - lo) >> 20), (unsigned long long)lo, (unsigned long long)hi,
          (unsigned long long)(vk::kTransientBlock >> 20));
-}
-
-void SetTransientPlace(uint64_t gpu, uint64_t cap) {
-    if (!pool.on.load(std::memory_order_acquire) || gpu < pool.lo || gpu >= pool.hi) return;
-    std::unique_lock lk(images_mu);
-    pool.caps[gpu] = cap;
 }
 
 uint64_t MeasureImage(const vk::TextureShape& d, uint64_t* align) {

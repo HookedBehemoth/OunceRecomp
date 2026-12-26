@@ -174,7 +174,6 @@ u64 DynamicTexturePlaces::GetPlace(const DynamicTextureBlock& block, const Dynam
     pSlot->request = request;
     pSlot->number = usedCount;
     pSlot->lastPresent = m_Present;
-    engine::TransientSlot(m_PoolAddress + pSlot->offset, pSlot->size);
     return pSlot->offset;
 }
 
@@ -248,7 +247,6 @@ bool DynamicTexturePlaces::EvictOldest(u64 idlePresents) {
         if (oldest == m_Slots.end() || it->lastPresent < oldest->lastPresent) oldest = it;
     }
     if (oldest == m_Slots.end()) return false;
-    engine::TransientSlot(m_PoolAddress + oldest->offset, 0);
     m_Slots.erase(oldest);
     return true;
 }

@@ -121,7 +121,7 @@ Each goes when its object has it. Sizes and offsets stay: the data goes into byt
 | 1 | (done) `by_serial`, `links` (`vk_assets.cpp`) | a texture's asset record, and the record for the object's next making | the texture's image; an argument of the making (`vk::TextureContent`) |
 | 2 | (done) `by_key` for a storage address (`vk_image.cpp`) | the image over a storage in a shape | the texture; who makes a second texture over a storage names the first (`agl::TextureData::PlaceOver`). A tile's are found in the tile |
 | 3 | `tile_places` (`vk_image.cpp`), `s_WrittenTiles` (`ounce_NvnTexels.cpp`) | a terrain tile by address; the tiles written | `tera::ResourceData` |
-| 4 | `Pool::caps` (`vk_image.cpp`) | the bytes of a render target's slot | the slot of `agl_DynamicTexturePlaces` |
+| 4 | (done) `Pool::caps` (`vk_image.cpp`) | the bytes of a render target's slot | nothing: `agl_DynamicTexturePlaces` measures the image before it makes the slot |
 | 5 | `pools` (`vk_memory.cpp`) | a pool by address | `vk::MemoryPool` (212 bytes of it are free) |
 | 6 | `List::mem_refs`, `retired` (`vk_memory.cpp`) | the pools a list uses, and those waiting for the GPU | nothing: the game ends a pool when the GPU is done with it. First a run with the validation layer |
 | 7 | `formats_by_key` (`vk_pass.cpp`), `s_Hashes` (`ounce_Passes.cpp`) | a pass's formats | the pass |

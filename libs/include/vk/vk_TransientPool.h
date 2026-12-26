@@ -15,8 +15,6 @@ constexpr u64 kTransientBlock = 128ull << 20;
 
 /// The range, once, before the first texture in it is made
 void SetTransientRange(u64 begin, u64 end);
-/// A place's bytes, before a texture is made there: an image that needs more is not bound (0: it is no place any more)
-void SetTransientPlace(u64 address, u64 size);
 /// The bytes and the alignment that an image of the shape needs in the range (0: there is no image of it)
 u64 MeasureImage(const TextureShape& shape, u64* pAlignment);
 /// The game's allocator gave the target out: its image claims its place if another has owned memory of it since

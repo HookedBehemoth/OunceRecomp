@@ -26,8 +26,6 @@ u64 TransientImageNeed(u32 target, u32 format, u32 samples, u32 width, u32 heigh
     return vk::MeasureImage(shape, pAlignment);
 }
 
-void TransientSlot(u64 address, u64 size) { vk::SetTransientPlace(address, size); }
-
 void TargetGiven(const vk::Texture& texture, u64 address) {
     if (texture.IsInitialized() && texture.GetGpuAddress() == address) vk::TargetGiven(texture);
 }
