@@ -253,7 +253,7 @@ void BindPreDeferred(RenderPipelineDeferred& deferred, agl::DrawHolder& holder, 
     target.Show(*format.pMaterialIdTexture, target.level, target.layer);
 }
 
-// shading_set_bind. (shading_set_bind_cleared, which the game calls after the pre-deferred depth, is the same: it makes five
+// shading_set_bind. (shading_set_bind_before_xlu, which the game calls after the pre-deferred depth, is the same: it makes five
 // names, "Diffuse(BeforeXlu)" and the like, that nothing reads)
 void ShadingSet::Bind(agl::DrawHolder& holder, u32 viewSlot) const {
     agl::RenderBuffer& target = GetRecord(viewSlot).target;

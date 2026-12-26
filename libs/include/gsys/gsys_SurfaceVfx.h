@@ -68,7 +68,7 @@ struct WaterSim {
     void DrawEffects(agl::DrawHolder& holder, u32 viewSlot, const RmViewRecord& view);
 
 private:
-    void Simulate(agl::DrawHolder& holder, RmViewRecord& view);   // pass_mip_chain_compute
+    void Simulate(agl::DrawHolder& holder, RmViewRecord& view);   // pass_water_surface_sim
 };
 static_assert(NN_OFFSETOF(WaterSim, viewCount) == 0x20);
 static_assert(NN_OFFSETOF(WaterSim, pViews) == 0x28);
@@ -84,10 +84,10 @@ static_assert(NN_OFFSETOF(WaterSim::View, velocitySampler) == 0x620);
 static_assert(NN_OFFSETOF(WaterSim::View, block) == 0x810);
 static_assert(NN_OFFSETOF(WaterSim::View, sampler) == 0x718);
 
-/// Into the fluid's fog state (pass_sky_a) and its velocity (pass_sky_b)
+/// Into the fluid's fog state (pass_fluid_fog_vfx) and its velocity (pass_fluid_velocity_vfx)
 void DrawFluidFogEffects(EnvFluid& fluid, agl::DrawHolder& holder, u32 viewSlot, const RmViewRecord& view);
 void DrawFluidVelocityEffects(EnvFluid& fluid, agl::DrawHolder& holder, u32 viewSlot, const RmViewRecord& view);
-/// Both, and the fluid's noise when it is out of date (fluid_view_draw)
+/// Both, and the fluid's noise when it is out of date (pass_fluid_vfx)
 void DrawFluidEffects(EnvFluid& fluid, agl::DrawHolder& holder, const RmViewRecord& view);
 
 }  // namespace gsys

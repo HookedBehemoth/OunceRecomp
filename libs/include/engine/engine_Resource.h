@@ -1502,7 +1502,7 @@ GUEST_CALL(job_queue_move_job) void MoveJob(engine::JobQueue* pQueue, engine::Jo
 /// Whether the path is left out of the pack (f_836decd0)
 GUEST_CALL(res_pack_skip_check) void CheckPackSkip(void* pUnk50, PackSkip* pSkip, const sead::SafeString* pPath);
 /// The pack's name (f_836d7e80); false: none
-GUEST_CALL(res_pack_name_get) bool GetPackName(sead::SafeString* pName, const Handle* pPack);
+GUEST_CALL(resource_handle_extension_get) bool GetPackExtension(sead::SafeString* pName, const Handle* pPack);
 /// The path of the file in the pack (f_836dcb50)
 GUEST_CALL(res_pack_path_make) void MakePackPath(ResourceMgr* pMgr, PathBuffer* pPath, const sead::SafeString* pPackName);
 /// The factory as the resource factory class (its class check, Factory::CastTo, against the class's description), or

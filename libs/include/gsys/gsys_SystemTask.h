@@ -229,7 +229,7 @@ struct Singleton84ea2830 {
 __attribute__((weak)) extern Singleton84ea2830* s_pSingleton84ea2830;
 
 /// The programs of gsys_minimum.bfsha, which f_80c75be0 loads for +0x08 from the archive gfx_graphics_init sets; a model
-/// resource's own shader archive falls back on them (res_bfsha_load). The class's name is a guess from the file's
+/// resource's own shader archive falls back on them (model_resource_ctor). The class's name is a guess from the file's
 struct MinimumPrograms {
     const void* pVirtuals = nullptr;   // +0x00: the image's
     void* pPrograms = nullptr;         // +0x08: 0x901d8 bytes (f_80c75b70)

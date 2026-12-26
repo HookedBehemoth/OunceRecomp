@@ -9,7 +9,7 @@
 // subsystem derives from ("aglsdw", "aglsky", "aglstar", ...). The layouts are the engine's, read from their
 // constructors in OoT (labels: f_80cfa8f0 ParameterBase, which hashes "default"; f_80cfcd20 initializeParameter, which
 // links a parameter into its object; f_80cf9b80 IParameterObj; f_80723d70 ParameterList::addObj; f_80915c90
-// IParameterIO, the list named "param_root"; their users sun_shadow_view_params_init, sky_lut_set_construct and
+// IParameterIO, the list named "param_root"; their users sun_shadow_view_params_init, sky_object_ctor and
 // f_80723e10, the "aglstar" layer), with this library's virtual table pointer at +0x0 where the engine has agl's. A parameter's value is at +0x18
 // (sun_shadow_view_params_init's parameters are 0x20 apart).
 //

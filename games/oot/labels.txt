@@ -78,7 +78,7 @@
 80065b10 dta_alloc_b
 800662e0 texview_mip_chain_register
 80067160 water_surface_sim_gate  # decides if the water simulation runs, resets or skips this frame
-800672e0 pass_mip_chain_compute  # the water ripple simulation by async compute, not only its mip chain
+800672e0 pass_water_surface_sim  # by async compute
 8006cd60 layer_list_record_post
 8006e160 layer_item_step
 8006e970 profiler_begin
@@ -163,7 +163,7 @@
 800a8e20 model_list_bounds_write
 800a9510 gfx_buffer_flush_cached
 800a9540 shape_block_lod_seed_write
-800ac0c0 event_listener_default  # ? the model event listener's default function
+800ac0c0 model_listener_opacity_update  # (listener, event) event 0: a model unit, 1: a model instance
 800ac330 model_instance_opacity_set
 800ac6e0 g3d_material_obj_block_buffer_setup
 800ac970 model_unit_spheres_prepare
@@ -247,7 +247,7 @@
 8012ba70 vfx_eset_set_matrix
 8012dae0 elink_ptcl_asset_start  # creates the asset's eset under a mutex
 8012f400 ptcl_eset_create_id
-8012f5a0 elink_ptcl_asset_stop  # ? callbacks, then fades the eset
+8012f5a0 elink_ptcl_asset_stop  # callbacks, then fades the eset
 8012f6e0 vfx_eset_fade
 8012f790 std_atomic_wait_backoff  # polls the clock, then sleeps
 8013b4f0 elink_asset_matrix_update  # bone * rotation * scale and translation, by the asset's "Matrix" value
@@ -262,7 +262,7 @@
 80168320 actor_update_b
 8016b320 phys_cloth_step_job
 8016b620 phys_cloth_step  # Havok's hclWorld::stepSingleThreaded
-8017ed80 vfx_boot_effect_setup  # 0.6 s of boot; looks up a material program's block locations, despite the name
+8017ed80 res_program_block_locations_setup  # 13 uniform and 12 storage blocks; 0.6 s of boot
 801805a0 res_program_storage_location
 80186a00 actor_update_a
 801939e0 murmur3_32  # seed 0
@@ -304,7 +304,7 @@
 801b23b0 resource_unit_find_file
 801b2640 thread_pack_release
 801b27a0 resource_ticket_wait_done
-801b2a00 resource_unit_release_run  # ? (object, message)
+801b2a00 resource_general_format_async_run  # (object, message) waits for the file's handles, then loads it into the cache
 801b3f60 thread_context_get
 801b4090 resource_handle_unload
 801b4260 texres_load_file
@@ -349,7 +349,7 @@
 801c2630 job_queue_wake_thread_index
 801c26c0 job_thread_is_wakeable
 801c5ea0 sead_thread_send_message
-801d99a0 model_anim_eval_large  # ? part of the player's calc
+801d99a0 phys_helper_bone_driven_calc  # the pose-driven helper bones
 801e9390 shape_item_submesh_count
 8021d2e0 shape_resource_destruct
 8021d560 model_shader_set_destruct
@@ -409,11 +409,11 @@
 80275b40 pass_cubemap_gaussian_caller  # used when the entry has no filter object
 802771e0 pass_water_depth_copy
 80278650 water_surface_vfx_draw  # vfx group "countup" into the simulation's target
-80279400 pass_water  # the depth pass: colour writes masked off
+80279400 pass_water_depth_vfx  # colour writes off
 802795c0 vfx_draw_methods_14_15  # methods 0x14 / 0x15; may switch colour writes off around them
 80279730 vfx_draw_methods_11_12  # methods 0x11 / 0x12
 802798a0 draw_owner_shape_item
-80279b30 pass_water_caller  # draws the colour pass itself, else tail-calls pass_water for the depth pass
+80279b30 pass_water_vfx  # colour pass: draw passes 12 and 13; depth pass: pass_water_depth_vfx
 80279e10 scene_listener_draw
 8027a310 pass_reduce_prepass
 8027aa60 layer3d_frame_output
@@ -482,7 +482,7 @@
 80296c30 ubo_object_bind
 80297a60 volume_fog_882_bind
 80298a70 agl_texture_ids_bind
-80299510 pass_closest_surface  # the water volume pass, despite the name
+80299510 pass_water_volume  # into a quarter-size picture
 8029f590 ubo_object_bind_uniform
 8029fef0 draw_mesh_submesh_range  # submeshes [first, first+count) of a LOD
 8029ffa0 water_volume_draw_shape
@@ -526,9 +526,9 @@
 802b69c0 exposure_pass_sum_c  # three depth views at 16x16 samples
 802b7f70 pass_env_cube_face_end
 802b80d0 cube_target_end_face
-802b8790 pass_sky_b
-802b8d70 fluid_view_draw
-802b8eb0 pass_sky_a  # ? uses no sky object, program or texture
+802b8790 pass_fluid_velocity_vfx  # effects of kind 4
+802b8d70 pass_fluid_vfx  # the fluid's fog and velocity effects
+802b8eb0 pass_fluid_fog_vfx  # effects of kind 0x19
 802b9490 sky_model_draw
 802c0540 player_height_write_b  # player_height_write_a is the other writer
 802c6a30 group_anim_apply_job
@@ -549,8 +549,8 @@
 802ebd20 ui_items_page_pane  # takes the focused pane of the Items page
 802ed660 ui_pause_menu_pane_focus  # a pane got the focus
 802eec30 gamedata_get_bool_c  # (mgr, &out, hash of the full name)
-802f0f00 ui_anim_handle_play  # ?
-802f0fe0 ui_anim_handle_reset  # ?
+802f0f00 ui_anim_handle_stop_at_end  # event 5
+802f0fe0 ui_anim_handle_stop_at_start  # event 4
 802f1380 ui_menu_screen_update
 802f2ba0 ui_view_constants
 802f3ae0 ui_layout_draw
@@ -592,7 +592,7 @@
 8035a410 view_camera_set
 8035a8c0 sead_persp_proj_inline_b  # holds an inlined projection update
 8035c940 scene_view_frame_reset  # clears the view mask
-8035cc70 env_file_reload_poll  # ? reloads the env file on a timer, for development
+8035cc70 env_file_reload_poll  # on a timer, when switched on
 8035d270 view_focus_smooth  # eases the view's focus values towards their targets
 8035d5a0 mtx34_inverse
 8035d6a0 env_cube_frame_setup  # per frame: faces, one cull camera a face, textures, LOD
@@ -606,7 +606,7 @@
 80362ff0 report_reader_b
 803636c0 block_holder_item_flush
 803637c0 view_frame_blocks_write  # the scene view's constants copy, per view
-80364080 cull_gpu_dispatch
+80364080 light_probe_interpolator_dispatch
 80364ac0 ubo_view_copy_flip
 80364ee0 ubo_model_scene_view_write
 80365940 ssb_alignment_get  # agl::ShaderStorageBlock's vtable +0x28
@@ -614,7 +614,7 @@
 80365b70 depth_grid_camera_write
 80365cf0 view_frustum_cluster_frame_begin  # copies the frustum, zeroes the counters, flips EnvObjIndex
 80365f00 report_reader_a
-80366600 depth_grid_buffers_create  # the light probe interpolator's query blocks
+80366600 light_probe_interpolator_init  # its program, and 5000 points' blocks
 80366930 block_holder_flush
 80366a20 env_light_gather_one
 80366e00 env_light_gather
@@ -724,11 +724,11 @@
 80451ba0 shader_params_update
 80451d60 model_render_state_from_render_info  # gsys render infos
 804556a0 render_priority_hint_parse  # gsys_priority_hint to a number
-804558a0 model_resource_setup  # ? gsys::ModelResource: loads the bfsha, then builds the display lists
-80455bc0 res_bfsha_load
+804558a0 model_resource_create  # (resource, arguments) unless the manager's list has it; gsys::ModelResource
+80455bc0 model_resource_ctor  # relocates the file; its own bfsha
 80456370 res_relocate  # nn::util::RelocationTable::Relocate, unless done already
 804563b0 res_inplace_pool  # over a decompressed file's GPU section
-804566e0 shape_list_draw_driver  # gsys::ModelResource's display lists
+804566e0 model_resource_build  # models, material blocks, display lists
 80457e60 shape_list_vertex_driver
 804581b0 agl_cmdbuf_begin  # also for vertex lists and the save picture
 80459520 ui_text_pane_set_message  # (text pane, ref)
@@ -891,7 +891,7 @@
 80583170 cull_ubo_bind_named  # (cmd, program, name, slot hint, block, 0) in every foliage culling dispatch
 80583d90 cull_pass_calls_c  # pass_vegetation_compute's third culling call
 80583e70 cull_dispatch_lists
-805848d0 cull_header_bind_named  # ? a header list's block by name
+805848d0 shader_program_storage_block_bind_named  # (commands, program, name, block)
 80585c40 cull_list_bind_named  # by resource name, as storage or uniform
 80586fd0 cull_object_b_frame  # reads the actor records, flips the grass-cut list, reads its count
 805879e0 cull_frame_begin
@@ -945,7 +945,7 @@
 80625940 player_height_write_a  # player_height_write_b is the other writer
 80628a10 gamedata_struct_set_bool
 806372e0 resource_path_skip_root  # the path past a root or device prefix
-80637720 settings_text_visit  # ? every settings class has it in its vtable
+80637720 settings_find_by_path  # (settings, path) a nested settings object, itself for an empty path
 80644c80 camera_player_update
 80649c10 camera_stick_yaw
 8064b770 camera_stick_pitch
@@ -1016,7 +1016,7 @@
 80674e70 ndsr_view_render_size  # from its 3D scale, or ndsr_stage_ratio_update with the upscaler on
 80675040 ndsr_stage_ratio_update  # the current entry's ratio, scale and whether the network runs
 80675290 ndsr_network_kind  # 0..3; OoT's are 1, 2, 3
-806752c0 ndsr_network_out_size  # ? kind 3 only, from the input size
+806752c0 ndsr_network_out_size  # (network, size, ratio) kind 3 only
 80675cf0 gbuffer_merge_block_write
 80676ef0 job_list_build
 806790d0 pass_scene_depth_helper
@@ -1131,8 +1131,8 @@
 8078fbe0 ui_pane_slide_update  # a slider moves the pane
 8078fcb0 ui_pane_position
 80791cf0 ui_layout_pane_name  # (layout, index) -> name and length
-80791f70 ui_part_layout_clone  # ? (new, parent, template name, 0, 0)
-80792270 ui_pane_capture_alloc  # ? "SaveLoadIcon_00": a pane captured to a small target
+80791f70 ui_part_layout_clone  # (new, part, template name or null, parent or null)
+80792270 ui_pane_capture_alloc  # the target a pane is captured to, named after its screen
 807923a0 ui_screen_name
 807923b0 agl_format_of_image_format
 80792bd0 texdata_load_in_place_b
@@ -1525,7 +1525,7 @@
 80a78b80 texheap_compaction_job_num
 80a86f70 ui_msg_ref_clear  # empties {text, bytes, attribute}
 80a87d30 ui_layout_set_bound_text  # (layout, name, ref, 1, 0)
-80a87e50 frame_counter_whole_step  # truncates the frame step to whole frames; virtual
+80a87e50 ui_pickup_window_update  # virtual
 80a8ae50 ui_msg_ref_guide_key_icon  # a button icon's text
 80a8afe0 ui_msg_ref_from_label  # (ref, &file name, &label, 1)
 80a8b060 ui_msg_find_label  # (file name, label) in the archives' .msbt files
@@ -1578,7 +1578,7 @@
 80b6c8a0 tera_common_programs_init  # loads them and names their uniform blocks
 80b71c60 shader_program_constant_name_set  # (program, index, &name) the variations' too
 80b71d40 shader_program_sampler_count_set  # (program, count, heap) the variations' too
-80b72340 heap_graphics_rest  # heap of what Graphics still has; also loads and names agl's system shader programs, despite the name
+80b72340 agl_shader_holder_init  # loads agl's shader archives, names the programs' constants and samplers
 80b7cc30 shader_programs_by_name_setup  # finds programs by name and names their slots
 80b7e970 job_is_running_here
 80b83f10 byml_try_get_float_by_index  # (iter, &out, index)
@@ -1606,7 +1606,7 @@
 80c49f70 agl_system_constants_create
 80c4a010 agl_graphics_settings_create
 80c4a0b0 agl_primitive_vertex_arrays_create
-80c4a140 agl_programs_create
+80c4a140 agl_shader_holder_create  # createInstance
 80c4a1c0 dta_create
 80c4a780 agl_setup_nop  # empty
 80c4a7a0 agl_memory_pool_heap_mgr_init
@@ -1614,7 +1614,7 @@
 80c4a860 agl_primitive_vertex_create
 80c4a8e0 agl_frame_counter_create
 80c4a970 agl_system_textures_create
-80c4aa10 agl_draw_filter_create  # ? createInstance; the name comes from "Filter = designer"
+80c4aa10 agl_draw_filter_create  # ? createInstance; "Icon = DRAW"
 80c4aac0 agl_dynamic_block_create
 80c4ab80 agl_dynamic_block_alloc_b
 80c4acc0 agl_dynamic_ubo_buffer_init
@@ -1680,7 +1680,7 @@
 80c5e790 env_cube_manager_init  # entries, queues, views, unit pool, light clusters
 80c5ea90 view_frustum_cluster_init
 80c5f080 ubo_object_init
-80c5f1e0 texdata_water_volume_dummy  # WaterVolumeDataDummy; also constructs the water volume object
+80c5f1e0 water_volume_init  # also the dummy texture WaterVolumeDataDummy
 80c5f870 cull_records_block_create  # two blocks actor_records_read_b writes
 80c612a0 cull_gpu_results_create
 80c61a10 water_volume_pool_init  # numbers the items, fills the free list
@@ -1737,7 +1737,7 @@
 80cf96b0 cull_geometry_mgr_ctor  # leaves unset a flag that slot allocation and drawing need
 80cfaed0 agl_shpp_params_ctor  # "aglshpp", the shadow pre-pass; every option off
 80cfbc70 sun_shadow_view_params_init  # "aglsdw": cascade count, bias, splits, margins
-80cfc060 sky_lut_set_construct  # "aglsky", the sky object with its parameter list, not only LUTs
+80cfc060 sky_object_ctor  # "aglsky", its parameter list
 80cfe290 texdata_noise_gradient_ctor  # type 2: flow fBm
 80cfe3d0 texdata_noise_base_ctor
 80cfe580 projector_construct
@@ -1778,23 +1778,23 @@
 80dcd3d0 local_depth_shadow_param_ctor
 80dd71a0 view_record_create
 80dd77e0 vfx_default_textures_bind
-80dd8180 texdata_storage_block  # ? a 3 MB block the CPU writes
+80dd8180 star_field_storage_block_create  # (, info, block) count x 0x20 bytes
 80dd8280 texdata_block_alloc
 80dd9020 ubo_env_user_data_set  # (pipeline, index, data, size)
 80dd9060 ubo_env_user_data_set_all  # every pipeline
-80dd9190 scene_clocks_periods_set  # clock periods 600, 3600, 216000; a pipeline event's listener
+80dd9190 scene_render_objects_create_listener  # the game's or the UI's, by its kind; also the clock periods
 80dd9800 fog_object_ctor  # also the pre-pass clear colour
 80dd9970 scene_env_procedural_init  # defaults of the environment block's tail
 80dd9ae0 fog_object_init  # per-view records
 80ddaa10 pass_cubemap_filter_init
 80ddaa40 sun_occlusion_ctor
-80ddab00 texdata_model_procedural  # "ModelProcedural": sky, water, fluid, exposure and more scene objects
+80ddab00 scene_render_objects_create  # "gsys::IModelProcedural": sky, stars, exposure, fluid, water, probes, fog
 80ddc310 probe_cube_copy_ctor  # two faces a frame
 80ddc350 cull_group_node_add  # (group, node)
 80ddcd50 pipeline_unit_init  # (pipeline, 3, view count, context) the pipeline as a model unit
 80ddd1b0 vfx_queue_set_create
 80ddda00 sun_shadow_quality_ctor  # split parameters, 3 cascades
-80dde4f0 sky_lut_set_setup
+80dde4f0 sky_object_setup  # blocks, samplers and LUT textures
 80ddecc0 star_field_load
 80de7c30 volume_fog_noise_param_ctor
 80ded650 cull_ctx_init  # the foliage culling context
@@ -1866,7 +1866,7 @@
 80ecc2f0 vegetation_manager_ctor
 80ecc740 water_surface_sim_ctor
 80ecd320 exposure_object_construct
-80ecd440 depth_grid_buffers_ctor  # of the light probe interpolator
+80ecd440 light_probe_interpolator_ctor
 80ecd530 camera_alpha_construct
 80ecdc20 gpu_result_block_a_create  # gsys::GeometryCullingMgr's memory: address arrays and the GPU's results
 80ecdd80 sun_occlusion_init  # effect_sun_occlusion_cs and its items
@@ -1912,7 +1912,7 @@
 80f6c9d0 agl_memory_pool_create
 80f6cbb0 gpu_mem_block_own_pool_free
 80f6cc40 texheap_mover_construct
-80f6cf10 agl_memory_pool_bind_context  # ? (agl pool, gfx pool)
+80f6cf10 agl_memory_pool_attach_gfx_pool  # (agl pool, gfx pool)
 80f6cf50 stream_manager_init
 80f6d4f0 texheap_mover_set_work
 80f6d8e0 agl_res_memory_set_heap  # (scale, memory, heap) "Terrain GPU Res" and "Terrain Host Res" from the largest block
@@ -2032,7 +2032,7 @@
 81261700 vfx_particle_slot_alloc  # (emitter, start) first free or expired particle record; -1 when all live
 812618c0 vfx_particle_init_callbacks  # (emitter, count, info) sets up new particles; runs shapes and module hooks
 812620a0 vfx_emitter_set_random
-812625b0 vfx_emitter_local_matrix_get  # ?
+812625b0 vfx_emitter_local_matrix_get
 81267bc0 vfx_attr_buffer_copy_dirty
 81269280 vfx_emitter_channel_hashes
 81269c40 vfx_compute_program_bind  # returns false: no dispatch
@@ -2134,7 +2134,7 @@
 812bdcd0 gfx_write_timestamp
 812be080 gfx_bind_storage
 812be240 gfx_memory_pool_map
-812be260 gfx_memory_pool_unmap  # does nothing
+812be260 gfx_memory_pool_unmap  # nn::gfx; does nothing
 812be270 gfx_memory_pool_set_debug_label
 812be290 nvn_procs_load
 812c3470 nvn_primitive_from_g3d
@@ -2161,7 +2161,7 @@
 812eecb0 vfx_particle_accessor_init
 812eed00 vfx_boot_effect_hot_a  # effect resource setup, 934 ms
 812ef8c0 vfx_boot_effect_hot_b  # effect resource setup, 352 ms
-812efb80 vfx_attr_buffer_init  # ? fills a new attribute buffer with 0x6f
+812efb80 vfx_attr_buffer_records_init  # the records' memory, then the channels' first values
 812f0130 vfx_channel_table_find
 812f0eb0 vfx_particle_set_f32  # stores only when changed and widens the dirty index range
 812f0f00 vfx_particle_set_vec2
@@ -2269,7 +2269,7 @@
 8150a630 ui_material_setup
 8150b6e0 ui_material_blend  # also polygon and multisample state
 81519e90 ui_picture_masks
-8152a290 ui_text_box_finalize  # ?
+8152a290 ui_text_box_finalize  # gives back its four buffers
 8152aec0 ui_text_box_relayout  # lays the text out again and has the glyphs rebuilt
 8152b670 ui_text_box_calc  # also updates the glyphs
 8152b810 ui_text_box_clip_bounds  # a changed clip rectangle, compared exactly, has the glyphs rebuilt
@@ -2284,7 +2284,7 @@
 81532340 ui_text_glyphs
 81535660 ui_text_glyphs_rebuild  # measures, remakes or resets the glyph texture, plots every char
 81535eb0 font_plot_caller_d  # (cache user, char, glyph, box, ...) sheet glyphs take their UVs, others are plotted
-81536120 ui_text_glyphs_plot  # ? plots without resetting the packer
+81536120 ui_text_glyphs_plot  # each visible character to the texture; does not reset the packer
 815392a0 font_plot_caller_c  # a functor's slot; calls font_plot_caller_d
 81539300 font_glyph_cell_write_b  # always packs a new cell; CPU stores, no NVN call, no flush
 815419c0 ui_effect_constants
@@ -2313,7 +2313,7 @@
 8170a4e0 phys_vertices_aabb_b  # same loop as phys_vertices_aabb
 81730760 phys_hknp_np_convex_kernel  # the largest narrowphase kernel
 81738700 phys_gsk_driver  # runs the GSK steps for the convex kernel
-8173b340 phys_gsk_step  # ?
+8173b340 phys_gsk_solve  # (state, result) the whole iteration: supports, separation, else penetration
 81746440 phys_vertices_aabb  # min / max box of transformed vertices
 817575ec phys_hknp_shape_query_cast_shape  # hknpShapeQueryInterface::castShape
 81779980 phys_hknp_np_composite_kernel  # ? a convex against a composite shape
@@ -2338,8 +2338,8 @@
 818f8740 phys_hknp_world_cast_aabb_ids  # castAabb into an array of body ids
 818f8c7c phys_hknp_world_cast_aabb_bp  # castAabb into a broadphase collector
 8191ee00 phys_hknp_np_pairs_task
-819212c0 phys_hknp_thread_context_acquire  # ? from the world's pool; an hknp task's first call
-81921420 phys_hknp_thread_context_release  # ? an hknp task's last call
+819212c0 phys_hknp_thread_context_acquire  # (pool) an hknp task's first call
+81921420 phys_hknp_thread_context_release  # (pool, index) an hknp task's last call
 81928de0 phys_hknp_collide_body_pairs  # the "collide_bodyPairs" monitor
 81994b48 phys_hknp_post_collide_task
 81995360 phys_hknp_full_casts_task
@@ -2376,7 +2376,7 @@
 81b56de0 phys_cloth_solve  # also CollideAndSolve
 81b57a80 phys_cloth_iterate_collidables
 81b58720 phys_cloth_collide_and_solve_task
-81b5a3c0 phys_cloth_collide_particles  # the capsule case, despite the name
+81b5a3c0 phys_cloth_collide_capsule
 81b5f080 phys_cloth_collide_tapered_capsule
 81b63940 phys_cloth_collide_convex_heightfield
 81b68200 phys_cloth_collide_convex_geometry
@@ -2385,7 +2385,7 @@
 81b74c60 phys_cloth_collide_point_contact_planes
 81b78ae0 phys_cloth_collide_convex_planes
 81b7d240 phys_cloth_collide_capsule_kernel  # beside phys_cloth_collide_kernel
-81b8c000 phys_cloth_collide_kernel  # the capsule case, as phys_cloth_collide_capsule_kernel
+81b8c000 phys_cloth_collide_capsule_kernel_b
 81ba82c0 phys_cloth_collide_tapered_capsule_kernel
 81bc4440 phys_cloth_collide_convex_heightfield_kernel  # same code as the tapered capsule's, other callees
 81be03e0 phys_cloth_collide_convex_geometry_kernel
@@ -2425,11 +2425,11 @@
 820d41c0 phys_hkai_avoidance_scan_characters_task
 820d94ac phys_ai_avoidance_b
 820da77c phys_ai_avoidance_a  # Havok AI collision avoidance, the NavMesh step
-82104d10 ndve_network_build_default  # ?
+82104d10 ndve_network_build_default
 82104d20 ndve_network_build  # only for a movie with an NDVE resource
 821056c0 ndve_create  # the NDVE network from the resource blob and the movie's size
 821056f0 ndve_destroy
-821057c0 ndve_output_size  # ?
+821057c0 ndve_output_size  # (network) width and height
 821057e0 ndve_output_view
 82105e20 ndve_programs_init_b  # the NDVE movie upscaler's
 821066c0 ndve_programs_init_c  # the NDVE movie upscaler's
@@ -2467,11 +2467,11 @@
 82849ab0 volume_fog_area_param_load
 8284c6f0 libcxx_bad_variant_access_abort  # noreturn; exceptions are off
 828a6360 math_matrix34_slerp
-828a90d0 seq_wait_load_screen_name  # ? "ExecuteWaitLoadScreen", an AI action
+828a90d0 seq_wait_load_screen_name  # "ExecuteWaitLoadScreen", an AI action
 828d4a70 ui_pouch_add_remove  # OneShotAddOrRemovePouchContent
 829df380 event_banc_change_arg  # QueryBancChangeEventRequestArg
-829e0d00 seq_query_banc_is_loaded_name  # ? "QueryBancChangeIsLoaded", an AI query
-829e0e10 seq_query_banc_is_stable_name  # ? "QueryBancLoadMgrIsStable", an AI query
+829e0d00 seq_query_banc_is_loaded_name  # "QueryBancChangeIsLoaded", an AI query
+829e0e10 seq_query_banc_is_stable_name  # "QueryBancLoadMgrIsStable", an AI query
 82a3c260 ui_pouch_count_query  # QueryGetPouchContentNumByActorName
 82a7b050 math_matrix34_nearly_equal
 82bcf340 actor_after_calcs_job_b
@@ -2514,7 +2514,7 @@
 82c04200 vegetation_tex_table_load
 82c04a00 vegetation_tex_table_bind
 82c091f0 foliage_scene_param_fields_visit  # ResFoliageScene: GridSize, TurfDensity, LeafShadowMarginEx, ...
-82c0a5b0 foliage_scene_param_fields_visit_b  # ? ResFoliageScene again, a copy or compare
+82c0a5b0 foliage_scene_param_values_visit  # ResFoliageScene's values, own or the parent's
 82c0ca90 vegetation_forest_list_items  # its own array or the parent's
 82c0ff00 vegetation_moss_list_items  # its own array or the parent's
 82c19a20 vegetation_undergrowth_list_items  # its own array or the parent's
@@ -2526,7 +2526,7 @@
 82c1efd0 cull_gather_query_readback  # the gathered count, at most 0x400; the query is done
 82c201c0 vegetation_mesh_placement_dump  # debug, never runs: no code sets its flag
 82c20a40 foliage_mgr_update  # vtable only; loads the resource lists, packs the parameter blocks
-82c21140 cull_pass_calls_a_scene  # ?
+82c21140 foliage_cull_dispatch_all  # cull_pass_calls_a for each context
 82c213e0 cull_gather_query_post  # returns 0 when queued, 2 when full
 82c21d60 cull_block_list_release  # finalizes a ring's blocks and frees the array
 82c222a0 vegetation_draw_list_dispatch
@@ -2537,8 +2537,8 @@
 82c23d00 grass_cut_task_notify  # tells the grass's owner, or deletes the actor when it has none
 82c248a0 grass_cut_task_match
 82c24db0 vegetation_res_lists_load
-82c3fab0 actor_player_calc  # ? runs for every actor, not only the player
-82c415e0 player_movement
+82c3fab0 actor_calc_main  # every actor's virtual: components, movement, animation
+82c415e0 actor_movement  # also writes the pose
 82c43780 actor_baseproc_post_phys_job  # per actor, after the second step's physics
 82c43f40 actor_calc_sync_flag
 82c4ea10 actor_judge_slot_opacity
@@ -2573,7 +2573,7 @@
 82e7b430 bake_unit_words_update
 82ebf9a0 actor_event_link_event  # GetEventLinkEvent; 0x16 is none
 82ee19d0 player_atk_ripple_update
-82ee2d80 tera_scene_game_setup  # ? links the tera scene; NormalMapResource scale 8
+82ee2d80 tera_scene_game_setup  # virtual; the tera scene's views and resources
 82f82e20 actor_draw_cull_flag_apply
 8306f530 frame_time_object_getter
 831a81c0 wm_global_param_visit
@@ -2657,9 +2657,9 @@
 83213890 display_settings_build  # 2560x1440 and 1920x1080
 83218680 actor_judge_point_set  # writes the point's unused copy, then flips; vtable +0x20
 832db150 seq_apply_env_set_exec  # SeqExecuteApplyEnvSet: EnvSetName on the ModelSceneType scene
-832dc070 seq_request_load_current_scene_name  # ? "SeqExecuteBancBasedResourceMgrRequestLoadCurrentScene"
+832dc070 seq_request_load_current_scene_name  # "SeqExecuteBancBasedResourceMgrRequestLoadCurrentScene"
 832ee450 seq_clear_texture_cache_all
-832f3820 gpu_scratch_blocks_create  # ? 20 MB, 2.4 MB and 3 x 2.2 MB; the CPU writes parts
+832f3820 foliage_scene_load_banc  # "Work/Banc/<name>.bcett.json", then foliage_scene_setup
 8330c570 seq_update_static_depth_shadow
 833195c0 seq_query_selected_option_type  # SeqQueryGetSelectedOptionType: the Options screen's, as a float
 8338f5a0 model_scene_create_args_init  # (args, name, env file, ?, first env set, index, ?)
@@ -2671,7 +2671,7 @@
 833bc790 ui_option_table_row_of_type  # (table, OptionType)
 833eec50 ui_option_button_row_bind  # animations IsChanged, Type, CursorLoop
 833eed10 ui_option_button_row_setup  # (row, table entry, flag)
-833eef10 ui_option_amiibo_usable  # ?
+833eef10 ui_option_amiibo_usable  # the game data's IsEnableUseAmiibo, or an actor allows it
 833ef050 ui_option_button_row_focus  # (row, focused)
 833ef080 ui_option_button_row_refresh  # sets the state text again; ? every frame
 833ef2a0 ui_option_button_row_decide  # A on a Button row
@@ -2690,17 +2690,17 @@
 833fdaa0 ui_key_items_cursor
 834210e0 ui_option_screen_dtor
 834211c0 ui_option_screen_build_rows
-83422880 ui_option_screen_sync_amiibo  # ? OptionData's flags before the rows are read
+83422880 ui_option_screen_sync_ruby  # OptionData's IsNeedToDisplayTextRuby: the language is Japanese
 83422960 ui_option_screen_place_rows  # rows, slide area, scroll bar; vtable +0x2e8
 83422f20 ui_option_screen_load_values  # every row from the table and OptionData; vtable +0x310
 834231d0 ui_option_screen_set_caption  # (screen, OptionType) from <name>_Caption
 83423390 ui_option_screen_set_guide_icon  # (screen, index, key) a footer prompt's icon
-83423420 ui_option_screen_refocus  # ? the focus back on the kept row; vtable +0x320
-83423570 ui_option_screen_apply_on_close  # ? applies amiibo off and DisplayMode; vtable +0x330
+83423420 ui_option_screen_refocus  # focus on the kept row's button, unless it is hidden; virtual
+83423570 ui_option_screen_apply_on_close  # IsUseAmiibo off and DisplayMode; virtual
 834236a0 ui_option_screen_input  # left / right on the focused row, then the scroll; vtable +0x300
 83423f00 ui_option_screen_on_focus  # (screen, button) also the help line; vtable +0x170
 83424190 ui_option_screen_on_decide  # (screen, button) keeps the selected OptionType; vtable +0x190
-834243c0 ui_option_screen_clip_rect  # ? a rectangle kept inside the slide area; vtable +0x40
+834243c0 ui_option_screen_keep_rect_in_area  # (screen, rectangle) moves it, never cuts it; virtual
 83424720 ui_option_screen_class_name
 8342a460 map_player_pos
 83444850 wind_entry_get  # (wind, i) entries past 5 give the first; vtable +0x148
@@ -2709,7 +2709,7 @@
 8346daf0 volume_fog_world_param_visit
 83470d00 sky_static_param_from_wm  # WmGlobalParam's Rayleigh and Mie values into the sky and its cube
 834722d0 world_set_time  # ExecuteWmSetTime: seconds since midnight
-83485280 exposure_compute  # ? 4 instructions, no callers; exposure_light_readback uses math_vec4_scale instead
+83485280 settings_enum_value_set  # virtual
 83488c40 heap_operator_new_size_nothrow
 83488c60 heap_operator_new_array_size_nothrow
 83488c80 heap_operator_new_size_aligned
@@ -2796,7 +2796,7 @@
 834bc040 storage_block_barrier
 834bc090 ssb_flush_for_read
 834bc100 ssb_object_name
-834bc140 ssb_invalidate_none  # ? an empty virtual the culling compares with
+834bc140 ssb_invalidate_none  # the virtual before a CPU read
 834bc160 ssb_bind_stage
 834bc250 cull_occluder_rect_mode1  # a sphere's; two corners across the line to its centre
 834bc460 cull_occluder_rect_mode2  # a sphere's; the perspective box, cut by row and column planes
@@ -2844,7 +2844,7 @@
 834c3ee0 volume_mask_layer_raymarch
 834c44a0 volume_mask_layer_resolve
 834c47d0 volume_mask_draw
-834c8a60 agl_bloom_param_visit  # ? agl::BloomParam
+834c8a60 agl_bloom_param_visit  # agl::BloomParam
 835187a0 ndsr_layer_update  # per frame; vtable only
 835187c0 ndsr_stage_update  # picks the network and ratio from the layer's config
 83518ac0 ndsr_stage_pass_scaled  # for a scale other than 1.0
@@ -2895,9 +2895,9 @@
 8353b0a0 sharcb_list_swap_c  # same code as sharcb_list_swap
 8353b1d0 sharcb_list_swap
 8353b240 sharcb_words_swap
-8353b580 sharcb_source_archive_setup  # ? agl's source archive beside the binary one
-8353bb70 shader_archive_source_programs_free  # ? what the objects are
-8353bc00 shader_archive_source_records_free  # ? what the objects are
+8353b580 sharcb_source_archive_setup  # (archive, source file, heap) agl's source archive beside the binary one
+8353bb70 shader_archive_compile_infos_free  # (buffer) one a program, seven stages each
+8353bc00 shader_archive_sources_free  # (buffer) the source files
 8353c0b0 sharcb_list_swap_b  # sharcb_list_swap that keeps nothing
 8353c2d0 texture_cpu_invalidate
 8353c3a0 texture_level_copy_to
@@ -2958,7 +2958,7 @@
 83558d70 texture_mip_level_draw_3d
 83558e50 texture_mip_level_draw_cube
 83558f40 texture_mip_level_draw_cube_array
-835592b0 movie_color_constants  # ? by colour space 1..4
+835592b0 movie_color_constants  # (out, colour space 1..4) YUV to RGB
 83559360 movie_planes_draw  # full-screen from the Y and UV planes
 83559480 cube_array_face_blur_draw
 835598a0 blit_convert
@@ -3122,15 +3122,15 @@
 83614120 pass_pick_debug  # "Model(Pick/Opa|Xlu)"
 836143e0 debug_values_make
 836144b0 debug_clear_color_bytes  # the debug clear colour's bytes
-836189c0 pass_view_items  # ?
-83618cb0 pass_view_items_light  # ?
+836189c0 pass_decals  # the decal drawer's, before the shading
+83618cb0 pass_decals_light  # the decal drawer's, into the light's target
 83618e70 pass_volume_mask
 836191a0 item_renderer_scene_unit_set  # (renderer, unit) the scene's material unit for its items
 8361aee0 radial_blur_draw
 8361b1a0 pass_radial_blur
 8361b770 radial_blur_begin
 8361b890 radial_blur_end
-8361c8b0 xlu_decal_item_draw  # one XluDecal item: its depth target shows the texture, then the draw
+8361c8b0 decal_drawer_item_draw  # (drawer, , view, depth target, ...) one decal
 8361e520 index_stream_draw_range
 8361ef90 pass_decal_ao
 8361fde0 cull_geometry_slot_alloc  # GeometryCullingMgr: a shape's slice of the shared buffer
@@ -3171,7 +3171,7 @@
 836c2ce0 pass_shading_set_flag
 836c3640 shading_material_id_target_show  # (set, view slot, texture)
 836c3670 shading_set_bind
-836c36f0 shading_set_bind_cleared  # ? then shading_set_bind
+836c36f0 shading_set_bind_before_xlu  # makes "Diffuse(BeforeXlu)" and so on, then shading_set_bind
 836c3800 shading_set_texture_free  # (set, view slot, index, atEnd)
 836c38f0 shading_set_textures_free_at_end  # all six
 836c3a30 shading_set_textures_show  # the view's slots show the shading textures
@@ -3200,7 +3200,7 @@
 836d5f30 resource_source_reclaim
 836d6160 resource_source_release_allocator
 836d7aa0 resource_handle_is_load_done
-836d7e80 res_pack_name_get  # ? (name out, pack handle) false: none
+836d7e80 resource_handle_extension_get  # (out, handle) of its file's path; false: not loaded
 836db430 resource_second_job_of_tag
 836db580 resource_mgr_clear_caches
 836db800 resource_mgr_run_load_job
@@ -3242,7 +3242,7 @@
 836f51d0 thread_audio_framework_calc
 8370bbc0 thread_aal_worker_calc  # aal::PathFindingThread and aal::LowPrioWorkerThread
 83756800 vfx_eset_find_by_name  # (unused, system, name, &resource, &set) 1 when found; exact name
-83794810 ui_button_set_enabled  # ? with its animation
+83794810 ui_button_set_enabled  # to its animation's end or start
 8379a800 pool_allocator_range_malloc  # (size, heap) a NumberLineAllocator callback
 8379a820 pool_allocator_range_free  # (memory, heap) a NumberLineAllocator callback
 839f4b50 block_holder_job_run
@@ -3303,7 +3303,7 @@
 83ad7b60 bake_data_record_ref  # vtable +0x68
 83ad7c10 bake_data_records_base_set  # vtable +0xb8
 83ad7e30 bake_data_model_index  # by Guid; vtable +0x20
-83ad7ec0 bake_data_material_st  # ? a material's texcoord scale and offset by name; vtable +0x28
+83ad7ec0 bake_data_material_st  # ? (data, out 16 bytes, model index, material name)
 83ad7f40 bake_records_fill
 83ad8050 bake_file_element_textures_take
 83ad8450 bake_file_textures_take
@@ -3321,7 +3321,7 @@
 83b09ff0 actor_preactor_instance_fade
 83b0a9e0 actor_preactor_render_update
 83b0cb20 actor_preactor_queue_push  # (queue, item) false for null or a full queue
-83b0d020 probe_module_scene_init  # ? a module's virtual; probe storage and baked probes
+83b0d020 bake_module_scene_init  # virtual; probe storage and baked probes
 83b0d8c0 model_instance_bake_words_reset
 83b0dc10 shape_bake_words_reset
 83b0dcd0 model_instance_bake_words_set
@@ -3329,7 +3329,7 @@
 83b0e200 bake_entry_words_build
 83b0ea10 actor_preactor_bakes_update  # (bakes, list, slot, instance, model) a shown placement's bake words and probe point
 83b0ef50 actor_preactor_bakes_end  # frees what the placements not updated had
-83b105e0 bake_texture_atlas_init  # ? "bake::TextureAtlas", one per data element, filled at run time
+83b105e0 bake_texture_atlas_init  # "bake::TextureAtlas", filled at run time
 83b12260 bake_slot_model_lookup  # vtable +0x48
 83b12340 bake_slot_record_ref  # vtable +0x68
 83b16660 camera_layer_bind_flush_a  # the pending requests; the other half of camera_layer_bind_flush_b
@@ -3388,7 +3388,7 @@
 83b82450 movie_renderer_draw_plain  # without NDVE; vtable only
 83b827e0 movie_media_source_client_open  # opens the file for nn::movie::MediaExtractor
 83b82cd0 movie_ndve_renderer_ctor
-83b82ea0 movie_ndve_renderer_setup  # ? turns NDVE off when the sizes differ
+83b82ea0 movie_ndve_renderer_setup  # NDVE stays off when its memory is above 70 MB
 83b83360 movie_renderer_draw_ndve  # with NDVE; vtable only
 83badcb0 resource_listener_find_source
 83bb1520 zstd_dict_free
@@ -3494,7 +3494,7 @@
 8510d214 os_fiber_dispatch_context  # nn::os::detail::DispatchFiberContext (save to, load from)
 8510d430 os_fiber_call_function  # nn::os::detail::CallFiberFunction: a fiber's first frame
 851109b8 os_user_exception_handler
-85110e58 os_user_exception_context_save  # ? d8-d15, FPCR, FPSR
+85110e58 os_user_exception_context_save  # all registers, FPCR and FPSR into the handler's record
 851187fc module_ro_bind_entry
 85269210 audio_codec_decode_adpcm
 852c7700 audio_codec_opus_initialize_opus_decoder_impl
@@ -3604,7 +3604,7 @@
 8575c750 math_tan
 8575c7f0 math_tanf
 8575cdc0 libc_memcpy_aarch64
-8575d280 libc_memcmp  # ? once taken for the job poll; its code is memcmp
+8575d280 libc_memcmp
 8575d380 libc_strcmp
 8575d480 libc_strncmp
 85774310 std_chrono_steady_clock_now
@@ -3615,5 +3615,5 @@
 857ec268 std_cxa_guard_acquire
 857ec2f0 std_cxa_guard_release
 857ecdf0 std_cxa_pure_virtual
-857f1880 libc_unwind_jumpto_owner  # ? ends in libunwind's register-restoring jump
+857f1880 libc_unwind_cursor_jumpto  # libunwind's UnwindCursor
 857f49c0 libc_unw_getcontext

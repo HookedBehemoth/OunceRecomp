@@ -123,7 +123,7 @@ void ResourceUnit::TryPaths(PathString& path, bool inPack, UnitPathCall& call) {
     pPath[pathCapacity - 1] = '\0';
     const sead::SafeString extension(GetExtension(pPath));
     sead::SafeString packName(s_EmptyPath);
-    if (inPack) GetPackName(&packName, &packHandle);
+    if (inPack) GetPackExtension(&packName, &packHandle);
     const ExtensionEntry* pEntry = FindExtension(s_pResourceMgr->pExtensions, &packName, &extension);
     const s32 compression = pEntry != nullptr ? pEntry->compression : 0;
     // the compressed name first when the entry has one, then the path as it is

@@ -24,7 +24,7 @@ GUEST_CALL(ndsr_network_run_kind3) void RunUpscaleNetworkLight(gsys::UpscaleNetw
 
 // ---- agl's memory pool and the texture heap (game_texture.cpp): pPool is agl's pool object, pGfxPool nn::gfx's
 GUEST_CALL(agl_memory_pool_construct) void ConstructMemoryPool(void* pPool);
-GUEST_CALL(agl_memory_pool_bind_context) void BindMemoryPool(void* pPool, void* pGfxPool);
+GUEST_CALL(agl_memory_pool_attach_gfx_pool) void BindMemoryPool(void* pPool, void* pGfxPool);
 GUEST_CALL(gfx_memory_pool_finalize_b) void FinalizeMemoryPool(void* pPool);
 GUEST_CALL(agl_memory_pool_destruct) void DestroyMemoryPool(void* pPool);
 GUEST_CALL(sead_disposer_construct) void ConstructDisposer(void* pDisposer, sead::Heap* pHeap, u32 kind);

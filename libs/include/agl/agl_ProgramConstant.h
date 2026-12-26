@@ -5,7 +5,7 @@
 // The programs' constants: the slots of a program's constant list (agl::ShaderProgram::pConstantOffsets), each the name of a
 // uniform its stages are asked for. A program's list is its own: the program's set-up gives it its count
 // (shader_program_constant_count_set) and the name of each slot (shader_program_constant_name_set), and programs of one
-// kind share a list; for the system programs (agl::SystemShaderProgram) that is heap_graphics_rest, one case a program.
+// kind share a list; for the system programs (agl::SystemShaderProgram) that is agl_shader_holder_init, one case a program.
 // So the index is the program's, not a global id: SetConstant* take an agl::ProgramConstant, made of one of the enums
 // below (or tera's). An enumerator is the uniform's name without its c / u prefix and its [0].
 

@@ -563,7 +563,7 @@ class Emitter;
 // The bytes a value of this attribute type takes in a record (vfx_Channel.cpp)
 u32 CalcRecordSize(AttributeType type);
 
-// What an attribute buffer is set up for (vfx_attr_buffer_init)
+// What an attribute buffer is set up for (vfx_attr_buffer_records_init)
 struct AttributeBufferInitInfo {
     ValueSource* pOwner = nullptr;   // an emitter owner, an emitter or a set
     CurveFunctionSource* pCurveFunctions = nullptr;

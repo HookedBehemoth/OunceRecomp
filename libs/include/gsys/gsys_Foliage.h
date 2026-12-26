@@ -464,7 +464,7 @@ struct FoliageSystem {
     // Queues a query in the first culling context
     FoliageGatherSubmit PostGatherQuery(FoliageGatherQuery* pQuery);
 
-    // The frame's compute work of every context: the draw lists and the impostors (cull_pass_calls_a_scene), the meshes'
+    // The frame's compute work of every context: the draw lists and the impostors (foliage_cull_dispatch_all), the meshes'
     // placement (cull_pass_vegetation), the depth shadow's impostors (cull_pass_calls_c)
     void DispatchCulling(agl::DrawHolder& holder, RmViewRecord& view);
     void DispatchMeshPlacement(agl::DrawHolder& holder, RmViewRecord& view);
@@ -1248,7 +1248,7 @@ static_assert(NN_OFFSETOF(SceneDepthResources, pOcclusionDepth) == 0x1b70);
 // The engine's singletons the foliage passes read (the engine's globals; declared, defined by the integration)
 __attribute__((weak)) extern FoliageSystem* const s_pFoliageSystem;
 
-// The binds by the program's block name (cull_ubo_bind_named: the program's slot `slotHint` first; cull_header_bind_named
+// The binds by the program's block name (cull_ubo_bind_named: the program's slot `slotHint` first; shader_program_storage_block_bind_named
 // with its debug label; cull_list_bind_named: the list's current block): gsys_FoliageBind.cpp
 void BindUniformBlockByName(agl::DrawHolder& holder, const agl::ShaderProgram& program, const char* pName, s32 slotHint,
                             const agl::UniformBlock& block, s32 element);

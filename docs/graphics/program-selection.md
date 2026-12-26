@@ -4,7 +4,7 @@ The game picks a shape's programs at load, once per shape and pass slot, from fi
 takes part. libs reads the options (`gsys::SetupModelInstance`) but does not select. `tools/dump/program_select.py` does
 the same from the files, and its head has the rules. This page has the chain in the game and what the tool leaves out.
 
-- `model_resource_setup` 0x804558a0 → `shape_list_draw_driver` 0x804566e0 → `shape_list_scratch_driver` 0x8044cb30 →
+- `model_resource_create` 0x804558a0 → `model_resource_build` 0x804566e0 → `shape_list_scratch_driver` 0x8044cb30 →
   `f_8044db80` → `model_material_shader_setup` 0x8044f420 per material and `shape_material_list_driver` per shape.
 - A program is made only when it is chosen: `g3d_shader_program_update` 0x814f1f50 calls `g3d_shader_program_setup_cb`.
 - **Render state** (`model_render_state_from_render_info` 0x80451d60). The mode byte (+0x89 & 7): `opaque` 0, `mask` 1,

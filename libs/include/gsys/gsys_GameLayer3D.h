@@ -18,8 +18,8 @@ GUEST_CALL(debug_object_draw_a) void DrawDebugObject(void* pObject, agl::DrawHol
 GUEST_CALL(view_turn_copy) void CopyTurnedView(void* pTurns, agl::DrawHolder& holder, u32 view, void* pBuffer, void* pViewport);
 GUEST_CALL(debug_view_flip) void FlipDebugView(void* pObject, void* pView);
 GUEST_CALL(render_job_report) void ReportRenderJob(void* pObject, void* pArg);
-GUEST_CALL(pass_view_items) void DrawViewItems(void* pItemRenderer, agl::DrawHolder& holder, void* pView, void* pConfig, void* pShadow);
-GUEST_CALL(pass_view_items_light) void DrawViewItemsLight(void* pItemRenderer, agl::DrawHolder& holder, s32 view, void* pConfig, void* pReceiver, void* pLight);
+GUEST_CALL(pass_decals) void DrawViewItems(void* pItemRenderer, agl::DrawHolder& holder, void* pView, void* pConfig, void* pShadow);
+GUEST_CALL(pass_decals_light) void DrawViewItemsLight(void* pItemRenderer, agl::DrawHolder& holder, s32 view, void* pConfig, void* pReceiver, void* pLight);
 GUEST_CALL(vfx_compute_after) void DispatchVfxAfter(void* pVfx, agl::DrawHolder& holder, void* pView, void* pConfig, u32 point);
 GUEST_CALL(pass_pre_deferred_begin) bool BeginPreDeferred(void* pDeferred, agl::DrawHolder& holder, void* pView, void* pProbeCapture);
 GUEST_CALL(pass_before_xlu) void DrawBeforeXlu(void* pDeferred, agl::DrawHolder& holder, void* pView);

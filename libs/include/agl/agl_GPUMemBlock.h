@@ -436,7 +436,7 @@ public:
     /// (occlusion_query_memory_destruct)
     GUEST_REPLACE(agl_memory_pool_destruct) GUEST_REPLACE(gpu_mem_block_destruct)
     GUEST_REPLACE(occlusion_query_memory_destruct) void Destruct();
-    /// The nn::gfx view of its pool (agl_memory_pool_bind_context): the NVN pool, and the memory of the pool's heap or the
+    /// The nn::gfx view of its pool (agl_memory_pool_attach_gfx_pool): the NVN pool, and the memory of the pool's heap or the
     /// block's
     void AttachPoolTo(nn::gfx::MemoryPool& view) const;
     /// The pool it owns finalized when made and its object given back, the block's fields left as they are

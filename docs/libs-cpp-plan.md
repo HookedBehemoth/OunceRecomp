@@ -111,7 +111,7 @@ Those of a frame, the most frequent first:
 - The pipeline's making: `cull_group_node_add`.
 - The frame loop and the system: `frame_app_messages`, `frame_proc_calc`, `frame_proc_reset`, `frame_task_mgr_pre`, `frame_variable_refresh`, `sead_method_tree_call`.
 - The memory: `sead_frame_heap_create_b`.
-- The resources: `res_pack_name_get`, `zstd_get_frame_header`, `resource_mgr_update`, `sead_file_device_try_close`, `zstd_decompress_multi_frame`.
+- The resources: `resource_handle_extension_get`, `zstd_get_frame_header`, `resource_mgr_update`, `sead_file_device_try_close`, `zstd_decompress_multi_frame`.
 - The C++ library: `std_cxx_atomic_notify_all`.
 
 The run's log counts them (`frame spine: call back`, `libs/src/guest/guest_CallCounts.cpp`).

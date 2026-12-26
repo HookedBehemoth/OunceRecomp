@@ -6,7 +6,7 @@ their layouts. The engine side: [gsys: models](../../../libs/docs/gsys-models.md
 
 ## Lifetime
 
-`model_resource_setup` 0x804558a0 loads the file; `model_group_create` makes an actor's group, `model_unit_init` a unit;
+`model_resource_create` 0x804558a0 loads the file; `model_group_create` makes an actor's group, `model_unit_init` a unit;
 `cull_group_node_add` joins them, and `model_instance_setup` finishes the unit after it joined. `f_8051b820` creates and
 joins in one call and appends the node inline. `model_group_scene_notify` shows a group, `render_pipeline_group_remove`
 hides it.

@@ -296,12 +296,12 @@ static_assert(sizeof(VfxGroupEffects) == 0x50);
 enum class VfxManagerFlag : u32 {
     AltTargets = 1u << 0,
     NoDraw = 1u << 1,
-    ViewMethods14And15 = 1u << 3,   // pass_water: the per-view methods 14 and 15
+    ViewMethods14And15 = 1u << 3,   // pass_water_depth_vfx: the per-view methods 14 and 15
     ComputeEarly = 1u << 10,        // the compute dispatch runs before the opaque step (neither bit: after it)
     ComputeInGBuffer = 1u << 11,    // or in the G-buffer step
     NoTailCall = 1u << 17,          // (clear: the compute dispatch's binds end in an empty call of the game's)
     TailFlag = 1u << 18,
-    WaterEffectsAlways = 1u << 20,  // pass_water: the kind 1 / 2 pairs despite a water mask
+    WaterEffectsAlways = 1u << 20,  // pass_water_depth_vfx: the kind 1 / 2 pairs despite a water mask
     CalcItems = 1u << 21,           // the calc runs the groups' items and PrepareCalc first, without the profile
     NoCalcItems = 1u << 23,         // CalcItems has no effect
     NoViewMethods = 1u << 24,       // the kind 1 / 2 pairs: none

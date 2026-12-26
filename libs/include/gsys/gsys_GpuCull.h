@@ -52,7 +52,7 @@ struct GpuCull {
     agl::UniformBlock values;            // +0x2a0: a uniform block
     u8 isOn = 0;                         // +0x328: 1
 
-    /// (cull_gpu_dispatch)
+    /// (light_probe_interpolator_dispatch)
     void Dispatch(agl::DrawHolder& holder, const Input& input);
 
 private:

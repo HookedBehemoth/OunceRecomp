@@ -79,7 +79,7 @@ vt_instanced_shape_item	84c324d0	13	-	-
 vt_delegate_shape_item	84c29760	13	-	-
 vt_owner_shape_item	84c29678	13	-	-
 vt_stub_model_blend	84bab5c0	98	-	-
-vt_stub_model_a	84bab8e0	98	0x128	texdata_model_procedural
+vt_stub_model_a	84bab8e0	98	0x128	scene_render_objects_create
 vt_stub_model_b	84b44a90	98	-	-
 vt_stub_model_c	84c78b50	98	0x260	terrain_tera_mgr_init
 vt_stub_model_d	84c78e70	98	0x128	f_80c56600

@@ -1,6 +1,6 @@
 #pragma once
 // The night sky's stars: their file ("game::gfx::Star", a BYML of records) read into a uniform block (the object is
-// the procedural model's, texdata_model_procedural; only the members the load touches are typed)
+// the procedural model's, scene_render_objects_create; only the members the load touches are typed)
 
 #include "engine/engine_Boundary.h"
 #include "agl/agl_DrawContext.h"

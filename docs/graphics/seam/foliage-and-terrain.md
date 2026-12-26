@@ -8,7 +8,7 @@ Both are game modules, not engine classes. How they work: [foliage](../../../lib
 F = `[[g_84c9f2c8]]`, C = `[F+0xf0]`.
 
 - **The contact lists** hold what bends the grass: points (`foliage_contact_point_push`) and segments
-  (`foliage_contact_segment_push`), written by `foliage_actor_contacts_update` from `player_movement`. The game writes the
+  (`foliage_contact_segment_push`), written by `foliage_actor_contacts_update` from `actor_movement`. The game writes the
   back buffer under a mutex (C+0x3a8, C+0x13d0); libs' reader must take the same mutex. A full point list drops its
   farthest node.
 - **If the GPU address that `FoliageGridRecord::CreateBlocks` stores is lost, no grass is drawn,** and nothing reports it.

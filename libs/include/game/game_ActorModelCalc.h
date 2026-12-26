@@ -34,7 +34,7 @@ struct ActorCalcFlags {
 };
 static_assert(NN_OFFSETOF(ActorCalcFlags, pTable) == 0x10);
 
-/// actor_model_calc's argument (its callers': actor_player_calc, actor_baseproc_post_phys_job)
+/// actor_model_calc's argument (its callers': actor_calc_main, actor_baseproc_post_phys_job)
 struct ActorCalcArgs {
     f32 altStep;                    // +0x0: passed on after the rate (the frame timer's frameTime in its place)
     f32 rate;                       // +0x4: the components' step (the frame timer's stepRatio in its place)

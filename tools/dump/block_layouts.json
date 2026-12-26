@@ -2993,7 +2993,7 @@
    ]
   },
   "dummies": {
-   "source": "CPU-uploaded (T) 4x4 textures the engine binds where a feature is absent. A-D are agl_primitive_texture's (f_809e9300) White2D/Zero2D/Black2D/Black2DArray: descriptor ids 256+i and images #(4+i) for primitive index i, dimensions matching (I, strong); fills read from the code (C). E is texdata_water_volume_dummy (f_80c5f1e0, C by format, size and fill).",
+   "source": "CPU-uploaded (T) 4x4 textures the engine binds where a feature is absent. A-D are agl_primitive_texture's (f_809e9300) White2D/Zero2D/Black2D/Black2DArray: descriptor ids 256+i and images #(4+i) for primitive index i, dimensions matching (I, strong); fills read from the code (C). E is water_volume_init (f_80c5f1e0, C by format, size and fill).",
    "0x63571800": "White2D (primitive 7, id 263, image #11): RGBA8 (255,255,255,255). projection0/1, gbuffer_albedo, static_depth_shadow in some programs",
    "0x63571a00": "Zero2D (primitive 10, id 266, image #14): RGBA8 (0,0,0,0). normal_modify (Sage)",
    "0x41cb1a00": "Black2D (primitive 2, id 258, image #6): RGBA8 (0,0,0,255). gbuffer_shadow, sssss (Kokiri)",
@@ -4908,7 +4908,7 @@
    "0xe0": "1 1 -1 0",
    "addresses": "0x62997c00 main view, 0x62998100 cube face"
   },
-  "producer": "not found (the blocks are not written by sysbind_system; the LUT sets come from texdata_model_procedural / sky_lut_scene_load)"
+  "producer": "not found (the blocks are not written by sysbind_system; the LUT sets come from scene_render_objects_create / sky_lut_scene_load)"
  },
  "sun_shadow": {
   "cascade_map": {

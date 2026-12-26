@@ -631,6 +631,6 @@ bool CallJobGroupMember(GuestCode function, void* pObject, JobRunMessage::Info& 
 GUEST_CODE(resource_unit_load_of_tag) bool RunGroupFunction(GuestCode function, JobRunMessage::Info& info);
 /// A JobMemberGroup's member function libs has no port of, called on the object with the message (the units'
 /// release run's among them)
-GUEST_CODE(resource_unit_release_run) bool RunGroupMember(GuestCode function, void* pObject, JobRunMessage::Info& info);
+GUEST_CODE(resource_general_format_async_run) bool RunGroupMember(GuestCode function, void* pObject, JobRunMessage::Info& info);
 
 }  // namespace engine

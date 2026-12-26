@@ -517,7 +517,7 @@ HandleStatus UnitTable::FindOrAllocate(UnitRequest& request) {
                 packPath.length = length;
             }
             sead::SafeString packName(engine::pEmptyString);
-            GetPackName(&packName, pPack);
+            GetPackExtension(&packName, pPack);
             MakePackPath(pMgr, &packPath, &packName);
             pName = packPath.pString;
         }
@@ -548,7 +548,7 @@ HandleStatus UnitTable::FindOrAllocate(UnitRequest& request) {
             break;
         }
         sead::SafeString packName(engine::pEmptyString);
-        if (settings.pPack != nullptr && !GetPackName(&packName, settings.pPack)) return HandleStatus::NotFound;
+        if (settings.pPack != nullptr && !GetPackExtension(&packName, settings.pPack)) return HandleStatus::NotFound;
         const sead::SafeString extension(pExtension);
         const ExtensionEntry* pEntry = FindExtension(pMgr->pExtensions, &packName, &extension);
         if (pEntry != nullptr) extensionValue = pEntry->compression;

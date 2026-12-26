@@ -47,7 +47,7 @@ gsys::ModelResourceObserver::OnResourceEnd	0x8	model_resource_destruct+0x1b0
 gsys::NamedFlagObject::GetReadyCount	0x20	blocks_effects_view+0xb8c
 gsys::ResourceReleaseFilter::Accepts	0x20	actor_model_group_init+0xc2c
 gsys::ViewBlockOwnerBase::Cast	0x58	shape_item_view_blocks_write+0x80	# compared with the default first
-gsys::XluDecalItem::Draw	0x10	xlu_decal_item_draw+0xb4	# a tail call: the ninth argument, the linear flag, in the stack slot
+gsys::XluDecalItem::Draw	0x10	decal_drawer_item_draw+0xb4	# a tail call: the ninth argument, the linear flag, in the stack slot
 sead::FrameworkCalls::CreateMethodTreeMgr	0x68	sead_framework_run+0x70	# pure in sead::Framework's table
 sead::TaskCalls::Prepare	0x50	sead_task_mgr_prepare_next+0x90	# any task class: the root task's table stops at +0x40
 tera::ResourceType::Clone	0x28	tera_descriptor_copy+0x26c

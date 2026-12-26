@@ -304,7 +304,7 @@ struct WaterVolumeObject {
     f32 mainSurfaceHeight = 0.0f;                // +0x29c (env 0x4f0): the main volume's surface
 
     WaterVolumeViewList& GetViewList(u32 view) const { return pViewLists[view < viewCount ? view : 0u]; }
-    /// The volumes, drawn into a picture of a quarter of the size (pass_closest_surface)
+    /// The volumes, drawn into a picture of a quarter of the size (pass_water_volume)
     void Draw(agl::DrawHolder& holder, u32 viewSlot, RmViewRecord& view, RenderPassConfig& config);
 
     /// The volume of an actor that is seen; mode as RegisterWaterVolumeModel's (water_volume_register_actor)

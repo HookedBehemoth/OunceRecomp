@@ -21,7 +21,7 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
 # a virtual function every settings class shares: a class's table is found by a pointer to it. The others by their slot:
-SHARED = "settings_text_visit"
+SHARED = "settings_find_by_path"
 EVERY = "pp::TypedParam"     # what every class extends, which goes without saying
 NAME, SIZE, GROUPS, REFERENCES, VALUES = 3, 5, 7, 8, 9
 # a value's accessor prints it: (its size, the format) -> its type
