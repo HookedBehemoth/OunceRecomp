@@ -58,15 +58,8 @@ ModelGroup& GetEndedGroup() {
 /// where actors may still end and the next frame would walk a freed group. An entry is replaced, not taken out: the walks
 /// and the adds share the lists by their counters alone, without a lock
 void LeaveFrameLists(const RenderPipeline& pipeline, const ModelGroup& group) {
-    struct List {
-        ModelGroup** ppGroups;
-        s32 count;
-        s32 capacity;
-    };
-    for (const List& list : {List{pipeline.ppSingleGroups, pipeline.singleGroupCount, pipeline.singleGroupCapacity},
-                             List{pipeline.ppGroups, pipeline.groupCount, pipeline.groupCapacity},
-                             List{pipeline.ppSharedGroups, pipeline.sharedGroupCount, pipeline.sharedGroupCapacity}}) {
-        for (s32 i = 0; i < nn::util::Min(list.count, list.capacity); ++i) {
+    for (const ModelGroupList& list : pipeline.groupLists) {
+        for (s32 i = 0; i < list.GetListedCount(); ++i) {
             if (list.ppGroups[i] == &group) list.ppGroups[i] = &GetEndedGroup();
         }
     }
@@ -240,7 +233,16 @@ void ModelGroup::Clear() {
     headKind = nn::util::HasAny(flags, ModelGroupFlag::PipelineGroup) ? ModelGroupHeadKind::Pipeline : ModelGroupHeadKind::One;
 }
 
-void ModelGroup::SetScene(const RenderPipeline* pScene) {
+void ModelGroup::List() {
+    if (nn::util::HasAny(frameFlags, ModelGroupFrameFlag::Off | ModelGroupFrameFlag::Listed) || headCount < 1) return;
+    if (!nn::util::HasAny(pPipeline->flags3200, PipelineCullFlag::TakesGroups)) return;
+    ModelGroupList& list = pPipeline->groupLists[nn::util::ToUnderlying(headKind)];
+    const s32 index = nn::os::AtomicRef<s32>(list.count).fetch_add(1);
+    if (index < list.capacity) list.ppGroups[index] = this;
+    frameFlags |= ModelGroupFrameFlag::Listed;
+}
+
+void ModelGroup::SetScene(RenderPipeline* pScene) {
     if (pPipeline != nullptr && pPipeline != pScene) RemoveSceneGroup(*pPipeline, *this);
     pPipeline = pScene;
     OnGroupSceneSet(*this);

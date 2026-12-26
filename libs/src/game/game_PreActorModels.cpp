@@ -56,7 +56,7 @@ void PreActorRenderer::FinishList(u32 listIndex, s32 recordCount) {
         nn::os::LockMutex(&list.mutex);
         list.pGroup->Clear();
         RegisterModels(list);
-        list.pGroup->SetScene(reinterpret_cast<const gsys::RenderPipeline*>(*gsys::s_pRmRoot->ppMainScene));
+        list.pGroup->SetScene(reinterpret_cast<gsys::RenderPipeline*>(*gsys::s_pRmRoot->ppMainScene));
         nn::os::UnlockMutex(&list.mutex);
     }
 

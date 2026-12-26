@@ -14,6 +14,10 @@
 #include "sead/sead_OffsetList.h"
 #include "settings/LocalDepthShadowParam.h"
 
+namespace gsys {
+struct ModelGroup;
+}
+
 namespace game {
 
 /// The table of the calc flags' hashes: open addressing over capacity slots (a zero hash ends a probe)
@@ -297,49 +301,15 @@ struct ActorModelUnitB {
 static_assert(NN_OFFSETOF(ActorModelUnitB, flags) == 0xd8);
 static_assert(NN_OFFSETOF(ActorModelUnitB, wants) == 0xe2);
 
-/// A walker of the walk list, and the queues it is put in
-struct ActorWalker;
-struct ActorWalkerQueue {
-    s32 count;                                          // +0x0
-    s32 capacity;                                       // +0x4
-    ActorWalker** ppItems;                              // +0x8
-};
-struct ActorWalkerQueues {
-    u8 reserved0000[0x3200];
-    u8 flags;                                           // +0x3200: bit 0: open
-    u8 reserved3201[0x3240 - 0x3201];
-    ActorWalkerQueue queues[1];                         // +0x3240: by the walker's queueIndex
-};
-static_assert(NN_OFFSETOF(ActorWalkerQueues, queues) == 0x3240);
-/// The walker's flags (+0x241)
-enum class ActorWalkerFlag : u8 {
-    Queued = 1u << 1,
-    Skips = 3,                  // either bit: not queued this frame
-};
-NN_UTIL_ENUM_FLAGS(ActorWalkerFlag)
-struct ActorWalker {
-    u8 reserved000[0x20];
-    s32 count;                                          // +0x20
-    u8 reserved024[0x60 - 0x24];
-    ActorWalkerQueues* pQueues;                         // +0x60
-    u8 reserved068[0x241 - 0x68];
-    ActorWalkerFlag flags;                              // +0x241
-    u8 reserved242[0x24a - 0x242];
-    u8 queueIndex;                                      // +0x24a
-};
-static_assert(NN_OFFSETOF(ActorWalker, pQueues) == 0x60);
-static_assert(NN_OFFSETOF(ActorWalker, flags) == 0x241);
-static_assert(NN_OFFSETOF(ActorWalker, queueIndex) == 0x24a);
-
 /// The bits of the actor's request word (+0x4ac) beside its function and kind
 enum class ActorRequestBit : u32 {
-    Walking = 1u << 16,         // a walker of the walk list is on
+    Walking = 1u << 16,         // a group of the walk list is on
 };
 
-/// The walk list (+0x1d0): its walkers are queued each frame, and the owner's request word tells whether any is on
+/// The walk list (+0x1d0): its model groups are listed in their pipeline each frame, and the owner's request word tells whether any is on
 struct ActorWalkList {
     struct Entry {
-        ActorWalker* pWalker;                           // +0x00
+        gsys::ModelGroup* pGroup;                       // +0x00
         u8 isOn;                                        // +0x08
         u8 reserved09[0x1f];
     };

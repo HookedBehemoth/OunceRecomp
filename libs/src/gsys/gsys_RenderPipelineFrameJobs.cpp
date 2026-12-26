@@ -15,15 +15,6 @@ void PipelineObject38::SetState(bool isOn) {
     pMaterials->flags |= MaterialFlag::Rebuild;
 }
 
-void PipelineObject3300::Request() {
-    if (NN_UTIL_HAS_ANY(frameFlags, PipelineObject3300Flag::Off | PipelineObject3300Flag::Listed) || headCount < 1) return;
-    if (!NN_UTIL_HAS_ANY(pQueue->flags, PipelineRequestQueueFlag::TakesGroups)) return;
-    PipelineRequestList& list = pQueue->lists[headKind];
-    const s32 index = nn::os::AtomicRef<s32>(list.count).fetch_add(1);
-    if (index < list.capacity) list.ppItems[index] = this;
-    frameFlags = frameFlags | PipelineObject3300Flag::Listed;
-}
-
 void RenderPipeline::RegisterEffects() {
     VfxManager& manager = *GetPipelineVfxManager();
     pEffects->pPipeline = this;
@@ -60,7 +51,7 @@ void RenderPipeline::BeginDepthReadBack() {
     SetOption1c8(0, isReadBack);
     SetOption1c8(1, pOcclusionQuery != nullptr && (pOptions->occlusionQuery & 1) != 0);
     pObject38->SetState(object38State);
-    pObject3300->Request();
+    pGroup->List();
 }
 
 void RenderPipeline::AdvanceClocks(f32 frameStep) {

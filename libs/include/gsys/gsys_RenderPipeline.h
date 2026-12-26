@@ -14,6 +14,7 @@
 #include "gsys/gsys_Env.h"
 #include "gsys/gsys_RenderJobEvent.h"
 #include "gsys/gsys_JobRecord.h"
+#include "gsys/gsys_ModelGroup.h"
 #include "gsys/gsys_EnvObject.h"
 #include "gsys/gsys_RenderPipelineSetup.h"
 #include "gsys/gsys_RenderQueue.h"
@@ -1023,55 +1024,6 @@ struct PipelineObject38 {
 };
 static_assert(NN_OFFSETOF(PipelineObject38, flags) == 0x21);
 
-struct PipelineObject3300;
-
-/// A list the threads append to
-struct PipelineRequestList {
-    s32 count = 0;       // past the capacity: the requests that were not listed
-    s32 capacity = 0;
-    PipelineObject3300** ppItems = nullptr;
-};
-
-/// PipelineRequestQueue::flags
-enum class PipelineRequestQueueFlag : u8 {
-    None = 0,
-    TakesGroups = 1u << 0,
-};
-NN_UTIL_ENUM_FLAGS(PipelineRequestQueueFlag)
-
-/// The lists of PipelineObject3300's requests
-struct PipelineRequestQueue {
-    u8 reserved0000[0x3200] = {};
-    PipelineRequestQueueFlag flags = PipelineRequestQueueFlag::None;  // +0x3200
-    u8 reserved3201[0x3f] = {};
-    PipelineRequestList lists[2];                             // +0x3240: by headKind (the number of lists is not known)
-};
-static_assert(NN_OFFSETOF(PipelineRequestQueue, lists) == 0x3240);
-
-/// PipelineObject3300::frameFlags
-enum class PipelineObject3300Flag : u8 {
-    None = 0,
-    Off = 1u << 0,
-    Listed = 1u << 1,                       // in the pipeline's list, until its update
-};
-NN_UTIL_ENUM_FLAGS(PipelineObject3300Flag)
-
-/// A model group (ModelGroup) as its pipeline sees it: it asks for its work once
-struct PipelineObject3300 {
-    u8 reserved000[0x20] = {};
-    s32 headCount = 0;                      // +0x20: >= 1: it has work
-    u8 reserved024[0x3c] = {};
-    PipelineRequestQueue* pQueue = nullptr; // +0x60
-    u8 reserved068[0x1d9] = {};
-    PipelineObject3300Flag frameFlags = PipelineObject3300Flag::None;  // +0x241
-    u8 reserved242[8] = {};
-    u8 headKind = 0;                        // +0x24a
-
-    void Request();
-};
-static_assert(NN_OFFSETOF(PipelineObject3300, frameFlags) == 0x241);
-static_assert(NN_OFFSETOF(PipelineObject3300, headKind) == 0x24a);
-
 /// The pipeline's object +0x3b68: a camera (meaning U)
 struct PipelineObject3b68 {
     u8 reserved00[0x48] = {};
@@ -1938,15 +1890,9 @@ public:
     PipelineCullOption flags3204 = PipelineCullOption::None;  // +0x3204
     u32 cullViewCount = 0;                        // +0x3208 (zeroed each frame): the queue sets given out
     u8 reserved320c[0x3240 - 0x320c] = {};
-    s32 singleGroupCount = 0;                     // +0x3240: the groups of one head, culled where they are updated
-    s32 singleGroupCapacity = 0;                  // +0x3244 (a group that finds a list full is left out, but counted)
-    ModelGroup** ppSingleGroups = nullptr;        // +0x3248
-    s32 groupCount = 0;                           // +0x3250: the groups whose visible heads are listed first
-    s32 groupCapacity = 0;                        // +0x3254
-    ModelGroup** ppGroups = nullptr;              // +0x3258: the most heads first when they are sorted
-    s32 sharedGroupCount = 0;                     // +0x3260: the groups of CullGroups
-    s32 sharedGroupCapacity = 0;                  // +0x3264
-    ModelGroup** ppSharedGroups = nullptr;        // +0x3268
+    /// By ModelGroupHeadKind: One: culled where they are updated; Several: their visible heads are listed first (the most
+    /// heads first when they are sorted); Pipeline: those of CullGroups
+    ModelGroupList groupLists[3];                 // +0x3240
     const RenderPipeline* pConfigPipeline = nullptr;   // +0x3270: whose pass config the queue sets take
     u32 queueSetCount = 0;                        // +0x3278: a set index at or past it uses set 0
     u8 reserved327c[4] = {};
@@ -1977,7 +1923,7 @@ public:
     s32 finishesDone = 0;                         // +0x32ec (zeroed each frame)
     ViewWorkEnd* pObject32f0 = nullptr;                  // +0x32f0: the view work's last step (null: none)
     void* pObject32f8 = nullptr;                  // +0x32f8 (null: none)
-    PipelineObject3300* pObject3300 = nullptr;    // +0x3300
+    ModelGroup* pGroup = nullptr;                 // +0x3300: its own models: itself, the scene's material unit, the effects'
     const PipelineObject3308* pObject3308 = nullptr;   // +0x3308
     EnvObjectSet envObjects;                      // +0x3310
     u8 reserved35f8[0x38e0 - 0x35f8] = {};
@@ -2187,7 +2133,7 @@ static_assert(NN_OFFSETOF(RenderPipeline, viewTurnPeriod) == 0x1b91);
 static_assert(NN_OFFSETOF(RenderPipeline, savedFrameFilter) == 0x2ea8);
 static_assert(NN_OFFSETOF(RenderPipeline, flags3204) == 0x3204);
 static_assert(NN_OFFSETOF(RenderPipeline, queueBuildFlags) == 0x32a0);
-static_assert(NN_OFFSETOF(RenderPipeline, ppSharedGroups) == 0x3268);
+static_assert(NN_OFFSETOF(RenderPipeline, groupLists) == 0x3240);
 static_assert(NN_OFFSETOF(RenderPipeline, ppVisibleHeads) == 0x3290);
 static_assert(NN_OFFSETOF(RenderPipeline, visibleHeadsDone) == 0x32dc);
 static_assert(NN_OFFSETOF(RenderPipeline, workItemChanges) == 0x1b0);

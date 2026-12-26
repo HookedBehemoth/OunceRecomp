@@ -574,9 +574,10 @@ void TestGroupEnd() {
     }
     s_Manager.endingGroups.pushBack(&s_Groups[1]);
     gsys::ModelGroup* pListed[] = {&s_Groups[0], &s_Groups[1], &s_Groups[2], &s_Groups[1]};
-    s_Pipeline.ppGroups = pListed;
-    s_Pipeline.groupCapacity = 3;
-    s_Pipeline.groupCount = 4;   // (one more than there is room for)
+    gsys::ModelGroupList& list = s_Pipeline.groupLists[nn::util::ToUnderlying(gsys::ModelGroupHeadKind::Several)];
+    list.ppGroups = pListed;
+    list.capacity = 3;
+    list.count = 4;   // (one more than there is room for)
     s_Manager.OnGroupEnd(&s_Groups[1]);
     NN_TEST_CHECK(s_Manager.groups.size() == 2 && s_Manager.endingGroups.empty() && !s_Groups[1].managerNode.isLinked());
     NN_TEST_CHECK(pListed[0] == &s_Groups[0] && pListed[1] != &s_Groups[1] && pListed[2] == &s_Groups[2] && pListed[3] == &s_Groups[1]);

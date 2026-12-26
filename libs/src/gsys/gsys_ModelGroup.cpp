@@ -47,15 +47,15 @@ void ModelGroup::RunCalcJob() {
 bool ModelGroup::UpdateFrame() {
     // (frameFlags as an integer: with the enum's operators the step compiles to other code)
     using F = ModelGroupFrameFlag;
-    constexpr u8 kOff = static_cast<u8>(F::Off), kBit1 = static_cast<u8>(F::Unk1);
+    constexpr u8 kOff = static_cast<u8>(F::Off), kListed = static_cast<u8>(F::Listed);
     constexpr u8 kCalc = static_cast<u8>(F::Calc), kUpdated = static_cast<u8>(F::Updated);
     constexpr u8 kEachUpdate = static_cast<u8>(F::Unk3 | F::Unk5);   // set by every update
     if (nn::util::HasAny(flags, ModelGroupFlag::Off) || (static_cast<u8>(frameFlags) & kOff) != 0) {
-        frameFlags = static_cast<F>(static_cast<u8>(frameFlags) & static_cast<u8>(~(kBit1 | kCalc | kUpdated)));
+        frameFlags = static_cast<F>(static_cast<u8>(frameFlags) & static_cast<u8>(~(kListed | kCalc | kUpdated)));
         return false;
     }
     const bool hasCalc = (static_cast<u8>(frameFlags) & kCalc) != 0;
-    frameFlags = static_cast<F>(static_cast<u8>(frameFlags) & static_cast<u8>(~(kOff | kBit1 | kUpdated)));
+    frameFlags = static_cast<F>(static_cast<u8>(frameFlags) & static_cast<u8>(~(kOff | kListed | kUpdated)));
     if (hasCalc) {
         RunCalcJob();
         frameFlags = static_cast<F>(static_cast<u8>(frameFlags) & static_cast<u8>(~kCalc));

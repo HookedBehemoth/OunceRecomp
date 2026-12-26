@@ -10,7 +10,8 @@ namespace gsys {
 
 void RenderPipeline::SortGroups() {
     if (!NN_UTIL_HAS_ANY(flags3200, PipelineCullFlag::SortGroups)) return;
-    sead::HeapSort(ppGroups, groupCount,
+    const ModelGroupList& list = groupLists[nn::util::ToUnderlying(ModelGroupHeadKind::Several)];
+    sead::HeapSort(list.ppGroups, list.count,
                    [](const ModelGroup* pA, const ModelGroup* pB) { return pB->headCount <=> pA->headCount; });
 }
 
@@ -36,11 +37,12 @@ void RenderPipeline::CullVisible(ModelGroupNode& first, s32 core) {
 }
 
 void RenderPipeline::CullGroups(RenderViewUpdateArg& arg) {
-    const s32 count = sharedGroupCount;
+    const ModelGroupList& list = groupLists[nn::util::ToUnderlying(ModelGroupHeadKind::Pipeline)];
+    const s32 count = list.count;
     s32 claim = nn::os::AtomicRef<s32>(sharedGroupClaims).fetch_add(1);
     if (claim != 0 || count != 0) {
         for (; claim < count; claim = nn::os::AtomicRef<s32>(sharedGroupClaims).fetch_add(1)) {
-            ModelGroup& group = *ppSharedGroups[claim];
+            ModelGroup& group = *list.ppGroups[claim];
             if (group.UpdateFrame()) {
                 u32 order = 0;
                 for (s32 i = 0; i < group.headCount; ++i) {
@@ -59,13 +61,14 @@ void RenderPipeline::CullGroups(RenderViewUpdateArg& arg) {
 }
 
 bool RenderPipeline::ListVisibleHeads() {
-    const s32 count = groupCount;
+    const ModelGroupList& list = groupLists[nn::util::ToUnderlying(ModelGroupHeadKind::Several)];
+    const s32 count = list.count;
     s32 claim = nn::os::AtomicRef<s32>(groupClaims).fetch_add(1);
     if (claim != 0 || count != 0) {
         if (claim >= count) return false;
         s32 done = 0;
         for (; claim < count; claim = nn::os::AtomicRef<s32>(groupClaims).fetch_add(1)) {
-            ModelGroup& group = *ppGroups[claim];
+            ModelGroup& group = *list.ppGroups[claim];
             const s32 headCount = group.headCount;
             if (group.UpdateFrame() && headCount > 0 && visibleHeadCount + headCount < visibleHeadCapacity) {
                 u32 order = 0;
@@ -99,12 +102,13 @@ void RenderPipeline::CullVisibleHeads(s32 core) {
 }
 
 void RenderPipeline::CullSingleGroups(s32 core) {
-    const s32 count = singleGroupCount;
+    const ModelGroupList& list = groupLists[nn::util::ToUnderlying(ModelGroupHeadKind::One)];
+    const s32 count = list.count;
     s32 claim = nn::os::AtomicRef<s32>(singleGroupClaims).fetch_add(1);
     if (claim >= count) return;
     s32 done = 0;
     for (; claim < count; claim = nn::os::AtomicRef<s32>(singleGroupClaims).fetch_add(1)) {
-        ModelGroup& group = *ppSingleGroups[claim];
+        ModelGroup& group = *list.ppGroups[claim];
         if (group.UpdateFrame()) {
             u32 order = 0;
             ModelGroupNode* pFirst = group.LinkVisible(0, pConfigPipeline->viewMask, pConfigPipeline->layerMask, order);

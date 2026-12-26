@@ -4,6 +4,7 @@
 #include "engine/engine_Calls.h"
 #include "game/game_PreActorRenderer.h"
 #include "gsys/gsys_FrameTimer.h"
+#include "gsys/gsys_ModelGroup.h"
 #include "nn/os/os_Atomic.h"
 
 namespace game {
@@ -88,20 +89,14 @@ ActorCalcFlag UpdateCalcFlags(ActorFadeOwner& actor, const ActorCalcFlags& flagS
     return next;
 }
 
-/// The walkers that are on are queued; the owner's request word tells whether any is
+/// The groups that are on are listed in their pipeline; the owner's request word tells whether any is
 void UpdateWalkList(ActorWalkList& list) {
     nn::os::AtomicRef<u32> ownerRequest(list.pOwner->request);
     bool isAnyOn = false;
     for (s32 i = 0; i < list.count; ++i) {
         ActorWalkList::Entry& entry = list.pEntries[i];
-        ActorWalker* pWalker = entry.pWalker;
-        if (pWalker == nullptr || entry.isOn != 1) continue;
-        if (!nn::util::HasAny(pWalker->flags, ActorWalkerFlag::Skips) && pWalker->count > 0 && (pWalker->pQueues->flags & 1) != 0) {
-            ActorWalkerQueue& queue = pWalker->pQueues->queues[pWalker->queueIndex];
-            const s32 slot = nn::os::AtomicRef<s32>(queue.count).fetch_add(1);
-            if (slot < queue.capacity) queue.ppItems[slot] = pWalker;
-            pWalker->flags |= ActorWalkerFlag::Queued;
-        }
+        if (entry.pGroup == nullptr || entry.isOn != 1) continue;
+        entry.pGroup->List();
         isAnyOn = true;
     }
     // (the game's test of the owner's word, as it has it)

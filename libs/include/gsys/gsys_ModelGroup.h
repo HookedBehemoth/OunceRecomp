@@ -14,6 +14,16 @@ namespace gsys {
 class RenderPipeline;
 struct ModelGroup;
 
+/// A list of the frame's groups, the threads append to: a group that finds it full is left out, but counted
+struct ModelGroupList {
+    s32 count = 0;
+    s32 capacity = 0;
+    ModelGroup** ppGroups = nullptr;
+
+    /// The entries that are there
+    s32 GetListedCount() const { return count < capacity ? count : capacity; }
+};
+
 /// Told before a visible model is culled
 class ModelCullCallback {
 public:
@@ -61,7 +71,7 @@ public:
 /// The group's state in the frame (its frame update's)
 enum class ModelGroupFrameFlag : u8 {
     Off = 1u << 0,
-    Unk1 = 1u << 1,         // cleared by every update
+    Listed = 1u << 1,       // in one of its pipeline's lists of the frame, until its update
     Calc = 1u << 2,         // the group's calc job is due
     Unk3 = 1u << 3,         // set by every update
     Unk5 = 1u << 5,         // set by every update
@@ -120,7 +130,7 @@ struct ModelGroup {
     u8 reserved040[8] = {};
     ModelGroupListener* pListener = nullptr;    // +0x048
     u8 reserved050[0x60 - 0x50] = {};
-    const RenderPipeline* pPipeline = nullptr;  // +0x060
+    RenderPipeline* pPipeline = nullptr;        // +0x060
     u8 reserved068[0x10] = {};
     u64 unk78 = 0;                              // +0x078: ModelGroupCreateArg::unk10 (libs' makers pass 0)
     u8 reserved080[0x10] = {};                  // (+0x88: the shared record gsys::ShareGroupRecordOfGame gives it)
@@ -158,7 +168,9 @@ struct ModelGroup {
     /// Takes every model out (each told, ModelUnit::OnRemoved)
     void Clear();
     /// model_group_scene_set: the old scene left, the models told of the new one
-    void SetScene(const RenderPipeline* pScene);
+    void SetScene(RenderPipeline* pScene);
+    /// In its pipeline's list of its headKind for the frame (once; while the pipeline takes groups)
+    void List();
 
 private:
     u32 GetUpdatedNodeCount() const { return nodeCount < nodeLimit ? nodeCount : nodeLimit; }

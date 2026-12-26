@@ -72,7 +72,7 @@ void ShowActorModel(ActorFadeModel& model) {
         if ((pHolder = model.pActor->pModelHolder) == nullptr) return;
     }
     if (const ActorWalkList* pWalkList = pHolder->pWalkList) {
-        for (s32 i = 0; i < pWalkList->count; ++i) hasModel |= pWalkList->pEntries[i].pWalker != nullptr;
+        for (s32 i = 0; i < pWalkList->count; ++i) hasModel |= pWalkList->pEntries[i].pGroup != nullptr;
     }
     if (!hasModel) return;
     pHolder->pBody->requestFlags &= ~ActorCalcRequestFlag::Unk4;

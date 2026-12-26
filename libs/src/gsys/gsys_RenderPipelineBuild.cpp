@@ -509,7 +509,7 @@ void RenderPipeline::Build(const PipelineBuildArgs& args, SetupAllocContext& con
     groupArg.copyCount = 0xff;
     groupArg.queueSet13 = 0;
     const char* pGroupName = engine::pEmptyString;
-    pObject3300 = reinterpret_cast<PipelineObject3300*>(CreateModelGroup(&pGroupName, &groupArg, &context));
+    pGroup = CreateModelGroup(&pGroupName, &groupArg, &context);
     InitPipelineUnit(this, 3, args.viewCount, &context);
     ModelUnit& unit = *reinterpret_cast<ModelUnit*>(this);
     PassMaterialSet& materials = *reinterpret_cast<PassMaterialSet*>(pObject38);
@@ -534,7 +534,7 @@ void RenderPipeline::Build(const PipelineBuildArgs& args, SetupAllocContext& con
     SetShapeKey(*unit.GetShapeItem(2), 0xffc0, 0x003e);
     for (u32 i = 0; i < shapeSlotCount; ++i) pShapeSlots[i].flags1e |= 0x100;
     for (u32 i = 0; i < shapeSlotCount; ++i) pShapeSlots[i].flags38 &= ~2u;
-    reinterpret_cast<ModelGroup*>(pObject3300)->AddNode(unit, false, &context);
+    pGroup->AddNode(unit, false, &context);
 
     // The scene's material unit, of the options' model resource
     ModelInitRecord record;
@@ -564,13 +564,13 @@ void RenderPipeline::Build(const PipelineBuildArgs& args, SetupAllocContext& con
         ModelUnit& sceneUnit = *reinterpret_cast<ModelUnit*>(pUnit);
         const s32 materialCount = sceneUnit.GetMaterialCount();
         for (s32 i = 0; i < materialCount; ++i) sceneUnit.SetMaterialUnk1c8(i, 0);
-        reinterpret_cast<ModelGroup*>(pObject3300)->AddNode(sceneUnit, false, &context);
+        pGroup->AddNode(sceneUnit, false, &context);
         for (s32 i = 0; i < viewCount; ++i) pViews[i].pSceneMaterialUnit = &sceneUnit;
         if (pProbes != nullptr && pProbeOptions->envCubeMap == 1) pProbes->pSceneMaterialUnit = pUnit;
         SetItemRendererSceneUnit(&itemRenderer, pUnit);
     }
     for (s32 i = 0; i < preDeferredCount; ++i) {
-        reinterpret_cast<ModelGroup*>(pObject3300)->AddNode(*ppPreDeferredUnits[i], false, &context);
+        pGroup->AddNode(*ppPreDeferredUnits[i], false, &context);
     }
 
     // The vfx queues: a unit of the procedural effects
@@ -597,8 +597,8 @@ void RenderPipeline::Build(const PipelineBuildArgs& args, SetupAllocContext& con
     pVfxQueues = reinterpret_cast<VfxQueueSet*>(pVfx);
     pVfxQueues->Create(HeapOf(context), vfxName);
     const SetupAllocContext vfxContext = SetupAllocContext::OfCurrentHeap();
-    reinterpret_cast<ModelGroup*>(pObject3300)->AddNode(*reinterpret_cast<ModelUnit*>(pVfx), false, &vfxContext);
-    ModelGroup& group = *reinterpret_cast<ModelGroup*>(pObject3300);
+    pGroup->AddNode(*reinterpret_cast<ModelUnit*>(pVfx), false, &vfxContext);
+    ModelGroup& group = *pGroup;
     group.flags |= ModelGroupFlag::PipelineGroup;
     group.headKind = ModelGroupHeadKind::Pipeline;
 
