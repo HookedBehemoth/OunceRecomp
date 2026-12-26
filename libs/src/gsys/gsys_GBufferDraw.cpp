@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <iterator>
 
+#include "agl/agl_DepthBufferDraw.h"
 #include "agl/agl_DrawRecord.h"
 #include "agl/agl_OcclusionDepth.h"
 #include "agl/agl_RecordSampler.h"
@@ -341,6 +342,52 @@ void EndDeferredShading(RenderPipelineDeferred& deferred, agl::DrawHolder& holde
     if (pShading == nullptr || !NN_UTIL_HAS_ANY(pShading->GetRecord(view.viewSlot).flags, ShadingRecordFlag::NoVolumeMask)) return;
     pShading->RestoreTextures(view);
     for (u32 i = 0; i < ShadingTextureCount; i++) pShading->FreeTexture(view.viewSlot, i, true);
+}
+
+void FreeTargetsAtEffects(RenderPipelineDeferred& deferred, const RmViewRecord& view) {
+    deferred.pPassConfig->FreeTargets(view.viewSlot, ViewTarget::Drawn | ViewTarget::Merged1);
+    deferred.pPassConfig->GetEntry(view.viewSlot).pFormat->FreeTextures();
+    ShadingSet* pShading = GetPreDeferredShading(deferred);
+    if (pShading == nullptr) return;
+    for (u32 i = 0; i < ShadingTextureCount; i++) pShading->FreeTexture(view.viewSlot, i, false);
+}
+
+void GBufferSet::FreeTexture(s32 channel) {
+    agl::record::FreeTexture(textures[channel].pTexture);
+    channelMask &= ~(1u << channel);
+}
+
+void RenderTargetFormat::FreeTextures() {
+    for (s32 i = 0; i < GBufferSet::TextureCount; i++) drawn.FreeTexture(i);
+    for (s32 i = 0; i < GBufferSet::TextureCount; i++) merged.FreeTexture(i);
+}
+
+void RenderPassConfig::FreeTargets(u32 viewSlot, ViewTarget targets) const {
+    RenderPassConfigEntry& entry = GetEntry(viewSlot);
+    agl::DepthBufferDraw& depth = agl::DepthBufferDraw::Get(entry.depthBuffer);
+    const auto freeLinear = [&](u32 level) {
+        agl::DepthLevel& size = depth.levels[level];
+        agl::record::FreeTexture(size.kinds[agl::DepthLevel::Linear].pTexture);
+        agl::record::FreeTexture(size.pRange);
+    };
+    entry.flags8 = entry.flags8 & ~static_cast<DepthSizeFlag>(targets);
+    if (NN_UTIL_HAS_ANY(targets, ViewTarget::LinearFull)) {
+        freeLinear(0);
+        depth.FreeAdjust();
+        entry.flags8 = entry.flags8 & ~DepthSizeFlag::Adjust;
+    }
+    if (NN_UTIL_HAS_ANY(targets, ViewTarget::LinearHalf)) freeLinear(1);
+    if (NN_UTIL_HAS_ANY(targets, ViewTarget::RawHalf)) depth.ReleaseRaw(1);
+    if (NN_UTIL_HAS_ANY(targets, ViewTarget::LinearQuarter)) freeLinear(2);
+    if (NN_UTIL_HAS_ANY(targets, ViewTarget::RawQuarter)) depth.ReleaseRaw(2);
+    if (NN_UTIL_HAS_ANY(targets, ViewTarget::HalfColor)) agl::record::FreeTexture(entry.pHalfColorTexture);
+    if (NN_UTIL_HAS_ANY(targets, ViewTarget::Drawn0)) entry.pFormat->drawn.FreeTexture(0);
+    if (NN_UTIL_HAS_ANY(targets, ViewTarget::Drawn1)) entry.pFormat->drawn.FreeTexture(1);
+    if (NN_UTIL_HAS_ANY(targets, ViewTarget::Drawn2)) entry.pFormat->drawn.FreeTexture(2);
+    if (NN_UTIL_HAS_ANY(targets, ViewTarget::Drawn3)) entry.pFormat->drawn.FreeTexture(3);
+    if (NN_UTIL_HAS_ANY(targets, ViewTarget::Drawn4)) entry.pFormat->drawn.FreeTexture(4);
+    if (NN_UTIL_HAS_ANY(targets, ViewTarget::Merged1)) entry.pFormat->merged.FreeTexture(1);
+    if (NN_UTIL_HAS_ANY(targets, ViewTarget::Motion)) agl::record::FreeTexture(entry.pMotionTexture);
 }
 
 }  // namespace gsys

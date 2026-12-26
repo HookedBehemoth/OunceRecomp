@@ -97,7 +97,7 @@ private:
 
 /// The projection's matrix, up to date
 const Matrix44& GetProjectionMatrix(void* pProjection) {
-    return *static_cast<const Matrix44*>(engine::projection_matrix(pProjection));
+    return static_cast<sead::ProjectionRoot*>(pProjection)->GetProjectionMatrix();
 }
 
 /// The inverse of a matrix whose last row is 0, 0, 0, 1, with each step rounded as in the game. Without a determinant

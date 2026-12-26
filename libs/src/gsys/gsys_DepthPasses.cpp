@@ -3,7 +3,6 @@
 #include "agl/agl_DepthBufferDraw.h"
 #include "agl/agl_LocalTargets.h"
 #include "gsys/gsys_Env.h"
-#include "gsys/gsys_GameLayer3D.h"
 #include "gsys/gsys_ViewSteps.h"
 #include "nn/gfx/gfx_CommandBuffer.h"
 
@@ -144,9 +143,8 @@ void SetDepthTexture(RmViewRecord& view, LinearDepthSlot slot, const agl::Textur
 
 void DrawLinearDepthSteps(RenderPipelineDeferred& deferred, agl::DrawHolder& holder, LinearDepthPoint point,
                           RmViewRecord& view) {
-    constexpr u32 kSizeTargets = 0x1b;   // (view_targets_free's: the sizes' targets)
-    constexpr u32 kFullTarget = 1u << 0;
-    constexpr u32 kHalfTargets = 3u << 1;
+    constexpr ViewTarget kSizeTargets = ViewTarget::LinearFull | ViewTarget::LinearHalf | ViewTarget::RawHalf | ViewTarget::RawQuarter;
+    constexpr ViewTarget kHalfTargets = ViewTarget::LinearHalf | ViewTarget::LinearQuarter;
     // flags8 has a bit for each size made in the frame, those of flags4 that ask for it
     constexpr DepthSizeFlag kMadeHalf = DepthSizeFlag::LinearHalf;
     constexpr DepthSizeFlag kMadeQuarter = DepthSizeFlag::LinearQuarter;
@@ -198,16 +196,16 @@ void DrawLinearDepthSteps(RenderPipelineDeferred& deferred, agl::DrawHolder& hol
         return;
     }
 
-    u32 freed = kSizeTargets;
+    ViewTarget freed = kSizeTargets;
     if (point != LinearDepthPoint::All && NN_UTIL_HAS_ANY(made, DepthSizeFlag::LinearFull)) {
-        freed &= ~kFullTarget;
+        freed = freed & ~ViewTarget::LinearFull;
         entry.flags4 = entry.flags4 & ~DepthSizeAskFlag::LinearFull;
     }
     if (point != LinearDepthPoint::All && NN_UTIL_HAS_ANY(made, kMadeHalf)) {
-        freed &= ~kHalfTargets;
+        freed = freed & ~kHalfTargets;
         entry.flags4 = entry.flags4 & ~DepthSizeAskFlag::LinearHalf;
     }
-    FreeViewTargets(&config, view.viewSlot, freed);
+    config.FreeTargets(view.viewSlot, freed);
     DrawLinearDepths(config, holder, view.viewSlot);
 
     // (the game's function also makes text for a debug view here, which nothing reads)

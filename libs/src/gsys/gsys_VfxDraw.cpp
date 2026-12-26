@@ -104,6 +104,13 @@ nn::gfx::DescriptorSlot GetVfxTableSlot(const ViewTextureTable& table) {
     return nn::gfx::DescriptorSlot(reinterpret_cast<u64>(table.copies[static_cast<s32>(idx)]));
 }
 
+bool HasVfxMethod(const RmViewRecord& view, u32 method) {
+    const VfxManager* pManager = s_pVfxManager;
+    const u32 mask = 1u << (method & 31u);
+    if (!view.IsVfxEnabled() || pManager == nullptr || (pManager->methodEnable & mask) == 0) return false;
+    return ViewHasEmitters(*pManager, *view.pShadowHolder, mask);
+}
+
 void VfxManager::CallBindFunction(nn::vfx::CameraBlock& cb) {
     if (!pBindFunction) return;
     void* pBind = reinterpret_cast<void*>(pBindFunction);

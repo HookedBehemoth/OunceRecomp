@@ -14,6 +14,7 @@
 #include "gsys/gsys_PassJobs.h"
 #include "gsys/gsys_RenderPipeline.h"
 #include "gsys/gsys_SunShadow.h"
+#include "agl/agl_DepthBufferDraw.h"
 #include "nn/gfx/gfx_CommandBuffer.h"
 #include "nn/gfx/gfx_Enum.h"
 #include "nn/util/util_Matrix.h"
@@ -38,7 +39,9 @@ void FreeTexture(void* pTexture) {
     agl::record::FreeTexture(pTexture);
 }
 
-void* GetReduced(SunShadowTarget& target) { return reinterpret_cast<u8*>(&target) + kReducedOffset; }
+agl::DepthPyramid& GetReduced(SunShadowTarget& target) {
+    return *reinterpret_cast<agl::DepthPyramid*>(reinterpret_cast<u8*>(&target) + kReducedOffset);
+}
 
 /// What the target holds besides the cascades' own depth array
 void ReleaseBlocks(SunShadowTarget& target) {
@@ -107,7 +110,7 @@ void SunShadowTarget::Release() {
 }
 
 void SunShadowTarget::ReleaseReduced() {
-    if (NN_UTIL_HAS_ANY(flags, ShadowTargetFlag::Reduced)) agl::ReleaseReducedShadow(GetReduced(*this));
+    if (NN_UTIL_HAS_ANY(flags, ShadowTargetFlag::Reduced)) GetReduced(*this).Release();
 }
 
 void AllocateSunShadowTarget(SunShadowTarget* pTarget, agl::JobHolder* pHolder, s32 cascadeCount, u32 levels) {
@@ -140,7 +143,7 @@ void AllocateSunShadowTarget(SunShadowTarget* pTarget, agl::JobHolder* pHolder, 
     SetTexture(target.depthTarget, *pTexture);
     target.depthView.ApplyTextureData(*pTexture);
     if (NN_UTIL_HAS_ANY(target.flags, ShadowTargetFlag::Reduced)) {
-        agl::AllocateReducedShadow(GetReduced(target), holder, pTexture, 1);
+        agl::AllocateReducedShadow(&GetReduced(target), holder, pTexture, 1);
     }
 }
 

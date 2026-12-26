@@ -77,7 +77,8 @@ struct DepthPyramid {
     u32 layerCount = 0;                // +0xa28
     u32 levelCount = 0;                // +0xa2c
 
-    void Release();                                                                   // f_8351dd30
+    /// Its texture given back; white in its place (shadow_reduced_release)
+    GUEST_REPLACE(shadow_reduced_release) void Release();
 };
 static_assert(NN_OFFSETOF(DepthPyramid, state) == 0x104);
 static_assert(NN_OFFSETOF(DepthPyramid, images) == 0x110);
@@ -163,6 +164,8 @@ struct DepthBufferDraw {
     void AllocateRaw(DrawHolder& holder, u32 level, bool gridOption);      // pass_raw_depth_chain
     GUEST_REPLACE(pass_nld_chain) void AllocateLinear(DrawHolder& holder, u32 level);                    // pass_nld_chain
     void AllocateAdjust(DrawHolder& holder);                               // f_8351d260
+    /// Both given back; gray and black in their place (f_80272670)
+    void FreeAdjust();
     void ReleaseRaw(u32 level);                                            // f_8351d190
     void DrawLinear(DrawHolder& holder, u32 drawFlags);                    // pass_linear_depth
     void DrawReduced(DrawHolder& holder, u32 drawFlags, bool isHalf);      // pass_half_nld_max

@@ -78,9 +78,6 @@ constexpr s32 kSlot_Depth = 19;
 constexpr s32 kSlot_Snapshot = 22;
 constexpr s32 kDefaultTexture_SsOcclusion = 7;
 
-constexpr u32 kTargets_AfterProbes = 0x2000;   // what view_targets_free gives back
-constexpr u32 kTargets_AfterProbesB = 0x40;
-constexpr u32 kTargets_SoftEdge = 0x1;
 constexpr u32 kFlag54d8_KeepTargetsB = 1u << 10;
 constexpr u32 kBarrierHighlight = 0x28;
 constexpr u32 kBarrierOption6a0 = 0x8;
@@ -456,7 +453,7 @@ void OpaqueXluStep::DrawGBufferVfx() {
         BindGBuffer(GetFormat(), holder);
         WriteTextures(kTextures_GBufferXlu);
         CallJobs(kPass_GBufferXlu);
-        if (hasSoftEdge) FreeViewTargets(&config, view.viewSlot, kTargets_SoftEdge);
+        if (hasSoftEdge) config.FreeTargets(view.viewSlot, ViewTarget::LinearFull);
     }
     if (hasCompute) {
         agl::record::PopTarget(holder);
@@ -542,10 +539,10 @@ void OpaqueXluStep::DrawShadowsAndAo() {
     if (pipeline.pLightPrePass != nullptr && pipeline.pProbeOptions->lightPrePass == 1) {
         engine::Fatal("the light pre-pass is on, which libs does not draw");   // DEVIATION(light-prepass)
     }
-    FreeViewTargets(&config, static_cast<u32>(viewIndex), kTargets_AfterProbes);
+    config.FreeTargets(static_cast<u32>(viewIndex), ViewTarget::Merged1);
     TellListener(kPoint_BeforeAo);
     if ((view.flags54d8 & kFlag54d8_KeepTargetsB) == 0) {
-        FreeViewTargets(&config, static_cast<u32>(viewIndex), kTargets_AfterProbesB);
+        config.FreeTargets(static_cast<u32>(viewIndex), ViewTarget::Drawn1);
     }
     if (!noVolumeMask) DrawSsOcclusion(holder, view, config, shadow);
     DrawShadowPrepass(shadow, holder, view, config);
@@ -688,7 +685,7 @@ void OpaqueXluStep::End() {
     }
     EndViewTarget();
     agl::DepthBufferDraw::Get(GetEntry().depthBuffer).FinishGrid(holder);
-    FreeViewTargets(pipeline.pPassConfig, view.viewSlot, pipeline.unusedTargets);
+    pipeline.pPassConfig->FreeTargets(view.viewSlot, pipeline.unusedTargets);
     FreeLightTexture();
     FreeSsOcclusion();
     TellListener(kPoint_End);

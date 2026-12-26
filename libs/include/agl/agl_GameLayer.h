@@ -29,6 +29,5 @@ GUEST_CALL(dta_pool_record_create) void CreateTexturePoolRecord(void* pRecord, u
 GUEST_CALL(dta_check_leaks) void CheckTextureLeaks(void* pAllocator);
 GUEST_CALL(profiler_begin) void BeginProfiler(void* pProfiler, void* pName, u32 color);
 GUEST_CALL(shadow_reduced_allocate) void AllocateReducedShadow(void* pReduced, agl::DrawHolder& holder, void* pTexture, u32 unk);
-GUEST_CALL(shadow_reduced_release) void ReleaseReducedShadow(void* pReduced);
 
 }  // namespace agl

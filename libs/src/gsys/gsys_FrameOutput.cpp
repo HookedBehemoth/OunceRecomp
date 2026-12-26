@@ -8,7 +8,6 @@
 #include "agl/agl_RecordTexture.h"
 #include "agl/agl_TextureDraw.h"
 #include "engine/engine_Calls.h"
-#include "gsys/gsys_GameLayer3D.h"
 #include "gsys/gsys_Smaa.h"
 #include "nn/gfx/gfx_Enum.h"
 
@@ -177,8 +176,7 @@ void FrameOutput::DrawDepthAsAlpha() {
 
 /// (f_80273520)
 void FrameOutput::FreeTextures() {
-    constexpr u32 kAll = 0xffffffff;
-    FreeViewTargets(&m_Config, m_View.viewSlot, kAll);
+    m_Config.FreeTargets(m_View.viewSlot, ViewTarget::All);
     agl::DepthBufferDraw& depth = agl::DepthBufferDraw::Get(m_Entry.depthBuffer);
     const auto getRawDepth = [&](u32 level) -> void*& { return depth.levels[level].kinds[agl::DepthLevel::Raw].pTexture; };
     agl::record::FreeTexture(m_Entry.pColorTexture);

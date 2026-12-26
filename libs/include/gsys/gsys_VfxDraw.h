@@ -436,6 +436,8 @@ inline bool ViewHasEmitters(const VfxManager& mgr, const VfxGroupSet& groups, u3
     }
     return mgr.pSystem->HasGroupEmitters(mgr.pSystem->GetLastGroup(), mask);
 }
+/// Whether the view draws effects and has an emitter of the draw method (vfx_view_has_method)
+GUEST_REPLACE(vfx_view_has_method) bool HasVfxMethod(const RmViewRecord& view, u32 method);
 static_assert(NN_OFFSETOF(VfxManager, pSystem) == 0x1030);
 static_assert(NN_OFFSETOF(VfxManager, esetMask) == 0x1370);
 static_assert(NN_OFFSETOF(VfxManager, flags) == 0x1378);

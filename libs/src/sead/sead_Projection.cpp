@@ -1,5 +1,6 @@
 #include "sead/sead_Projection.h"
 
+#include "agl/agl_OcclusionDepth.h"
 #include "nn/util/util_Arithmetic.h"
 #include "nn/util/util_Math.h"
 #include "nn/util/util_Matrix.h"
@@ -76,7 +77,7 @@ const nn::util::MatrixRowMajor4x4f& Projection::GetProjectionMatrix(DepthMode gl
     return m_Matrix;
 }
 
-const nn::util::MatrixRowMajor4x4f& ProjectionRoot::GetDeviceProjectionMatrix(DepthMode globalDepthMode) {
+void ProjectionRoot::Refresh(DepthMode globalDepthMode) {
     auto& projection = *reinterpret_cast<Projection*>(this);
     if (projection.m_MatrixDirty == 1) {
         if (reinterpret_cast<const OrthoProjectionRoot*>(this)->IsOrthoUpdate()) {
@@ -87,7 +88,7 @@ const nn::util::MatrixRowMajor4x4f& ProjectionRoot::GetDeviceProjectionMatrix(De
         projection.m_MatrixDirty = 0;
         projection.m_DeviceDirty = 1;
     } else if (projection.m_DeviceDirty != 1) {
-        return projection.m_DeviceMatrix;
+        return;
     }
     if (IsRootDeviceUpdate()) {
         Projection::RotateDeviceMatrix(&projection.m_DeviceMatrix, projection.m_Matrix, projection.m_DeviceRotation,
@@ -96,7 +97,16 @@ const nn::util::MatrixRowMajor4x4f& ProjectionRoot::GetDeviceProjectionMatrix(De
         DoUpdateDeviceMatrix(&projection.m_DeviceMatrix, projection.m_Matrix, projection.m_DeviceRotation);
     }
     projection.m_DeviceDirty = 0;
-    return projection.m_DeviceMatrix;
+}
+
+const nn::util::MatrixRowMajor4x4f& ProjectionRoot::GetProjectionMatrix() {
+    Refresh(agl::GetGraphicsDepthMode());
+    return reinterpret_cast<const Projection*>(this)->m_Matrix;
+}
+
+const nn::util::MatrixRowMajor4x4f& ProjectionRoot::GetDeviceProjectionMatrix(DepthMode globalDepthMode) {
+    Refresh(globalDepthMode);
+    return reinterpret_cast<const Projection*>(this)->m_DeviceMatrix;
 }
 
 const nn::util::MatrixRowMajor4x4f& Projection::GetDeviceProjectionMatrix(DepthMode globalDepthMode) {

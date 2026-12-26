@@ -334,7 +334,7 @@ void SnapshotPass::DrawScene(agl::DrawHolder& holder, RenderPipeline& pipeline, 
 
 void SnapshotPass::DrawVfx(agl::DrawHolder& holder, RmViewRecord& view, s32 camera, const agl::RenderBuffer& buffer) {
     constexpr u32 kMethod = 0x1e;
-    if (!HasVfxMethod(&view, kMethod)) return;
+    if (!HasVfxMethod(view, kMethod)) return;
 
     /// What the effects' callbacks read of the pass
     struct VfxPass {

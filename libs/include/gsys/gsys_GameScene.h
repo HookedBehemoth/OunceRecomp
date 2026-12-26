@@ -20,7 +20,6 @@ GUEST_CALL(actor_model_list) void* GetActorModels(void* pActor);
 GUEST_CALL(model_list_point_calc) void CalcModelListSphere(void* pList, void* pSphere);
 GUEST_CALL(snapshot_request_repeat) void RepeatSnapshotRequest(void* pRequest);
 GUEST_CALL(snapshot_request_move) void MoveSnapshotRequest(void* pList, void* pNode);
-GUEST_CALL(vfx_view_has_method) bool HasVfxMethod(const void* pView, u32 method);
 GUEST_CALL(pass_cubemap_filter_caller) void FilterCubeMap(void* pEntry, agl::DrawHolder& holder);
 GUEST_CALL(env_cube_entry_release) void ReleaseEnvCubeEntry(void* pEntry, u32 keeps);
 GUEST_CALL(light_actor_restart) void RestartLightActor(void* pActor);

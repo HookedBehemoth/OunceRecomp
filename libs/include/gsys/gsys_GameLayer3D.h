@@ -10,8 +10,6 @@ namespace agl { struct DrawHolder; }
 
 namespace gsys {
 
-GUEST_CALL(view_targets_free) void FreeViewTargets(void* pConfig, u32 viewSlot, u32 targets);
-GUEST_CALL(view_targets_free_at_effects) void FreeViewTargetsAtEffects(void* pDeferred, void* pView);
 GUEST_CALL(view_helper_object78_draw) void DrawViewObject78(void* pObject, agl::DrawHolder& holder, u32 viewSlot, void* pBuffer, void* pUnk);
 GUEST_CALL(debug_values_make) void MakeDebugValues(void* pValues, void* pView, void* pConfig);
 GUEST_CALL(debug_object_draw_a) void DrawDebugObject(void* pObject, agl::DrawHolder& holder, u32 viewSlot, void* pValues);

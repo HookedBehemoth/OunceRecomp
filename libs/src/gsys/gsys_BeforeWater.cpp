@@ -1,7 +1,6 @@
 #include "gsys/gsys_BeforeWater.h"
 #include "nn/util/util_MinMax.h"
 
-#include "gsys/gsys_GameLayer3D.h"
 
 #include "agl/agl_LocalTargets.h"
 #include "agl/agl_RecordTexture.h"
@@ -280,9 +279,8 @@ void DrawBeforeWater(ColorCopyPass& pass, const BeforeWaterEvent& event) {
     RenderPassConfig& config = *event.pPipeline->pPassConfig;
     const u32 viewSlot = view.viewSlot;
     if (event.step == BeforeWaterEvent::Step_Free) {
-        constexpr u32 kTargets = 1u << 17;
         DrawNavigation(*pass.pPairs, *event.pHolder, view, config);
-        FreeViewTargets(&config, viewSlot, kTargets);
+        config.FreeTargets(viewSlot, ViewTarget::HalfColorAfterWater);
         return;
     }
     if (event.step != BeforeWaterEvent::Step_Draw) return;

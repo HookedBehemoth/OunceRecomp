@@ -29,8 +29,14 @@ struct GUEST_CLASS(vt_sead_perspective_projection) ProjectionRoot {
     /// Whether the device update is the root's own, which the game inlines
     GUEST_VIRTUAL_IS(0x60, sead_proj_device_update) bool IsRootDeviceUpdate() const;
 
+    /// The projection matrix, brought up to date with the device matrix; the global depth mode is the graphics system's
+    /// (sead_persp_proj_inline_a)
+    GUEST_REPLACE(sead_persp_proj_inline_a) const nn::util::MatrixRowMajor4x4f& GetProjectionMatrix();
     /// The device matrix, brought up to date (with the projection matrix when it is dirty) as the game inlines it
     const nn::util::MatrixRowMajor4x4f& GetDeviceProjectionMatrix(DepthMode globalDepthMode);
+
+private:
+    void Refresh(DepthMode globalDepthMode);
 };
 
 /// The depth range a projection matrix maps to. kGlobal takes the graphics system's mode, which callers pass in as

@@ -7,7 +7,6 @@
 #include "engine/engine_Calls.h"
 #include "engine/engine_System.h"
 #include "gsys/gsys_GameLayer3D.h"
-#include "gsys/gsys_GameScene.h"
 #include "gsys/gsys_MotionBlur.h"
 #include "gsys/gsys_PassJobs.h"
 #include "gsys/gsys_RadialBlur.h"
@@ -29,6 +28,7 @@
 #include "gsys/gsys_VolumeMask.h"
 #include "gsys/gsys_WorldEnv.h"
 #include "gsys/gsys_XluZPrePass.h"
+#include "gsys/gsys_GBufferDraw.h"
 
 // The 3D layer's steps 5, 7 and 9: the water and indirect passes, the post effects, the picture's end
 
@@ -52,8 +52,8 @@ constexpr s32 kTextures_AfterToneMapping = 0x1a;
 constexpr s32 kTextures_XluZPrePass = 0x1b;
 constexpr s32 kSlot_HalfColor = 18;
 
-constexpr u32 kTargets_All = 0xffffffff;          // what view_targets_free gives back
-constexpr u32 kTargets_AfterEffects = 0xfff7fff4;
+constexpr ViewTarget kTargets_AfterEffects =   // (the rest at the view's end)
+    ViewTarget::All & ~(ViewTarget::LinearFull | ViewTarget::LinearHalf | ViewTarget::RawHalf | ViewTarget::Motion);
 constexpr s32 kPass_Reduced = 0x1e;
 constexpr s32 kPass_Quarter = 0x1f;
 constexpr s32 kTextures_ReducedPass = 0x16;
@@ -417,7 +417,7 @@ void EffectStep::DrawEffects() {
     DrawVfxMethod(kVfxMethodB);
     DrawDebug();
     EndShadows(GetView(static_cast<u32>(viewIndex)));
-    FreeViewTargetsAtEffects(GetDeferred(), &view);
+    FreeTargetsAtEffects(*GetDeferred(), view);
     const RenderViewHelper& helper = pipeline.viewHelper;
     if (helper.pAutoExposure != nullptr && helper.pOptions->autoExposure == 1) {
         DrawViewObject78(helper.pAutoExposure, holder, view.viewSlot, GetViewTarget(), nullptr);
@@ -430,7 +430,7 @@ void EffectStep::DrawEffects() {
     TellListener(3);
     const bool hasXlu = pipeline.pOptions->xluZPrePass == 1 && HasXlu(GetQueueSet(GetView(static_cast<u32>(viewIndex))));
     agl::DepthBufferDraw::Get(GetIndexedEntry().depthBuffer).DispatchEnd(holder, hasXlu);
-    FreeViewTargets(&config, static_cast<u32>(viewIndex), kTargets_AfterEffects);
+    config.FreeTargets(static_cast<u32>(viewIndex), kTargets_AfterEffects);
 }
 
 /// The debug object's two draws
@@ -451,7 +451,7 @@ bool EffectStep::HasToneTarget() {
     constexpr s32 kPassAfterToneMapping = 0x20;
     if (NN_UTIL_HAS_ANY(pipeline.flags2ef9, PipelineFlag2ef9::ToneTarget)) return true;
     if (NN_UTIL_HAS_ANY(pipeline.flags2ee1, PipelineOutputFlag::ToneTarget)) return true;
-    const bool isAsked = HasVfxMethod(&view, kMethod) ||
+    const bool isAsked = HasVfxMethod(view, kMethod) ||
                          NN_UTIL_HAS_ANY(view.passes[kPassAfterToneMapping].flags, RenderPassEntryFlag::On);
     return isAsked && NN_UTIL_HAS_ANY(pipeline.pPassConfig->flags, RenderPassConfigFlag::ToneTarget);
 }
@@ -555,7 +555,7 @@ void EffectStep::DrawLast() {
     state.needsBarrier = (result & 1) != 0;
     DrawFrameOutput(pipeline, holder, view, state);
     agl::DepthBufferDraw::Get(GetIndexedEntry().depthBuffer).FinishEnd(holder);
-    FreeViewTargets(&config, static_cast<u32>(viewIndex), kTargets_All);
+    config.FreeTargets(static_cast<u32>(viewIndex), ViewTarget::All);
     TellListener(2);
     if (pipeline.pObject32f8 != nullptr && view.pInlineArg != nullptr) ReportRenderJob(pipeline.pObject32f8, view.pInlineArg);
 }

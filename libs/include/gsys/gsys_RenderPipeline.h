@@ -128,6 +128,9 @@ struct GBufferSet {
     u32 reserved504 = 0;
     agl::RenderBuffer buffer;                     // +0x508
     agl::Viewport viewport;                       // +0x570
+
+    /// A channel's texture given back; the channel is not written any more
+    void FreeTexture(s32 channel);
 };
 static_assert(NN_OFFSETOF(GBufferSet, channelMask) == 0x500);
 static_assert(NN_OFFSETOF(GBufferSet, buffer) == 0x508);
@@ -212,6 +215,8 @@ struct RenderTargetFormat {
     u32 gbufferBlendWord28 = 0;                   // +0x15bc: their unk28
     MergeViewParams mergeView;                    // +0x15c0: the last written
 
+    /// Both sets' textures given back (f_80272420)
+    void FreeTextures();
     /// The material ID of the set's G-buffer (the kind's channel's component) drawn as its buffer's depth, into the
     /// kind's texture, made again when the buffer's size changed and then cleared
     GUEST_REPLACE(gbuffer_material_id_depth_draw) void DrawMaterialIdDepth(agl::DrawHolder& holder, s32 setIndex,
@@ -425,6 +430,29 @@ enum class RenderPassConfigOption : u32 {
 NN_UTIL_ENUM_FLAGS(RenderPassConfigOption)
 
 /// The pass config
+/// What a view gives back (RenderPassConfig::FreeTargets): the depth's sizes by DepthSizeFlag's bits, then the G-buffer's
+/// channels and the picture's copies
+enum class ViewTarget : u32 {
+    None = 0,
+    LinearFull = 1u << 0,      // and its range, the edge adjust and the blur adjust
+    LinearHalf = 1u << 1,      // and its range
+    LinearQuarter = 1u << 2,   // and its range
+    RawHalf = 1u << 3,         // and the pyramid, when it begins at the half size
+    RawQuarter = 1u << 4,
+    Drawn0 = 1u << 5,          // the drawn G-buffer's channels
+    Drawn1 = 1u << 6,
+    Drawn2 = 1u << 7,
+    Drawn3 = 1u << 8,
+    Drawn4 = 1u << 9,
+    Drawn = Drawn0 | Drawn1 | Drawn2 | Drawn3 | Drawn4,
+    Merged1 = 1u << 13,        // the merged G-buffer's second channel
+    HalfColorAfterWater = 1u << 17,
+    HalfColor = 0xfu << 15,    // (any of the bits)
+    Motion = 1u << 19,
+    All = 0xffffffff,
+};
+NN_UTIL_ENUM_FLAGS(ViewTarget)
+
 struct RenderPassConfig {
     u8 reserved00[8] = {};
     u32 entryCount = 0;                           // +0x08: a view slot at or past it uses entry 0
@@ -442,6 +470,8 @@ struct RenderPassConfig {
     u8 reserved34[8] = {};
     u32 reducedQuatChannelByte8 = 0;              // +0x3c
 
+    /// The view's targets given back, those that it has; none counts as made in the frame any more (view_targets_free)
+    GUEST_REPLACE(view_targets_free) void FreeTargets(u32 viewSlot, ViewTarget targets) const;
     GUEST_REPLACE(wait_view_depth) void WaitDepthEvent(agl::DrawHolder& holder, u32 viewIndex) const;
     u8 reserved40[4] = {};
     agl::TextureFormat reducedChannelByte = agl::TextureFormat::Invalid;   // +0x44: the water and reduced keys' channel 0 byte
@@ -1900,7 +1930,7 @@ public:
     PipelineOutputFlag flags2ee1 = PipelineOutputFlag::None;  // +0x2ee1
     PipelineHalfColorFlag flags2ee2 = PipelineHalfColorFlag::None;  // +0x2ee2
     u8 reserved2ee3 = 0;
-    u32 unusedTargets = 0;                        // +0x2ee4: the targets given back at the end of step 4
+    ViewTarget unusedTargets = ViewTarget::None;  // +0x2ee4: the targets given back at the end of step 4
     s32 preDeferredCount = 0;                     // +0x2ee8: >= 1: passes 0xa..0xc, 0xe
     u8 reserved2eec[4] = {};
     ModelUnit* const* ppPreDeferredUnits = nullptr;   // +0x2ef0: preDeferredCount

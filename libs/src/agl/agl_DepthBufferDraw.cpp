@@ -187,6 +187,13 @@ void DepthBufferDraw::AllocateAdjust(DrawHolder& holder) {
     record::SetSamplerTexture(&blurAdjust, GetShown(pBlurAdjust));
 }
 
+void DepthBufferDraw::FreeAdjust() {
+    record::FreeTexture(pEdgeAdjust);
+    record::FreeTexture(pBlurAdjust);
+    record::SetSamplerTexture(&edgeAdjust, *s_pPrimitiveTextures->Get(PrimitiveTexture::Gray2D));
+    record::SetSamplerTexture(&blurAdjust, *s_pPrimitiveTextures->Get(PrimitiveTexture::Black2D));
+}
+
 void DepthBufferDraw::ReleaseRaw(u32 level) {
     record::FreeTexture(levels[level].kinds[DepthLevel::Raw].pTexture);
     u32 pyramidLevel = 0;

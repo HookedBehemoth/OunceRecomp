@@ -417,7 +417,7 @@ void Layer::PreDraw(LayerStep& step) {
     }
     targetFlags = targetFlags & ~LayerTargetFlag::PauseOnce;
     if (s_pLayerSystem != nullptr) {
-        engine::projection_matrix(const_cast<void*>(step.pProjection));   // (brought up to date)
+        static_cast<sead::ProjectionRoot*>(const_cast<void*>(step.pProjection))->GetProjectionMatrix();   // (brought up to date)
     }
 }
 
