@@ -15,13 +15,7 @@ u64 TransientRangeSize(u64 poolSize) {
     return size < vk::kVirtualTail ? size : vk::kVirtualTail;
 }
 
-u32 TransientPool(u64 begin, u64 end) {
-    const int made = gpu_transient_pool(begin, end);
-    hos_log("transient textures: libs places them at %#llx..%#llx%s",
-            static_cast<unsigned long long>(begin), static_cast<unsigned long long>(end),
-            made ? "" : ": the back end made no pool, they stay in the game's");
-    return made != 0;
-}
+void TransientPool(u64 begin, u64 end) { gpu_transient_pool(begin, end); }
 
 u64 TransientImageNeed(u32 target, u32 format, u32 samples, u32 width, u32 height, u32 depth, u32 levels, u64* pAlignment) {
     vk::TextureShape shape = {};

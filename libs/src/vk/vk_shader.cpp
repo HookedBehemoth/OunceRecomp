@@ -323,7 +323,7 @@ Shader::Profile make_profile() {
     p.lower_left_origin_mode = false;
     p.need_declared_frag_colors = false;
     p.max_subgroup_size = p.warp_size_potentially_larger_than_guest ? caps.subgroup_max : 32;
-    p.support_maximal_reconvergence = caps.maximal_reconvergence;
+    p.support_maximal_reconvergence = true;
     p.has_broken_spirv_fragment_shuffle = caps.driver_id == VK_DRIVER_ID_AMD_PROPRIETARY;
     p.min_ssbo_alignment = dev.props.limits.minStorageBufferOffsetAlignment;
     p.ssbo_bda = true;
@@ -636,13 +636,13 @@ void schedule_late(std::vector<uint32_t>& spirv, bool on) {
 // </stamp graphics>
 
 /// What translated code depends on besides the translator's source: the device's subgroup answers, the loop cap
-/// (debug.loopcap), maximal reconvergence, the compiler that built the translator, the record's in-memory layout
+/// (debug.loopcap), the compiler that built the translator, the record's in-memory layout
 uint64_t device_stamp() {
     uint64_t h = 0xCBF29CE484222325ull;
     const auto add = [&h](const void* d, size_t n) { h = hash_bytes(d, n, h); };
     const uint32_t lanes[] = {profile().warp_size_potentially_larger_than_guest ? 1u : 0u, profile().max_subgroup_size,
                               profile().has_broken_spirv_fragment_shuffle ? 1u : 0u, (uint32_t)caps.sg32_stages,
-                              (uint32_t)Settings::values.shader_loop_safety_count, caps.maximal_reconvergence ? 1u : 0u};
+                              (uint32_t)Settings::values.shader_loop_safety_count};
     add(lanes, sizeof lanes);
     add(__VERSION__, sizeof __VERSION__);
     const uint32_t abi[] = {(uint32_t)sizeof(Shader::Info), (uint32_t)sizeof(std::vector<uint32_t>),
@@ -950,7 +950,6 @@ bool finish(Variant& v) {
         while (n > m && !st_ubos_max.compare_exchange_weak(m, n)) {}
         st_ubos_sum.fetch_add(n, std::memory_order_relaxed), st_ubos_variants.fetch_add(1, std::memory_order_relaxed);
     }
-    if (d.push_bytes > caps.max_push) d.skip = d.skip ? d.skip : "push data over the device's limit";
     // (what a draw checks of its textures whose handle is a driver bank word: that the bound one is what the translation
     // from the code alone took it for, Env's Color2D and not integer as its descriptor canonicalises it; one in a game
     // buffer or made of two words the draw does not see)
@@ -1345,7 +1344,7 @@ void scan_slot(const ProgramRef& program) {
         else other = true;
     }
     if (released()) return;
-    if (gs >= 0 && (task >= 0 || mesh >= 0 || !dev.features.geometryShader)) other = true;   // (a geometry stage only after a vertex stage)
+    if (gs >= 0 && (task >= 0 || mesh >= 0)) other = true;   // (a geometry stage only after a vertex stage)
     if (task >= 0) {   // (a task+mesh program: its task stage a compute step, its mesh stage native; drawn by DRAW_MESH only)
         s->tm = task_mesh_of(codes[task].key, mesh >= 0 ? codes[mesh].key : 0, fs >= 0 ? codes[fs].key : 0);
         // (what cannot be drawn so: skipped and counted by program, named once with the reason (rule 2))
@@ -1422,10 +1421,10 @@ void scan_slot(const ProgramRef& program) {
     s->state.store(1, std::memory_order_release);
 }
 
-/// The program's slot, made the first time (null: no device to draw with yet)
+/// The program's slot, made the first time (null: a program with no stage)
 Slot* slot_of(vk::Program& p) {
     if (Slot* s = p.graphics.load(std::memory_order_acquire)) return s;
-    if (!pool_on() || !p.nstage) return nullptr;
+    if (!p.nstage) return nullptr;
     std::lock_guard lk(slots_mu);
     if (Slot* s = p.graphics.load(std::memory_order_acquire)) return s;
     Slot* s = new Slot{&p};
@@ -1723,8 +1722,8 @@ PreResult shader_precompile(const PreStage* st, int n) {
         else if (c.stage == 2 && gs < 0) gs = i;
         else other = true;
     }
-    // (what scan_slot draws: a vertex program with a geometry stage only on a device with them, a mesh-only or task+mesh one)
-    if (gs >= 0 && (task >= 0 || mesh >= 0 || !dev.features.geometryShader)) other = true;
+    // (what scan_slot draws: a vertex program with or without a geometry stage, a mesh-only or task+mesh one)
+    if (gs >= 0 && (task >= 0 || mesh >= 0)) other = true;
     if (task >= 0 && (mesh < 0 || vs >= 0 || other || codes[task].header_only || codes[mesh].header_only)) return PRE_OTHER;
     const bool is_mesh = mesh >= 0 && vs < 0 && !other;
     if (!is_mesh && (vs < 0 || other || mesh >= 0)) return PRE_OTHER;

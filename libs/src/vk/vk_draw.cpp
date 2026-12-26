@@ -20,6 +20,7 @@
 #include "vk_counters.h"
 #include "vk_dlist.h"
 #include "vk_marks.h"
+#include "vk_needs.h"
 #include "vk_pstats.h"
 #include "vk_draw.h"
 #include "vk_dump.h"
@@ -89,6 +90,10 @@ void arena_alloc(CmdSlot* slot, uint32_t bytes, uint8_t*& map, VkDeviceAddress& 
     if (buf) *buf = c.buffer, *off = a.used;
     a.used += bytes;
 }
+
+// (every graphics stage the device is made with)
+constexpr VkShaderStageFlagBits kBoundStages[4] = {VK_SHADER_STAGE_VERTEX_BIT, VK_SHADER_STAGE_FRAGMENT_BIT, VK_SHADER_STAGE_GEOMETRY_BIT,
+                                              VK_SHADER_STAGE_MESH_BIT_EXT};
 
 // ---- what a draw reads besides the arena: the window table (BDA), the zero buffer ----
 uint64_t* window_table = nullptr;
@@ -513,9 +518,7 @@ void set_dynamic(ListDraw& x, VkCommandBuffer cb, const DState& s, const PassRec
     if (all) {   // (state no NVN call sets: once a command buffer)
         vkCmdSetLineWidth(cb, 1.0f);
         vkCmdSetDepthBoundsTestEnable(cb, VK_FALSE);
-        if (caps.alpha_to_one) vkCmdSetAlphaToOneEnableEXT(cb, VK_FALSE);
-        if (caps.logic_op) vkCmdSetLogicOpEnableEXT(cb, VK_FALSE);
-        if (caps.provoking_vertex) vkCmdSetProvokingVertexModeEXT(cb, VK_PROVOKING_VERTEX_MODE_LAST_VERTEX_EXT);
+        vkCmdSetProvokingVertexModeEXT(cb, VK_PROVOKING_VERTEX_MODE_LAST_VERTEX_EXT);
     }
     if (CH(vp)) vkCmdSetViewportWithCount(cb, 1, &d.vp);
     if (CH(sc)) vkCmdSetScissorWithCount(cb, 1, &d.sc);
@@ -587,7 +590,7 @@ void set_vertex_input(ListDraw& x, VkCommandBuffer cb, const DState& s, const Dr
             d.sType = VK_STRUCTURE_TYPE_VERTEX_INPUT_BINDING_DESCRIPTION_2_EXT;
             d.binding = b, d.stride = s.vstream[b].stride;
             d.inputRate = s.vstream[b].divisor ? VK_VERTEX_INPUT_RATE_INSTANCE : VK_VERTEX_INPUT_RATE_VERTEX;
-            d.divisor = s.vstream[b].divisor > 1 && caps.vertex_divisor ? s.vstream[b].divisor : 1;
+            d.divisor = std::max<uint32_t>(s.vstream[b].divisor, 1);
         }
     if (zero) {
         VkVertexInputBindingDescription2EXT& d = vb[nb++];
@@ -1544,7 +1547,6 @@ void draw_emit(List* l, const DrawCmd& dc, bool recording) {
     const bool indexed = is_elements || (ind && dc.indexed);
     const bool mesh_ind = mesh && dc.mesh_kind != 0;
     mesh_log(l, dc);
-    if (mesh && !caps.mesh) refuse(l, "the device has no mesh stage");
     const int prim = mesh ? NVN_DRAW_PRIMITIVE_TRIANGLES : dc.prim;
     const int itype = dc.itype;
     const PassRec& p = l->pass;
@@ -1598,7 +1600,6 @@ void draw_emit(List* l, const DrawCmd& dc, bool recording) {
         topo != VK_PRIMITIVE_TOPOLOGY_TRIANGLE_FAN)
         refuse(l, "a geometry stage, which is translated for triangles, with another topology");
     if (prog->skip) refuse(l, prog->skip);
-    if (indexed && itype == NVN_INDEX_TYPE_UNSIGNED_BYTE && !caps.index_uint8) refuse(l, "the device has no 8-bit indices");
     if (!recording || !l->cur) {   // (resolved this far; no command buffer to record it in at this stage)
         return count(l, l->info.kind == GPU_LIST_JOB ? R_RESOLVED_JOB : l->info.kind == GPU_LIST_LOAD ? R_RESOLVED_LOAD : R_RESOLVED_OTHER);
     }
@@ -1689,16 +1690,9 @@ void draw_emit(List* l, const DrawCmd& dc, bool recording) {
     const VkShaderEXT want_vs = mesh ? VK_NULL_HANDLE : prog->vs, want_ms = mesh ? prog->ms : VK_NULL_HANDLE;
     const VkShaderEXT want_fs = prog->fs, want_gs = mesh ? VK_NULL_HANDLE : prog->gs;
     if (!x.shaders || x.vs != want_vs || x.fs != want_fs || x.ms != want_ms || x.gs != want_gs) {
-        // (every graphics stage the device has: the ones the program has not bound to none; never a task stage)
-        VkShaderStageFlagBits st[6] = {VK_SHADER_STAGE_VERTEX_BIT, VK_SHADER_STAGE_FRAGMENT_BIT};
-        VkShaderEXT sh[6] = {want_vs, want_fs};
-        uint32_t n = 2;
-        if (dev.features.tessellationShader)
-            st[n] = VK_SHADER_STAGE_TESSELLATION_CONTROL_BIT, sh[n++] = VK_NULL_HANDLE,
-            st[n] = VK_SHADER_STAGE_TESSELLATION_EVALUATION_BIT, sh[n++] = VK_NULL_HANDLE;
-        if (dev.features.geometryShader) st[n] = VK_SHADER_STAGE_GEOMETRY_BIT, sh[n++] = want_gs;
-        if (caps.mesh) st[n] = VK_SHADER_STAGE_MESH_BIT_EXT, sh[n++] = want_ms;
-        vkCmdBindShadersEXT(cb, n, st, sh);
+        // (every graphics stage the device is made with: the ones the program has not bound to none)
+        const VkShaderEXT sh[4] = {want_vs, want_fs, want_gs, want_ms};
+        vkCmdBindShadersEXT(cb, 4, kBoundStages, sh);
         x.vs = want_vs, x.fs = want_fs, x.ms = want_ms, x.gs = want_gs, x.shaders = true;
     }
     {
@@ -1879,13 +1873,8 @@ void clear_draw(List* l, const PassRec& p, const VkRect2D& rect, DState& s, cons
     x.cb = VK_NULL_HANDLE;
     cb_fresh(x, cb);
     pool_bind(cb, VK_PIPELINE_BIND_POINT_GRAPHICS);
-    VkShaderStageFlagBits st[6] = {VK_SHADER_STAGE_VERTEX_BIT, VK_SHADER_STAGE_FRAGMENT_BIT};
-    VkShaderEXT sh[6] = {vertex, rgba ? color : VK_NULL_HANDLE};
-    uint32_t n = 2;
-    if (dev.features.tessellationShader) st[n++] = VK_SHADER_STAGE_TESSELLATION_CONTROL_BIT, st[n++] = VK_SHADER_STAGE_TESSELLATION_EVALUATION_BIT;
-    if (dev.features.geometryShader) st[n++] = VK_SHADER_STAGE_GEOMETRY_BIT;
-    if (caps.mesh) st[n++] = VK_SHADER_STAGE_MESH_BIT_EXT;
-    vkCmdBindShadersEXT(cb, n, st, sh);
+    const VkShaderEXT sh[4] = {vertex, rgba ? color : VK_NULL_HANDLE, VK_NULL_HANDLE, VK_NULL_HANDLE};
+    vkCmdBindShadersEXT(cb, 4, kBoundStages, sh);
     s.scissor[0] = rect.offset.x, s.scissor[1] = rect.offset.y;
     s.scissor[2] = (int32_t)rect.extent.width, s.scissor[3] = (int32_t)rect.extent.height;
     DrawProg prog;
@@ -1927,7 +1916,7 @@ void draw_flat(List* l, const DrawCmd& dc) {
         ci.pCode = dlist_flat_spv;
         ci.pName = "main";
         VkShaderEXT s = VK_NULL_HANDLE;
-        if (!pool_on() || vkCreateShadersEXT(dev.device, 1, &ci, nullptr, &s) != VK_SUCCESS) logf("direct: the viewer's flat shader was not made"), s = VK_NULL_HANDLE;
+        if (vkCreateShadersEXT(dev.device, 1, &ci, nullptr, &s) != VK_SUCCESS) logf("direct: the viewer's flat shader was not made"), s = VK_NULL_HANDLE;
         else object_made(1, "the viewer's flat shader");
         return s;
     }();
@@ -1937,15 +1926,8 @@ void draw_flat(List* l, const DrawCmd& dc) {
     const PassRec& p = l->pass;
     if (!prog || prog->mesh || x.cb != l->cur || p.n < 1 || p.color[0].format == VK_FORMAT_UNDEFINED || color_type(p.color[0].format) != 0) return;
     const VkCommandBuffer cb = l->cur;
-    VkShaderStageFlagBits st[6] = {VK_SHADER_STAGE_VERTEX_BIT, VK_SHADER_STAGE_FRAGMENT_BIT};
-    VkShaderEXT sh[6] = {prog->vs, flat};
-    uint32_t n = 2;
-    if (dev.features.tessellationShader)
-        st[n] = VK_SHADER_STAGE_TESSELLATION_CONTROL_BIT, sh[n++] = VK_NULL_HANDLE,
-        st[n] = VK_SHADER_STAGE_TESSELLATION_EVALUATION_BIT, sh[n++] = VK_NULL_HANDLE;
-    if (dev.features.geometryShader) st[n] = VK_SHADER_STAGE_GEOMETRY_BIT, sh[n++] = prog->gs;
-    if (caps.mesh) st[n] = VK_SHADER_STAGE_MESH_BIT_EXT, sh[n++] = VK_NULL_HANDLE;
-    vkCmdBindShadersEXT(cb, n, st, sh);
+    const VkShaderEXT sh[4] = {prog->vs, flat, prog->gs, VK_NULL_HANDLE};
+    vkCmdBindShadersEXT(cb, 4, kBoundStages, sh);
     VkBool32 off[8]{};
     VkColorComponentFlags wm[8]{};
     wm[0] = VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT | VK_COLOR_COMPONENT_B_BIT | VK_COLOR_COMPONENT_A_BIT;
@@ -2031,7 +2013,7 @@ void draw_window_table_init() {
     VkBuffer b;
     VkDeviceMemory m;
     uint8_t* map;
-    if (!mapped_buffer(kTableBytes, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, b, m, map, window_table_address, MO_TABLES)) return logf("direct: no window table");
+    if (!mapped_buffer(kTableBytes, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, b, m, map, window_table_address, MO_TABLES)) device_fatal("out of video memory: no window table");
     {   // (the null window: a 4 GB sparse buffer with nothing bound, which reads zeros)
         VkBufferCreateInfo bi{VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO};
         bi.flags = VK_BUFFER_CREATE_SPARSE_BINDING_BIT | VK_BUFFER_CREATE_SPARSE_RESIDENCY_BIT;
@@ -2039,13 +2021,10 @@ void draw_window_table_init() {
         bi.usage = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT;
         uint32_t fam[2];
         share_concurrent(bi, fam);
-        VkBuffer nb;
-        if (vkCreateBuffer(dev.device, &bi, nullptr, &nb) == VK_SUCCESS) {
-            VkBufferDeviceAddressInfo da{VK_STRUCTURE_TYPE_BUFFER_DEVICE_ADDRESS_INFO};
-            da.buffer = nb;
-            null_window = vkGetBufferDeviceAddress(dev.device, &da);
-            object_made(1, "the null window");
-        }
+        VkBufferDeviceAddressInfo da{VK_STRUCTURE_TYPE_BUFFER_DEVICE_ADDRESS_INFO};
+        if (vkCreateBuffer(dev.device, &bi, nullptr, &da.buffer) != VK_SUCCESS) device_fatal("the driver makes no sparse buffer of 4 GB");
+        null_window = vkGetBufferDeviceAddress(dev.device, &da);
+        object_made(1, "the null window");
     }
     std::memset(map, 0, kTableBytes);
     uint64_t* t = (uint64_t*)map;
@@ -2055,8 +2034,9 @@ void draw_window_table_init() {
     {   // (attributes no stream supplies, uniform buffers not bound: 64 KB of zeros)
         VkDeviceMemory zm;
         uint8_t* zmap;
-        if (mapped_buffer(64 << 10, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT, zero_buffer, zm, zmap, zero_address, MO_TABLES))
-            std::memset(zmap, 0, 64 << 10);
+        if (!mapped_buffer(64 << 10, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT, zero_buffer, zm, zmap, zero_address, MO_TABLES))
+            device_fatal("out of video memory: no zero buffer");
+        std::memset(zmap, 0, 64 << 10);
     }
 }
 

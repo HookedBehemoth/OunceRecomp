@@ -8,8 +8,7 @@
 // Uniform and storage buffers are read by device address: the set holds images and samplers only. Beside each texture id
 // its answer byte (the translator's texture type and integer bit), for the draws' texture checks.
 //
-// Also the device part of the extensions and features the draws need (shader objects, descriptor indexing, null
-// descriptors, dynamic state 3), and the device functions they call.
+// Also the device functions the draws call.
 #pragma once
 
 #include <cstdint>
@@ -31,48 +30,33 @@ namespace hsd {
     X(vkCmdSetDepthClipEnableEXT)                                                                                      \
     X(vkCmdSetAlphaToCoverageEnableEXT) X(vkCmdSetColorBlendEnableEXT) X(vkCmdSetColorBlendEquationEXT)                \
     X(vkCmdSetColorWriteMaskEXT) X(vkCmdSetRasterizationSamplesEXT) X(vkCmdSetSampleMaskEXT)                           \
-    X(vkCmdSetAlphaToOneEnableEXT) X(vkCmdSetLogicOpEnableEXT) X(vkCmdSetProvokingVertexModeEXT)                       \
+    X(vkCmdSetProvokingVertexModeEXT)                                                                                  \
     X(vkCmdBindVertexBuffers2) X(vkCmdBindIndexBuffer) X(vkCmdDraw) X(vkCmdDrawIndexed)                                \
     X(vkCreateDescriptorSetLayout) X(vkCreatePipelineLayout) X(vkCreateDescriptorPool) X(vkAllocateDescriptorSets)     \
     X(vkUpdateDescriptorSets) X(vkCmdBindDescriptorSets) X(vkCmdPushConstants) X(vkCreateSampler)                      \
-    X(vkBindBufferMemory) X(vkMapMemory)
-/// indirect and mesh draws; the mesh ones are null without the mesh stage (caps.mesh)
-#define GPU_VK_M4B(X)                                                                                                  \
+    X(vkBindBufferMemory) X(vkMapMemory)                                                                               \
     X(vkCmdDrawIndirect) X(vkCmdDrawIndexedIndirect) X(vkCmdDrawIndirectCount) X(vkCmdDrawIndexedIndirectCount)        \
     X(vkCmdDrawMeshTasksEXT) X(vkCmdDrawMeshTasksIndirectEXT) X(vkCmdDrawMeshTasksIndirectCountEXT)
 #define GPU_VK_DECLARE(f) extern PFN_##f f;
 namespace vkfn {
 GPU_VK_M2B(GPU_VK_DECLARE)
-GPU_VK_M4B(GPU_VK_DECLARE)
 }
 #undef GPU_VK_DECLARE
 
-/// What the device gives the draws (set at device creation)
+/// What differs between the GPUs the game runs on (vk_needs.inc has what all of them have); set before the device is made
 struct DrawCaps {
-    bool ok = false;               // (shader objects, the pools' set, dynamic state 3: the draws can be made)
-    const char* why = "not asked";
-    bool provoking_vertex = false, index_uint8 = false, vertex_divisor = false, alpha_to_one = false, logic_op = false;
     VkShaderStageFlags sg32_stages = 0;   // (stages the GPU runs at 32 lanes when asked: the translator's profile follows)
     uint32_t subgroup_size = 64, subgroup_max = 64;
-    uint32_t max_push = 0;
     VkDriverId driver_id{};
-    bool mesh = false;   // (VK_EXT_mesh_shader's mesh stage (never the task stage))
-    bool maximal_reconvergence = false;   // (VK_KHR_shader_maximal_reconvergence, enabled when the device has it)
     bool mesh_queries = false;   // (mesh shader invocations counted, for debug.pstats only)
 };
 extern DrawCaps caps;
+constexpr uint32_t kMaxPush = 256;   // (bytes of push constants)
 
-/// (vk_main.cpp create_device) the extensions the draws need, its feature structures chained at *tail
-void draw_device_extensions(const std::vector<VkExtensionProperties>& exts, std::vector<const char*>& want, void**& tail);
-/// (after vkGetPhysicalDeviceFeatures2) what the device has; features not to enable turned off; caps.why names the first
-/// requirement it misses
-void draw_features_resolved(const VkPhysicalDeviceFeatures& f10, VkPhysicalDeviceVulkan12Features& f12,
-                            const VkPhysicalDeviceVulkan14Features* f14);
 /// (after vkCreateDevice) the functions, the pools' set, the window table
 void draw_device_created();
 
 // ---- the pools' set ----
-bool pool_on();
 /// The set bound on a command buffer at a bind point (before its first draw or dispatch there)
 void pool_bind(VkCommandBuffer cb, VkPipelineBindPoint point);
 void pool_push(VkCommandBuffer cb, const void* data, uint32_t bytes);

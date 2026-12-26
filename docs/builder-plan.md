@@ -59,5 +59,5 @@ networks. A game that still sets a left-out code logs an error and raises a stri
 
 ## The device check
 
-`ounce probe` prints what the back end needs of the GPU and whether it is there. An item should fail only when the back end
-does not start without it, and warn when it starts without it.
+`ounce probe` prints what the back end needs of the GPU and whether it is there: the renderer's own table
+(`libs/src/vk/vk_needs.inc`, everything in it is required) and what `vk_needs.cpp` checks beside it.

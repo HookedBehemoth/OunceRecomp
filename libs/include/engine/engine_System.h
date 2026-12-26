@@ -38,7 +38,7 @@ void*ThreadValue(u32 slot);   // what the calling thread keeps in the slot
 u32 WholeFrames(const void* pCounter, f32 frames);   // whole ones; a counter keeps what is left over
 void AdjustViewport(s32* pX, s32* pY, u32* pWidth, u32* pHeight);
 u64 TransientRangeSize(u64 poolSize);
-u32 TransientPool(u64 begin, u64 end);   // the renderer's (vk_list_api.h); 0: not made
+void TransientPool(u64 begin, u64 end);   // the renderer's (vk_list_api.h), once
 u64 TransientImageNeed(u32 target, u32 format, u32 samples, u32 width, u32 height, u32 depth, u32 levels, u64* pAlignment);
 void TransientSlot(u64 address, u64 size);   // size 0: no slot any more
 void TransientOutside(const char* pName, u32 width, u32 height, u64 size);

@@ -73,7 +73,8 @@ constexpr VkBufferUsageFlags kRegionUsage =
     VK_BUFFER_USAGE_TRANSFER_SRC_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT | VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT |
     VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_INDEX_BUFFER_BIT | VK_BUFFER_USAGE_VERTEX_BUFFER_BIT |
     VK_BUFFER_USAGE_INDIRECT_BUFFER_BIT | VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT |
-    VK_BUFFER_USAGE_UNIFORM_TEXEL_BUFFER_BIT | VK_BUFFER_USAGE_STORAGE_TEXEL_BUFFER_BIT;
+    VK_BUFFER_USAGE_UNIFORM_TEXEL_BUFFER_BIT | VK_BUFFER_USAGE_STORAGE_TEXEL_BUFFER_BIT |
+    VK_BUFFER_USAGE_CONDITIONAL_RENDERING_BIT_EXT;
 
 const char* const kUseNames[MU_KINDS] = {"uniform", "vertex", "index", "indirect", "storage", "storage written", "copy source",
                                          "copy destination", "fill", "texels", "condition", "task record"};
@@ -283,7 +284,7 @@ PoolRec* pool_holding(uint64_t g) {   // (mu held)
 VkBuffer make_region_buffer(uint64_t size) {
     VkBufferCreateInfo bi{VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO};
     bi.size = size;
-    bi.usage = kRegionUsage | query_window_usage();
+    bi.usage = kRegionUsage;
     uint32_t fam[2];
     share_concurrent(bi, fam);
     VkBuffer b = VK_NULL_HANDLE;

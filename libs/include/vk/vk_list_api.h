@@ -100,15 +100,14 @@ void gpu_pass_inline(void *list, uint64_t key);
 
 /* The transient pool (docs/direct/transient-pool.md). The game's transient render targets (agl's
    DynamicTextureAllocator) live in one range of storage addresses that the host names once, before the first texture is
-   initialized in it: the back end allocates that many bytes of device memory then, and never again for these targets. A
-   texture initialized in the range gets an image bound in that memory at its storage offset; images whose ranges overlap
+   initialized in it. A texture initialized in the range gets an image bound in that memory at its storage offset; images whose ranges overlap
    share memory as the targets do on the console, and the one claimed last (initialized, or given out by the allocator)
    owns the range.
-     gpu_transient_pool   the range [lo, hi) of storage addresses; 1 made
+     gpu_transient_pool   the range [lo, hi) of storage addresses, once
      gpu_transient_slot   the slot at storage address gpu has cap bytes, told before the texture is initialized there: an
                           image that needs more is not bound (a strict event, the placeholder)
      gpu_host_event       an event of the host's for strict mode (reason: a fixed string) */
-int gpu_transient_pool(uint64_t lo, uint64_t hi);
+void gpu_transient_pool(uint64_t lo, uint64_t hi);
 /* The pool's device memory is allocated in blocks of this many bytes of the range, each when the first image is bound in it:
    an image never crosses a block's edge (the host places its slots so), and one larger than a block is not bound */
 #define GPU_TRANSIENT_BLOCK (128ull << 20)

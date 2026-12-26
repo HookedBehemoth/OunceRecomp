@@ -567,7 +567,6 @@ bool finish(Variant& v, const Layout& lay) {
     }
     v.lay_ssbo_at = lay.ssbo_at(), v.lay_ssbo = lay.ssbo;
     expects_of(v);
-    if (kTablePush + 8 > caps.max_push) v.skip = v.skip ? v.skip : "push data over the device's limit";
     if (v.skip) {
         logf("direct: compute program %016llx cannot be dispatched: %s", (unsigned long long)v.key, v.skip);
         return true;
@@ -781,10 +780,10 @@ void scan_slot(const ProgramRef& program) {
     st_prefetched.fetch_add(1, std::memory_order_relaxed);
     work::push(t, work::P1);
 }
-/// The program's slot, made the first time (null: no device yet)
+/// The program's slot, made the first time (null: a program with no stage)
 Slot* slot_of(vk::Program& p) {
     if (Slot* s = p.compute.load(std::memory_order_acquire)) return s;
-    if (!pool_on() || !p.nstage) return nullptr;
+    if (!p.nstage) return nullptr;
     std::lock_guard lk(slots_mu);
     if (Slot* s = p.compute.load(std::memory_order_acquire)) return s;
     Slot* s = new Slot;
@@ -1286,7 +1285,7 @@ bool compute_uses(const vk::Program& p, DlStageUse& u, uint64_t& key) {
 }
 
 void compute_program_made(vk::Program* p) {
-    if (!p->nstage || !pool_on()) return;
+    if (!p->nstage) return;
     load_functions();
     slot_of(*p);
 }

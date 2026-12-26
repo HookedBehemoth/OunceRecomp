@@ -73,8 +73,6 @@ PFN_vkCmdBeginConditionalRenderingEXT pBeginCond;
 PFN_vkCmdEndConditionalRenderingEXT pEndCond;
 PFN_vkGetCalibratedTimestampsKHR pCalibrated;
 
-VkPhysicalDeviceConditionalRenderingFeaturesEXT cond_feat{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_CONDITIONAL_RENDERING_FEATURES_EXT};
-bool has_cond = false, has_calibrated = false, ready = false;
 VkShaderEXT resolve = VK_NULL_HANDLE;
 std::atomic<uint64_t> cal_dev{0};
 std::atomic<double> cal_host{0}, cal_scale{0};
@@ -255,29 +253,16 @@ void report(List* l, ListQuery& x, uint64_t type_in, uint64_t addr, bool renderi
 
 }  // namespace
 
-void query_device_extensions(const std::vector<VkExtensionProperties>& exts, std::vector<const char*>& want, void**& tail) {
-    auto has = [&](const char* n) {
-        for (const auto& e : exts)
-            if (!std::strcmp(e.extensionName, n)) return true;
-        return false;
-    };
-    if ((has_cond = has(VK_EXT_CONDITIONAL_RENDERING_EXTENSION_NAME)))
-        want.push_back(VK_EXT_CONDITIONAL_RENDERING_EXTENSION_NAME), *tail = &cond_feat, tail = &cond_feat.pNext;
-    if ((has_calibrated = has(VK_KHR_CALIBRATED_TIMESTAMPS_EXTENSION_NAME))) want.push_back(VK_KHR_CALIBRATED_TIMESTAMPS_EXTENSION_NAME);
-}
-
-VkBufferUsageFlags query_window_usage() { return has_cond ? VK_BUFFER_USAGE_CONDITIONAL_RENDERING_BIT_EXT : 0; }
-
 namespace {
 void calibrate() {
-    if (!pCalibrated) return;
     VkCalibratedTimestampInfoKHR ti[2] = {{VK_STRUCTURE_TYPE_CALIBRATED_TIMESTAMP_INFO_KHR}, {VK_STRUCTURE_TYPE_CALIBRATED_TIMESTAMP_INFO_KHR}};
     ti[0].timeDomain = VK_TIME_DOMAIN_DEVICE_KHR, ti[1].timeDomain = VK_TIME_DOMAIN_CLOCK_MONOTONIC_KHR;
     uint64_t t[2], dev_max = 0;
     const int64_t a = os_now_ns();   // (CLOCK_MONOTONIC, the time domain asked for)
     const uint64_t h = hos_ticks() * 32;   // (the guest's tick clock in ns, as nvnDeviceGetCurrentTimestampInNanoseconds)
     const int64_t z = os_now_ns();
-    if (pCalibrated(dev.device, 2, ti, t, &dev_max) != VK_SUCCESS) return;
+    if (const VkResult r = pCalibrated(dev.device, 2, ti, t, &dev_max); r != VK_SUCCESS)
+        hos_fatal(nullptr, "the GPU's clock cannot be read (VkResult %d)", (int)r);
     const double mono_at_h = ((double)a + (double)z) / 2;
     const double host_ns = (double)h + ((double)t[1] - mono_at_h);   // (the device timestamp's moment on the guest clock)
     cal_host.store(host_ns * 12 / 625, std::memory_order_relaxed);   // (counter ticks: 19.2 MHz)
@@ -298,7 +283,7 @@ void query_device_created() {
     pCopyResults = (PFN_vkCmdCopyQueryPoolResults)vkGetDeviceProcAddr(dev.device, "vkCmdCopyQueryPoolResults");
     pBeginCond = (PFN_vkCmdBeginConditionalRenderingEXT)vkGetDeviceProcAddr(dev.device, "vkCmdBeginConditionalRenderingEXT");
     pEndCond = (PFN_vkCmdEndConditionalRenderingEXT)vkGetDeviceProcAddr(dev.device, "vkCmdEndConditionalRenderingEXT");
-    if (has_calibrated) pCalibrated = (PFN_vkGetCalibratedTimestampsKHR)vkGetDeviceProcAddr(dev.device, "vkGetCalibratedTimestampsKHR");
+    pCalibrated = (PFN_vkGetCalibratedTimestampsKHR)vkGetDeviceProcAddr(dev.device, "vkGetCalibratedTimestampsKHR");
     VkShaderCreateInfoEXT ci{VK_STRUCTURE_TYPE_SHADER_CREATE_INFO_EXT};
     pool_shader_layout(ci);
     ci.stage = VK_SHADER_STAGE_COMPUTE_BIT;
@@ -306,15 +291,11 @@ void query_device_created() {
     ci.codeSize = sizeof report_resolve_spv;
     ci.pCode = report_resolve_spv;
     ci.pName = "main";
-    const VkResult r = pool_on() ? vkCreateShadersEXT(dev.device, 1, &ci, nullptr, &resolve) : VK_ERROR_FEATURE_NOT_PRESENT;
-    if (r == VK_SUCCESS) object_made(1, "the report resolve shader");
+    if (const VkResult r = vkCreateShadersEXT(dev.device, 1, &ci, nullptr, &resolve); r != VK_SUCCESS)
+        hos_fatal(nullptr, "the report resolve shader was not made (VkResult %d)", (int)r);
+    object_made(1, "the report resolve shader");
     calibrate();
-    ready = r == VK_SUCCESS && has_cond && cond_feat.conditionalRendering && pCopyResults && pCalibrated && dev.features.occlusionQueryPrecise &&
-            dev.features.inheritedQueries;
-    logf("direct: reports and conditions on the GPU: %s (conditional rendering %d, inherited %d; calibrated timestamps %d; resolve program "
-         "%d; timestamp period %.3f ns, %u valid bits)", ready ? "on" : "NOT AVAILABLE: reports are not written, conditions draw",
-         (int)(has_cond && cond_feat.conditionalRendering), (int)cond_feat.inheritedConditionalRendering, (int)(pCalibrated != nullptr), (int)r,
-         dev.props.limits.timestampPeriod, 64u);
+    logf("direct: reports and conditions on the GPU: timestamp period %.3f ns", dev.props.limits.timestampPeriod);
 }
 
 void query_slot_reset(QSlot* q) {
@@ -326,7 +307,6 @@ void query_slot_reset(QSlot* q) {
 }
 
 void query_reset_counter(List* l, uint64_t type) {
-    if (!ready) return;
     ListQuery& x = qx(l);
     if ((uint32_t)type != NVN_COUNTER_TYPE_SAMPLES_PASSED) return count(Q_RESETS_OTHER);
     count(Q_RESETS);
@@ -336,14 +316,12 @@ void query_reset_counter(List* l, uint64_t type) {
 }
 
 void query_report_counter(List* l, uint64_t type, uint64_t addr, bool rendering, CmdOf cmd) {
-    if (!ready) return;
     ListQuery& x = qx(l);
     if ((uint32_t)type == NVN_COUNTER_TYPE_SAMPLES_PASSED) x.has_ops = true;
     report(l, x, type, addr, rendering, cmd);
 }
 
 void query_set_render_enable_conditional(List* l, int mode, uint64_t addr) {
-    if (!ready) return;
     ListQuery& x = qx(l);
     count(Q_CONDS);
     log_note(addr, 100 + (uint32_t)mode);
@@ -365,14 +343,13 @@ void query_set_render_enable_conditional(List* l, int mode, uint64_t addr) {
 }
 
 void query_set_render_enable(List* l) {
-    if (!ready) return;
     ListQuery& x = qx(l);
     if (x.cond_on && l->cur) cond_end(x, l->cur);
     x.cond_want = false;
 }
 
 void query_draw(List* l, VkCommandBuffer cb) {
-    if (!ready || !l->qctx) return;
+    if (!l->qctx) return;
     ListQuery& x = *l->qctx;
     if (x.counting && x.open < 0) {
         QSlot* q = slot_of(l);
@@ -385,7 +362,7 @@ void query_draw(List* l, VkCommandBuffer cb) {
 }
 
 void query_condition(List* l, VkCommandBuffer cb) {
-    if (!ready || !l->qctx) return;
+    if (!l->qctx) return;
     ListQuery& x = *l->qctx;
     static const bool nocond = dbg(SET_DBG_QNOCOND);   // (A/B aid: conditions not evaluated, their draws drawn)
     if (x.cond_want && !x.cond_on && !nocond) {
@@ -402,7 +379,7 @@ void query_condition(List* l, VkCommandBuffer cb) {
     if (x.cond_want) count(Q_COND_DRAWS);
 }
 
-bool query_cond_wanted(const List* l) { return ready && l->qctx && l->qctx->cond_want; }
+bool query_cond_wanted(const List* l) { return l->qctx && l->qctx->cond_want; }
 
 void query_suspend(List* l, VkCommandBuffer cb) {
     if (!l->qctx || !cb) return;
@@ -412,7 +389,7 @@ void query_suspend(List* l, VkCommandBuffer cb) {
 }
 
 void query_flush(List* l, CmdOf cmd) {
-    if (!ready || !l->qctx || l->qctx->pend.empty() || l->secondary) return;
+    if (!l->qctx || l->qctx->pend.empty() || l->secondary) return;
     ListQuery& x = *l->qctx;
     VkCommandBuffer cb = cmd(l);
     count(Q_FLUSHES);
@@ -491,7 +468,6 @@ void query_flush(List* l, CmdOf cmd) {
 }
 
 void query_execute(List* l, VkCommandBuffer cb, const List* job) {
-    if (!ready) return;
     ListQuery& x = qx(l);
     if (x.cond_want) count(Q_COND_AT_EXEC);
     cond_end(x, cb);
@@ -503,7 +479,7 @@ void query_execute(List* l, VkCommandBuffer cb, const List* job) {
     }
 }
 void query_executed(List* l, const List* job) {
-    if (!ready || !job->qctx || job->qctx->pend.empty()) return;
+    if (!job->qctx || job->qctx->pend.empty()) return;
     ListQuery& x = qx(l);
     x.pend.insert(x.pend.end(), job->qctx->pend.begin(), job->qctx->pend.end());
     job->qctx->pend.clear();

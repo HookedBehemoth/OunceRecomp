@@ -264,7 +264,7 @@ extern "C" void* gpu_list_begin(const gpu_list_info* info) {
     l->site = site_note(l->info);
     const uint32_t k = l->info.kind;
     l->rec = k == GPU_LIST_LAYER || k == GPU_LIST_GATE || k == GPU_LIST_COMPUTE || k == GPU_LIST_HEAD || k == GPU_LIST_IMMEDIATE;
-    l->on_compute = (k == GPU_LIST_COMPUTE) && dev.has_async_compute;
+    l->on_compute = k == GPU_LIST_COMPUTE;
     l->dirty = l->on_compute ? (List::DIRTY_COMPUTE | List::DIRTY_XFER) : List::DIRTY_ALL;
     l->packet = k == GPU_LIST_LOAD || k == GPU_LIST_PACKET;
     if (k == GPU_LIST_JOB) pass_job_begin(l);

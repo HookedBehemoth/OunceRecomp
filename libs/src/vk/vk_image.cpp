@@ -547,9 +547,10 @@ void claim(Image* im, const char* how) {
 }
 }  // namespace
 
-bool image_pool_range(uint64_t lo, uint64_t hi) {
+void image_pool_range(uint64_t lo, uint64_t hi) {
     std::unique_lock lk(images_mu);
-    if (pool.on.load(std::memory_order_relaxed)) return pool.lo == lo && pool.hi == hi;
+    if (pool.on.load(std::memory_order_relaxed))
+        hos_fatal(nullptr, "a second range for the transient targets, %#llx..%#llx", (unsigned long long)lo, (unsigned long long)hi);
     // (the memory types an attachment image takes: a depth image's, as the pool's largest tenants are)
     VkImageCreateInfo ci{VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO};
     ci.imageType = VK_IMAGE_TYPE_2D;
@@ -560,26 +561,18 @@ bool image_pool_range(uint64_t lo, uint64_t hi) {
     ci.usage = VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT |
                VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT;
     VkImage probe = VK_NULL_HANDLE;
+    if (const VkResult r = vkCreateImage(dev.device, &ci, nullptr, &probe); r != VK_SUCCESS)
+        hos_fatal(nullptr, "no depth image to ask the transient pool's memory types of (VkResult %d)", (int)r);
     VkMemoryRequirements req{};
-    req.memoryTypeBits = ~0u;
-    if (vkCreateImage(dev.device, &ci, nullptr, &probe) == VK_SUCCESS) {
-        vkGetImageMemoryRequirements(dev.device, probe, &req);
-        vkDestroyImage(dev.device, probe, nullptr);
-    }
-    if (hi <= lo || !mem_pool_make(hi - lo, req.memoryTypeBits)) {
-        logf("direct: transient pool: %llu MB of device memory not allocated: the transient targets get images of their own",
-             (unsigned long long)((hi - lo) >> 20));
-        strict_event("the transient pool was not made", "%llu bytes", (unsigned long long)(hi - lo));
-        return false;
-    }
+    vkGetImageMemoryRequirements(dev.device, probe, &req);
+    vkDestroyImage(dev.device, probe, nullptr);
     pool.lo = lo, pool.hi = hi;
-    mem_pool_buffer_make(lo);
+    mem_pool_make(lo, hi - lo, req.memoryTypeBits);
     pool.on.store(true, std::memory_order_release);
     logf("direct: transient pool: %llu MB of storage addresses for the game's transient targets at %#llx..%#llx, backed by device "
          "memory in blocks of %llu MB as images are bound in them; their images are bound at their storage offsets",
          (unsigned long long)((hi - lo) >> 20), (unsigned long long)lo, (unsigned long long)hi,
          (unsigned long long)(GPU_TRANSIENT_BLOCK >> 20));
-    return true;
 }
 
 void image_pool_slot(uint64_t gpu, uint64_t cap) {

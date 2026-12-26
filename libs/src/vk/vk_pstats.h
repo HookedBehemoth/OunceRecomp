@@ -18,10 +18,10 @@ namespace hsd {
 
 extern bool pstats_enabled;   // (debug.pstats=<present>, or pstats:bench: the present after bench's measured frames begin)
 inline bool pstats_on() { return pstats_enabled; }
-/// Before vkCreateDevice (after the mesh shader features are read): whether mesh shader queries are wanted
-bool pstats_wants_mesh_queries();
+/// debug.pstats is given (the device is made with the statistics' features then)
+bool pstats_asked();
 /// After vkCreateDevice: the query pool
-void pstats_init(bool mesh_queries);
+void pstats_init();
 struct PstatWhat {
     const char* what = "";      // (a fixed string: draw, draw indexed, mesh draw, task step, dispatch, ...)
     uint64_t key = 0;           // (the program's key; a dispatch's code key)

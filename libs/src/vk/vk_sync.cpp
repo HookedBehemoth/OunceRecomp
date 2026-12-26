@@ -413,18 +413,16 @@ const BarrierBuffers& barrier_buffers() {
             VK_ACCESS_2_INDEX_READ_BIT | VK_ACCESS_2_INDIRECT_COMMAND_READ_BIT;
         record(gfx[0], Dep{kAllWork, kAllWork, kWrites, kDataReadWrite, 0});
         record(gfx[1], Dep{kAllWork, kHost, kWrites, kHostAccess, 0});
-        if (dev.has_async_compute) {
-            make_pool_cbs(dev.compute_family, 2, cmp);
-            constexpr VkPipelineStageFlags2 kCmpStages =
-                VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT | VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT | VK_PIPELINE_STAGE_2_DRAW_INDIRECT_BIT;
-            constexpr VkAccessFlags2 kCmpAccess =
-                VK_ACCESS_2_SHADER_READ_BIT | VK_ACCESS_2_SHADER_WRITE_BIT | VK_ACCESS_2_UNIFORM_READ_BIT |
-                VK_ACCESS_2_INDIRECT_COMMAND_READ_BIT | VK_ACCESS_2_TRANSFER_READ_BIT | VK_ACCESS_2_TRANSFER_WRITE_BIT;
-            constexpr VkAccessFlags2 kCmpWrites = VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT | VK_ACCESS_2_TRANSFER_WRITE_BIT;
-            record(cmp[0], Dep{kCmpStages, kCmpStages, kCmpWrites, kCmpAccess, 0});
-            record(cmp[1], Dep{VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT | VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT, kHost, kCmpWrites, kHostAccess, 0});
-        }
-        object_made(dev.has_async_compute ? 4 : 2, "the submissions' barrier command buffers");
+        make_pool_cbs(dev.compute_family, 2, cmp);
+        constexpr VkPipelineStageFlags2 kCmpStages =
+            VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT | VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT | VK_PIPELINE_STAGE_2_DRAW_INDIRECT_BIT;
+        constexpr VkAccessFlags2 kCmpAccess =
+            VK_ACCESS_2_SHADER_READ_BIT | VK_ACCESS_2_SHADER_WRITE_BIT | VK_ACCESS_2_UNIFORM_READ_BIT |
+            VK_ACCESS_2_INDIRECT_COMMAND_READ_BIT | VK_ACCESS_2_TRANSFER_READ_BIT | VK_ACCESS_2_TRANSFER_WRITE_BIT;
+        constexpr VkAccessFlags2 kCmpWrites = VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT | VK_ACCESS_2_TRANSFER_WRITE_BIT;
+        record(cmp[0], Dep{kCmpStages, kCmpStages, kCmpWrites, kCmpAccess, 0});
+        record(cmp[1], Dep{VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT | VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT, kHost, kCmpWrites, kHostAccess, 0});
+        object_made(4, "the submissions' barrier command buffers");
         return BarrierBuffers{{gfx[0], cmp[0]}, {gfx[1], cmp[1]}};
     }();
     return cbs;
@@ -754,7 +752,7 @@ bool sync_init() {
         logf("direct: no timeline semaphore");
         return false;
     }
-    if (dev.has_async_compute && vkCreateSemaphore(dev.device, &si, nullptr, &cmp_timeline) != VK_SUCCESS) {
+    if (vkCreateSemaphore(dev.device, &si, nullptr, &cmp_timeline) != VK_SUCCESS) {
         logf("direct: no async compute timeline semaphore");
         return false;
     }

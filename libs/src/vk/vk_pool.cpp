@@ -15,13 +15,13 @@
 #include "shader_recompiler/backend/spirv/emit_spirv.h"
 
 #include "vk_pool.h"
+#include "vk_needs.h"
 #include "vk_image.h"
 #include "vk_assets.h"
 
 #define GPU_VK_DEFINE(f) PFN_##f f;
 namespace hsd::vkfn {
 GPU_VK_M2B(GPU_VK_DEFINE)
-GPU_VK_M4B(GPU_VK_DEFINE)
 }
 #undef GPU_VK_DEFINE
 
@@ -36,29 +36,13 @@ using namespace Shader::Backend::SPIRV;   // (the set's layout: kPool*)
 using nn::gfx::CompareFunc, nn::gfx::MagFilter, nn::gfx::MinFilter, nn::gfx::SamplerReduction, nn::gfx::SamplerState, nn::gfx::WrapMode;
 constexpr uint32_t kSlots = kPoolSlots, kSamplers = kPoolSamplers, kViewTypes = kPoolViewTypes;
 constexpr uint32_t kPushBytes = UNIFORM_TABLE_PUSH_OFFSET + 8 * UNIFORM_TABLE_SLOTS;   // (the push data a draw writes, at most)
-
-// ---- the device ----
-VkPhysicalDeviceShaderObjectFeaturesEXT shobj{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SHADER_OBJECT_FEATURES_EXT};
-VkPhysicalDeviceRobustness2FeaturesKHR robust2{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_ROBUSTNESS_2_FEATURES_KHR};
-VkPhysicalDeviceExtendedDynamicState3FeaturesEXT eds3{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_EXTENDED_DYNAMIC_STATE_3_FEATURES_EXT};
-VkPhysicalDeviceProvokingVertexFeaturesEXT pv{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROVOKING_VERTEX_FEATURES_EXT};
-VkPhysicalDeviceShaderAtomicFloatFeaturesEXT af{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SHADER_ATOMIC_FLOAT_FEATURES_EXT};
-// (mesh shading with the mesh stage only. The task stage is never enabled: native task-stage draws lose the device on this
-// GPU (docs/direct/task-mesh.md); with the feature off no task shader object can be made at all)
-VkPhysicalDeviceMeshShaderFeaturesEXT mesh_feat{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_MESH_SHADER_FEATURES_EXT};
-// (the translator's MaximallyReconvergesKHR, for the stages whose front asks for it)
-VkPhysicalDeviceShaderMaximalReconvergenceFeaturesKHR reconv{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SHADER_MAXIMAL_RECONVERGENCE_FEATURES_KHR};
-VkPhysicalDeviceDepthClipEnableFeaturesEXT depth_clip{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DEPTH_CLIP_ENABLE_FEATURES_EXT};
-enum { E_SHOBJ, E_ROBUST2, E_EDS3, E_PV, E_STENCIL, E_ATOMIC_FLOAT, E_M5, E_MESH, E_RECONV, E_CLIP, E_COUNT };
-bool has_ext[E_COUNT]{};
+static_assert(kPushBytes <= kMaxPush);
 
 // ---- the set ----
 VkDescriptorSetLayout set_layout = VK_NULL_HANDLE;
 VkPipelineLayout pipe_layout = VK_NULL_HANDLE;
 VkDescriptorSet set = VK_NULL_HANDLE;
 VkPushConstantRange push_range{VK_SHADER_STAGE_ALL, 0, 0};
-bool ready = false;
-
 /// (UINT32_MAX: none)
 uint32_t mapped_type(const VkMemoryRequirements& mr) {
     const VkMemoryPropertyFlags want[2] = {
@@ -346,7 +330,7 @@ SamplerKey sampler_key(const SamplerState& p, bool compare) {
     const float aniso = mipped ? std::max(p.maxAnisotropy, forced_aniso.load(std::memory_order_relaxed)) : p.maxAnisotropy;
     const float bias = p.lodBias + (mipped ? added_lod_bias.load(std::memory_order_relaxed) : 0.0f);
     ci.mipLodBias = std::clamp(bias, -dev.props.limits.maxSamplerLodBias, dev.props.limits.maxSamplerLodBias);
-    ci.anisotropyEnable = aniso > 1.0f && dev.features.samplerAnisotropy;
+    ci.anisotropyEnable = aniso > 1.0f;
     ci.maxAnisotropy = std::clamp(aniso, 1.0f, dev.props.limits.maxSamplerAnisotropy);
     ci.compareEnable = compare;
     ci.compareOp = compare ? (p.isComparing && p.compareFunc >= CompareFunc::Never && p.compareFunc <= CompareFunc::Always ? compare_op((uint32_t)p.compareFunc) : VK_COMPARE_OP_LESS_OR_EQUAL)
@@ -410,15 +394,9 @@ struct Writes {
     }
 };
 
-bool has(const std::vector<VkExtensionProperties>& exts, const char* n) {
-    for (const auto& e : exts)
-        if (!std::strcmp(e.extensionName, n)) return true;
-    return false;
-}
-
 /// The set: its layout, the pipeline layout every shader object shares, the pool and the set, every entry null and every
 /// sampler the default
-const char* make_set() {
+void make_set() {
     VkDescriptorSetLayoutBinding b[kPoolBindings];
     VkDescriptorBindingFlags fl[kPoolBindings];
     for (uint32_t i = 0; i < kPoolBindings; i++) {
@@ -433,24 +411,24 @@ const char* make_set() {
     VkDescriptorSetLayoutCreateInfo li{VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO};
     li.pNext = &bfi, li.flags = VK_DESCRIPTOR_SET_LAYOUT_CREATE_UPDATE_AFTER_BIND_POOL_BIT;
     li.bindingCount = kPoolBindings, li.pBindings = b;
-    if (vkCreateDescriptorSetLayout(dev.device, &li, nullptr, &set_layout) != VK_SUCCESS) return "the set's layout was not made";
-    push_range.size = caps.max_push;
+    if (vkCreateDescriptorSetLayout(dev.device, &li, nullptr, &set_layout) != VK_SUCCESS) hos_fatal(nullptr, "the pools' set's layout was not made");
+    push_range.size = kMaxPush;
     VkPipelineLayoutCreateInfo pli{VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO};
     pli.setLayoutCount = 1, pli.pSetLayouts = &set_layout, pli.pushConstantRangeCount = 1, pli.pPushConstantRanges = &push_range;
-    if (vkCreatePipelineLayout(dev.device, &pli, nullptr, &pipe_layout) != VK_SUCCESS) return "the pipeline layout was not made";
+    if (vkCreatePipelineLayout(dev.device, &pli, nullptr, &pipe_layout) != VK_SUCCESS) hos_fatal(nullptr, "the pipeline layout was not made");
     const VkDescriptorPoolSize ps[3] = {{VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, kViewTypes * kSlots},
                                         {VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, kViewTypes * kSlots},
                                         {VK_DESCRIPTOR_TYPE_SAMPLER, 2 * kSamplers}};
     VkDescriptorPoolCreateInfo pi{VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO};
     pi.flags = VK_DESCRIPTOR_POOL_CREATE_UPDATE_AFTER_BIND_BIT, pi.maxSets = 1, pi.poolSizeCount = 3, pi.pPoolSizes = ps;
     VkDescriptorPool pool;
-    if (vkCreateDescriptorPool(dev.device, &pi, nullptr, &pool) != VK_SUCCESS) return "the descriptor pool was not made";
+    if (vkCreateDescriptorPool(dev.device, &pi, nullptr, &pool) != VK_SUCCESS) hos_fatal(nullptr, "the descriptor pool was not made");
     VkDescriptorSetAllocateInfo ai{VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO, nullptr, pool, 1, &set_layout};
-    if (vkAllocateDescriptorSets(dev.device, &ai, &set) != VK_SUCCESS) return "the set was not allocated";
+    if (vkAllocateDescriptorSets(dev.device, &ai, &set) != VK_SUCCESS) hos_fatal(nullptr, "the pools' set was not allocated");
     const SamplerState p = unregistered_sampler();
     for (const bool cmp : {false, true}) {
         const SamplerKey k = sampler_key(p, cmp);
-        if (vkCreateSampler(dev.device, &k.ci, nullptr, &default_sampler[cmp]) != VK_SUCCESS) return "the default sampler was not made";
+        if (vkCreateSampler(dev.device, &k.ci, nullptr, &default_sampler[cmp]) != VK_SUCCESS) hos_fatal(nullptr, "the default sampler was not made");
     }
     std::vector<VkDescriptorImageInfo> infos(kSlots, VkDescriptorImageInfo{VK_NULL_HANDLE, VK_NULL_HANDLE, VK_IMAGE_LAYOUT_GENERAL});
     std::vector<VkDescriptorImageInfo> sinfos(2 * kSamplers);
@@ -461,7 +439,6 @@ const char* make_set() {
         if (b[i].descriptorType == VK_DESCRIPTOR_TYPE_SAMPLER) w[i].pImageInfo = sinfos.data() + (i - kPoolSamplerBinding) * kSamplers;
     }
     vkUpdateDescriptorSets(dev.device, kPoolBindings, w.data(), 0, nullptr);
-    return nullptr;
 }
 
 }  // namespace
@@ -478,122 +455,24 @@ void mapped_buffer_free(VkBuffer buffer, VkDeviceMemory memory, MemOwner owner) 
 }
 
 // ---- the device ----
-void draw_device_extensions(const std::vector<VkExtensionProperties>& exts, std::vector<const char*>& want, void**& tail) {
-    const struct { int k; const char* name; } list[] = {
-        {E_SHOBJ, VK_EXT_SHADER_OBJECT_EXTENSION_NAME}, {E_ROBUST2, VK_KHR_ROBUSTNESS_2_EXTENSION_NAME},
-        {E_EDS3, VK_EXT_EXTENDED_DYNAMIC_STATE_3_EXTENSION_NAME}, {E_PV, VK_EXT_PROVOKING_VERTEX_EXTENSION_NAME},
-        {E_STENCIL, VK_EXT_SHADER_STENCIL_EXPORT_EXTENSION_NAME}, {E_ATOMIC_FLOAT, VK_EXT_SHADER_ATOMIC_FLOAT_EXTENSION_NAME},
-        {E_M5, VK_KHR_MAINTENANCE_5_EXTENSION_NAME}, {E_MESH, VK_EXT_MESH_SHADER_EXTENSION_NAME},
-        {E_RECONV, VK_KHR_SHADER_MAXIMAL_RECONVERGENCE_EXTENSION_NAME}, {E_CLIP, VK_EXT_DEPTH_CLIP_ENABLE_EXTENSION_NAME}};
-    for (const auto& e : list)
-        if ((has_ext[e.k] = has(exts, e.name))) want.push_back(e.name);
-    if (!has_ext[E_ROBUST2] && has(exts, VK_EXT_ROBUSTNESS_2_EXTENSION_NAME))   // (the same structure, before KHR)
-        has_ext[E_ROBUST2] = true, want.push_back(VK_EXT_ROBUSTNESS_2_EXTENSION_NAME);
-    if (has_ext[E_SHOBJ]) *tail = &shobj, tail = &shobj.pNext;
-    if (has_ext[E_ROBUST2]) *tail = &robust2, tail = &robust2.pNext;
-    if (has_ext[E_EDS3]) *tail = &eds3, tail = &eds3.pNext;
-    if (has_ext[E_PV]) *tail = &pv, tail = &pv.pNext;
-    if (has_ext[E_ATOMIC_FLOAT]) *tail = &af, tail = &af.pNext;
-    if (has_ext[E_MESH]) *tail = &mesh_feat, tail = &mesh_feat.pNext;
-    if (has_ext[E_RECONV]) *tail = &reconv, tail = &reconv.pNext;
-    if (has_ext[E_CLIP]) *tail = &depth_clip, tail = &depth_clip.pNext;
-}
-
-void draw_features_resolved(const VkPhysicalDeviceFeatures& f10, VkPhysicalDeviceVulkan12Features& f12,
-                            const VkPhysicalDeviceVulkan14Features* f14) {
-    mesh_feat.taskShader = VK_FALSE;   // (never: see mesh_feat)
-    // (debug.pstats counts mesh invocations too, when the device can)
-    const VkBool32 mesh_queries = mesh_feat.meshShaderQueries && pstats_wants_mesh_queries();
-    mesh_feat.multiviewMeshShader = mesh_feat.primitiveFragmentShadingRateMeshShader = mesh_feat.meshShaderQueries = VK_FALSE;
-    mesh_feat.meshShaderQueries = mesh_queries;
-    caps.mesh_queries = mesh_queries;
-    caps.mesh = has_ext[E_MESH] && mesh_feat.meshShader;
-    if (!caps.mesh) mesh_feat.meshShader = VK_FALSE;
-    caps.maximal_reconvergence = has_ext[E_RECONV] && reconv.shaderMaximalReconvergence;
-    caps.index_uint8 = f14 && f14->indexTypeUint8;
-    caps.vertex_divisor = f14 && f14->vertexAttributeInstanceRateDivisor;
-    pv.transformFeedbackPreservesProvokingVertex = VK_FALSE;
-    caps.provoking_vertex = has_ext[E_PV] && pv.provokingVertexLast;
-    robust2.robustBufferAccess2 = robust2.robustImageAccess2 = VK_FALSE;   // (null descriptors only: robust access costs)
-    const bool eds3_ok = has_ext[E_EDS3] && eds3.extendedDynamicState3PolygonMode && eds3.extendedDynamicState3DepthClampEnable &&
-                         eds3.extendedDynamicState3ColorBlendEnable && eds3.extendedDynamicState3ColorBlendEquation &&
-                         eds3.extendedDynamicState3ColorWriteMask && eds3.extendedDynamicState3AlphaToCoverageEnable &&
-                         eds3.extendedDynamicState3RasterizationSamples && eds3.extendedDynamicState3SampleMask &&
-                         eds3.extendedDynamicState3AlphaToOneEnable && eds3.extendedDynamicState3LogicOpEnable &&
-                         (!caps.provoking_vertex || eds3.extendedDynamicState3ProvokingVertexMode);
-    // (the pools' set: descriptor indexing with update after bind, and its sizes)
-    const bool indexing = f12.runtimeDescriptorArray && f12.shaderSampledImageArrayNonUniformIndexing &&
-                          f12.shaderStorageImageArrayNonUniformIndexing && f12.descriptorBindingSampledImageUpdateAfterBind &&
-                          f12.descriptorBindingStorageImageUpdateAfterBind && f12.descriptorBindingUpdateUnusedWhilePending;
-    VkPhysicalDeviceVulkan12Properties p12{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_PROPERTIES};
-    VkPhysicalDeviceProperties2 p2{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2};
-    p2.pNext = &p12;
-    vkGetPhysicalDeviceProperties2(dev.physical, &p2);
-    const uint32_t images = kViewTypes * kSlots;
-    const bool sizes = p12.maxDescriptorSetUpdateAfterBindSampledImages >= images && p12.maxDescriptorSetUpdateAfterBindStorageImages >= images &&
-                       p12.maxDescriptorSetUpdateAfterBindSamplers >= 2 * kSamplers &&
-                       p12.maxPerStageDescriptorUpdateAfterBindSampledImages >= images &&
-                       p12.maxPerStageDescriptorUpdateAfterBindStorageImages >= images &&
-                       p12.maxPerStageDescriptorUpdateAfterBindSamplers >= 2 * kSamplers &&
-                       p12.maxPerStageUpdateAfterBindResources >= 2 * images + 2 * kSamplers &&
-                       p12.maxUpdateAfterBindDescriptorsInAllPools >= 2 * images + 2 * kSamplers;
-    caps.max_push = std::min<uint32_t>(dev.props.limits.maxPushConstantsSize, 256);
-    if (!has_ext[E_SHOBJ] || !shobj.shaderObject) caps.why = "no VK_EXT_shader_object";
-    else if (!indexing) caps.why = "no descriptor indexing with update after bind (runtime arrays, non-uniform image indexing, sampled "
-                                   "and storage images updated after bind and while pending)";
-    else if (!sizes) caps.why = "update-after-bind limits below the pools' set (7 x 65536 sampled and storage images, 8192 samplers)";
-    else if (!has_ext[E_ROBUST2] || !robust2.nullDescriptor) caps.why = "no null descriptors (VK_KHR_robustness2 / VK_EXT_robustness2)";
-    else if (!f12.bufferDeviceAddress || !f10.shaderInt64) caps.why = "no buffer device addresses or 64-bit integers in shaders";
-    else if (caps.max_push < kPushBytes) caps.why = "push constants below 144 bytes";
-    else if (!has_ext[E_CLIP] || !depth_clip.depthClipEnable) caps.why = "no VK_EXT_depth_clip_enable";
-    else if (!eds3_ok) caps.why = "not all of extended dynamic state 3";
-    else caps.ok = true, caps.why = "";
-}
-
 void draw_device_created() {
-    auto fail = [](const char* why) {
-        caps.ok = false, caps.why = why;
-        logf("direct: no draws: %s", why);
-    };
-    caps.alpha_to_one = dev.features.alphaToOne, caps.logic_op = dev.features.logicOp;   // (enabled: their state must be set)
-#define GPU_VK_LOAD(f) f = (PFN_##f)vkGetDeviceProcAddr(dev.device, #f);
+#define GPU_VK_LOAD(f)                                                                                                 \
+    f = (PFN_##f)vkGetDeviceProcAddr(dev.device, #f);                                                                  \
+    if (!f) device_fatal("the driver of %s has no %s. Update the graphics driver", dev.props.deviceName, #f);
     GPU_VK_M2B(GPU_VK_LOAD)
-    GPU_VK_M4B(GPU_VK_LOAD)
 #undef GPU_VK_LOAD
-    bool all = true;
-#define GPU_VK_CHECK(f) all = all && f != nullptr;
-    GPU_VK_M2B(GPU_VK_CHECK)
-#undef GPU_VK_CHECK
-    if (!all) return fail("a device function is missing");
-    {   // (NVN's programs are written for 32 lanes: the stages the GPU can run at 32 are pinned there)
-        VkPhysicalDeviceDriverProperties drv{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DRIVER_PROPERTIES};
-        VkPhysicalDeviceSubgroupSizeControlProperties sc{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SUBGROUP_SIZE_CONTROL_PROPERTIES};
-        sc.pNext = &drv;
-        VkPhysicalDeviceSubgroupProperties sg{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SUBGROUP_PROPERTIES};
-        sg.pNext = &sc;
-        VkPhysicalDeviceProperties2 p2{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2};
-        p2.pNext = &sg;
-        vkGetPhysicalDeviceProperties2(dev.physical, &p2);
-        caps.sg32_stages = sc.minSubgroupSize <= 32 && sc.maxSubgroupSize >= 32 ? sc.requiredSubgroupSizeStages : 0;
-        caps.subgroup_size = sg.subgroupSize;
-        caps.subgroup_max = std::max(sc.maxSubgroupSize, sg.subgroupSize);
-        caps.driver_id = drv.driverID;
-    }
-    if (const char* why = make_set()) return fail(why);
+    make_set();
     slots.reset(new Slot[kSlots]());
     slot_tex.reset(new SlotTex[kSlots]());
     answers.reset(new std::atomic<uint8_t>[kSlots]);
     for (uint32_t i = 0; i < kSlots; i++) answers[i].store(0xFF, std::memory_order_relaxed);
-    ready = true;
     draw_window_table_init();
     logf("direct: draws on: shader objects, the pools' set (%u ids x %u view types, sampled and storage; %u samplers x 2; update "
-         "after bind), push constants %u B, subgroups %u (up to %u, 32 on stages %#x)", kSlots, kViewTypes, kSamplers, caps.max_push,
+         "after bind), push constants %u B, subgroups %u (up to %u, 32 on stages %#x)", kSlots, kViewTypes, kSamplers, kMaxPush,
          caps.subgroup_size, caps.subgroup_max, (unsigned)caps.sg32_stages);
 }
 
 // ---- the set ----
-bool pool_on() { return ready; }
-
 void pool_bind(VkCommandBuffer cb, VkPipelineBindPoint point) {
     vkCmdBindDescriptorSets(cb, point, pipe_layout, 0, 1, &set, 0, nullptr);
 }
@@ -606,7 +485,7 @@ void pool_shader_layout(VkShaderCreateInfoEXT& ci) {
 }
 
 void pool_texture_registered(int id, const vk::Texture* t, const vk::TextureView* v) {
-    if (!ready || !t) return;
+    if (!t) return;
     if (id < 0 || (uint32_t)id >= kPoolNullSlot) return void(st_big_id.fetch_add(1, std::memory_order_relaxed));
     st_tex.fetch_add(1, std::memory_order_relaxed);
     const int target = v && v->HasTarget() ? (int)v->GetTarget() : (int)t->GetTarget();
@@ -667,7 +546,7 @@ void pool_texture_registered(int id, const vk::Texture* t, const vk::TextureView
 SamplerState slot_samp[kPoolSamplers];   // (what each sampler id was registered with: logs, and the quality's rewrite)
 bool slot_samp_set[kPoolSamplers];
 void pool_sampler_registered(int id, const SamplerState* p) {
-    if (!ready || !p) return;
+    if (!p) return;
     if (id < 0 || (uint32_t)id >= kSamplers) return void(st_big_id.fetch_add(1, std::memory_order_relaxed));
     const VkSampler plain = sampler_of(sampler_key(*p, false), false), compare = sampler_of(sampler_key(*p, true), true);
     std::lock_guard lk(pool_mu);   // (update after bind, as a texture's: pool_texture_registered)
@@ -687,8 +566,7 @@ std::pair<float, float> filtering_wanted() {
 
 void pool_samplers_present() {
     const auto [aniso, bias] = filtering_wanted();
-    if (!ready || (aniso == forced_aniso.load(std::memory_order_relaxed) && bias == added_lod_bias.load(std::memory_order_relaxed)))
-        return;
+    if (aniso == forced_aniso.load(std::memory_order_relaxed) && bias == added_lod_bias.load(std::memory_order_relaxed)) return;
     {   // (no submitted work reads the entries while they change: what is handed to the queue is sent and done first)
         std::lock_guard qk(dev.queue_mu);
         sync_send_handed();
@@ -711,7 +589,6 @@ void pool_samplers_present() {
 }
 
 void pool_image_gone(const Image* im) {
-    if (!ready) return;
     std::lock_guard lk(pool_mu);
     for (const uint32_t id : im->ids) {
         Slot& s = slots[id];
@@ -727,11 +604,11 @@ void pool_image_gone(const Image* im) {
 }
 
 uint8_t pool_answer(uint32_t id) {
-    return ready && id < kSlots ? answers[id].load(std::memory_order_acquire) : 0xFF;
+    return id < kSlots ? answers[id].load(std::memory_order_acquire) : 0xFF;
 }
 
 void pool_describe(uint32_t id, char* out, size_t cap) {
-    if (!ready || id >= kSlots) return void(std::snprintf(out, cap, "-"));
+    if (id >= kSlots) return void(std::snprintf(out, cap, "-"));
     std::lock_guard lk(pool_mu);
     const Image* im = slots[id].im;
     const SlotTex& st = slot_tex[id];
@@ -761,7 +638,7 @@ void pool_describe(uint32_t id, char* out, size_t cap) {
 }
 
 void pool_brief(uint32_t id, char* out, size_t cap) {
-    if (!ready || id >= kSlots) return void(std::snprintf(out, cap, "-"));
+    if (id >= kSlots) return void(std::snprintf(out, cap, "-"));
     std::lock_guard lk(pool_mu);
     const Image* im = slots[id].im;
     const SlotTex& st = slot_tex[id];
@@ -782,7 +659,7 @@ void pool_brief(uint32_t id, char* out, size_t cap) {
 }
 
 void pool_sampler_describe(uint32_t id, char* out, size_t cap) {
-    if (!ready || id >= kSamplers) return void(std::snprintf(out, cap, "-"));
+    if (id >= kSamplers) return void(std::snprintf(out, cap, "-"));
     SamplerState p;
     bool registered;
     {
@@ -798,26 +675,26 @@ void pool_sampler_describe(uint32_t id, char* out, size_t cap) {
 }
 
 const Image* pool_image(uint32_t id) {
-    if (!ready || id >= kSlots) return nullptr;
+    if (id >= kSlots) return nullptr;
     std::lock_guard lk(pool_mu);
     return slots[id].im;
 }
 
 bool pool_no_image(uint32_t id) {
-    if (!ready || id >= kSlots) return false;
+    if (id >= kSlots) return false;
     std::lock_guard lk(pool_mu);
     return !slots[id].im && slot_tex[id].gpu && slot_tex[id].target != NVN_TEXTURE_TARGET_BUFFER;
 }
 
 int pool_stale(uint32_t id) {
-    if (!ready || id >= kSlots) return 0;
+    if (id >= kSlots) return 0;
     std::lock_guard lk(pool_mu);
     return image_stale(slots[id].im) ? 1 : 0;
 }
 
 void pool_stale_census(char* out, size_t cap) {
     uint64_t ids = 0, shadow = 0;
-    if (ready) {
+    {
         std::lock_guard lk(pool_mu);
         for (uint32_t id = 0; id < kSlots; id++)
             if (const Image* im = slots[id].im; image_stale(im)) ids++, shadow += im->width == im->height && is_depth_format(im->format);

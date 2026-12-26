@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "vk_internal.h"
+#include "vk_pool.h"
 #include "vk_pstats.h"
 
 namespace hsd {
@@ -37,17 +38,14 @@ PFN_vkGetQueryPoolResults pResults = nullptr;
 
 }  // namespace
 
-bool pstats_wants_mesh_queries() {
-    const char* v = dbg_value(SET_DBG_PSTATS);
-    return v != nullptr;
-}
+bool pstats_asked() { return dbg_value(SET_DBG_PSTATS) != nullptr; }
 
-void pstats_init(bool mesh_queries) {
+void pstats_init() {
     const char* v = dbg_value(SET_DBG_PSTATS);
     if (!v) return;
     at = std::strcmp(v, "bench") ? std::atoll(v) : -1;   // (bench: the present gpu_measure arms)
     if (v[0] == '@') at = -1, at_ns = hos_now_ns() + (int64_t)(std::atof(v + 1) * 1e9);   // (@<seconds>: the present then)
-    mesh = mesh_queries;
+    mesh = caps.mesh_queries;
     pCreate = (PFN_vkCreateQueryPool)vkGetDeviceProcAddr(dev.device, "vkCreateQueryPool");
     pReset = (PFN_vkResetQueryPool)vkGetDeviceProcAddr(dev.device, "vkResetQueryPool");
     pBegin = (PFN_vkCmdBeginQuery)vkGetDeviceProcAddr(dev.device, "vkCmdBeginQuery");

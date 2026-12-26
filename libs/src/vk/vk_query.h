@@ -28,12 +28,8 @@ namespace hsd {
 struct QSlot;   // (a command slot's queries and report records)
 using CmdOf = VkCommandBuffer (*)(List*);
 
-/// The device's extensions and features this needs (conditional rendering, calibrated timestamps)
-void query_device_extensions(const std::vector<VkExtensionProperties>& exts, std::vector<const char*>& want, void**& tail);
 /// After the device: functions, the resolve program, the clock calibration
 void query_device_created();
-/// The usage the pools' regions add (conditional rendering reads guest memory)
-VkBufferUsageFlags query_window_usage();
 /// A command slot reset (its GPU work done): its queries reset on the host, its records free
 void query_slot_reset(QSlot* q);
 

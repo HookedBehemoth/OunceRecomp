@@ -113,7 +113,7 @@ size_t batch(size_t have, size_t need) { return std::max<size_t>({16, have / 2, 
 }  // namespace
 
 CmdSlot* cmd_slot_take(bool on_compute) {
-    const int qi = (on_compute && dev.has_async_compute) ? 1 : 0;
+    const int qi = on_compute ? 1 : 0;
     Thread& t = me();
     const uint64_t frame = present_count();
     if (!t.cur[qi] || t.cur[qi]->frame != frame) {

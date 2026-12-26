@@ -80,9 +80,6 @@ struct Device {
     uint32_t compute_family = UINT32_MAX;
     VkQueue compute_queue = VK_NULL_HANDLE;   // (dedicated async-compute queue, under compute_queue_mu)
     std::mutex compute_queue_mu;
-    bool has_async_compute = false;
-    bool nested_rendering = false;   // (VK_KHR_maintenance7: secondaries and inline commands in one dynamic rendering)
-    bool memory_budget = false;      // (VK_EXT_memory_budget: the driver's heap budgets and usage; without it, estimated)
     // the window (none: presents clear an image of their own)
     bool offscreen = false;
     VkSurfaceKHR surface = VK_NULL_HANDLE;
@@ -90,18 +87,14 @@ struct Device {
 extern Device dev;
 extern PFN_vkGetInstanceProcAddr get_instance_proc;   // (vk_main.cpp: VMA's functions come from it)
 
-/// Share a buffer or image concurrently across the graphics and async-compute queue families when async compute is enabled
+/// Share a buffer or image concurrently across the graphics and async-compute queue families
 inline void share_concurrent(VkBufferCreateInfo& bi, uint32_t fam[2]) {
-    if (dev.has_async_compute) {
-        fam[0] = dev.queue_family, fam[1] = dev.compute_family;
-        bi.sharingMode = VK_SHARING_MODE_CONCURRENT, bi.queueFamilyIndexCount = 2, bi.pQueueFamilyIndices = fam;
-    }
+    fam[0] = dev.queue_family, fam[1] = dev.compute_family;
+    bi.sharingMode = VK_SHARING_MODE_CONCURRENT, bi.queueFamilyIndexCount = 2, bi.pQueueFamilyIndices = fam;
 }
 inline void share_concurrent(VkImageCreateInfo& ii, uint32_t fam[2]) {
-    if (dev.has_async_compute) {
-        fam[0] = dev.queue_family, fam[1] = dev.compute_family;
-        ii.sharingMode = VK_SHARING_MODE_CONCURRENT, ii.queueFamilyIndexCount = 2, ii.pQueueFamilyIndices = fam;
-    }
+    fam[0] = dev.queue_family, fam[1] = dev.compute_family;
+    ii.sharingMode = VK_SHARING_MODE_CONCURRENT, ii.queueFamilyIndexCount = 2, ii.pQueueFamilyIndices = fam;
 }
 
 // ---- vk_vma.cpp: images and buffers in VMA's blocks ----
@@ -145,15 +138,14 @@ constexpr uint64_t kMemoryPeriod = 600;   // (presents between two blocks of the
 void mem_owner_stats(char* vram, char* main_mem, char* counts, size_t cap);
 bool mem_image(const VkImageCreateInfo& ci, VkImage& image, Mem*& mem, MemOwner owner = MO_OTHER);
 void mem_image_free(VkImage image, Mem* mem);
-/// The transient pool: one device allocation of size bytes of a device-local type in type_bits, made once (false: none)
-bool mem_pool_make(uint64_t size, uint32_t type_bits);
+/// The transient pool over the storage addresses from lo, once: its memory type (one of type_bits) and, for the game's buffer uses of
+/// the range (OoT's tile light data), a sparse buffer over it. Its blocks get memory when something is in them first
+void mem_pool_make(uint64_t lo, uint64_t size, uint32_t type_bits);
 uint64_t mem_pool_size();
-/// An image bound in the pool at offset (false: no pool, a memory type or alignment it cannot take, past its end)
+/// An image bound in the pool at offset (false: a memory type or alignment it cannot take, past its end)
 bool mem_pool_bind(VkImage image, uint64_t offset, const VkMemoryRequirements& req);
-/// The game's buffer uses of the pool's range (OoT's tile light data): a sparse buffer over it, made once the range's start
-/// lo is known (false: none), the use's blocks bound into it (false: not in the range, or not bound), and the virtual range
-/// {lo, hi, delta} the draws and dispatches push for the programs' device addresses ({0, 0, 0} without the buffer)
-bool mem_pool_buffer_make(uint64_t lo);
+/// A buffer use of the pool's range, its blocks given memory (false: not in the range), and the virtual range {lo, hi, delta} the
+/// draws and dispatches push for the programs' device addresses ({0, 0, 0} before the pool is made)
 bool mem_pool_buffer_use(uint64_t gpu, uint64_t size);
 void mem_pool_window(uint64_t out[3]);
 /// A buffer; host_visible: mapped (host-cached for reads where the device has it)

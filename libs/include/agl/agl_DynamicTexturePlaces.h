@@ -68,7 +68,6 @@ private:
 
         u64 GetEnd() const { return offset + size; }
     };
-    enum class State { NotMade, Made, Failed };
 
     bool MakeRange(const detail::MemoryPool& pool);
     u64 GetPlace(const DynamicTextureBlock& block, const DynamicTextureRequest& request, u64 size, u64 alignment);
@@ -86,8 +85,7 @@ private:
     bool IsUsable(u64 chunk, bool isBackedOnly) const;
 
     std::mutex m_Mutex;
-    State m_State = State::NotMade;
-    const detail::MemoryPool* m_pPool = nullptr;
+    const detail::MemoryPool* m_pPool = nullptr;   // null: no range yet
     u64 m_PoolAddress = 0;
     u64 m_Begin = 0;
     u64 m_End = 0;

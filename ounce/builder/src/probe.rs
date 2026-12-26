@@ -1,7 +1,7 @@
 //! `ounce probe`: whether this PC's GPU runs the direct back end. Loads libvulkan, picks the device the
-//! back end picks (libs/src/vk/vk_main.cpp: the first discrete GPU of Vulkan 1.3, else the first of 1.3) and checks
-//! what it needs. An item fails only when the back end refuses to start without it, or starts and draws nothing;
-//! what it starts without and works around is a warning. One line per item, for a front end:
+//! back end picks (libs/src/vk/vk_main.cpp: the first discrete GPU of Vulkan 1.4, else the first of 1.4) and checks
+//! what it needs: the renderer's own table, libs/src/vk/vk_needs.inc, and what vk_needs.cpp checks beside it. An item fails
+//! when the back end ends the game without it. One line per item, for a front end:
 //!
 //! `@@probe <key> <pass|fail|warn|info> <value>`, then `@@probe verdict <pass|fail> <failed keys>`.
 
@@ -18,34 +18,55 @@ const GB: u64 = 1 << 30;
 /// its caches
 const MIN_VRAM: u64 = 8 * GB;
 const RECOMMENDED_VRAM: u64 = 10 * GB;
-/// the push data a draw writes at most (vk_pool.cpp kPushBytes: the uniform table's offset and its slots)
-const PUSH_BYTES: u32 = 144;
+/// what the renderer needs of the driver, a row a line
+const NEEDS: &str = include_str!("../../../libs/src/vk/vk_needs.inc");
 
 // (the structure types: vulkan_core.h)
 const ST_APP_INFO: u32 = 0;
 const ST_INSTANCE_CI: u32 = 1;
-const ST_FEATURES2: u32 = 1000059000;
 const ST_PROPERTIES2: u32 = 1000059001;
 const ST_DRIVER_PROPS: u32 = 1000196000;
-const ST_V12_FEATURES: u32 = 51;
-const ST_V13_FEATURES: u32 = 53;
 const ST_V12_PROPS: u32 = 52;
-const ST_SHADER_OBJECT: u32 = 1000482000;
-const ST_ROBUSTNESS2: u32 = 1000286000;
-const ST_EDS3: u32 = 1000455000;
-const ST_MAINTENANCE7: u32 = 1000562000;
+const ST_SUBGROUP_PROPS: u32 = 1000094000;
+const ST_SUBGROUP_SIZE_PROPS: u32 = 1000225000;
+/// fragment, compute, task and mesh
+const STAGES_AT_32: u32 = 0x10 | 0x20 | 0x40 | 0x80;
 
-/// A feature structure: its type, the chain, and its VkBool32 fields in order.
-#[repr(C)]
-struct Feat<const N: usize> {
-    s_type: u32,
-    next: *mut c_void,
-    on: [u32; N],
+/// A row of the table: its kind and its arguments
+struct Need(&'static str, Vec<&'static str>);
+
+impl Need {
+    fn number(&self, i: usize) -> usize {
+        self.1[i].parse().expect("a number in vk_needs.inc")
+    }
 }
 
-impl<const N: usize> Feat<N> {
-    fn new(s_type: u32) -> Self {
-        Feat { s_type, next: null_mut(), on: [0; N] }
+/// The table's rows
+fn needs() -> Vec<Need> {
+    NEEDS
+        .lines()
+        .filter_map(|l| l.strip_prefix("NEED_")?.strip_suffix(')')?.split_once('('))
+        .map(|(kind, args)| Need(kind, args.split(',').map(str::trim).collect()))
+        .collect()
+}
+
+/// A structure of Vulkan's as bytes: its type, the chain, and what follows
+struct Raw(Vec<u64>);
+
+impl Raw {
+    fn new(s_type: u32, size: usize) -> Self {
+        let mut v = vec![0u64; size.div_ceil(8)];
+        v[0] = u64::from(s_type);
+        Raw(v)
+    }
+    fn ptr(&mut self) -> *mut c_void {
+        self.0.as_mut_ptr().cast()
+    }
+    fn chain(&mut self, next: *mut c_void) {
+        self.0[1] = next as u64;
+    }
+    fn u32(&self, offset: usize) -> u32 {
+        (self.0[offset / 8] >> (offset % 8 * 8)) as u32
     }
 }
 
@@ -81,11 +102,6 @@ struct Item {
 
 fn item(key: &'static str, ok: bool, value: impl Into<String>) -> Item {
     Item { key, state: if ok { "pass" } else { "fail" }, value: value.into() }
-}
-
-/// what the back end starts without
-fn optional(key: &'static str, ok: bool, value: impl Into<String>) -> Item {
-    Item { key, state: if ok { "pass" } else { "warn" }, value: value.into() }
 }
 
 /// The loader's entry points; `None` when libvulkan is not there.
@@ -211,14 +227,14 @@ unsafe fn device_checks(vk: &mut Vk, out: &mut Vec<Item>) {
         for (i, &d) in devs.iter().enumerate() {
             props(d, p.as_mut_ptr());
             let api = u32::from_le_bytes(p[0..4].try_into().unwrap());
-            let score = if api < API_1_3 { -1 } else if u32::from_le_bytes(p[16..20].try_into().unwrap()) == 2 { 2 } else { 0 };
+            let score = if api < API_1_4 { -1 } else if u32::from_le_bytes(p[16..20].try_into().unwrap()) == 2 { 2 } else { 0 };
             out.push(Item { key: "device", state: "info", value: format!("{i} {} (Vulkan {})", cstr(&p[20..276]), version(api)) });
             if best.is_none_or(|b| score > b.1) {
                 best = Some((i, score));
             }
         }
         let Some((pick, score)) = best.filter(|b| b.1 >= 0) else {
-            out.push(item("gpu", false, "no GPU with Vulkan 1.3"));
+            out.push(item("gpu", false, "no GPU whose driver has Vulkan 1.4: update the graphics driver"));
             if let Some(f) = destroy {
                 f(vk.instance, null());
             }
@@ -228,7 +244,7 @@ unsafe fn device_checks(vk: &mut Vk, out: &mut Vec<Item>) {
         props(d, p.as_mut_ptr());
         let api = u32::from_le_bytes(p[0..4].try_into().unwrap());
         out.push(Item { key: "gpu", state: if score == 2 { "pass" } else { "warn" }, value: format!("{}{}", cstr(&p[20..276]), if score == 2 { "" } else { " (not a discrete GPU)" }) });
-        out.push(item("api", api >= API_1_3, version(api)));
+        out.push(item("api", api >= API_1_4, version(api)));
         // (VkPhysicalDeviceProperties2 with VkPhysicalDeviceDriverProperties: driverID, driverName[256], driverInfo[256])
         let mut drv = vec![0u8; 16 + 4 + 512 + 8];
         drv[0..4].copy_from_slice(&ST_DRIVER_PROPS.to_le_bytes());
@@ -274,111 +290,62 @@ unsafe fn device_checks(vk: &mut Vk, out: &mut Vec<Item>) {
         exts(d, null(), &mut ne, eb.as_mut_ptr());
         let names: Vec<String> = eb.chunks_exact(260).map(|e| cstr(&e[..256])).collect();
         let has = |n: &str| names.iter().any(|e| e == n);
-        // (the device is not made without any of these)
-        for (key, ext) in [
-            ("swapchain", "VK_KHR_swapchain"),
-            ("shader_object", "VK_EXT_shader_object"),
-            ("extended_dynamic_state3", "VK_EXT_extended_dynamic_state3"),
-        ] {
-            out.push(item(key, has(ext), if has(ext) { ext.to_string() } else { format!("{ext} missing") }));
+        let missing = |names: Vec<String>, all: String| if names.is_empty() { all } else { format!("missing {}: update the graphics driver", names.join(" ")) };
+        let table = needs();
+        let of = |kind: &'static str| table.iter().filter(move |n| n.0 == kind);
+        let absent: Vec<String> = of("EXTENSION")
+            .map(|n| n.1[0])
+            .filter(|&n| !has(n) && !(n == "VK_KHR_robustness2" && has("VK_EXT_robustness2")))
+            .map(String::from)
+            .collect();
+        out.push(item("extensions", absent.is_empty(), missing(absent, format!("the {} the renderer uses", of("EXTENSION").count()))));
+        // (every feature structure in one chain, VkPhysicalDeviceFeatures2 first; a driver leaves one it does not know at zero)
+        let mut groups: Vec<(&str, Raw)> = of("GROUP").map(|n| (n.1[0], Raw::new(n.number(3) as u32, 16 + 4 * n.number(4)))).collect();
+        let mut next = null_mut();
+        for g in groups.iter_mut().rev() {
+            g.1.chain(next);
+            next = g.1.ptr();
         }
-        // (null descriptors: VK_KHR_robustness2, or the same structure as VK_EXT_robustness2)
-        let robust2_ext = if has("VK_KHR_robustness2") { Some("VK_KHR_robustness2") } else if has("VK_EXT_robustness2") { Some("VK_EXT_robustness2") } else { None };
-        out.push(item("robustness2", robust2_ext.is_some(), robust2_ext.unwrap_or("VK_KHR_robustness2 missing")));
-        let m7_ext = has("VK_KHR_maintenance7");
-        // the features the back end turns on and needs
-        let mut f12 = Feat::<47>::new(ST_V12_FEATURES);
-        let mut f13 = Feat::<15>::new(ST_V13_FEATURES);
-        let mut so = Feat::<1>::new(ST_SHADER_OBJECT);
-        let mut rb = Feat::<3>::new(ST_ROBUSTNESS2);
-        let mut e3 = Feat::<31>::new(ST_EDS3);
-        let mut m7 = Feat::<1>::new(ST_MAINTENANCE7);
-        f12.next = (&mut f13 as *mut Feat<15>).cast();
-        let mut tail: *mut *mut c_void = &mut f13.next;
-        for (ext, s) in [
-            ("VK_EXT_shader_object", (&mut so as *mut Feat<1>).cast::<c_void>()),
-            (robust2_ext.unwrap_or(""), (&mut rb as *mut Feat<3>).cast()),
-            ("VK_EXT_extended_dynamic_state3", (&mut e3 as *mut Feat<31>).cast()),
-            ("VK_KHR_maintenance7", (&mut m7 as *mut Feat<1>).cast()),
-        ] {
-            if has(ext) {
-                *tail = s;
-                tail = s.cast::<u8>().add(8).cast();
-            }
-        }
-        // (VkPhysicalDeviceFeatures2: type, chain, then VkPhysicalDeviceFeatures' 55 fields)
-        let mut f2 = Feat::<55>::new(ST_FEATURES2);
-        f2.next = (&mut f12 as *mut Feat<47>).cast();
-        feats2(d, (&mut f2 as *mut Feat<55>).cast());
-        let core = [("dynamicRendering", f13.on[12]), ("synchronization2", f13.on[9]), ("timelineSemaphore", f12.on[37]), ("bufferDeviceAddress", f12.on[38])];
-        let missing: Vec<&str> = core.iter().filter(|c| c.1 == 0).map(|c| c.0).collect();
-        out.push(item("core_features", missing.is_empty(), if missing.is_empty() { "dynamicRendering synchronization2 timelineSemaphore bufferDeviceAddress".into() } else { format!("missing {}", missing.join(" ")) }));
-        if has("VK_EXT_shader_object") {
-            out.push(item("shader_object_feature", so.on[0] != 0, "shaderObject"));
-        }
-        if robust2_ext.is_some() {
-            out.push(item("robustness2_feature", rb.on[2] != 0, "nullDescriptor"));
-        }
-        // (the pools' set, vk_pool.cpp draw_features_resolved: descriptor indexing with update after bind; and 64-bit
-        // integers for the uniform buffers' addresses)
-        let indexing = [(29, "runtimeDescriptorArray"), (14, "shaderSampledImageArrayNonUniformIndexing"), (16, "shaderStorageImageArrayNonUniformIndexing"), (21, "descriptorBindingSampledImageUpdateAfterBind"), (22, "descriptorBindingStorageImageUpdateAfterBind"), (26, "descriptorBindingUpdateUnusedWhilePending")];
-        let mut missing: Vec<&str> = indexing.iter().filter(|w| f12.on[w.0] == 0).map(|w| w.1).collect();
-        if f2.on[40] == 0 {
-            missing.push("shaderInt64");
-        }
-        out.push(item("descriptor_indexing", missing.is_empty(), if missing.is_empty() { "the six the pools' set needs, shaderInt64".into() } else { format!("missing {}", missing.join(" ")) }));
-        // (the pools' set's sizes, vk_pool.cpp: 7 view types x 65,536 sampled and storage images, 2 x 4,096 samplers,
-        // updated after bind; VkPhysicalDeviceVulkan12Properties' limits at their offsets)
-        let mut p12 = vec![0u8; 800];
-        p12[0..4].copy_from_slice(&ST_V12_PROPS.to_le_bytes());
-        let mut p2 = vec![0u8; 16 + 1024];
-        p2[0..4].copy_from_slice(&ST_PROPERTIES2.to_le_bytes());
-        p2[8..16].copy_from_slice(&(p12.as_mut_ptr() as usize).to_le_bytes());
-        props2(d, p2.as_mut_ptr());
-        let at = |o: usize| u32::from_le_bytes(p12[o..o + 4].try_into().unwrap());
-        let (images, samplers) = (7 * 65536u32, 2 * 4096u32);
-        let limits = [
-            (684, images, "set sampled images"),
-            (688, images, "set storage images"),
-            (664, samplers, "set samplers"),
-            (648, images, "stage sampled images"),
-            (652, images, "stage storage images"),
-            (636, samplers, "stage samplers"),
-            (660, 2 * images + 2 * samplers, "stage resources"),
-            (604, 2 * images + 2 * samplers, "descriptors in all pools"),
-        ];
-        let low: Vec<String> = limits.iter().filter(|l| at(l.0) < l.1).map(|l| format!("{} {} < {}", l.2, at(l.0), l.1)).collect();
-        out.push(item("descriptor_limits", low.is_empty(), if low.is_empty() { "update-after-bind: 458,752 images and 8,192 samplers".into() } else { format!("update-after-bind limits too low: {}", low.join(", ")) }));
-        // (VkPhysicalDeviceProperties' limits.maxPushConstantsSize; a draw pushes up to 144 bytes)
-        let push = u32::from_le_bytes(p[328..332].try_into().unwrap());
-        out.push(item("push_constants", push >= PUSH_BYTES, format!("{push} bytes{}", if push >= PUSH_BYTES { "" } else { ", under the 144 a draw pushes" })));
-        if has("VK_EXT_extended_dynamic_state3") {
-            // (vk_pool.cpp's eds3_ok: polygon mode, depth clamp, blend enable, equation, write mask, alpha to
-            // coverage, samples, sample mask, alpha to one, logic op)
-            let want = [(2, "PolygonMode"), (1, "DepthClampEnable"), (8, "ColorBlendEnable"), (9, "ColorBlendEquation"), (10, "ColorWriteMask"), (5, "AlphaToCoverageEnable"), (3, "RasterizationSamples"), (4, "SampleMask"), (6, "AlphaToOneEnable"), (7, "LogicOpEnable")];
-            let missing: Vec<&str> = want.iter().filter(|w| e3.on[w.0] == 0).map(|w| w.1).collect();
-            out.push(item("extended_dynamic_state3_features", missing.is_empty(), if missing.is_empty() { "the ten the back end sets".into() } else { format!("missing {}", missing.join(" ")) }));
-        }
-        let m7_ok = m7_ext && m7.on[0] != 0;
-        out.push(optional("maintenance7", m7_ok, if m7_ok { "VK_KHR_maintenance7" } else { "no VK_KHR_maintenance7: the game's command jobs are not executed" }));
-        // (VkPhysicalDeviceFeatures: sparseBinding is field 44, sparseResidencyBuffer 45; the null window is a sparse
-        // buffer with nothing bound)
-        let sparse_res = f2.on[44] != 0 && f2.on[45] != 0;
-        out.push(optional("sparse_residency", sparse_res, if sparse_res { "sparse buffers" } else { "no sparse buffers: shader reads outside the game's GPU pools are not zero" }));
-        // the queues: graphics and compute in one family
+        feats2(d, next);
+        let on = |group: &str, index: usize| groups.iter().find(|g| g.0 == group).expect("a group of vk_needs.inc").1.u32(16 + 4 * index) != 0;
+        let mut absent: Vec<String> = of("CORE").filter(|n| !on("core", n.number(0))).map(|n| n.1[1].to_string()).collect();
+        absent.extend(of("FEATURE").filter(|n| !on(n.1[0], n.number(1))).map(|n| n.1[2].to_string()));
+        out.push(item("features", absent.is_empty(), missing(absent, format!("the {} the renderer uses", of("CORE").count() + of("FEATURE").count()))));
+        // (the limits: VkPhysicalDeviceProperties lies at 16 in VkPhysicalDeviceProperties2)
+        let mut size32 = Raw::new(ST_SUBGROUP_SIZE_PROPS, 32);
+        let mut subgroup = Raw::new(ST_SUBGROUP_PROPS, 32);
+        subgroup.chain(size32.ptr());
+        let mut p12 = Raw::new(ST_V12_PROPS, 1024);
+        p12.chain(subgroup.ptr());
+        let mut p2 = Raw::new(ST_PROPERTIES2, 1040);
+        p2.chain(p12.ptr());
+        props2(d, p2.ptr().cast());
+        let low: Vec<String> = of("LIMIT")
+            .filter_map(|n| {
+                let has = if n.1[0] == "VkPhysicalDeviceProperties" { p2.u32(16 + n.number(1)) } else { p12.u32(n.number(1)) };
+                ((has as usize) < n.number(3)).then(|| format!("{} {has} < {}", n.1[2], n.1[3]))
+            })
+            .collect();
+        out.push(item("limits", low.is_empty(), if low.is_empty() { format!("the {} the renderer needs", of("LIMIT").count()) } else { low.join(", ") }));
+        // (vk_needs.cpp check_subgroups: 32 lanes, the only width or one that can be asked for)
+        let (least, most, stages) = (size32.u32(16), size32.u32(20), size32.u32(28));
+        let at_32 = (least, most) == (32, 32) || least <= 32 && most >= 32 && stages & STAGES_AT_32 == STAGES_AT_32;
+        out.push(item("subgroups", at_32, format!("{least} to {most} lanes, a width can be asked for in stages {stages:#x}")));
+        // the queues: graphics and compute in one family, and compute alone in another
         let mut nq = 0u32;
         queues(d, &mut nq, null_mut());
         let mut qb = vec![0u8; 24 * nq as usize];
         queues(d, &mut nq, qb.as_mut_ptr());
         let flags: Vec<u32> = qb.chunks_exact(24).map(|q| u32::from_le_bytes(q[..4].try_into().unwrap())).collect();
         out.push(item("graphics_queue", flags.iter().any(|f| f & 3 == 3), "a graphics and compute family"));
+        out.push(item("compute_queue", flags.iter().any(|f| f & 3 == 2), "a compute family without graphics"));
         if let Some(f) = destroy {
             f(vk.instance, null());
         }
     }
 }
 
-/// Whether the back end would start on this PC: Err(the failed items) when it would not (no Vulkan, no GPU of 1.3)
+/// Whether the back end would start on this PC: Err(the failed items) when it would not (no Vulkan, no GPU of 1.4)
 pub fn device_ready() -> Result<(), String> {
     let failed: Vec<String> = checks().into_iter().filter(|i| i.state == "fail").map(|i| format!("{}: {}", i.key, i.value)).collect();
     if failed.is_empty() { Ok(()) } else { Err(failed.join("; ")) }
@@ -392,4 +359,26 @@ pub fn command() {
     }
     println!("@@probe verdict {} {}", if failed.is_empty() { "pass" } else { "fail" }, failed.join(" "));
     std::process::exit(i32::from(!failed.is_empty()));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_row_of_the_table_is_read() {
+        let table = needs();
+        assert_eq!(table.len(), NEEDS.lines().filter(|l| l.starts_with("NEED_")).count());
+        let groups: Vec<&str> = table.iter().filter(|n| n.0 == "GROUP").map(|n| n.1[0]).collect();
+        for n in &table {
+            match n.0 {
+                "EXTENSION" => assert!(n.1[0].starts_with("VK_")),
+                "GROUP" => assert!(n.number(3) > 0 && n.number(4) > 0),
+                "CORE" => assert!(n.number(0) < 55),
+                "FEATURE" => assert!(groups.contains(&n.1[0]) && n.number(1) < 64),
+                "LIMIT" => assert!(n.number(1) % 4 == 0 && n.number(3) > 0),
+                kind => panic!("a row of no known kind: {kind}"),
+            }
+        }
+    }
 }

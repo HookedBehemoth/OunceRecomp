@@ -47,7 +47,6 @@ constexpr Dep kBeforeUpscale{VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT | V
 
 void upscale_device_created() {
     pDispatch = (PFN_vkCmdDispatch)vkGetDeviceProcAddr(dev.device, "vkCmdDispatch");
-    if (!pool_on()) return;
     VkShaderCreateInfoEXT ci{VK_STRUCTURE_TYPE_SHADER_CREATE_INFO_EXT};
     pool_shader_layout(ci);
     ci.stage = VK_SHADER_STAGE_COMPUTE_BIT;
@@ -55,9 +54,9 @@ void upscale_device_created() {
     ci.codeSize = sizeof upscale_spv;
     ci.pCode = upscale_spv;
     ci.pName = "main";
-    const VkResult r = vkCreateShadersEXT(dev.device, 1, &ci, nullptr, &shader);
-    if (r == VK_SUCCESS) object_made(1, "the upscale shader");
-    else logf("direct: the upscale shader was not made (%d)", (int)r), shader = VK_NULL_HANDLE;
+    if (const VkResult r = vkCreateShadersEXT(dev.device, 1, &ci, nullptr, &shader); r != VK_SUCCESS)
+        hos_fatal(nullptr, "the upscale shader was not made (VkResult %d)", (int)r);
+    object_made(1, "the upscale shader");
 }
 
 }  // namespace hsd
@@ -66,7 +65,6 @@ using namespace hsd;
 
 extern "C" void gpu_upscale(void* list, const gpu_upscale_args* a) {
     List* l = (List*)list;
-    if (!shader) refuse("no shader", a);
     if (!l->rec || l->secondary) refuse("not in a list that records outside a rendering", a);
     if (a->filter != GPU_UPSCALE_BILINEAR && a->filter != GPU_UPSCALE_CATMULL_ROM) refuse("no such filter", a);
     if (a->src_id >= kPoolNullSlot || a->dst_id >= kPoolNullSlot || !a->src_w || !a->src_h || !a->dst_w || !a->dst_h)

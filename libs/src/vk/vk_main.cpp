@@ -12,6 +12,7 @@
 #include "vk_compute.h"
 #include "vk_fault.h"
 #include "vk_marks.h"
+#include "vk_needs.h"
 #include "vk_passtime.h"
 #include "vk_pstats.h"
 #include "vk_internal.h"
@@ -140,7 +141,7 @@ bool create_instance() {
     return true;
 }
 
-bool pick_device() {   // (the discrete GPU: this PC has one)
+void pick_device() {   // (the discrete GPU: this PC has one)
     uint32_t n = 0;
     vkEnumeratePhysicalDevices(dev.instance, &n, nullptr);
     std::vector<VkPhysicalDevice> all(n);
@@ -149,17 +150,13 @@ bool pick_device() {   // (the discrete GPU: this PC has one)
     for (uint32_t i = 0; i < n; i++) {
         VkPhysicalDeviceProperties p;
         vkGetPhysicalDeviceProperties(all[i], &p);
-        const int score = p.apiVersion < VK_API_VERSION_1_3 ? -1 : p.deviceType == VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU ? 2 : 0;
+        const int score = p.apiVersion < VK_API_VERSION_1_4 ? -1 : p.deviceType == VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU ? 2 : 0;
         if (score > best_score) best = (int)i, best_score = score;
     }
-    if (best < 0 || best_score < 0) {
-        logf("direct: no Vulkan 1.3 GPU");
-        return false;
-    }
+    if (best < 0) device_fatal("no GPU here has a driver of Vulkan 1.4. Update the graphics driver");
     dev.physical = all[best];
     vkGetPhysicalDeviceProperties(dev.physical, &dev.props);
     vkGetPhysicalDeviceMemoryProperties(dev.physical, &dev.memory);
-    return true;
 }
 
 bool create_device() {
@@ -168,13 +165,8 @@ bool create_device() {
     std::vector<VkExtensionProperties> exts(n);
     vkEnumerateDeviceExtensionProperties(dev.physical, nullptr, &n, exts.data());
     std::vector<const char*> want;
-    if (!has_extension(exts, VK_KHR_SWAPCHAIN_EXTENSION_NAME)) {
-        logf("direct: the device lacks %s", VK_KHR_SWAPCHAIN_EXTENSION_NAME);
-        return false;
-    }
-    want.push_back(VK_KHR_SWAPCHAIN_EXTENSION_NAME);
 
-    // the queues: one family for graphics+compute, and a dedicated compute-only family for async compute when present
+    // the queues: one family for graphics+compute, and a dedicated compute-only family for async compute
     vkGetPhysicalDeviceQueueFamilyProperties(dev.physical, &n, nullptr);
     std::vector<VkQueueFamilyProperties> families(n);
     vkGetPhysicalDeviceQueueFamilyProperties(dev.physical, &n, families.data());
@@ -188,55 +180,23 @@ bool create_device() {
                  (families[i].queueFlags & VK_QUEUE_COMPUTE_BIT) && !(families[i].queueFlags & VK_QUEUE_GRAPHICS_BIT))
             dev.compute_family = i;
     }
-    if (dev.queue_family == UINT32_MAX) {
-        logf("direct: the device has no queue family with both graphics and compute");
-        return false;
-    }
-    dev.has_async_compute = dev.compute_family != UINT32_MAX;
+    if (dev.queue_family == UINT32_MAX || dev.compute_family == UINT32_MAX)
+        device_fatal("%s has no queue family with both graphics and compute (%d), or none for compute alone (%d). Update the graphics driver",
+                     dev.props.deviceName, dev.queue_family != UINT32_MAX, dev.compute_family != UINT32_MAX);
     const float priority[1] = {1.0f};
     VkDeviceQueueCreateInfo qs[2] = {{VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO}, {VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO}};
-    const uint32_t nq = dev.has_async_compute ? 2u : 1u;
     qs[0].queueFamilyIndex = dev.queue_family, qs[0].queueCount = 1, qs[0].pQueuePriorities = priority;
-    if (dev.has_async_compute) qs[1].queueFamilyIndex = dev.compute_family, qs[1].queueCount = 1, qs[1].pQueuePriorities = priority;
+    qs[1].queueFamilyIndex = dev.compute_family, qs[1].queueCount = 1, qs[1].pQueuePriorities = priority;
 
-    // features: every core one the device has (the later milestones use them), but robust buffer access (it costs)
-    VkPhysicalDeviceVulkan14Features f14{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_4_FEATURES};
-    VkPhysicalDeviceVulkan13Features f13{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_FEATURES};
-    VkPhysicalDeviceVulkan12Features f12{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES};
-    VkPhysicalDeviceVulkan11Features f11{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_1_FEATURES};
-    VkPhysicalDeviceFeatures2 f{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2};
-    f.pNext = &f11, f11.pNext = &f12, f12.pNext = &f13;
-    if (dev.props.apiVersion >= VK_API_VERSION_1_4) f13.pNext = &f14;
-    void** tail = dev.props.apiVersion >= VK_API_VERSION_1_4 ? &f14.pNext : &f13.pNext;
-    draw_device_extensions(exts, want, tail);   // (shader objects, null descriptors, dynamic state 3)
-    query_device_extensions(exts, want, tail);   // (conditional rendering, calibrated timestamps)
     marks_device_extensions(exts, want);   // (debug.marks, breadcrumbs for a lost device)
-    fault_device_extensions(exts, want, tail);   // (HOOKSHOT_GPU_FAULT: binding reports and the driver's fault info)
-    // (a job is a rendering secondary executed among its caller's inline commands in one rendering)
-    VkPhysicalDeviceMaintenance7FeaturesKHR m7{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_MAINTENANCE_7_FEATURES_KHR};
-    const bool has_m7 = has_extension(exts, VK_KHR_MAINTENANCE_7_EXTENSION_NAME);
-    if (has_m7) want.push_back(VK_KHR_MAINTENANCE_7_EXTENSION_NAME), *tail = &m7, tail = &m7.pNext;
-    // (the driver's heap budgets and usage, for the free VRAM the host's eviction patch reads, and for VMA)
-    if ((dev.memory_budget = has_extension(exts, VK_EXT_MEMORY_BUDGET_EXTENSION_NAME))) want.push_back(VK_EXT_MEMORY_BUDGET_EXTENSION_NAME);
-    else logf("direct: no VK_EXT_memory_budget: free VRAM is estimated (80%% of the heap less the back end's own bytes)");
-    vkGetPhysicalDeviceFeatures2(dev.physical, &f);
-    draw_features_resolved(f.features, f12, dev.props.apiVersion >= VK_API_VERSION_1_4 ? &f14 : nullptr);
-    if (!f13.dynamicRendering || !f13.synchronization2 || !f12.timelineSemaphore) {
-        logf("direct: the GPU lacks dynamic rendering, synchronization2 or timeline semaphores");
-        return false;
-    }
-    if (!caps.ok) {   // (the draws' needs: shader objects, the pools' set, device addresses, dynamic state 3)
-        logf("direct: the GPU lacks what the draws need: %s", caps.why);
-        return false;
-    }
-    dev.nested_rendering = has_m7 && m7.maintenance7;
-    if (!dev.nested_rendering) logf("direct: no VK_KHR_maintenance7: jobs are not executed");
-    f.features.robustBufferAccess = VK_FALSE;
-    f14.pipelineRobustness = VK_FALSE;
-    dev.features = f.features;
+    void* diagnosis = nullptr;
+    void** tail = &diagnosis;
+    fault_device_extensions(exts, want, tail);   // (debug.fault: binding reports and the driver's fault info)
+    const VkPhysicalDeviceFeatures2* f = needs_resolve(exts, want, static_cast<VkBaseOutStructure*>(diagnosis));
+    dev.features = f->features;
     VkDeviceCreateInfo ci{VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO};
-    ci.pNext = &f;
-    ci.queueCreateInfoCount = nq;
+    ci.pNext = f;
+    ci.queueCreateInfoCount = 2;
     ci.pQueueCreateInfos = qs;
     ci.enabledExtensionCount = (uint32_t)want.size();
     ci.ppEnabledExtensionNames = want.data();
@@ -248,10 +208,8 @@ bool create_device() {
     GPU_VK_DEVICE(GPU_VK_LOAD)
 #undef GPU_VK_LOAD
     vkGetDeviceQueue(dev.device, dev.queue_family, 0, &dev.queue);
-    if (dev.has_async_compute) {
-        vkGetDeviceQueue(dev.device, dev.compute_family, 0, &dev.compute_queue);
-        logf("direct: async compute queue enabled (family %u; graphics family %u)", dev.compute_family, dev.queue_family);
-    }
+    vkGetDeviceQueue(dev.device, dev.compute_family, 0, &dev.compute_queue);
+    logf("direct: async compute queue: family %u; graphics family %u", dev.compute_family, dev.queue_family);
     fault_device_made();
     return true;
 }
@@ -293,9 +251,7 @@ extern "C" void gpu_vram_textures(int64_t out[3]) {   // (-1: not known yet)
     out[2] = hsd::vram_usage_now.load(std::memory_order_relaxed);
 }
 // (the transient pool, docs/direct/transient-pool.md)
-extern "C" int gpu_transient_pool(uint64_t lo, uint64_t hi) {
-    return hsd::image_pool_range(lo, hi) ? 1 : 0;
-}
+extern "C" void gpu_transient_pool(uint64_t lo, uint64_t hi) { hsd::image_pool_range(lo, hi); }
 extern "C" void gpu_transient_slot(uint64_t gpu, uint64_t cap) { hsd::image_pool_slot(gpu, cap); }
 extern "C" void gpu_host_event(const char* reason, const char* what) {
     hsd::strict_event(reason, "%s", what ? what : "");
@@ -330,7 +286,9 @@ extern "C" int renderer_init(void) {
         logf("direct: %s not found", OS_LIB("libvulkan.so.1", "vulkan-1.dll"));
         return 0;
     }
-    if (!create_instance() || !pick_device() || !create_device()) return 0;
+    if (!create_instance()) return 0;
+    pick_device();
+    if (!create_device()) return 0;
     if (!vma_init()) {
         logf("direct: no memory allocator");
         return 0;
@@ -339,7 +297,7 @@ extern "C" int renderer_init(void) {
     query_device_created();  // (queries, conditions, the resolve step)
     upscale_device_created();
     marks_init();            // (debug.marks; after the draws' functions are loaded)
-    pstats_init(caps.mesh_queries);   // (debug.pstats=<present>)
+    pstats_init();   // (debug.pstats=<present>)
     passtime_init();
     logf("direct: %s, Vulkan %u.%u, driver %#x: the direct back end", dev.props.deviceName,
          VK_VERSION_MAJOR(dev.props.apiVersion), VK_VERSION_MINOR(dev.props.apiVersion), dev.props.driverVersion);

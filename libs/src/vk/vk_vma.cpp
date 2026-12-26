@@ -5,6 +5,7 @@
 #define VMA_DYNAMIC_VULKAN_FUNCTIONS 1
 #include "vk_check.h"
 #include "vk_internal.h"
+#include "vk_needs.h"
 #include "vk_fault.h"
 #include "os.h"
 #include "host.h"   // (hos_mem_ledger: libs/src/ounce/ounce_MemoryReport.cpp)
@@ -57,7 +58,7 @@ bool vma_init() {
     f.vkGetInstanceProcAddr = get_instance_proc;
     f.vkGetDeviceProcAddr = vkGetDeviceProcAddr;
     VmaAllocatorCreateInfo ci{};
-    ci.flags = VMA_ALLOCATOR_CREATE_BUFFER_DEVICE_ADDRESS_BIT | (dev.memory_budget ? VMA_ALLOCATOR_CREATE_EXT_MEMORY_BUDGET_BIT : 0);
+    ci.flags = VMA_ALLOCATOR_CREATE_BUFFER_DEVICE_ADDRESS_BIT | VMA_ALLOCATOR_CREATE_EXT_MEMORY_BUDGET_BIT;
     ci.physicalDevice = dev.physical;
     ci.device = dev.device;
     ci.instance = dev.instance;
@@ -101,132 +102,102 @@ void mem_image_free(VkImage image, Mem* mem) {
 namespace {
 std::mutex pool_mu;
 std::vector<VkDeviceMemory> pool_blocks;
-uint64_t pool_bytes = 0, pool_lo = 0;
+uint64_t pool_bytes = 0;
 int pool_type = -1;
 VkBuffer pool_buffer = VK_NULL_HANDLE;
 VkDeviceAddress pool_address = 0;
 std::atomic<uint64_t> pool_window_lo{0}, pool_window_hi{0}, pool_window_delta{0};
 
-/// block b's memory, allocated (and bound into the sparse buffer) when it has none (pool_mu held)
-bool pool_block(uint64_t b) {
-    if (pool_blocks[b]) return true;
-    VkMemoryAllocateInfo ai{VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO};
-    ai.allocationSize = std::min<uint64_t>(GPU_TRANSIENT_BLOCK, pool_bytes - b * GPU_TRANSIENT_BLOCK);
-    ai.memoryTypeIndex = (uint32_t)pool_type;
+/// block b's memory, allocated and bound into the sparse buffer when it has none (pool_mu held)
+void pool_block(uint64_t b) {
+    if (pool_blocks[b]) return;
     VkMemoryAllocateFlagsInfo fi{VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_FLAGS_INFO};
     fi.flags = VK_MEMORY_ALLOCATE_DEVICE_ADDRESS_BIT;   // (the sparse buffer is reached by device address)
-    if (pool_buffer) ai.pNext = &fi;
-    if (vkAllocateMemory(dev.device, &ai, nullptr, &pool_blocks[b]) != VK_SUCCESS) {
-        pool_blocks[b] = VK_NULL_HANDLE;
-        logf("direct: transient pool: block %llu (%llu MB) not allocated", (unsigned long long)b, (unsigned long long)(ai.allocationSize >> 20));
-        return false;
-    }
+    VkMemoryAllocateInfo ai{VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO, &fi};
+    ai.allocationSize = std::min<uint64_t>(GPU_TRANSIENT_BLOCK, pool_bytes - b * GPU_TRANSIENT_BLOCK);
+    ai.memoryTypeIndex = (uint32_t)pool_type;
+    if (vkAllocateMemory(dev.device, &ai, nullptr, &pool_blocks[b]) != VK_SUCCESS)
+        device_fatal("out of video memory: %llu MB for the render targets", (unsigned long long)(ai.allocationSize >> 20));
     mem_account(MO_TRANSIENT, (uint32_t)pool_type, (int64_t)ai.allocationSize);
     logf("direct: transient pool: block %llu of %zu allocated (%llu MB) at present %llu", (unsigned long long)b, pool_blocks.size(),
          (unsigned long long)(ai.allocationSize >> 20), (unsigned long long)present_count());
-    if (pool_buffer) {   // (into the buffer before any later submission: the bind's fence is waited for here)
-        VkSparseMemoryBind mb{};
-        mb.resourceOffset = b * GPU_TRANSIENT_BLOCK, mb.size = ai.allocationSize, mb.memory = pool_blocks[b];
-        VkSparseBufferMemoryBindInfo bb{pool_buffer, 1, &mb};
-        VkBindSparseInfo si{VK_STRUCTURE_TYPE_BIND_SPARSE_INFO};
-        si.bufferBindCount = 1, si.pBufferBinds = &bb;
-        VkFenceCreateInfo fci{VK_STRUCTURE_TYPE_FENCE_CREATE_INFO};
-        VkFence fence = VK_NULL_HANDLE;
-        vkCreateFence(dev.device, &fci, nullptr, &fence);
-        VkResult r;
-        {
-            std::lock_guard qk(dev.queue_mu);
-            r = vkQueueBindSparse(dev.queue, 1, &si, fence);
-        }
-        if (r == VK_SUCCESS) r = vkWaitForFences(dev.device, 1, &fence, VK_TRUE, UINT64_MAX);
-        vkDestroyFence(dev.device, fence, nullptr);
-        if (r != VK_SUCCESS) logf("direct: transient pool: block %llu not bound into the pool's buffer (%d)", (unsigned long long)b, (int)r);
-        else fault_note(VK_OBJECT_TYPE_BUFFER, (uint64_t)pool_buffer, pool_address + mb.resourceOffset, mb.size, true);   // (HOOKSHOT_GPU_FAULT)
+    // (into the buffer before any later submission: the bind's fence is waited for here)
+    VkSparseMemoryBind mb{};
+    mb.resourceOffset = b * GPU_TRANSIENT_BLOCK, mb.size = ai.allocationSize, mb.memory = pool_blocks[b];
+    VkSparseBufferMemoryBindInfo bb{pool_buffer, 1, &mb};
+    VkBindSparseInfo si{VK_STRUCTURE_TYPE_BIND_SPARSE_INFO};
+    si.bufferBindCount = 1, si.pBufferBinds = &bb;
+    VkFenceCreateInfo fci{VK_STRUCTURE_TYPE_FENCE_CREATE_INFO};
+    VkFence fence = VK_NULL_HANDLE;
+    vkCreateFence(dev.device, &fci, nullptr, &fence);
+    VkResult r;
+    {
+        std::lock_guard qk(dev.queue_mu);
+        r = vkQueueBindSparse(dev.queue, 1, &si, fence);
     }
-    return true;
+    if (r == VK_SUCCESS) r = vkWaitForFences(dev.device, 1, &fence, VK_TRUE, UINT64_MAX);
+    vkDestroyFence(dev.device, fence, nullptr);
+    if (r != VK_SUCCESS) device_fatal("block %llu of the render targets' memory is not bound (VkResult %d)", (unsigned long long)b, (int)r);
+    fault_note(VK_OBJECT_TYPE_BUFFER, (uint64_t)pool_buffer, pool_address + mb.resourceOffset, mb.size, true);   // (debug.fault)
 }
 }  // namespace
 
-/// (vk_image.cpp image_pool_range, once the pool is made) the range's storage addresses start at lo: the sparse buffer over
-/// it, and the virtual range draws and dispatches push (false: no sparse buffer; buffer uses of the range stay unserved)
-bool mem_pool_buffer_make(uint64_t lo) {
+/// The range's memory type (device-local and not host-visible first: VRAM only) and the sparse buffer over it
+void mem_pool_make(uint64_t lo, uint64_t size, uint32_t type_bits) {
     std::lock_guard lk(pool_mu);
-    if (pool_type < 0 || pool_buffer) return pool_buffer != VK_NULL_HANDLE;
-    pool_lo = lo;
     VkBufferCreateInfo bi{VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO};
     bi.flags = VK_BUFFER_CREATE_SPARSE_BINDING_BIT | VK_BUFFER_CREATE_SPARSE_RESIDENCY_BIT;
-    bi.size = pool_bytes;
+    bi.size = size;
     bi.usage = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT | VK_BUFFER_USAGE_TRANSFER_SRC_BIT |
                VK_BUFFER_USAGE_TRANSFER_DST_BIT;
     uint32_t fam[2];
     share_concurrent(bi, fam);
-    VkBuffer b = VK_NULL_HANDLE;
-    if (vkCreateBuffer(dev.device, &bi, nullptr, &b) != VK_SUCCESS) return logf("direct: transient pool: no sparse buffer"), false;
+    if (const VkResult r = vkCreateBuffer(dev.device, &bi, nullptr, &pool_buffer); r != VK_SUCCESS)
+        device_fatal("the driver makes no sparse buffer of %llu MB for the render targets (VkResult %d)", (unsigned long long)(size >> 20), (int)r);
     VkMemoryRequirements req{};
-    vkGetBufferMemoryRequirements(dev.device, b, &req);
-    if (!(req.memoryTypeBits >> pool_type & 1) || GPU_TRANSIENT_BLOCK % std::max<VkDeviceSize>(req.alignment, 1)) {
-        logf("direct: transient pool: its memory type %d or its blocks do not suit a sparse buffer (types %#x, alignment %llu)",
-             pool_type, req.memoryTypeBits, (unsigned long long)req.alignment);
-        vkDestroyBuffer(dev.device, b, nullptr);
-        return false;
-    }
-    for (VkDeviceMemory m : pool_blocks)
-        if (m) {   // (blocks made before the buffer have no device-address flag: not expected, the range is named first)
-            logf("direct: transient pool: blocks were allocated before its buffer: buffer uses stay unserved");
-            vkDestroyBuffer(dev.device, b, nullptr);
-            return false;
+    vkGetBufferMemoryRequirements(dev.device, pool_buffer, &req);
+    for (int pass = 0; pass < 2 && pool_type < 0; pass++)
+        for (uint32_t i = 0; i < dev.memory.memoryTypeCount && pool_type < 0; i++) {
+            const VkMemoryPropertyFlags f = dev.memory.memoryTypes[i].propertyFlags;
+            if (!(type_bits & req.memoryTypeBits & 1u << i) || !(f & VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT)) continue;
+            if (pass == 1 || !(f & VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT)) pool_type = (int)i;
         }
+    if (pool_type < 0 || GPU_TRANSIENT_BLOCK % req.alignment)
+        device_fatal("no video memory suits both images and a sparse buffer (types %#x and %#x, alignment %llu)", type_bits, req.memoryTypeBits,
+                     (unsigned long long)req.alignment);
     VkBufferDeviceAddressInfo da{VK_STRUCTURE_TYPE_BUFFER_DEVICE_ADDRESS_INFO};
-    da.buffer = b;
-    pool_buffer = b, pool_address = vkGetBufferDeviceAddress(dev.device, &da);
+    da.buffer = pool_buffer;
+    pool_address = vkGetBufferDeviceAddress(dev.device, &da);
     object_made(1, "the transient pool's buffer");
+    pool_bytes = size;
+    pool_blocks.assign((size + GPU_TRANSIENT_BLOCK - 1) / GPU_TRANSIENT_BLOCK, VK_NULL_HANDLE);
     pool_window_delta.store(pool_address - lo, std::memory_order_relaxed);
-    pool_window_hi.store(lo + pool_bytes, std::memory_order_relaxed);
+    pool_window_hi.store(lo + size, std::memory_order_relaxed);
     pool_window_lo.store(lo, std::memory_order_release);
-    logf("direct: transient pool: a sparse buffer over its %llu MB serves the game's buffer uses of the range (device address %#llx)",
-         (unsigned long long)(pool_bytes >> 20), (unsigned long long)pool_address);
-    return true;
 }
-/// a buffer use of [gpu, gpu + size): true when it lies in the pool's range and its blocks are in the buffer (allocated now if not)
+/// a buffer use of [gpu, gpu + size): true when it lies in the pool's range; its blocks are in the buffer then
 bool mem_pool_buffer_use(uint64_t gpu, uint64_t size) {
     const uint64_t lo = pool_window_lo.load(std::memory_order_acquire);
     if (!lo || gpu < lo || size > pool_window_hi.load(std::memory_order_relaxed) - gpu) return false;
     std::lock_guard lk(pool_mu);
     for (uint64_t b = (gpu - lo) / GPU_TRANSIENT_BLOCK; b <= (gpu - lo + size - 1) / GPU_TRANSIENT_BLOCK; b++)
-        if (!pool_block(b)) return false;
+        pool_block(b);
     return true;
 }
-/// the virtual range draws and dispatches push (bda_emit.h Pushed: lo, hi, delta; all 0 without the buffer)
+/// the virtual range draws and dispatches push (bda_emit.h Pushed: lo, hi, delta; all 0 before the pool is made)
 void mem_pool_window(uint64_t out[3]) {
     out[0] = pool_window_lo.load(std::memory_order_acquire);
     out[1] = out[0] ? pool_window_hi.load(std::memory_order_relaxed) : 0;
     out[2] = out[0] ? pool_window_delta.load(std::memory_order_relaxed) : 0;
 }
-bool mem_pool_make(uint64_t size, uint32_t type_bits) {
-    std::lock_guard lk(pool_mu);
-    if (pool_type >= 0) return size <= pool_bytes;
-    int type = -1;
-    for (int pass = 0; pass < 2 && type < 0; pass++)   // (device-local and not host-visible first: VRAM only)
-        for (uint32_t i = 0; i < dev.memory.memoryTypeCount; i++) {
-            const VkMemoryPropertyFlags f = dev.memory.memoryTypes[i].propertyFlags;
-            if (!(type_bits >> i & 1) || !(f & VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT)) continue;
-            if (pass == 0 && (f & VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT)) continue;
-            type = (int)i;
-            break;
-        }
-    if (type < 0) return false;
-    pool_bytes = size, pool_type = type;
-    pool_blocks.assign((size + GPU_TRANSIENT_BLOCK - 1) / GPU_TRANSIENT_BLOCK, VK_NULL_HANDLE);
-    return true;
-}
 uint64_t mem_pool_size() { return pool_bytes; }
 bool mem_pool_bind(VkImage image, uint64_t offset, const VkMemoryRequirements& req) {
     std::lock_guard lk(pool_mu);
     const uint64_t b = offset / GPU_TRANSIENT_BLOCK, in = offset % GPU_TRANSIENT_BLOCK;
-    if (pool_type < 0 || !(req.memoryTypeBits >> pool_type & 1) || offset % std::max<VkDeviceSize>(req.alignment, 1) ||
+    if (!(req.memoryTypeBits >> pool_type & 1) || offset % std::max<VkDeviceSize>(req.alignment, 1) ||
         offset + req.size > pool_bytes || in + req.size > GPU_TRANSIENT_BLOCK)
         return false;
-    if (!pool_block(b)) return false;
+    pool_block(b);
     return vkBindImageMemory(dev.device, image, pool_blocks[b], in) == VK_SUCCESS;
 }
 
@@ -257,33 +228,14 @@ void mem_buffer_free(VkBuffer buffer, Mem* mem) {
 void mem_flush(Mem* mem) { vmaFlushAllocation(vma, (VmaAllocation)mem, 0, VK_WHOLE_SIZE); }
 void mem_invalidate(Mem* mem) { vmaInvalidateAllocation(vma, (VmaAllocation)mem, 0, VK_WHOLE_SIZE); }
 namespace {
-/// The heaps with their budgets and usage: the driver's (VK_EXT_memory_budget, so the compositor and other processes
-/// count), or without it an estimate as VMA makes one: 80% of a heap's size, and the back end's accounted bytes with the
-/// free room in VMA's blocks on the largest heap of each kind (device-local, host)
+/// The heaps with the driver's budgets and usage (VK_EXT_memory_budget: the compositor and other processes count)
 void heap_budgets(VkPhysicalDeviceMemoryProperties2& p, VkPhysicalDeviceMemoryBudgetPropertiesEXT& bp) {
-    static PFN_vkGetPhysicalDeviceMemoryProperties2 props2 =
+    static const auto props2 =
         (PFN_vkGetPhysicalDeviceMemoryProperties2)get_instance_proc(dev.instance, "vkGetPhysicalDeviceMemoryProperties2");
     p = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_MEMORY_PROPERTIES_2};
     bp = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_MEMORY_BUDGET_PROPERTIES_EXT};
-    if (dev.memory_budget) p.pNext = &bp;
-    if (props2) props2(dev.physical, &p);
-    else p.memoryProperties = dev.memory;
-    if (dev.memory_budget && props2) return;
-    VmaBudget vb[VK_MAX_MEMORY_HEAPS] = {};
-    if (vma) vmaGetHeapBudgets(vma, vb);
-    int largest[2] = {-1, -1};
-    int64_t used[2] = {};
-    for (uint32_t h = 0; h < p.memoryProperties.memoryHeapCount && h < VK_MAX_MEMORY_HEAPS; h++) {
-        const VkMemoryHeap& m = p.memoryProperties.memoryHeaps[h];
-        const int c = m.flags & VK_MEMORY_HEAP_DEVICE_LOCAL_BIT ? 0 : 1;
-        bp.heapBudget[h] = m.size / 10 * 8;
-        used[c] += (int64_t)vb[h].statistics.blockBytes - (int64_t)vb[h].statistics.allocationBytes;
-        if (largest[c] < 0 || m.size > p.memoryProperties.memoryHeaps[largest[c]].size) largest[c] = (int)h;
-    }
-    for (int o = 0; o < MO_N; o++)
-        for (int c = 0; c < 2; c++) used[c] += acct_bytes[o][c].load(std::memory_order_relaxed);
-    for (int c = 0; c < 2; c++)
-        if (largest[c] >= 0) bp.heapUsage[largest[c]] = (VkDeviceSize)std::max<int64_t>(used[c], 0);
+    p.pNext = &bp;
+    props2(dev.physical, &p);
 }
 }  // namespace
 
@@ -296,9 +248,9 @@ void mem_fault_snapshot() {
         for (int c = 0; c < 2; c++) ours[c] += acct_bytes[o][c].load(std::memory_order_relaxed);
     for (uint32_t h = 0; h < p.memoryProperties.memoryHeapCount && h < VK_MAX_MEMORY_HEAPS; h++) {
         const bool local = p.memoryProperties.memoryHeaps[h].flags & VK_MEMORY_HEAP_DEVICE_LOCAL_BIT;
-        logf("direct: fault: heap %u (%s, %llu MB): the driver's usage %llu MB (%s), budget %llu MB; accounted for by this process "
+        logf("direct: fault: heap %u (%s, %llu MB): the driver's usage %llu MB, budget %llu MB; accounted for by this process "
              "(all %s heaps) %lld MB", h, local ? "device-local" : "host", (unsigned long long)(p.memoryProperties.memoryHeaps[h].size >> 20),
-             (unsigned long long)(bp.heapUsage[h] >> 20), dev.memory_budget ? "VK_EXT_memory_budget" : "estimated",
+             (unsigned long long)(bp.heapUsage[h] >> 20),
              (unsigned long long)(bp.heapBudget[h] >> 20), local ? "device-local" : "host", (long long)(ours[local ? 0 : 1] >> 20));
     }
 }

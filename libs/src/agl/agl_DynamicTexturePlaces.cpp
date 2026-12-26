@@ -119,7 +119,7 @@ std::vector<DynamicTexturePlaces::Parked> DynamicTexturePlaces::TakeExpired() {
 }
 
 bool DynamicTexturePlaces::MakeRange(const detail::MemoryPool& pool) {
-    if (m_State != State::NotMade) return m_State == State::Made && m_pPool == &pool;
+    if (m_pPool != nullptr) return m_pPool == &pool;
     const vk::MemoryPool& native = *pool.GetNativePool();
     if (!native.IsVirtual()) return false;
     const u64 address = native.GetGpuAddress();
@@ -128,8 +128,8 @@ bool DynamicTexturePlaces::MakeRange(const detail::MemoryPool& pool) {
     m_PoolAddress = address;
     m_Begin = poolSize;
     m_End = poolSize + engine::TransientRangeSize(poolSize);
-    m_State = engine::TransientPool(address + m_Begin, address + m_End) != 0 ? State::Made : State::Failed;
-    return m_State == State::Made;
+    engine::TransientPool(address + m_Begin, address + m_End);
+    return true;
 }
 
 void DynamicTexturePlaces::Place(DynamicTextureBlock& block, const DynamicTextureRequest& request, const DynamicTextureShape& shape) {
@@ -308,7 +308,7 @@ void DynamicTexturePlaces::Give(const DynamicTexture& texture) {
     u64 address = 0;
     {
         const std::lock_guard lock(m_Mutex);
-        if (m_State != State::Made || texture.pBlock->memory.pPool != m_pPool) return;
+        if (m_pPool == nullptr || texture.pBlock->memory.pPool != m_pPool) return;
         address = m_PoolAddress + texture.pBlock->memory.offset;
     }
     engine::TargetGiven(registered.pHandle->pObject->nvnTexture, address);

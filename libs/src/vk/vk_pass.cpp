@@ -69,11 +69,11 @@ uint64_t thread_id() { return os_tid(); }
 
 // ---- jobs: the format table by pass key, the job's secondary, its execution at its call ----
 enum {
-    J_RECORDED, J_NO_FORMATS, J_NO_NESTING, J_EXECUTED, J_MISMATCH, J_NOT_SECONDARY, J_SIZE, J_KNOWN,
+    J_RECORDED, J_NO_FORMATS, J_EXECUTED, J_MISMATCH, J_NOT_SECONDARY, J_SIZE, J_KNOWN,
     J_MISSED, J_INLINE, J_INLINE_NO_PASS, J_COUNT
 };
 const char* const kJobNames[J_COUNT] = {
-    "recorded as secondaries", "recorded with no formats known (no secondary)", "recorded with no nested rendering",
+    "recorded as secondaries", "recorded with no formats known (no secondary)",
     "executed", "not executed: formats differ from the pass at the call (key forgotten)", "called with no secondary: its draws are missing",
     "executed in a pass of another size",
     "recorder asked: key known", "recorder asked: key not known (the game's early return)", "passes drawn inline",
@@ -92,7 +92,7 @@ void strict_job(int k) {
 void jcount(int k) {
     st_jobs.add(k);
     // (a job not recorded, not executed or drawn inline is strict's event)
-    if (strict_on() && (k == J_NO_FORMATS || k == J_NO_NESTING || k == J_MISMATCH || k == J_NOT_SECONDARY || k == J_SIZE || k == J_INLINE_NO_PASS))
+    if (strict_on() && (k == J_NO_FORMATS || k == J_MISMATCH || k == J_NOT_SECONDARY || k == J_SIZE || k == J_INLINE_NO_PASS))
         strict_job(k);
 }
 
@@ -268,7 +268,7 @@ void begin(List* l) {
     }
     VkRenderingInfo ri{VK_STRUCTURE_TYPE_RENDERING_INFO};
     // (every rendering may execute job secondaries among its inline commands: VK_KHR_maintenance7)
-    if (dev.nested_rendering) ri.flags = VK_RENDERING_CONTENTS_SECONDARY_COMMAND_BUFFERS_BIT | VK_RENDERING_CONTENTS_INLINE_BIT_KHR;
+    ri.flags = VK_RENDERING_CONTENTS_SECONDARY_COMMAND_BUFFERS_BIT | VK_RENDERING_CONTENTS_INLINE_BIT_KHR;
     ri.renderArea = {{0, 0}, {p.w, p.h}};
     ri.layerCount = 1;
     ri.colorAttachmentCount = (uint32_t)p.n;
@@ -954,7 +954,6 @@ void pass_job_begin(List* l) {
     const KeySlot* ks = key_slot(l->info.pass_key, false);
     const uint32_t set = ks ? ks->set.load(std::memory_order_acquire) : 0;
     if (!set) return jcount(J_NO_FORMATS);
-    if (!dev.nested_rendering) return jcount(J_NO_NESTING);
     const PassFormats& f = sets[set - 1];
     l->fmt = f;
     l->secondary = l->rec = true;
