@@ -624,7 +624,7 @@ void pool_describe(uint32_t id, char* out, size_t cap) {
         k += std::snprintf(out + k, cap - k, " view swizzle %u%u%u%u", (uint32_t)st.view.GetSwizzle(0), (uint32_t)st.view.GetSwizzle(1), (uint32_t)st.view.GetSwizzle(2), (uint32_t)st.view.GetSwizzle(3));
     k += std::snprintf(out + k, cap - k, ", ");
     const unsigned w = im ? im->written.load(std::memory_order_relaxed) : 0;   // (what has written it: W_* bits)
-    k += std::snprintf(out + k, cap - k, "image #%u %ux%u x%u L%u vk %d, written %s%s%s%s%s%s%s%s, entries", im ? im->id : 0, im ? im->width : 0,
+    k += std::snprintf(out + k, cap - k, "image #%u %ux%u x%u L%u vk %d, written %s%s%s%s%s%s%s, entries", im ? im->id : 0, im ? im->width : 0,
                        im ? im->height : 0, im ? std::max(im->layers, im->depth) : 0, im ? im->levels : 0, im ? (int)im->format : 0, w ? "" : "never",
                        w & W_ATTACHMENT ? "A" : "", w & W_COPY ? "C" : "", w & W_TEXELS ? "T" : "", w & W_CLEAR ? "L" : "",
                        w & W_STORE ? "S" : "", w & W_TERRAIN ? "R" : "");
