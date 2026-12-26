@@ -8,7 +8,9 @@
 #include "game/game_ActorJudge.h"
 #include "game/game_PlacementGrid.h"
 #include "game/game_PrecomputedCulling.h"
+#include "engine/engine_Calls.h"
 #include "gsys/gsys_Env.h"
+#include "gsys/gsys_NamedCamera.h"
 #include "nn/os/os_Atomic.h"
 #include "nn/util/util_Math.h"
 #include "sead/sead_Camera.h"
@@ -42,6 +44,15 @@ std::string GetPrecomputedCullingStage(std::string_view stagePath) {
     return name;
 }
 
+/// The name of the event's demo that plays; empty when there is none
+const char* GetDemoName(const gsys::PlayingEvent& event) {
+    const s32 index = static_cast<s32>(event.current);
+    if (event.ppDemos == nullptr || index < 0 || index >= event.demoCount || event.ppDemos[index] == nullptr) return "";
+    const gsys::EventDemo& demo = *event.ppDemos[index];
+    demo.pBuffer[demo.bufferSize - 1] = '\0';
+    return demo.pBuffer;
+}
+
 }  // namespace
 
 bool PrecomputedCullingBoxFile::Acquire() {
@@ -66,11 +77,21 @@ void PrecomputedCullingBoxFile::Reset() {
     useCount = NotUsed;
 }
 
-const char* PrecomputedCullingEvent::GetCutName() const {
-    if (ppCuts == nullptr || cutIndex < 0 || cutIndex >= cutCount || ppCuts[cutIndex] == nullptr) return "";
-    const Cut& cut = *ppCuts[cutIndex];
-    cut.pName[cut.nameSize - 1] = '\0';
-    return cut.pName;
+bool PrecomputedCullingBoxFile::Request(const char* pPath) {
+    if (status != Status::None) return false;
+    const engine::res::FileLoadArg arg;
+    if (NN_UTIL_HAS_ANY(load.flags, engine::res::HandleFlag::Requested)) {
+        // (the game formats both files' paths here, for a message it does not show)
+        if (load.pUnit != nullptr) load.pUnit->pPath[load.pUnit->pathCapacity - 1] = '\0';
+        load.status = engine::res::HandleStatus::Busy;
+        return false;
+    }
+    load.flags = (load.flags & engine::res::HandleFlag::KeptMask) | engine::res::HandleFlag::Requested;
+    load.kind = arg.kind;
+    load.status = engine::res::HandleStatus::None;
+    if (engine::res::s_pResourceMgr->RequestLoadAsync(load, sead::SafeString(pPath), &arg) != engine::res::HandleStatus::Queued) return false;
+    status = Status::Requested;
+    return true;
 }
 
 void PrecomputedCulling::LoseLists() {
@@ -78,9 +99,9 @@ void PrecomputedCulling::LoseLists() {
 }
 
 bool PrecomputedCulling::UpdateEvent() {
-    const PrecomputedCullingEvent* pEvent = s_pPrecomputedCullingEvents->pRunning;
+    const gsys::PlayingEvent* pEvent = gsys::s_pEventManager->pPlaying;
     const bool wasEvent = NN_UTIL_HAS_ANY(flags, PrecomputedCullingFlag::WasEvent);
-    if (wasEvent != (pEvent != nullptr)) if (s_pPlacementGrid != nullptr) s_pPlacementGrid->RequestDisplayUpdate();
+    if (wasEvent != (pEvent != nullptr) && s_pPlacementGrid != nullptr) s_pPlacementGrid->RequestDisplayUpdate();
     nn::os::AtomicRef<u32> lists(listFlags);
     if (pEvent == nullptr) {
         if (wasEvent) {
@@ -94,7 +115,7 @@ bool PrecomputedCulling::UpdateEvent() {
     }
     flags = flags | PrecomputedCullingFlag::WasEvent;
     if ((listFlags & ListFlag_Off) == 0) {
-        const char* pName = pEvent->GetCutName();
+        const char* pName = GetDemoName(*pEvent);
         for (const char* pCut : kUnculledCuts) {
             if (std::strcmp(pName, pCut) == 0) lists.fetch_or(ListFlag_Off);
         }
@@ -104,7 +125,7 @@ bool PrecomputedCulling::UpdateEvent() {
 
 void PrecomputedCulling::Update() {
     const bool isEnabled = NN_UTIL_HAS_ANY(flags, PrecomputedCullingFlag::Enabled);
-    if (isEnabled != NN_UTIL_HAS_ANY(flags, PrecomputedCullingFlag::WasEnabled)) if (s_pPlacementGrid != nullptr) s_pPlacementGrid->RequestDisplayUpdate();
+    if (isEnabled != NN_UTIL_HAS_ANY(flags, PrecomputedCullingFlag::WasEnabled) && s_pPlacementGrid != nullptr) s_pPlacementGrid->RequestDisplayUpdate();
     flags = isEnabled ? flags | PrecomputedCullingFlag::WasEnabled : flags & ~PrecomputedCullingFlag::WasEnabled;
     if (!UpdateEvent()) return;
     if (!NN_UTIL_HAS_ALL(flags, PrecomputedCullingFlag::Enabled | PrecomputedCullingFlag::Loaded)) return;
@@ -120,7 +141,7 @@ void PrecomputedCulling::UpdateStage(gsys::GameBancParamResource* pResource) {
     if (!isSameStage && !ChangeStage(pResource, gsys::s_pReleaseQueue)) return LoseLists();
     if (!UpdateState()) return;
 
-    UpdateEye(s_pCullingCamera);
+    UpdateEye();
     if (NN_UTIL_HAS_ANY(flags, PrecomputedCullingFlag::WritesNames)) {
         if (!pBoxFile->Acquire()) {
             pBoxFile->Release();
@@ -140,7 +161,7 @@ void PrecomputedCulling::UpdateStage(gsys::GameBancParamResource* pResource) {
         return LoseLists();
     }
     if (pBoxFile->pTable == nullptr) return LoseLists();
-    const bool isEventRunning = s_pPrecomputedCullingEvents->pRunning != nullptr;
+    const bool isEventRunning = gsys::s_pEventManager->pPlaying != nullptr;
     PrecomputedCullingPositions positions;
     CollectPositions(&positions, isEventRunning);
     FindBoxes(*pBoxFile->pTable, positions.positions, positions.count, isEventRunning);
@@ -229,14 +250,19 @@ void PrecomputedCulling::ClearLists() {
     nn::os::UnlockMutex(&mutex);
 }
 
-void PrecomputedCulling::UpdateEye(const sead::Camera* pCamera) {
-    if (pCamera != nullptr) eye = pCamera->getWorldPosByMatrix();
+void PrecomputedCulling::UpdateEye() {
+    constexpr s32 CameraEntry = 1;
+    const gsys::NamedCamera* pNamed = gsys::s_pCameraManager->entries[CameraEntry].pCamera;
+    if (pNamed == nullptr || pNamed->pCamera == nullptr) return;
+    const void* pCamera = reinterpret_cast<const sead::CameraRoot*>(pNamed->pCamera)
+                              ->Cast(engine::MakeTypeObject(engine::pCubeQueryType, engine::pCubeQueryTypeVtable));
+    if (pCamera != nullptr) eye = static_cast<const sead::Camera*>(pCamera)->getWorldPosByMatrix();
 }
 
 void PrecomputedCulling::CollectPositions(PrecomputedCullingPositions* pPositions, bool isEventRunning) {
     pPositions->Add(eye);
     bool isSecondHeightOff = true;
-    if (GetGameData().GetBool(&isSecondHeightOff, kNoSecondHeightFlag) && !isSecondHeightOff) {
+    if (s_pGameData != nullptr && s_pGameData->GetBool(&isSecondHeightOff, kNoSecondHeightFlag) && !isSecondHeightOff) {
         sead::FixedSafeString<0x40> stageName;
         const PlayerComponent1f* pComponent = GetPlayerComponent1f();
         if (pComponent != nullptr && GetStageName(&stageName) &&

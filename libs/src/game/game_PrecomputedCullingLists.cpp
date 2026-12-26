@@ -66,7 +66,7 @@ bool PrecomputedCulling::QueueEntry(PrecomputedCullingEntry* pEntry) {
     if (queue.IsFull()) PackQueue();
     const bool isQueued = !queue.IsFull() && queue.Push(pEntry);
     nn::os::UnlockMutex(&queueMutex);
-    if (isQueued && pThread != nullptr) pThread->SendMessage(1, 1);
+    if (isQueued && pThread != nullptr) pThread->SendMessage(1, sead::MessageQueue::BlockType::NoBlock);
     return isQueued;
 }
 

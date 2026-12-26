@@ -929,6 +929,7 @@
 8058cb20 foliage_actor_contacts_update  # an actor's contact points and bone segments
 8058f340 foliage_contact_point_push  # (C, record) into the back buffer, under a mutex; the nearest are kept
 805902c0 agl::DisplayFrame::SubmitPresent
+805aaac0 game::GetStageName
 805b63e0 ui_pouch_count  # (pouch manager, &name, 0, 0)
 805b8be0 actor_after_calcs_job_c
 805c0d50 agl::record::ApplyDepth
@@ -2534,7 +2535,7 @@
 82a7b050 math_matrix34_nearly_equal
 82bcb9e0 gsys::WorldTimeListeners::OnTimePassed
 82bcf340 actor_after_calcs_job_b
-82bde830 cull_precomputed  # per frame: base positions, their boxes, loads the PreComputedCulling .bcul files
+82bde830 game::PrecomputedCulling::Update
 82be02d0 game::PrecomputedCulling::AddBasePosition
 82be0e10 game::PrecomputedCullingSet::Parse  # drops 35 hard-coded hashes
 82be7a40 vfx_emission_settings_res_init

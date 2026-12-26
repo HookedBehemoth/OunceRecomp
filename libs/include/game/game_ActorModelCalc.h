@@ -834,8 +834,8 @@ struct GameFrame {
 static_assert(NN_OFFSETOF(GameFrame, frame) == 0x1c4);
 extern const GameFrame* const s_pGameFrame;
 /// What looks at the actors' marks (null: nothing, and none is made)
-struct ActorWatchers;
-extern const ActorWatchers* const s_pActorWatchers;
+struct PlacementGrid;
+extern PlacementGrid* const s_pPlacementGrid;
 
 // ---- game_ActorRequests.cpp ----
 

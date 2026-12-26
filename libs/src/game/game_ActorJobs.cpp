@@ -105,7 +105,7 @@ void RequestActorSleep(ActorFadeOwner& actor) {
 
 void UpdateActorStamp(ActorFadeOwner& actor) {
     const u32 frame = s_pGameFrame->frame;
-    const bool canMark = (actor.request & RequestLeavesMark) == 0 && s_pActorWatchers != nullptr;
+    const bool canMark = (actor.request & RequestLeavesMark) == 0 && s_pPlacementGrid != nullptr;
     SetStamp(actor, frame, canMark && actor.IsStampMarked());
 }
 

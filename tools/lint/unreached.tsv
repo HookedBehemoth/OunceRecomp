@@ -6,7 +6,6 @@ game::ActorJudge::JudgeLoadOwn	the models' makers and the actors' judge: being c
 game::ActorJudge::JudgePresence	the models' makers and the actors' judge: being connected
 game::ActorJudgePoints::Set	the models' makers and the actors' judge: being connected
 game::BindPreActor	the models' makers and the actors' judge: being connected
-game::PrecomputedCulling::Update	its comparison with the game's function and its connection are the next piece of work
 gsys::AllocModelViewRunBuffer	the models' makers and the actors' judge: being connected
 gsys::ApplySceneRenderingMode	a whole function of a frame, not finished (docs/libs-cpp-plan.md)
 gsys::BakeRecordManager::Initialize	not settled yet: which function of the game it is and who calls it

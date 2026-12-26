@@ -7,6 +7,7 @@
 #include "nn/types.h"
 #include "nn/util/util_MathTypes.h"
 #include "sead/sead_SafeString.h"
+#include "sead/sead_Thread.h"
 
 namespace sead {
 class Camera;
@@ -45,6 +46,9 @@ struct PrecomputedCullingSet {
 static_assert(NN_OFFSETOF(PrecomputedCullingSet, boxId) == 0x30);
 static_assert(NN_OFFSETOF(PrecomputedCullingSet, size) == 0x54);
 
+/// The game's table of an entry's virtual functions
+extern const u8 s_PrecomputedCullingEntryVirtuals[];
+
 /// A box whose file is loaded or loading
 struct PrecomputedCullingEntry {
     /// The use count's values below 0: not to be used
@@ -54,8 +58,7 @@ struct PrecomputedCullingEntry {
         Use_Dropped = -14,   // to be given back
     };
 
-    virtual ~PrecomputedCullingEntry() = default;
-
+    const void* pVirtuals = s_PrecomputedCullingEntryVirtuals;   // +0x00
     s32 useCount = Use_None;                        // +0x08: below 0: not to be used (Use_*)
     u8 isActive = 0;                                // +0x0c
     const PrecomputedCullingSet* pSet = nullptr;    // +0x10
@@ -97,13 +100,6 @@ private:
     void Free(PrecomputedCullingEntry* pEntry);
 };
 static_assert(sizeof(PrecomputedCullingEntryList) == 0x20);
-
-/// The thread that loads the boxes' files (a sead::Thread)
-class PrecomputedCullingThread {
-public:
-    virtual ~PrecomputedCullingThread() = default;
-    virtual bool SendMessage(s64 message, s32 blockType) = 0;
-};
 
 /// A ring of box ids or positions
 template <typename T>
@@ -201,7 +197,7 @@ struct PrecomputedCullingBoxFile {
     };
     static constexpr s32 NotUsed = -10000;   // the use count while the table is not to be used
 
-    /// (not ported) Asks for the file; false when it cannot be.
+    /// Asks for the file; false when it cannot be.
     bool Request(const char* pPath);
 
     /// A use of the table, unless it is being given back
@@ -220,34 +216,6 @@ struct PrecomputedCullingBoxFile {
 static_assert(NN_OFFSETOF(PrecomputedCullingBoxFile, pTable) == 0x10);
 static_assert(NN_OFFSETOF(PrecomputedCullingBoxFile, load) == 0x18);
 
-/// The event that runs: its cuts, each with a name
-struct PrecomputedCullingEvent {
-    struct Cut {
-        u8 reserved00[8] = {};
-        char* pName = nullptr;   // +0x08
-        s32 nameSize = 0;        // +0x10
-    };
-
-    u8 reserved000[0xeb0] = {};
-    s32 cutCount = 0;                // +0xeb0
-    u8 reservedeb4[4] = {};
-    Cut* const* ppCuts = nullptr;    // +0xeb8
-    u8 reservedec0[0xf18 - 0xec0] = {};
-    s32 cutIndex = 0;                // +0xf18
-
-    /// Empty when there is no cut
-    const char* GetCutName() const;
-};
-static_assert(NN_OFFSETOF(PrecomputedCullingEvent, ppCuts) == 0xeb8);
-static_assert(NN_OFFSETOF(PrecomputedCullingEvent, cutIndex) == 0xf18);
-
-/// The events, their part the culling reads
-struct PrecomputedCullingEvents {
-    u8 reserved00[0x68] = {};
-    PrecomputedCullingEvent* pRunning = nullptr;   // +0x68
-};
-static_assert(NN_OFFSETOF(PrecomputedCullingEvents, pRunning) == 0x68);
-
 /// The player's component 0x1f, its part the culling reads
 struct PlayerComponent1f {
     u8 reserved000[0x9bc] = {};
@@ -259,14 +227,13 @@ static_assert(NN_OFFSETOF(PlayerComponent1f, unk9bd) == 0x9bd);
 extern const void* pPlayerComponent1fType;
 extern PrecomputedCulling* const s_pPrecomputedCulling;
 extern PlacementGrid* const s_pPlacementGrid;
-extern const PrecomputedCullingEvents* const s_pPrecomputedCullingEvents;
-extern const sead::Camera* const s_pCullingCamera;
 extern const GameData* const s_pGameData;
 inline const GameData& GetGameData() { return *s_pGameData; }
 
-// The engine's (not ported)
-const PlayerComponent1f* GetPlayerComponent1f();            // null: none, or another thread has the player
-bool GetStageName(sead::BufferedSafeString* pOut);          // f_805aaac0: false when there is no stage
+/// Null: none, or another thread has the player
+const PlayerComponent1f* GetPlayerComponent1f();
+/// The running stage's name; false when there is no stage
+GUEST_CALL() bool GetStageName(sead::BufferedSafeString* pOut);
 
 /// The positions the boxes are found for
 struct PrecomputedCullingPositions {
@@ -331,7 +298,7 @@ struct PrecomputedCulling {
     PrecomputedCullingBoxRing previousBoxes;                // +0x1d8: the previous update's
     PrecomputedCullingBoxRing keptBoxes;                    // +0x1f0: the boxes whose lists stay loaded
     u8 reserved208[0x228 - 0x208] = {};
-    PrecomputedCullingThread* pThread = nullptr;            // +0x228
+    sead::Thread* pThread = nullptr;                        // +0x228: loads the boxes' files
     nn::os::MutexType queueMutex;                           // +0x230
     TaskQueue<PrecomputedCullingEntry> queue;               // +0x250: the thread's work
     u8 reserved270[8] = {};
@@ -348,8 +315,8 @@ struct PrecomputedCulling {
     /// (the game passes the judge's number too, which nothing reads)
     GUEST_REPLACE() void AddBasePosition(u64 judgeNumber, const nn::util::Float3& position);
 
-    /// Each frame
-    void Update();
+    /// Each frame: the base positions, their boxes, the boxes' files loaded and given back
+    GUEST_REPLACE() void Update();
 
     // Its parts
     /// False when a running event turns the culling off
@@ -358,7 +325,7 @@ struct PrecomputedCulling {
     bool ChangeStage(gsys::GameBancParamResource* pResource, gsys::ResourceReleaseQueue* pReleaseQueue);
     /// Asks for the box file, waits for it, or clears the lists. True when there is a box file.
     bool UpdateState();
-    void UpdateEye(const sead::Camera* pCamera);
+    void UpdateEye();
     /// The eye, with it at the second height and the base positions
     void CollectPositions(PrecomputedCullingPositions* pPositions, bool isEventRunning);
     /// Hands the boxes to load to the thread.
