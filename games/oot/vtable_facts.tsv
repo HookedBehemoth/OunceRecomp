@@ -177,3 +177,6 @@ vt_model_manager_lists	84bab508	3	-	-
 vt_actor_judge	84b46a68	20	-	-
 vt_smaa_descriptors	84c1f558	6	-	-
 vt_render_pipeline_listener	84c847f0	21	0x78	model_scene_create
+vt_capture_filter	84c27948	16	-	-
+vt_probe_stream_state	84b590a8	3	-	-
+vt_probe_ahead_state	84c79c00	3	-	-

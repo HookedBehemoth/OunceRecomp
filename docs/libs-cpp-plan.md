@@ -87,11 +87,11 @@ All of them, with their addresses: the `guest_call` rows of `work/oot/boundary.t
 | The links between procs | 3 | 1 (21; 2) | 0 | 2 | 504 | Nothing |
 | A shape's and a material's blocks | 5 | 3 (133; 394) | 1 | 1 | 377 | Nothing |
 | The placements' models | 9 | 4 (24; 134) | 5 | 0 | 2,348 | The queue and the effect links need the memory and the resources |
-| The frame's passes | 75 | 14 (29; 32) | 10 | 51 | 7,398 | Nothing for those that draw. The emission's ray cast rests on the physics' queries |
+| The frame's passes | 60 | 0 (0; 0) | 10 | 50 | 5,923 | Nothing for those that draw. The emission's ray cast rests on the physics' queries |
 | The pipeline's making | 44 | 1 (1; 9) | 30 | 13 | 6,197 | The memory: nearly all of them allocate |
 | The frame loop and the system | 21 | 6 (6; 6) | 12 | 3 | 1,813 | `frame_app_messages` and the task manager start the game's own tasks |
 | The memory | 19 | 1 (0; 3) | 15 | 3 | 3,025 | Its state is the game's: both sides allocate from the same heaps, so a port replaces the heap classes (`GUEST_REPLACE`), not only the calls |
-| The resources | 30 | 5 (1; 12) | 16 | 9 | 7,904 | The memory. The loading threads' jobs run the game's own readers |
+| The resources | 30 | 5 (1; 12) | 16 | 9 | 7,904 | The memory (also `resource_handle_resource`, which the bake lights' and other areas' ports call). The loading threads' jobs run the game's own readers |
 | The foliage's making | 15 | 0 (0; 0) | 11 | 4 | 1,768 | The memory and the resources |
 | The terrain's streaming | 13 | 0 (0; 0) | 5 | 8 | 1,650 | The memory. The three polish passes draw: nothing |
 | Byml and parameters | 6 | 0 (0; 0) | 5 | 1 | 654 | Nothing: `agl_Parameter.h` reads byml already |
@@ -99,7 +99,7 @@ All of them, with their addresses: the `guest_call` rows of `work/oot/boundary.t
 | The C++ library | 7 | 1 (5; 47) | 4 | 2 | 241 | The statics' guards and the atomics' waits are shared with the game's code |
 | The SDK | 11 | 0 (0; 0) | 9 | 2 | 44 | They are the SDK's entry points, not the game's functions |
 | The options' menu | 2 | 0 (0; 0) | 0 | 2 | 180 | The game's layout objects |
-| **All** | **297** | **49** | **129** | **119** | | |
+| **All** | **282** | **35** | **129** | **118** | | |
 
 Those of a frame, the most frequent first:
 
@@ -107,7 +107,6 @@ Those of a frame, the most frequent first:
 - The links between procs: `event_acquire_link`.
 - A shape's and a material's blocks: `shape_model_skeleton_palette_write`, `shape_world_write_units`, `ubo_material_copy_write`.
 - The placements' models: `vfx_elink_preactor_add`, `actor_preactor_bakes_update`, `actor_preactor_info_loaded`, `actor_preactor_type_model`.
-- The frame's passes: `view_targets_free`, `sead_persp_proj_inline_a`, `profiler_begin`, `sky_bake_on_demand_gate`, `fluid_area_calc`, `layer_display_lists_end`, `pass_end_view_images`, `prepare_requests`, `probe_calc_stream_gate`, `vfx_view_has_method`, `view_targets_free_at_effects`, `layer_capture_begin`, `bake_light_lists`, `lens_flare_parameters`.
 - The pipeline's making: `cull_group_node_add`.
 - The frame loop and the system: `frame_app_messages`, `frame_proc_calc`, `frame_proc_reset`, `frame_task_mgr_pre`, `frame_variable_refresh`, `sead_method_tree_call`.
 - The memory: `sead_frame_heap_create_b`.

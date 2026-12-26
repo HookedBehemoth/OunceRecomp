@@ -10,7 +10,7 @@ libs/include/agl/agl_DrawRecord.h	0	6	3
 libs/include/agl/agl_DynamicTextureAllocator.h	6	0	14
 libs/include/agl/agl_FilterAA.h	0	0	1
 libs/include/agl/agl_GPUMemBlock.h	0	16	0
-libs/include/agl/agl_GameLayer.h	3	27	0
+libs/include/agl/agl_GameLayer.h	3	21	0
 libs/include/agl/agl_GpuEvent.h	0	0	2
 libs/include/agl/agl_GraphicsSettings.h	0	0	3
 libs/include/agl/agl_JobWork.h	0	6	0
@@ -38,7 +38,7 @@ libs/include/agl/agl_TextureTexels.h	0	6	0
 libs/include/agl/agl_UniformRing.h	0	2	0
 libs/include/agl/agl_ViewCamera.h	3	0	0
 libs/include/engine/engine_CallList.h	0	2	0
-libs/include/engine/engine_Calls.h	1	13	0
+libs/include/engine/engine_Calls.h	1	12	0
 libs/include/engine/engine_FunctionObject.h	0	5	0
 libs/include/engine/engine_Job.h	1	4	0
 libs/include/engine/engine_Resource.h	23	6	0
@@ -55,9 +55,9 @@ libs/include/gsys/gsys_Arena.h	3	0	0
 libs/include/gsys/gsys_BakeEntry.h	0	0	2
 libs/include/gsys/gsys_BakeLightDraw.h	0	0	3
 libs/include/gsys/gsys_BakeMaterials.h	40	0	0
-libs/include/gsys/gsys_BakeStream.h	14	2	11
+libs/include/gsys/gsys_BakeStream.h	14	2	10
 libs/include/gsys/gsys_CameraAlpha.h	0	0	1
-libs/include/gsys/gsys_ColorCopy.h	5	0	9
+libs/include/gsys/gsys_ColorCopy.h	4	0	9
 libs/include/gsys/gsys_DecalAo.h	0	1	0
 libs/include/gsys/gsys_DepthPick.h	2	0	0
 libs/include/gsys/gsys_DisplaySettings.h	2	2	2
@@ -81,8 +81,8 @@ libs/include/gsys/gsys_Foliage.h	67	3	4
 libs/include/gsys/gsys_FoliageRes.h	1	0	1
 libs/include/gsys/gsys_FrameRecording.h	0	0	1
 libs/include/gsys/gsys_FrameTimer.h	4	0	1
-libs/include/gsys/gsys_GameLayer3D.h	1	38	0
-libs/include/gsys/gsys_GameScene.h	1	27	0
+libs/include/gsys/gsys_GameLayer3D.h	1	35	0
+libs/include/gsys/gsys_GameScene.h	0	19	0
 libs/include/gsys/gsys_HeightMap.h	1	0	1
 libs/include/gsys/gsys_JobRecord.h	8	0	0
 libs/include/gsys/gsys_LensFlare.h	26	0	5
@@ -374,8 +374,8 @@ libs/src/gsys/gsys_GBufferMerge.cpp	1	0	1
 libs/src/gsys/gsys_GpuDebug.cpp	21	0	0
 libs/src/gsys/gsys_HeightMap.cpp	5	0	0
 libs/src/gsys/gsys_JobRecord.cpp	20	0	0
-libs/src/gsys/gsys_Layer3DEffects.cpp	11	3	20
-libs/src/gsys/gsys_Layer3DOpaqueXlu.cpp	4	0	56
+libs/src/gsys/gsys_Layer3DEffects.cpp	11	3	18
+libs/src/gsys/gsys_Layer3DOpaqueXlu.cpp	4	0	53
 libs/src/gsys/gsys_LensFlare.cpp	33	0	5
 libs/src/gsys/gsys_LightElements.cpp	2	0	0
 libs/src/gsys/gsys_LightExposure.cpp	1	1	0
@@ -432,8 +432,8 @@ libs/src/gsys/gsys_SceneEnd.cpp	1	1	5
 libs/src/gsys/gsys_SceneFrameJobs.cpp	10	0	0
 libs/src/gsys/gsys_SceneLights.cpp	0	3	2
 libs/src/gsys/gsys_ScenePhases.cpp	0	0	1
-libs/src/gsys/gsys_ScenePrepare.cpp	1	0	2
-libs/src/gsys/gsys_SceneResolution.cpp	7	0	3
+libs/src/gsys/gsys_ScenePrepare.cpp	0	0	2
+libs/src/gsys/gsys_SceneResolution.cpp	7	0	1
 libs/src/gsys/gsys_SceneShadingAnalyzer.cpp	6	0	0
 libs/src/gsys/gsys_SceneViewJobs.cpp	44	0	0
 libs/src/gsys/gsys_ScreenSpaceOcclusion.cpp	8	6	6
