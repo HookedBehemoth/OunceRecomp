@@ -447,6 +447,8 @@ struct GUEST_CLASS(vt_model_unit) ModelUnit : ModelUnitBase, ModelEventHandler {
     /// The item of shape k, made (shape_item_create_default)
     GUEST_VIRTUAL(0x318) ShapeListItem* CreateShapeItem(s32 k, sead::Heap* pAllocator);
 
+    /// The model's name
+    GUEST_VIRTUAL(0x28) const char* GetName() const;
     /// Its count of materials, devirtualized as the game does it
     GUEST_VIRTUAL_DEFAULT(0xc8, GetMaterialCountOwn) s32 GetMaterialCount() const;
     /// A material's name

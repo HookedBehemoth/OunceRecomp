@@ -11,6 +11,8 @@
 
 namespace gsys {
 struct ModelInstance;   // gsys_ModelViews.h
+struct ModelUnit;       // gsys_ModelUnit.h
+struct ResourceHandle;
 }
 
 namespace game {
@@ -116,19 +118,24 @@ enum class PreActorRenderInfoFlag : u32 {
     FinishQueued = 1u << 10,
     Loaded = 1u << 11,       // not queued for a load
     Unk14 = 1u << 14,        // not queued for its finish (its types count as pending while it is set)
-    HidesReference = 1u << 16,
+    HidesReference = 1u << 16,   // its model is there (gsys::ResourceSlotReady)
+    Unk17 = 1u << 17,        // with effects: nothing to finish
 };
 NN_UTIL_ENUM_FLAGS(PreActorRenderInfoFlag)
 
 struct PreActorRenderInfo {
-    /// True when its files are read (the game's)
-    GUEST_CALL() bool IsLoadFinished() const;
+    /// Whether a load of its model's files has ended and is not final yet (or it has no model), and its effects are
+    /// loaded: there is something to finish
+    GUEST_REPLACE() bool IsLoadFinished() const;
+    /// Its model; null: not loaded
+    gsys::ModelUnit* GetModel() const;
     /// The placement's opacity while its pre-actor fades in, and its instance's (the instance holds its placement in
     /// pResource; the render info itself is not read)
     GUEST_REPLACE() void UpdateInstanceFade(gsys::ModelInstance& instance) const;
 
     const ActorInfo* pInfo = nullptr;   // +0x00
-    u8 reserved08[0x38 - 0x08] = {};
+    const gsys::ResourceHandle* pHandle = nullptr;   // +0x08: its model's files
+    u8 reserved10[0x38 - 0x10] = {};
     s32 unusedFrames = 0;               // +0x38: below 0: not to be displayed
     PreActorRenderInfoFlag flags{};     // +0x3c
 };
@@ -149,6 +156,7 @@ public:
 };
 
 struct PreActorRecord;   // game_PreActorBakes.h
+struct ActorLinkUnits;
 
 /// ActorSlot::stateFlags: what hides the placement, how it is drawn (set atomically)
 enum class ActorSlotState : u32 {
@@ -167,6 +175,7 @@ enum class ActorSlotState : u32 {
     Unk22 = 1u << 22,   // no stack links and no area test
     Unk23 = 1u << 23,   // present at any distance, but not displayed or collected
     Baked = 1u << 28,            // it has baked lighting
+    ModelSwitchOff = 1u << 30,   // its actor's model switch is not linked
     Unk31 = 1u << 31,   // not present either (IsHidden)
     HiddenMask = 0x800783,       // any: not present
     DisplayMask = 0x800f83,      // displayed: DisplayValue
@@ -338,6 +347,9 @@ bool TestActorPointDistance(f32 radius, const nn::util::Float3& point, const nn:
 f32 ScaleActorRadius(f32 radius, const nn::util::Float3& scale, const ActorSlot& slot);
 /// The placement's condition into its State_ConditionHidden, its listeners told when that shows or hides it
 void UpdateActorCondition(ActorSlot& slot);
+/// Whether the placement is displayed to its pre-actor's instances and its type's model (what a placement that stands on
+/// another shows is the other's). The placements' links are not read of the first argument
+GUEST_REPLACE() void UpdateSlotShown(ActorLinkUnits* pUnits, ActorSlot& slot);
 /// Binds the placement to its type's info and render info
 void BindPreActor(ActorSlot& slot, const ActorInfo* pInfo, PreActorRenderInfo* pRenderInfo);
 
@@ -451,7 +463,6 @@ void SetGroupPresence(u64 hash, bool isPresent);
 /// The engine's: the world's mode (0, 1; 2: none), whether an event runs
 u32 GetWorldMode();
 bool IsEventRunning();
-const GameData& GetGameData();
 /// The placements' links (the placements' manager's, game_PreActorRenderer.h)
 const ActorLinkTable& GetActorLinkTable();
 /// True: every placement's load is decided by the placement it refers to (ActorInfoFlag::LoadByReference)

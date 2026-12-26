@@ -409,11 +409,17 @@ struct TerrainManager {
     f32 cube_far;               // +0x1e0
     u8 unk_1e4[0x4];
     bool cascades_disabled;     // +0x1e8 (bit 0)
+    u8 unk_1e9[0x3d8 - 0x1e9];
+    f32 fixed_colour_weight;    // +0x3d8: TerrainComponent::UpdateColourWeight's; below 0: none
+
+    /// Whether the terrain follows the eye at once
+    bool FollowsEye() const { return ((unk_1e4[1] | unk_1e4[2]) & 1) != 0 || (unk_1e4[3] & 1) != 0; }
 
     static const TerrainManager* GetInstance();
 };
 static_assert(NN_OFFSETOF(TerrainManager, cube_far) == 0x1e0);
 static_assert(NN_OFFSETOF(TerrainManager, cascades_disabled) == 0x1e8);
+static_assert(NN_OFFSETOF(TerrainManager, fixed_colour_weight) == 0x3d8);
 /// The engine's terrain manager
 extern const TerrainManager* const s_pTerrainManager;
 

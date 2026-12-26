@@ -193,12 +193,17 @@ void FadeEyeOuter(ActorFadeModel& model, bool isFading, f32 alpha) {
     unit.viewMask = ~0u;
 }
 
+/// All that fades the model
+f32 GetAlpha(const ActorFadeModel& model) {
+    return (model.shownMax * model.alphaScale) * (model.shownKindAlpha * model.alpha) * model.glassTruthRatio;
+}
+
 /// The model's alpha to its materials
 void WriteFade(ActorFadeModel& model) {
     constexpr u8 NoActorFade = 1u << 3;   // ModelManager::flags198
     gsys::ModelManager& manager = *gsys::s_pEnvPlayer->pModelManager;
     const f32 baseAlpha = model.shownMax * model.alphaScale * model.shownKindAlpha;
-    const f32 alpha = baseAlpha * model.alpha * model.glassTruthRatio;
+    const f32 alpha = GetAlpha(model);
     const bool isFading = !HasAny(model.state, State::NoFade) && (HasAny(model.state, State::FadesWhole) || model.shownMax < 1.0f);
 
     const ActorFadeModelHolder* pHolder = model.pActor->pModelHolder;
@@ -428,7 +433,7 @@ void TakeComponents(ActorFadeModel& model) {
     const ActorModelUnitA* pUnit = holder.pUnitA;
     constexpr u8 NearestLodClass = 5;
     const bool hasState24 = HasAny(model.state, State::GlassTruth) ||
-                            (pUnit != nullptr && holder.pComponent420 == nullptr && (pUnit->lodClass == NearestLodClass || pUnit->lodClass == 0));
+                            (pUnit != nullptr && holder.pTerrain == nullptr && (pUnit->lodClass == NearestLodClass || pUnit->lodClass == 0));
     if (model.hasState24 != static_cast<u8>(hasState24)) {
         model.hasState24 = hasState24;
         model.flags |= Flag::State24Changed;
@@ -829,8 +834,7 @@ void UpdateActorModelState(ActorFadeModel& model) {
     if (holder.pComponent2f0 != nullptr && (holder.pComponent2f0->flags >> 3 & 1) != 0) {
         StepShown(model, rate);
         if (!HasAny(model.flags, Flag::AlphaChanged)) return;
-        WriteInstancesAlpha(*holder.pComponent2f0,
-                            model.shownMax * model.alphaScale * model.shownKindAlpha * model.alpha * model.glassTruthRatio);
+        WriteInstancesAlpha(*holder.pComponent2f0, GetAlpha(model));
         model.written |= GetPartBit(Part::Alpha);
         model.flags &= ~Flag::AlphaChanged;
         return;

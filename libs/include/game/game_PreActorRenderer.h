@@ -186,8 +186,6 @@ struct GUEST_CLASS() PreActorListCallback {
     u8 reserved00[8] = {};   // +0x00: the game's table
 };
 
-struct ActorLinkUnits;
-
 /// The placement manager's flags (+0x268)
 enum class PlacementManagerFlag : u8 {
     EveryLoadByReference = 1u << 0,
@@ -197,10 +195,10 @@ NN_UTIL_ENUM_FLAGS(PlacementManagerFlag)
 /// The placements' manager (PlacementMgr; gsys's SceneModelManager is the same object): their types and links
 struct PlacementManager {
     /// A type's model when it is loaded and ready; null: none
-    GUEST_CALL() gsys::ModelUnit* GetTypeModel(u32 typeIndex) const;
+    GUEST_REPLACE() gsys::ModelUnit* GetTypeModel(u32 typeIndex) const;
 
     u8 reserved000[8] = {};
-    ActorLinkUnits* pLinkUnits = nullptr;          // +0x008: game::UpdateActorLinkUnit's
+    ActorLinkUnits* pLinkUnits = nullptr;          // +0x008: game::UpdateSlotShown's
     u8 reserved010[0xa0 - 0x10] = {};
     sead::Buffer<ActorInfo> infos{};               // +0x0a0: by type
     sead::Buffer<gsys::ResourceSlot> types{};      // +0x0b0: the types' models

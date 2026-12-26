@@ -44,7 +44,7 @@ Game logic decides whether a model draws:
   - `model_component_visibility_apply`, `model_component_entry_visible_set` (the model component's show and hide);
   - `game::UpdateActorModelState`, from the actor's draw state D+0xe5 (`model_draw_state_visible_set`);
   - `duplicated_model_setup`, which hides the original behind its "%s_Child%d" copies;
-  - `game::UpdateActorLinkUnit`, for linked units;
+  - `game::UpdateSlotShown`, for a placement: its instances' bit, and the bit of its type's model;
   - `f_804295a0`, for placement unit sets (the carriage).
 - An instance has its own bit: +0x86 bit 0, with its views at +0x70.
 

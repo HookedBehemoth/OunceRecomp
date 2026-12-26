@@ -60,17 +60,30 @@ static_assert(NN_OFFSETOF(TerrainActor, flags) == 0x519);
 // The actor's terrain: its settings and the file name endings the stage picks for its textures.
 struct TerrainComponent {
     SceneSettings settings;            // +0x00 (its actor at +0x18)
-    u8 unk_28[0x48 - sizeof(SceneSettings)];
+    f32 colour_weight;                 // +0x28: the w of its models' ns_param_color0
+    nn::util::Float3 eye;              // +0x2c: where the main camera's actor is
+    Scene* scene;                      // +0x38
+    u8 descriptor_version;             // +0x40: the scene's when its textures' files were last named
+    u8 unk_41[0x7];
     const char* colour_variant;        // +0x48: of the normal and custom textures
     const char* bake_variant;          // +0x50: of the baked light textures
 
     // The two endings of the stage that runs now ("" without one); gives its flag
     bool FindVariants();
+    /// Its endings to the scene's descriptors. The caller holds the scene's stream mutex
+    void ApplyVariants(Scene& target) const;
+    /// Its step of a frame: the files' names when the descriptors changed, the eye its detail is around, its colour
+    void Calc();
+    /// The w of its models' ns_param_color0: a fixed one of the terrain's manager, else by the game data
+    GUEST_REPLACE() void UpdateColourWeight();
 
     // (the engine's)
     static gsys::StageParamOwner* s_pStage;
     static gsys::ResourceReleaseQueue* s_pReleaseQueue;
 };
+static_assert(NN_OFFSETOF(TerrainComponent, colour_weight) == 0x28);
+static_assert(NN_OFFSETOF(TerrainComponent, scene) == 0x38);
+static_assert(NN_OFFSETOF(TerrainComponent, descriptor_version) == 0x40);
 static_assert(NN_OFFSETOF(TerrainComponent, colour_variant) == 0x48);
 static_assert(NN_OFFSETOF(TerrainComponent, bake_variant) == 0x50);
 

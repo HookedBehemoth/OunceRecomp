@@ -4,6 +4,7 @@
 
 #include "engine/engine_Boundary.h"
 #include "game/game_ActorModelFade.h"
+#include "game/game_ActorModelGroup.h"
 #include "game/game_ProcLink.h"
 #include "nn/types.h"
 #include "nn/vfx/vfx_System.h"
@@ -14,6 +15,7 @@
 #include "sead/sead_OffsetList.h"
 #include "settings/LocalDepthShadowParam.h"
 #include "settings/ReplaceTextureParam.h"
+#include "settings/RidableParam.h"
 
 namespace gsys {
 struct ModelGroup;
@@ -491,25 +493,46 @@ static_assert(NN_OFFSETOF(ActorLocalShadow, isSecond) == 0x2c);
 static_assert(NN_OFFSETOF(ActorLocalShadow, pResource) == 0x20);
 
 /// The linked proc's event kind: the ones libs looks at
-enum class ActorLinkEvent : s32 {
+enum class RidableType : s32 {
     None = 0x16,
 };
 
-/// The event link (+0x3a8): the linked proc's event kind
-struct ActorEventLink {
+/// A seat of what can be ridden
+struct ActorSeat {
+    u8 reserved00[0x90];
+    s32 paramIndex;                                     // +0x90: of RidableParam's Seats
+    const ActorRidable* pRidable;                       // +0x98
+};
+static_assert(NN_OFFSETOF(ActorSeat, paramIndex) == 0x90);
+static_assert(NN_OFFSETOF(ActorSeat, pRidable) == 0x98);
+
+/// What an actor that can be ridden has (+0x3a0)
+struct ActorRidable {
+    u8 reserved00[0x10];
+    CountedParamResource<component::RidableParam>* pParamResource;   // +0x10
+    u8 reserved18[8];
+    s32 seatCount;                                      // +0x20
+    const ActorSeat* const* ppSeats;                    // +0x28
+};
+static_assert(NN_OFFSETOF(ActorRidable, ppSeats) == 0x28);
+
+/// What a rider has (+0x3a8): the actor it rides
+struct ActorRide {
     u8 reserved000[0x18];
     ActorOpaqueComponent* pTakeArg;                     // +0x18: the link's TakeProc's argument
     ProcLink link;                                      // +0x20
     s32 linkKind;                                       // +0x38: 1: a proc to look at
-    u8 reserved03c[0x174 - 0x3c];
-    ActorLinkEvent event;                               // +0x174
+    s32 seat;                                           // +0x3c
+    u8 reserved040[0x174 - 0x40];
+    RidableType type;                                   // +0x174
     u8 reserved178[0x1a4 - 0x178];
     u16 flags;                                          // +0x1a4
 };
-static_assert(NN_OFFSETOF(ActorEventLink, link) == 0x20);
-static_assert(NN_OFFSETOF(ActorEventLink, linkKind) == 0x38);
-static_assert(NN_OFFSETOF(ActorEventLink, event) == 0x174);
-static_assert(NN_OFFSETOF(ActorEventLink, flags) == 0x1a4);
+static_assert(NN_OFFSETOF(ActorRide, link) == 0x20);
+static_assert(NN_OFFSETOF(ActorRide, linkKind) == 0x38);
+static_assert(NN_OFFSETOF(ActorRide, seat) == 0x3c);
+static_assert(NN_OFFSETOF(ActorRide, type) == 0x174);
+static_assert(NN_OFFSETOF(ActorRide, flags) == 0x1a4);
 
 /// The part list's flags (+0x22)
 enum class ActorPartListFlag : u8 {
@@ -517,14 +540,67 @@ enum class ActorPartListFlag : u8 {
 };
 NN_UTIL_ENUM_FLAGS(ActorPartListFlag)
 
+/// A behaviour's values by their index (the game's class)
+struct GUEST_CLASS() ActorBehaviorValues {
+    GUEST_VIRTUAL(0x1d0) s32 GetEnum(s32 index) const;
+    GUEST_VIRTUAL(0x1e0) f32 GetFloat(s32 index) const;
+};
+struct ActorBehavior {
+    u8 reserved00[0x40];
+    const ActorBehaviorValues* pValues;                 // +0x40
+};
+static_assert(NN_OFFSETOF(ActorBehavior, pValues) == 0x40);
+/// What runs the actor's behaviour (+0x040)
+struct ActorBrain {
+    struct Runner {
+        u8 reserved00[0x18];
+        const ActorBehavior* pBehavior;                 // +0x18
+    };
+    u8 reserved00[0x18];
+    const Runner* pRunner;                              // +0x18
+};
+
 /// The part list (+0x358)
 struct ActorPartList {
-    u8 reserved0000[0x22];
+    static constexpr s32 NoKind = 8;                    // kindA, kindB
+
+    u8 reserved0000[0x18];
+    ActorFadeOwner* pActor;                             // +0x18
+    u8 reserved0020[2];
     ActorPartListFlag flags;                            // +0x22
-    u8 reserved0023[0x1c38 - 0x23];
+    u8 reserved0023[0x34 - 0x23];
+    u32 stepFlags;                                      // +0x34: bit 7 to isStepFlag7, bit 8: the kinds are the behaviour's
+    u8 reserved0038[8];
+    const u64* pStates;                                 // +0x40
+    u8 reserved0048[0x80 - 0x48];
+    const f32* pStickAngle;                             // +0x80: radians
+    u8 reserved0088[0xa0 - 0x88];
+    const f32* pStickLength;                            // +0xa0
+    u8 reserved00a8[0x128 - 0xa8];
+    s32 kindA;                                          // +0x128
+    s32 kindB;                                          // +0x12c
+    f32 stickDegrees;                                   // +0x130: NaN: not tilted
+    f32 value134;                                       // +0x134
+    u8 isStepFlag7;                                     // +0x138
+    u8 reserved0139[0x1268 - 0x139];
+    s32 value134Index;                                  // +0x1268: these three: of the behaviour's values
+    u8 reserved126c[0x1348 - 0x126c];
+    s32 kindAIndex;                                     // +0x1348
+    u8 reserved134c[0x1378 - 0x134c];
+    s32 kindBIndex;                                     // +0x1378
+    u8 reserved137c[0x1c38 - 0x137c];
     u16 frameCount;                                     // +0x1c38: zeroed each frame before its steps
 };
 static_assert(NN_OFFSETOF(ActorPartList, flags) == 0x22);
+static_assert(NN_OFFSETOF(ActorPartList, stepFlags) == 0x34);
+static_assert(NN_OFFSETOF(ActorPartList, pStates) == 0x40);
+static_assert(NN_OFFSETOF(ActorPartList, pStickAngle) == 0x80);
+static_assert(NN_OFFSETOF(ActorPartList, pStickLength) == 0xa0);
+static_assert(NN_OFFSETOF(ActorPartList, kindA) == 0x128);
+static_assert(NN_OFFSETOF(ActorPartList, isStepFlag7) == 0x138);
+static_assert(NN_OFFSETOF(ActorPartList, value134Index) == 0x1268);
+static_assert(NN_OFFSETOF(ActorPartList, kindAIndex) == 0x1348);
+static_assert(NN_OFFSETOF(ActorPartList, kindBIndex) == 0x1378);
 static_assert(NN_OFFSETOF(ActorPartList, frameCount) == 0x1c38);
 
 /// A linked part's state (part A's +0x230, part B's copy at +0x7d0)
@@ -606,8 +682,7 @@ struct ActorPartFlags {
 static_assert(NN_OFFSETOF(ActorPartFlags, flags) == 0x1ec);
 static_assert(NN_OFFSETOF(ActorPartFlags, isSet) == 0x1f4);
 
-/// The placements' manager's actor links (placement manager +0x08), and the frame of the game
-struct ActorLinkUnits;
+/// The frame of the game
 struct GameFrame {
     u8 reserved000[0x1c4];
     u32 frame;                                          // +0x1c4: counts the game's frames
@@ -632,16 +707,17 @@ void ResetModelSwitch(ActorModelSwitch& modelSwitch);
 /// The model hidden while the slot the actor is in hides it (actor_component220_calc)
 void CalcComponent220(ActorComponent220& component);
 
+/// The kind of what the rider rides, by its seat (RidableType::None: it rides nothing)
+GUEST_REPLACE() RidableType GetRiddenType(const ActorRide& ride);
+/// The part list's kinds, its stick direction and a value, from the behaviour's values
+void StepPartListD(ActorPartList& parts);
+
 // The components' steps (the game's)
 GUEST_CALL() void StepPartListA(ActorPartList* pParts);
 GUEST_CALL() void StepPartListB(ActorPartList* pParts);
 GUEST_CALL() void StepPartListC(ActorPartList* pParts);
-GUEST_CALL() void StepPartListD(ActorPartList* pParts);
 GUEST_CALL() void StepPartListE(ActorPartList* pParts);
 GUEST_CALL() void CalcComponent200(ActorComponent200* pComponent, const ActorCalcRates* pRates);
-GUEST_CALL() void CalcComponent420(ActorOpaqueComponent* pComponent, const ActorCalcRates* pRates);
-GUEST_CALL() ActorLinkEvent GetEventLinkEvent(ActorEventLink* pLink);
 GUEST_CALL() void ApplyLinkedPartB(ActorOpaqueComponent* pTarget);
-GUEST_CALL() void UpdateActorLinkUnit(ActorLinkUnits* pUnits, ActorRecord* pRecord);
 
 }  // namespace game

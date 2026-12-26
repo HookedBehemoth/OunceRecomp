@@ -1,0 +1,10 @@
+/// A seat of what can be ridden
+class game::ride::RidableSeatParam {
+    RidableType            enum  // game::RidableType
+    SaddleBoneName         string
+    SaddleOffset           Float3
+    SaddleOffsetRot        Float3
+    ConstarintTargetAlias  string
+    RiddenDelayFrames      f32
+    DefaultLastRider       enum
+}

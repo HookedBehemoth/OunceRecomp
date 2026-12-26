@@ -51,6 +51,8 @@ settings_classes = [
   'ResTurf',
   'ResTurfList',
   'ResTurfTex',
+  'RidableParam',
+  'RidableSeatParam',
   'SceneExtraSubareaInfo',
   'SceneLayerConfig',
   'SceneShadingAnalyzerParam',

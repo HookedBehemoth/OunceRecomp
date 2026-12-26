@@ -42,13 +42,12 @@ libs/include/engine/engine_FunctionObject.h	0	5	0
 libs/include/engine/engine_Job.h	1	4	0
 libs/include/engine/engine_Resource.h	23	6	0
 libs/include/engine/engine_System.h	0	8	0
-libs/include/game/game_ActorJudge.h	17	0	0
+libs/include/game/game_ActorJudge.h	18	0	0
 libs/include/game/game_ActorModelCalc.h	3	0	0
 libs/include/game/game_ActorModelFade.h	10	0	0
 libs/include/game/game_ActorModelGroup.h	17	0	0
 libs/include/game/game_ActorModelState.h	1	0	0
 libs/include/game/game_ActorModelUnits.h	2	0	0
-libs/include/game/game_GameData.h	4	0	0
 libs/include/game/game_MovieRenderer.h	2	2	0
 libs/include/game/game_PreActorBakes.h	5	0	0
 libs/include/game/game_PreActorRenderer.h	3	0	0
@@ -218,9 +217,9 @@ libs/include/sead/sead_Heap.h	2	5	0
 libs/include/sead/sead_Projection.h	0	1	0
 libs/include/tera/tera_DrawTargets.h	3	0	0
 libs/include/tera/tera_GridMesh.h	8	0	0
-libs/include/tera/tera_GroundDraw.h	40	0	1
+libs/include/tera/tera_GroundDraw.h	44	0	1
 libs/include/tera/tera_Height.h	38	0	0
-libs/include/tera/tera_Node.h	71	11	13
+libs/include/tera/tera_Node.h	70	11	13
 libs/include/tera/tera_Polish.h	2	2	0
 libs/include/tera/tera_SceneFile.h	24	0	0
 libs/include/tera/tera_SceneList.h	7	0	0
@@ -312,7 +311,7 @@ libs/src/game/game_ActorRequests.cpp	9	0	0
 libs/src/game/game_ActorState.cpp	5	0	0
 libs/src/game/game_MovieRenderer.cpp	3	2	0
 libs/src/game/game_PreActorBakes.cpp	3	0	0
-libs/src/game/game_PreActorModels.cpp	2	0	0
+libs/src/game/game_PreActorModels.cpp	3	0	0
 libs/src/game/game_PreActorRenderer.cpp	3	0	0
 libs/src/game/game_PrecomputedCulling.cpp	1	1	0
 libs/src/game/game_PrecomputedCullingUpdate.cpp	2	0	0

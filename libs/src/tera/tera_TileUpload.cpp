@@ -13,7 +13,6 @@
 
 namespace tera {
 
-TextureSizeHook* TextureSizeHook::s_pInstance = nullptr;
 
 namespace {
 

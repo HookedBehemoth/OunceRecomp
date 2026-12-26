@@ -32,6 +32,7 @@
 #include "gsys/gsys_FrameTimer.h"
 #include "gsys/gsys_GameState.h"
 #include "gsys/gsys_HeightMap.h"
+#include "tera/tera_TileUpload.h"
 #include "gsys/gsys_ModelResource.h"
 #include "gsys/gsys_ModelUnit.h"
 #include "gsys/gsys_ModelViews.h"
@@ -202,9 +203,16 @@ ArenaSlot* s_pArenaSlots = nullptr;
 
 }  // namespace gsys
 
+namespace game {
+struct GameData;
+extern const GameData* const s_pGameData;
+const GameData* const s_pGameData = nullptr;
+}  // namespace game
+
 namespace tera {
 const TerrainManager* const s_pTerrainManager = nullptr;
 System* const s_pSystem = nullptr;
+TextureSizeHook* TextureSizeHook::s_pInstance = nullptr;
 }  // namespace tera
 
 // ---- the image's data that libs refers to: zeros. Weak: a test that needs one gives its own

@@ -810,6 +810,7 @@ enum class SystemFlag : u32 {
     Unk5 = 1u << 5,
     Draw = 3u << 2,   // both bits: the patches are selected
     UpdateViews = 3u << 5,   // both bits: the views are updated every frame
+    FilesRenamed = 1u << 28,   // a scene's descriptors name other files
 };
 NN_UTIL_ENUM_FLAGS(SystemFlag)
 

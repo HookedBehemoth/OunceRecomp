@@ -12,6 +12,10 @@
 #include "sead/sead_TreeMap.h"
 #include "settings/ActiveCameraAlphaParam.h"
 
+namespace tera {
+struct TerrainComponent;   // tera_SceneSetup.h
+}
+
 namespace game {
 
 struct ActorTransformBlock;
@@ -202,7 +206,10 @@ struct ActorModelUnitB;
 struct ActorWalkList;
 struct ActorCalcComponent;
 struct ActorLocalShadow;
-struct ActorEventLink;
+struct ActorBrain;
+struct ActorRide;
+struct ActorRidable;
+struct ActorSlot;   // game_ActorJudge.h
 struct ActorLinkedPartA;
 struct ActorLinkedPartB;
 struct ActorPartList;
@@ -226,7 +233,9 @@ struct ActorFadeModelHolder {
     const ActorController* pController;      // +0x000
     ActorModelSource* pModelSource;          // +0x008
     ActorCalcBody* pBody;                    // +0x010
-    u8 reserved018[0x68 - 0x18];
+    u8 reserved018[0x40 - 0x18];
+    const ActorBrain* pBrain;                // +0x040
+    u8 reserved048[0x68 - 0x48];
     ActorModelSwitch* pSwitch;               // +0x068
     ActorModelSwitchTarget* pSwitchTarget;   // +0x070: what a switch's actor sets
     u8 reserved078[0x90 - 0x78];
@@ -258,13 +267,13 @@ struct ActorFadeModelHolder {
     ActorLinkedPartA* pLinkedPartA;          // +0x368
     u8 reserved370[0x398 - 0x370];
     const ActorReplacedTexture* pReplacedTexture;   // +0x398
-    u8 reserved3a0[8];
-    ActorEventLink* pEventLink;              // +0x3a8
+    const ActorRidable* pRidable;            // +0x3a0
+    ActorRide* pRide;                        // +0x3a8
     ActorOpaqueComponent* pComponent3b0;     // +0x3b0: the models take their light at the models' middle
     u8 reserved3b8[0x3d0 - 0x3b8];
     ActorProcWatch* pProcWatch;              // +0x3d0
     u8 reserved3d8[0x420 - 0x3d8];
-    ActorOpaqueComponent* pComponent420;     // +0x420: f_802320b0's
+    tera::TerrainComponent* pTerrain;        // +0x420: the terrain it places
     u8 reserved428[0x458 - 0x428];
     ActorPartFlags* pPartFlags;              // +0x458
     const ActorWetness* pWetness;            // +0x460
@@ -279,29 +288,14 @@ static_assert(NN_OFFSETOF(ActorFadeModelHolder, pComponent220) == 0x220);
 static_assert(NN_OFFSETOF(ActorFadeModelHolder, pModel) == 0x260);
 static_assert(NN_OFFSETOF(ActorFadeModelHolder, pLocalShadow) == 0x2d0);
 static_assert(NN_OFFSETOF(ActorFadeModelHolder, pParts) == 0x358);
-static_assert(NN_OFFSETOF(ActorFadeModelHolder, pEventLink) == 0x3a8);
+static_assert(NN_OFFSETOF(ActorFadeModelHolder, pRide) == 0x3a8);
 static_assert(NN_OFFSETOF(ActorFadeModelHolder, pProcWatch) == 0x3d0);
-static_assert(NN_OFFSETOF(ActorFadeModelHolder, pComponent420) == 0x420);
+static_assert(NN_OFFSETOF(ActorFadeModelHolder, pTerrain) == 0x420);
 static_assert(NN_OFFSETOF(ActorFadeModelHolder, pPartFlags) == 0x458);
 static_assert(NN_OFFSETOF(ActorFadeModelHolder, pLinkedLight) == 0x90);
 static_assert(NN_OFFSETOF(ActorFadeModelHolder, pPhysicsBodies) == 0x198);
 static_assert(NN_OFFSETOF(ActorFadeModelHolder, pReplacedTexture) == 0x398);
 static_assert(NN_OFFSETOF(ActorFadeModelHolder, pWetness) == 0x460);
-
-/// The actor record's flags (+0x98)
-enum class ActorRecordFlag : u32 {
-    LinkPending = 1u << 11,
-    Linked = 1u << 13,
-    SwitchOff = 1u << 30,
-};
-NN_UTIL_ENUM_FLAGS(ActorRecordFlag)
-
-/// The actor's record in the placements (actor +0x3d8)
-struct ActorRecord {
-    u8 reserved00[0x98];
-    ActorRecordFlag flags;                   // +0x98
-};
-static_assert(NN_OFFSETOF(ActorRecord, flags) == 0x98);
 
 /// An attachment of the actor (actor +0x2c0..+0x2d8) and its state (+0x28)
 /// The attachment state's flags (+0x17)
@@ -406,7 +400,7 @@ struct GUEST_CLASS() ActorFadeOwner {
     nn::util::Float3 boundsMin;               // +0x3b8: its box in its space (min above max: none)
     nn::util::Float3 boundsMax;               // +0x3c4
     u8 reserved3d0[8];
-    ActorRecord* pRecord;                     // +0x3d8
+    ActorSlot* pSlot;                         // +0x3d8: its placement
     u8 reserved3e0[0x464 - 0x3e0];
     u32 flags464;                             // +0x464: bits 0..1: the model's own steps; bit 5: the model switch off
     sead::TreeMap<ActorEventKey, s32> events;   // +0x468
@@ -432,7 +426,7 @@ static_assert(NN_OFFSETOF(ActorFadeOwner, position) == 0x31c);
 static_assert(NN_OFFSETOF(ActorFadeOwner, rotation) == 0x328);
 static_assert(NN_OFFSETOF(ActorFadeOwner, scale) == 0x34c);
 static_assert(NN_OFFSETOF(ActorFadeOwner, boundsMin) == 0x3b8);
-static_assert(NN_OFFSETOF(ActorFadeOwner, pRecord) == 0x3d8);
+static_assert(NN_OFFSETOF(ActorFadeOwner, pSlot) == 0x3d8);
 static_assert(NN_OFFSETOF(ActorFadeOwner, flags464) == 0x464);
 static_assert(NN_OFFSETOF(ActorFadeOwner, events) == 0x468);
 static_assert(NN_OFFSETOF(ActorFadeOwner, eventMutex) == 0x488);

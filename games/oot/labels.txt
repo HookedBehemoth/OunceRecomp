@@ -203,11 +203,11 @@
 800d3d50 actor_model_unit_on  # links the unit when wanted and not linked yet
 800d3db0 proc_state_queue  # (thread system, proc) its state requests are looked at next
 800d3f10 actor_model_switch_reset  # before its actor's vfunc 0x158(on)
-800d4120 game::UpdateActorLinkUnit  # sets the linked units' view bit 0 from the actor's flags
+800d4120 game::UpdateSlotShown
 800d4350 game::StepPartListA  # the first of a frame's five steps
 800d43d0 actor_model_state_update
 800dac80 actor_model_shown_set  # (model, value) inlined in game::CalcActorModel's components path
-800db2a0 game::StepPartListD
+800db2a0 actor_part_list_step_d
 800db4e0 game::StepPartListB
 800db740 pcc_hash_hidden  # (, area box id) true when in every active list
 800dcfb0 game::WriteActorTransformBlock
@@ -363,7 +363,8 @@
 8022d9c0 gsys::GetGameDataBool  # by MurmurHash3 of the name
 8022e220 game::ProcLink::TakeProc  # the linked proc or null; *arg2: hold the use lock while using it
 8022f7b0 actor_event_take  # (actor, hash) whether the event was there
-802320b0 game::CalcComponent420  # (component, rates)
+802320b0 actor_terrain_calc
+80232bf0 tera::TerrainComponent::UpdateColourWeight
 80247fb0 phys_filter_shape_test  # the game collision filter's vtable +0x30; mesh shapes go through phys_filter_mesh_tag
 80249b00 phys_filter_mesh_tag  # a mesh shape's user data by shapeTag
 80253750 phys_filter_body_test  # the game collision filter's vtable +0x20: ignore list, groups, layers, sublayers
@@ -681,6 +682,7 @@
 803ed930 wm_env_scene_apply  # (env, frame input) the first frame also applies the named env set
 803edb40 wm_world_param_select
 803f2d60 model_group_walk_list_add  # once per group, when it has units and is visible
+804029e0 game_data_expression_evaluate
 80424760 gamedata_struct_get_enum_b  # (mgr, &out hash, &handle, member hash) refuses member 0
 80425950 ubo_shadow_cascade_write  # the camera block's sun shadow members
 80426710 ubo_projection_tex_write  # the camera block's two projection matrices
@@ -2586,7 +2588,7 @@
 82e7af30 model_component_entries_place  # the placements' matrices and scales
 82e7b110 model_component_entry_visible_set  # (component, entry, shown) returns the old state
 82e7b430 bake_unit_words_update
-82ebf9a0 game::GetEventLinkEvent  # 0x16 is none
+82ebf9a0 game::GetRiddenType
 82ee19d0 game::AtkRippleTracker::Update
 82ee2d80 tera_scene_game_setup  # virtual; the tera scene's views and resources
 82f82e20 actor_draw_cull_flag_apply

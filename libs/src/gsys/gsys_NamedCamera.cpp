@@ -20,7 +20,7 @@ bool CameraNameGroup::Contains(u32 nameHash) const {
     return pNameHashes[low] == nameHash;
 }
 
-const NamedCamera* FindNamedCamera(const CameraManager& manager, u32 nameHash) {
+const CameraManager::Entry* FindCameraEntry(const CameraManager& manager, u32 nameHash) {
     constexpr u32 NoSlot = 0xffffffff;
     CameraNameTable* pTable = GetCameraNameTable();
     if (pTable == nullptr) return nullptr;
@@ -37,7 +37,16 @@ const NamedCamera* FindNamedCamera(const CameraManager& manager, u32 nameHash) {
 
     const s32 cameraIndex = manager.slots[slot < 16 ? slot : 0].cameraIndex;
     if (cameraIndex == -1 || cameraIndex >= 32) return nullptr;
-    return manager.entries[static_cast<u32>(cameraIndex) < 32 ? cameraIndex : 0].pCamera;
+    return &manager.entries[static_cast<u32>(cameraIndex) < 32 ? cameraIndex : 0];
+}
+
+const CameraManager::Entry* FindCameraEntry(const CameraManager& manager, const char* pName) {
+    return FindCameraEntry(manager, nn::util::CalculateMurmur3Hash32(pName, 0));
+}
+
+const NamedCamera* FindNamedCamera(const CameraManager& manager, u32 nameHash) {
+    const CameraManager::Entry* pEntry = FindCameraEntry(manager, nameHash);
+    return pEntry != nullptr ? pEntry->pCamera : nullptr;
 }
 
 const NamedCamera* FindNamedCamera(const CameraManager& manager, const char* pName) {

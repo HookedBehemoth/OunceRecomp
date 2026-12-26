@@ -5,6 +5,8 @@ agl::FrameRateCallback::Invoke	0x0	agl::FrameRateController::UpdateVariable+0x2f
 agl::record::DebugFontBase::Begin	0x38	agl::record::BeginDraw+0x24
 agl::record::DebugFontBase::End	0x40	agl::record::DebugTextDrawer::DrawStep+0x98
 agl::utl::ParamValues::GetOwnElement	0x78	gsys::VegetationManager::UpdateShootBranchParams+0x1a84,gsys::VegetationManager::UpdateFlowerParams+0xe70
+game::ActorBehaviorValues::GetEnum	0x1d0	actor_part_list_step_d+0x168
+game::ActorBehaviorValues::GetFloat	0x1e0	actor_part_list_step_d+0x12c
 game::ActorBodyGroupSource::GetGroup	0xd0	game::UpdateActorModelUnits+0x47cc
 game::ActorBodyGroupSource::GetGroupCount	0x80	game::UpdateActorModelUnits+0x47b8
 game::ActorBodyShape::GetCenter	0x28	game::UpdateActorModelUnits+0x1394	# the body's +0x78
@@ -28,6 +30,7 @@ game::ActorModelSwitchTarget::SetSwitch	0x158	game::CalcActorModel+0x574
 game::ActorQueryBounds::Cast	0x0	game::UpdateActorModelUnits+0x2890,game::UpdateActorModelUnits+0x3044	# the query's block
 game::ActorRigidObject::GetSpeed	0x68	game::UpdateActorModelUnits+0x1e4c	# compared with the default
 game::ActorUnitFilter::IsLookedAt	0x30	game::UpdateActorModelUnits+0xb18	# the job's +0x950, compared with the default
+game::GameDataArray::GetCount	0x20	tera::TerrainComponent::UpdateColourWeight+0x2f4
 game::PreActorListCallback::Invoke	0x0	game::PreActorRenderer::Update+0x15a8
 game::PreActorListCallback::IsSet	0x8	game::PreActorRenderer::Update+0x1570	# the callback in the renderer at +0x6a8
 game::Proc::Cast	0x0	proc_link_acquire_handle+0x134,proc_link_handle_take+0x134	# compared with an actor's own first
@@ -76,3 +79,5 @@ tera::StreamFrameHeap::unk_20	0x20	tera::StreamManager::RemoveHeaps+0x240
 tera::StreamListener::Notify	0x0	stream_thread_run+0x1014	# a texture's +0xb0
 tera::StreamLoader::Load	0x0	tera::StreamManager::LoadTexture+0x5bc,tera::StreamManager::LoadTexture+0x634	# a job's +0x50
 tera::StreamOwner::Notify	0x0	stream_texture_retire+0xb8,stream_texture_notify_release+0x9c	# a texture's +0xd0
+tera::TextureSizeHook::ChangeCpuSize	0x8	tera_descriptor_size_update+0x39c
+tera::TextureSizeHook::ChangeGpuSize	0x0	tera_descriptor_size_update+0x380

@@ -63,16 +63,20 @@ const nn::util::Float3& TerrainActor::GetTerrainPosition() const {
     return position;
 }
 
+void TerrainComponent::ApplyVariants(Scene& target) const {
+    SetVariantOrNone(*FindByKind(target, kNormalKind), colour_variant);
+    SetVariantOrNone(*FindByKind(target, kCustomKind), colour_variant);
+    SetVariant(*FindByKind(target, kBakeAoKind), bake_variant);
+    SetVariant(*FindByKind(target, kBakeGiKind), bake_variant);
+    target.UpdateDescriptors();
+}
+
 void GameSceneSetup::Apply(Scene& scene) const {
     scene.settings = &component->settings;
     const bool flag = component->FindVariants();
 
     nn::os::LockMutex(&scene.stream_mutex);
-    SetVariantOrNone(*FindByKind(scene, kNormalKind), component->colour_variant);
-    SetVariantOrNone(*FindByKind(scene, kCustomKind), component->colour_variant);
-    SetVariant(*FindByKind(scene, kBakeAoKind), component->bake_variant);
-    SetVariant(*FindByKind(scene, kBakeGiKind), component->bake_variant);
-    scene.UpdateDescriptors();
+    component->ApplyVariants(scene);
     nn::os::UnlockMutex(&scene.stream_mutex);
 
     AddExtraTextures(*scene.views[0].view);

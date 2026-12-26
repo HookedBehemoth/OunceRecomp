@@ -9,7 +9,67 @@
 #include "nn/os/os_Atomic.h"
 #include "sead/sead_Heap.h"
 
+#include <cstring>
+
 namespace game {
+
+gsys::ModelUnit* PreActorRenderInfo::GetModel() const {
+    // (the type's slot as gsys has it)
+    return const_cast<gsys::ModelUnit*>(reinterpret_cast<const gsys::ResourceSlot*>(this)->GetReadyUnit());
+}
+
+gsys::ModelUnit* PlacementManager::GetTypeModel(u32 typeIndex) const {
+    return const_cast<gsys::ModelUnit*>(types.get(typeIndex).GetReadyUnit());
+}
+
+bool PreActorRenderInfo::IsLoadFinished() const {
+    using engine::res::HandleFlag;
+    if (pInfo == nullptr) return false;
+    const bool hasModel = pInfo->pModelProjectName[0] != '\0';
+    if (hasModel) {
+        if (pHandle == nullptr) return false;
+        bool isAnyDone = false;
+        // false: it still loads
+        const auto look = [&](const engine::res::Handle& handle) {
+            if (handle.IsFailed()) return true;
+            if (handle.IsLoadDone()) {
+                isAnyDone = true;
+                return true;
+            }
+            return !NN_UTIL_HAS_ANY(handle.flags, HandleFlag::Requested) || handle.IsReady() || handle.IsFailed();
+        };
+        if (!look(pHandle->handle)) return false;
+        for (s32 i = 0; i < pHandle->dependencyCount; ++i) {
+            if (!look(pHandle->pDependencies[i])) return false;
+        }
+        if (!isAnyDone) return false;
+    }
+    const ActorInfoRow* pRow = pInfo->pRow;
+    if (pRow == nullptr || (pRow->pElinkUserName[0] == '\0' && pRow->pSlinkUserName[0] == '\0')) return hasModel;
+    return NN_UTIL_HAS_ANY(flags, PreActorRenderInfoFlag::Loaded) && !NN_UTIL_HAS_ANY(flags, PreActorRenderInfoFlag::Unk17);
+}
+
+void UpdateSlotShown(ActorLinkUnits*, ActorSlot& slot) {
+    constexpr u32 ShownBit = 1;   // gsys::ModelInstance::flags, and the first view of gsys::ModelUnit::viewMask
+    const bool isShown = (slot.stateFlags & ActorSlotState::DisplayMask) == ActorSlotState::DisplayValue;
+    if (isShown && NN_UTIL_HAS_ANY(slot.pInfo->flags, ActorInfoFlag::FarActor)) {
+        const ActorLink* pLinks = s_pPlacementManager->pLinks->pLinks;
+        for (u32 link = slot.firstLinkTo; link != ActorLink::None; link = pLinks[link].nextTo & ActorLink::None) {
+            if (std::strcmp(pLinks[link].pName, "Reference") != 0) continue;
+            if (pLinks[link].pSource != nullptr) return;
+            break;
+        }
+    }
+    for (const PreActorRecord* pRecord : slot.pRecords) {
+        if (slot.pRenderInfo == nullptr) return;
+        gsys::ModelUnit* const pModel = slot.pRenderInfo->GetModel();
+        if (pModel == nullptr || pRecord == nullptr || pRecord->pSlot != &slot) continue;
+        gsys::ModelInstance& instance = *pRecord->pInstance;
+        instance.flags = static_cast<u16>((instance.flags & ~ShownBit) | (isShown ? ShownBit : 0));
+        // (a model of instances stays shown for the others)
+        if (isShown || pModel->pInstanceSet == nullptr) pModel->viewMask = (pModel->viewMask & ~ShownBit) | (isShown ? ShownBit : 0);
+    }
+}
 
 void PreActorRenderer::RegisterModels(PreActorList& list) {
     list.animatedCount = 0;

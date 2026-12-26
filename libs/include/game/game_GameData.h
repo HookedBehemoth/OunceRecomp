@@ -1,5 +1,6 @@
 #pragma once
 
+#include "engine/engine_Boundary.h"
 #include "nn/types.h"
 
 namespace game {
@@ -20,15 +21,10 @@ struct GameDataBool {
 static_assert(sizeof(GameDataBool) == 0x18);
 
 /// A named array of values (flags: 32 to a word)
-class GameDataArray {
-public:
-    virtual void UnkVirtual00() = 0;
-    virtual void UnkVirtual08() = 0;
-    virtual void UnkVirtual10() = 0;
-    virtual void UnkVirtual18() = 0;
-    virtual s32 GetCount() const = 0;
+struct GUEST_CLASS() GameDataArray {
+    GUEST_VIRTUAL(0x20) s32 GetCount() const;
 
-    u8 reserved08[0x18] = {};
+    u8 reserved00[0x20] = {};       // +0x00: the game's table
     u32 size = 0;                   // +0x20: an index at or past it is 0
     u8 reserved24[4] = {};
     const u32* pValues = nullptr;   // +0x28
@@ -65,8 +61,7 @@ struct GameDataEnum {
 static_assert(sizeof(GameDataEnum) == 0x38);
 
 /// A named array of enum values
-class GameDataEnumArray : public GameDataArray {
-public:
+struct GameDataEnumArray : GameDataArray {
     GameDataEnumOrder order;   // +0x40
 };
 static_assert(sizeof(GameDataEnumArray) == 0x50);

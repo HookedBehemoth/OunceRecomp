@@ -25,6 +25,10 @@ struct TextureData;
 struct TextureSamplerData;
 }  // namespace agl
 
+namespace gsys {
+struct ModelGroup;   // gsys_ModelGroup.h
+}
+
 namespace tera {
 
 /// The binary16 floats of the terrain patch UV placements.
@@ -614,7 +618,7 @@ struct Scene {
     MaterialParams materials[kMaterialCount];  // +0x1e68
     u8 unk_2c68[0x2c90 - 0x2c68];
     sead::OffsetList<Drawable> drawables;
-    u8 unk_2ca8[0x8];
+    gsys::ModelGroup* models;  // +0x2ca8: of its shapes
     nn::os::MutexType stream_mutex;
     nn::os::ReaderWriterLockType views_lock;  // +0x2cd0
     u8 unk_2d00[0x10];

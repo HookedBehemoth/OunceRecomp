@@ -270,6 +270,7 @@ extern PlacementGrid* const s_pPlacementGrid;
 extern const PrecomputedCullingEvents* const s_pPrecomputedCullingEvents;
 extern const sead::Camera* const s_pCullingCamera;
 extern const GameData* const s_pGameData;
+inline const GameData& GetGameData() { return *s_pGameData; }
 
 // The engine's (not ported)
 const PlayerComponent1f* GetPlayerComponent1f();            // null: none, or another thread has the player

@@ -82,8 +82,8 @@ All of them, with their addresses: the `guest_call` rows of `work/oot/boundary.t
 
 | Area | Calls | In a frame (how often: kokiri; hyrule_field) | Seldom or loading | Not seen there | Instructions | What stands in the way |
 |---|---|---|---|---|---|---|
-| The actors' step | 16 | 9 (137; 75) | 2 | 5 | 5,884 | `game::CalcActorPost` (3,051 instructions) is the actor's own step: nothing. The part lists, the components, the bodies' velocities and the shadow's ray casts reach the physics, the sound and the game data, which libs does not hold |
-| The placements' models | 9 | 4 (24; 134) | 5 | 0 | 2,348 | The queue and the effect links need the resources |
+| The actors' step | 12 | 7 | 1 | 4 | 5,019 | `game::CalcActorPost` (3,051 instructions) is the actor's own step: nothing. The part lists, the components, the bodies' velocities and the shadow's ray casts reach the physics and the sound, which libs does not hold |
+| The placements' models | 7 | 2 | 5 | 0 | 1,833 | The queue and the effect links need the resources |
 | The frame's passes | 58 | 0 (0; 0) | 10 | 48 | 5,870 | Nothing for those that draw. The emission's ray cast rests on the physics' queries |
 | The pipeline's making | 44 | 1 (1; 9) | 30 | 13 | 6,197 | Nothing: they allocate, which libs can (below) |
 | The frame loop and the system | 21 | 6 (6; 6) | 12 | 3 | 1,813 | `agl::HandleAppMessages` and the task manager start the game's own tasks |
@@ -96,12 +96,12 @@ All of them, with their addresses: the `guest_call` rows of `work/oot/boundary.t
 | The C++ library | 7 | 1 (5; 47) | 4 | 2 | 241 | The statics' guards and the atomics' waits are shared with the game's code |
 | The SDK | 11 | 0 (0; 0) | 9 | 2 | 44 | They are the SDK's entry points, not the game's functions |
 | The options' menu | 1 | 0 (0; 0) | 0 | 1 | 28 | The game's layout objects |
-| **All** | **250** | **27** | **124** | **99** | | |
+| **All** | **244** | **23** | **123** | **98** | | |
 
 Those of a frame, the most frequent first:
 
-- The actors' step: `game::CalcActorPost`, `game::CalcComponent200`, `game::CalcComponent420`, `game::ApplyLinkedPartB`, `game::StepPartListA`, `game::StepPartListB`, `game::StepPartListC`, `game::StepPartListD`, `game::StepPartListE`.
-- The placements' models: `game::PreActorSlotObserver::Add`, `game::PreActorBakes::Update`, `game::PreActorRenderInfo::IsLoadFinished`, `game::PlacementManager::GetTypeModel`.
+- The actors' step: `game::CalcActorPost`, `game::CalcComponent200`, `game::ApplyLinkedPartB`, `game::StepPartListA`, `game::StepPartListB`, `game::StepPartListC`, `game::StepPartListE`.
+- The placements' models: `game::PreActorSlotObserver::Add`, `game::PreActorBakes::Update`.
 - The pipeline's making: `gsys::ModelGroup::AddNode`.
 - The frame loop and the system: `agl::HandleAppMessages`, `agl::DisplayFrame::ProcCalc`, `agl::DisplayFrame::ProcReset`, `sead::TaskMgr::BeforeFrame`, `agl::DisplayFrame::RequestRefreshRate`, `engine::sead_method_tree_call`.
 - The memory: `engine::res::MakeFrameHeap`.

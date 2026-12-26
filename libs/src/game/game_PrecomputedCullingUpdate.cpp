@@ -235,8 +235,7 @@ void PrecomputedCulling::UpdateEye(const sead::Camera* pCamera) {
 void PrecomputedCulling::CollectPositions(PrecomputedCullingPositions* pPositions, bool isEventRunning) {
     pPositions->Add(eye);
     bool isSecondHeightOff = true;
-    if (s_pGameData != nullptr && s_pGameData->GetBool(&isSecondHeightOff, kNoSecondHeightFlag) &&
-        !isSecondHeightOff) {
+    if (GetGameData().GetBool(&isSecondHeightOff, kNoSecondHeightFlag) && !isSecondHeightOff) {
         sead::FixedSafeString<0x40> stageName;
         const PlayerComponent1f* pComponent = GetPlayerComponent1f();
         if (pComponent != nullptr && GetStageName(&stageName) &&

@@ -7,6 +7,7 @@
 #include "gsys/gsys_FrameTimer.h"
 #include "gsys/gsys_ModelGroup.h"
 #include "nn/os/os_Atomic.h"
+#include "tera/tera_SceneSetup.h"
 
 namespace game {
 
@@ -174,17 +175,15 @@ void CalcModelOnly(ActorFadeOwner& actor, const ActorCalcRates& rates) {
     UpdateModel(actor, *pHolder, rates);
 }
 
-void UpdateEventLink(ActorEventLink& link) {
+void UpdateRide(ActorRide& ride) {
     u8 needsUseLock = 0;
-    ActorLinkEvent event;
-    if (link.linkKind == 1 && link.link.IsAlive() && link.link.id != ProcLink::NoId &&
-        link.link.TakeProc(reinterpret_cast<Proc*>(link.pTakeArg), &needsUseLock) != nullptr &&
-        (event = GetEventLinkEvent(&link)) != ActorLinkEvent::None) {
-        link.event = event;
-    } else if (link.event != ActorLinkEvent::None) {
-        link.event = ActorLinkEvent::None;
+    RidableType type = RidableType::None;
+    if (ride.linkKind == 1 && ride.link.IsAlive() && ride.link.id != ProcLink::NoId &&
+        ride.link.TakeProc(reinterpret_cast<Proc*>(ride.pTakeArg), &needsUseLock) != nullptr) {
+        type = GetRiddenType(ride);
     }
-    link.flags &= (link.flags & 0x100) != 0 ? 0xfeff : 0xfefb;
+    if (ride.type != type) ride.type = type;
+    ride.flags &= (ride.flags & 0x100) != 0 ? 0xfeff : 0xfefb;
 }
 
 void UpdateLinkedPartA(ActorLinkedPartA& part) {
@@ -228,7 +227,7 @@ void CalcComponents(ActorFadeOwner& actor, const ActorCalcRates& rates) {
         StepPartListA(pParts);
         StepPartListB(pParts);
         StepPartListC(pParts);
-        StepPartListD(pParts);
+        StepPartListD(*pParts);
         StepPartListE(pParts);
         if ((pHolder = actor.pModelHolder) == nullptr) return;
     }
@@ -240,8 +239,8 @@ void CalcComponents(ActorFadeOwner& actor, const ActorCalcRates& rates) {
         CalcComponent200(pHolder->pComponent200, &rates);
         if ((pHolder = actor.pModelHolder) == nullptr) return;
     }
-    if (pHolder->pEventLink != nullptr) {
-        UpdateEventLink(*pHolder->pEventLink);
+    if (pHolder->pRide != nullptr) {
+        UpdateRide(*pHolder->pRide);
         if ((pHolder = actor.pModelHolder) == nullptr) return;
     }
     if (pHolder->pLinkedPartA != nullptr) {
@@ -256,8 +255,8 @@ void CalcComponents(ActorFadeOwner& actor, const ActorCalcRates& rates) {
         UpdateActorModelFade(*pHolder->pFade, rates.rate);
         if ((pHolder = actor.pModelHolder) == nullptr) return;
     }
-    if (pHolder->pComponent420 != nullptr) {
-        CalcComponent420(pHolder->pComponent420, &rates);
+    if (pHolder->pTerrain != nullptr) {
+        pHolder->pTerrain->Calc();
         if ((pHolder = actor.pModelHolder) == nullptr) return;
     }
     if (pHolder->pWalkList != nullptr) {
@@ -396,16 +395,16 @@ void CalcActorModel(ActorFadeOwner& actor, const ActorCalcArgs& args) {
 
     if (actor.IsAwake() && !args.pFlags->Test(CalcHashAwakeQuiet)) actor.OnCalcUnflagged();
 
-    ActorRecord* pRecord = actor.pRecord;
-    if ((actor.flags4a8 & 1) != 0 && pRecord != nullptr && nn::util::HasAny(pRecord->flags, ActorRecordFlag::Linked) &&
+    ActorSlot* pSlot = actor.pSlot;
+    if ((actor.flags4a8 & 1) != 0 && pSlot != nullptr && nn::util::HasAny(pSlot->stateFlags, ActorSlotState::PreActor) &&
         static_cast<u32>(nn::util::ToUnderlying(actor.state) - 7) > 4 && !nn::util::HasAny(actor.stateFlags, ActorStateFlag::Deleting)) {
-        pRecord->flags &= ~ActorRecordFlag::LinkPending;
-        if (s_pPlacementManager != nullptr) UpdateActorLinkUnit(s_pPlacementManager->pLinkUnits, actor.pRecord);
+        pSlot->stateFlags &= ~ActorSlotState::Placed;
+        if (s_pPlacementManager != nullptr) UpdateSlotShown(s_pPlacementManager->pLinkUnits, *actor.pSlot);
         const ActorModelSwitch* pSwitch = actor.pModelHolder != nullptr ? actor.pModelHolder->pSwitch : nullptr;
         if (pSwitch != nullptr && pSwitch->linkState < 0) {
-            actor.pRecord->flags &= ~ActorRecordFlag::SwitchOff;
+            actor.pSlot->stateFlags &= ~ActorSlotState::ModelSwitchOff;
         } else {
-            actor.pRecord->flags |= ActorRecordFlag::SwitchOff;
+            actor.pSlot->stateFlags |= ActorSlotState::ModelSwitchOff;
         }
     }
     actor.flags4a8 &= ~1u;

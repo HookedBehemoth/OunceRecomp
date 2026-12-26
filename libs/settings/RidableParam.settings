@@ -1,0 +1,16 @@
+/// How an actor is ridden
+class game::component::RidableParam {
+    TowingHookParams                 Unknown[]
+    RootMtxMode                      enum
+    RootMtxOffset                    Float3
+    RootMtxBoneName                  string
+    GroundHitType                    enum
+    Seats                            game::ride::RidableSeatParam[]
+    IsIgnoreRiderMass                bool
+    GetOffFromBone                   string
+    LastLandingMtxCalcMode           enum
+    IsHideAndRotateForPlayerSubject  bool
+    IsCheckSafeGetOff                bool
+    IsWarpWhenNoSafe                 bool
+    IsAllowLODDisagreementWithRider  bool
+}

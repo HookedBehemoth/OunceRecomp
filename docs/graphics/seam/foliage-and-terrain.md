@@ -23,4 +23,4 @@ unload is U.
 ## Terrain
 
 - The game reads heights on the CPU (`tera_ground_node_test`), so the height data must stay loaded.
-- The LOD centre in play comes from `game::CalcComponent420` 0x802320b0 alone (C-run). It equals the eye.
+- The LOD centre in play comes from `tera::TerrainComponent::Calc` (the main camera's actor) alone (C-run). It equals the eye.
