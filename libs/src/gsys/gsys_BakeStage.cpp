@@ -33,7 +33,7 @@ void BakeSwitchList::SetSceneFile(bool isOn) {
 
 void ProbeStreamState::Finalize() {
     if (pCellLevels == nullptr) return;
-    operator delete(pCellLevels);
+    sead::FreeOnHeap(pCellLevels, nullptr);
     pCellLevels = nullptr;
     cellCount = 0;
 }
@@ -54,7 +54,7 @@ bool BakeStream::ReleaseFiles() {
     }
     if (pProbeState != nullptr) {
         pProbeState->Finalize();
-        delete pProbeState;
+        pProbeState->Delete();
         pProbeState = nullptr;
     }
     ProbeManager& probes = *s_pProbeManager;

@@ -34,7 +34,7 @@ void* AllocShapeItem(SetupUnit& unit, s32 k, ReplacedShapeItem& old, u64 size, s
         old.replaced = true;
         old.kindFlags = pOld->kindFlags;
         for (s32 i = 0; i < ItemPassSlots; ++i) old.passSlots[i] = pOld->passSlots[i];
-        delete pOld;
+        reinterpret_cast<ShapeItemOfGame*>(pOld)->Delete();
         unit.ppItems[k] = nullptr;
     }
     if (unit.pShapeEntries[k].GetResource()->pUserPtr->pFile->index != k) return nullptr;

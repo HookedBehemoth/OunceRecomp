@@ -148,11 +148,15 @@ void BakeRecordManager::Finalize() {
         slots[i] = nullptr;
     }
     if (slots.data() != nullptr) {
-        delete[] slots.data();
+        sead::FreeOnHeap(slots.data(), nullptr);
         slots.setBuffer(0, nullptr);
     }
-    delete pBuffer;
-    pBuffer = nullptr;
+    if (pBuffer != nullptr) {
+        pBuffer->block.Finalize();
+        pBuffer->memory.Destruct();
+        delete pBuffer;
+        pBuffer = nullptr;
+    }
     recordsPerSlot = recordsPerElement = 0;
     slotCount = elementCount = 0;
 }

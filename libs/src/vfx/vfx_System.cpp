@@ -1223,7 +1223,7 @@ bool RuntimeManager::Initialize(const RuntimeManagerInfo& info) {
 // their wrappers, made once here and kept as long as the system
 bool System::InitializeOverEngineHeaps(const nn::gfx::Device* pDevice, Heap* pGameHeap, Heap* pGameSetHeap,
                                        const CalcResource* pCalcResource, const SystemInfo& info, std::string_view name) {
-    delete[] m_pEngineHeaps;
+    // (the game makes the system once, and its constructor clears only half of the pointer's place)
     m_pEngineHeaps = new EngineHeap[2]{EngineHeap(pGameHeap), EngineHeap(pGameSetHeap)};
     return Initialize(pDevice, pGameHeap, pGameSetHeap, pCalcResource, info, name);
 }

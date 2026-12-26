@@ -6,6 +6,7 @@
 #include "gsys/gsys_BakeMaterials.h"
 #include "sead/sead_Buffer.h"
 #include "sead/sead_Delegate1.h"
+#include "sead/sead_Heap.h"
 
 namespace agl {
 
@@ -28,6 +29,8 @@ struct GUEST_CLASS(vt_bake_record_source) BakeRecordSource {
 
 /// The records the shaders read for the baked materials
 struct BakeRecordBuffer {
+    SEAD_HEAP_OBJECT()
+
     static constexpr u32 RecordSize = 0x20;
 
     agl::GPUMemBlockBase memory;         // +0x00
@@ -67,6 +70,8 @@ static_assert(sizeof(BakeRecordRange) == 0x30);
 
 /// The place of one loaded bake data's records
 struct BakeRecordSlot {
+    SEAD_HEAP_OBJECT()
+
     static constexpr s32 ElementCount = 2;
 
     virtual ~BakeRecordSlot() = default;

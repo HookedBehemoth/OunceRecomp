@@ -1600,6 +1600,8 @@ static_assert(NN_OFFSETOF(SetupShapeItem, pOcclusionQuery) == 0x80);
 
 /// The engine's shape items as their classes' virtual functions see them
 struct GUEST_CLASS(vt_shape_item, vt_instanced_shape_item, vt_delegate_shape_item, vt_owner_shape_item) ShapeItemOfGame {
+    /// Its end, and its memory back to its heap
+    GUEST_VIRTUAL(0x8) void Delete();
     /// The name of what it draws, terminated (a model's item: its shape resource's; shape_item_name_get)
     GUEST_VIRTUAL(0x18) const char* const* GetName() const;
     /// Whether it is drawn: its material and its bone visible (an owner's item: its flag)

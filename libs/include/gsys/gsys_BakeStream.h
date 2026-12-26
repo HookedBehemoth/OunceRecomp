@@ -174,6 +174,8 @@ extern const void* const s_ProbeStreamStateVirtuals[];
 
 /// What the probes' streaming keeps for the bake files' position
 struct GUEST_CLASS(vt_probe_stream_state, vt_probe_ahead_state) ProbeStreamState {
+    /// Its end, and its memory back to its heap
+    GUEST_VIRTUAL(0x8) void Delete();
     /// The level each cell wants by its distance from the position (probe_stream_wanted_levels)
     GUEST_VIRTUAL(0x10) void Update();
     void Initialize(const ProbeGrid& grid, sead::Heap* pHeap);

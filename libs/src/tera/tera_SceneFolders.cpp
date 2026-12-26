@@ -100,7 +100,7 @@ void Scene::MarkSecondFolder() {
             if (child != nullptr) queue.Push(child);
         }
     }
-    delete[] nodes;
+    sead::FreeOnHeap(nodes, nullptr);
 }
 
 void Scene::SetUpFolders(sead::Heap* loadHeap, bool isMarked) {
