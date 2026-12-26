@@ -5,14 +5,12 @@
 //!   boundary's inventory, and ports.tsv, the ports map: tables.rs; never committed, the build makes them too), then
 //!   rewrites tools/boundary/counts.tsv (`ounce lint --write-counts`) if the tree gives other counts, and says so. The
 //!   counts merge as counts (below), so in the normal case it rewrites nothing; after a conflict taken by hand it does.
-//!   docs/graphics/seam/nvn-ownership.tsv is not among them: `ounce nvn --write` needs the coverage runs.
 //! - `ounce tool merge-table <base> <ours> <theirs> <path>`: git's merge driver for them (.gitattributes
 //!   `merge=ounce-table`, set up once by `git config merge.ounce-table.driver ...`, docs/agents.md). Their rows do not
 //!   depend on each other, so two branches that each add, change or remove rows merge as rows, not as lines of text; the
 //!   file's `ounce-table` attribute says how: `rows` (a row as often as the side that changed its count has it, both
 //!   alike once), `counts` (the last column a count, the others its key: the base's and both sides' changes, a row of 0 left
-//!   out), `cells` (the first column a key; a column changed on one side takes that side's, on both theirs', which is
-//!   the commit a rebase replays). The header (the comment lines and the columns' line) is the side's that changed it.
+//!   out). The header (the comment lines and the columns' line) is the side's that changed it.
 //!   New rows go after the row before them on their side. `ounce regen` afterwards checks the tree gives the same.
 
 use crate::fail;
@@ -142,30 +140,7 @@ pub fn merge(mode: &str, base: &str, ours: &str, theirs: &str) -> Result<String,
             }
             sum.into_iter().filter(|(_, n)| *n > 0).map(|(k, n)| format!("{}\t{n}", k.join("\t"))).collect()
         }
-        "cells" => {
-            let keyed = |rs: &[&str]| -> HashMap<String, Vec<String>> { rs.iter().map(|r| (key(r), r.split('\t').map(String::from).collect())).collect() };
-            let (b, o, t) = (keyed(&rb), keyed(&ro), keyed(&rt));
-            let pick = |k: &str| -> Option<Vec<String>> {
-                let (b, o, t) = (b.get(k), o.get(k), t.get(k));
-                if o == b {
-                    return t.cloned();
-                }
-                if t == b || o == t {
-                    return o.cloned();
-                }
-                // (both changed it: column by column, the side that changed a column; both: theirs)
-                let (Some(o), Some(t)) = (o, t) else { return o.or(t).cloned() };
-                let empty = Vec::new();
-                let b = b.unwrap_or(&empty);
-                Some((0..o.len().max(t.len())).map(|c| {
-                    let (bc, oc, tc) = (b.get(c), o.get(c), t.get(c));
-                    if oc == bc || tc != bc { tc.or(oc) } else { oc }.cloned().unwrap_or_default()
-                }).collect())
-            };
-            let merged = order(&ro, &rt, &key, &|r| pick(&key(r)).is_some(), &mut |r| !o.contains_key(&key(r)) && pick(&key(r)).is_some());
-            merged.into_iter().filter_map(|r| pick(&key(r)).map(|c| c.join("\t"))).collect()
-        }
-        _ => return Err(format!("ounce-table={mode}: rows, counts or cells")),
+        _ => return Err(format!("ounce-table={mode}: rows or counts")),
     };
     let mut s: String = header.iter().map(|l| format!("{l}\n")).collect();
     for r in rows {
@@ -173,11 +148,6 @@ pub fn merge(mode: &str, base: &str, ours: &str, theirs: &str) -> Result<String,
         s.push('\n');
     }
     Ok(s)
-}
-
-/// a row's first column
-fn key(r: &str) -> String {
-    r.split('\t').next().unwrap_or("").to_string()
 }
 
 /// `ounce tool merge-table <base> <ours> <theirs> <path>`: git's merge driver (%O %A %B %P): the merge written over
@@ -233,14 +203,5 @@ mod tests {
         let ours = format!("{h}hook\tgsys\t2\nreplace\tagl\t12\n");
         let theirs = format!("{h}code\tvfx\t1\nreplace\tagl\t11\n");
         assert_eq!(merge("counts", &base, &ours, &theirs).unwrap(), format!("{h}code\tvfx\t1\nreplace\tagl\t13\n"));
-    }
-
-    #[test]
-    fn cells_by_key() {
-        let h = "address\tname\towner\n";
-        let base = format!("{h}100\tf\tgame\n200\tg\tgame\n");
-        let ours = format!("{h}100\tf\tlibs\n200\tg\tgame\n");
-        let theirs = format!("{h}100\tff\tgame\n150\th\tgame\n");
-        assert_eq!(merge("cells", &base, &ours, &theirs).unwrap(), format!("{h}100\tff\tlibs\n150\th\tgame\n"));
     }
 }

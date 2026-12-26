@@ -84,8 +84,8 @@ git -C work/wt/<name> rebase <branch>
 git merge --ff-only wt/<name>
 ```
 
-Nothing needs regenerating after a rebase. The committed tables (`tools/boundary/counts.tsv`, `nvn-ownership.tsv`) merge as
-rows, once the repository has the driver:
+Nothing needs regenerating after a rebase. The committed counts (`tools/boundary/counts.tsv`) merge as counts, once
+the repository has the driver:
 
 ```sh
 git config merge.ounce-table.driver 'ounce/target/release/ounce tool merge-table %O %A %B %P'
@@ -99,14 +99,14 @@ The coordinator:
 - runs two or three agents at a time, each with a whole object or section: more only wait for each other;
 - does not move the branch agents work on while they finish; a rebase makes them build and test again;
 - lands a batch after one `full` on it, then refreshes main's coverage, which `--affected` and step 6 read from every worktree
-  (a report more than 100 commits old counts as none, and every test runs), and the NVN counts, and commits what changed:
+  (a report more than 100 commits old counts as none, and every test runs), and looks that no game function called NVN there:
 
 ```sh
 ounce build oot --coverage && ounce coverage oot
-ounce nvn oot --write
+ounce nvn oot
 ```
 
-Agents do not recount who calls NVN, and post no status in docs: what a commit did is in its message.
+Agents post no status in docs: what a commit did is in its message.
 
 ## Read our code
 
@@ -193,5 +193,5 @@ What a verdict's reasons mean, and how to read a `crash.txt`: [testing.md](testi
 | compare frames or chase a draw | [dlist.md](dlist.md) |
 | chase a crash, a wrong value or who writes a field | [debugging.md](debugging.md) |
 | need coverage beyond the `tests` column | [ports.md](ports.md) |
-| port a function that calls NVN | `ounce nvn oot --section <X>` (your section's functions, their callers, tests and notes) and your subsystem's [libs/docs](../libs/docs/README.md) page |
+| want to know whether a game function calls NVN | `ounce nvn oot`; `--why <label>`: what reaches it |
 | work on the lifter or the builder | [lifter-build.md](lifter-build.md) |

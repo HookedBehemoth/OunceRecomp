@@ -1,26 +1,29 @@
-//! `ounce nvn <game> [--section <letter>] [--write] [--why <label>]`: which game functions still call NVN, and which of
-//! them did so in the tests (docs/graphics/seam/nvn-ownership.md). The plain command and `--section` only read the table
-//! (docs/graphics/seam/nvn-ownership.tsv): each section's totals, or one section's rows. `--write` and `--why` count: Read from the tools/re export of the game (work/re/oot/export: the image,
-//! the lift's function bodies, PLT stubs and symbols) and libs' side of the boundary, then joined with the coverage
-//! runs' call sites (libs/src/ounce/ounce_Coverage.cpp's nvn_calls.tsv, `ounce coverage <game>`).
+//! `ounce nvn <game> [--all] [--why <label>]...`: does a game function call NVN? The answer that counts is the coverage
+//! runs' (`ounce coverage <game>`): each function that called a proc there, with its procs, tests and callers. libs calls the
+//! renderer itself, so there should be none; and a proc that nothing implements stops the game when it is called.
+//!
+//! Beside it, how many functions with a call of NVN the game's code may reach at all, by a walk that only reads it
+//! (`--all` lists them). That number is too high: the walk counts every table and listener as called, also those that libs
+//! answers itself, and branches that never run. And it says nothing of maps and menus that no test opens. `--why` says what
+//! reaches a function by the walk.
+//!
+//! What is read: the tools/re export of the game (work/re/oot/export: the image, the lift's function bodies, PLT stubs and
+//! symbols), libs' side of the boundary, and the coverage runs' call sites (libs/src/ounce/ounce_Coverage.cpp's
+//! nvn_calls.tsv; this checkout's runs, else the main checkout's).
 //!
 //! - **The procs.** The game looks every NVN function up by its name and keeps it in a slot (nvn_procs_load): a
 //!   function that loads a name string's address and stores the result of the call after it to a fixed address
 //!   (tools/re's find_procs, the same walk).
 //! - **Who calls one.** Each function's instructions in address order, with the values ADRP, ADR, ADD, MOV and LDR give
 //!   a register: a load from a slot (directly, or through the GOT's word that holds the slot's address) is a call of
-//!   that proc; so is a BL to a PLT stub of an NVN symbol. A function whose only use is a load it never calls counts
-//!   too, as the first count did.
+//!   that proc; so is a BL to a PLT stub of an NVN symbol. A function whose only use is a load it never calls counts too.
 //! - **What is libs'.** A function libs replaces (a replace row of the inventory, work/<game>/boundary.tsv, a PATCH_FUNC of
-//!   games/<game>/patches without orig) never runs as the game's, nor does a cut (docs/graphics/seam/nvn-cuts.tsv).
-//!   What may run is what is reached from the roots (what libs calls or hooks, functions nothing names, tables no code
-//!   names) by calls (BL, a B to an entry), addresses taken (ADRP+ADD, ADR) and the tables of code pointers that the
-//!   functions reached name, directly or through a structure that points into them.
+//!   games/<game>/patches without orig) never runs as the game's. What may run is what is reached from the roots (what
+//!   libs calls or hooks, functions nothing names, tables no code names) by calls (BL, a B to an entry), addresses taken
+//!   (ADRP+ADD, ADR) and the tables of code pointers that the functions reached name, directly or through a structure
+//!   that points into them.
 //! - **What ran.** A coverage run counts each proc call's guest return address. The function that holds the call
-//!   (the address before it) called NVN in that test. A return address in no listed function is named in the summary.
-//!
-//! The table's section and libs evidence columns are people's: they are kept by address from the file it rewrites
-//! (a new row's are "?" and "-"). `--write` writes the table and nothing else.
+//!   (the address before it) called NVN in that test.
 
 use crate::commands::game_args;
 use crate::fail;
@@ -29,116 +32,6 @@ use ounce_core::layout::Kind;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
-
-const TABLE: &str = "docs/graphics/seam/nvn-ownership.tsv";
-/// (the section of a row the first count, read by hand at 06e9a3835, found reached only from libs' code, through tables
-/// and listeners libs answers itself that this walk cannot follow; kept as libs' while no coverage run sees it call)
-const FIRST_COUNT: &str = "libs (first count)";
-const HEADER: &str = "# Game functions that call NVN, written by ounce nvn --write (docs/graphics/seam/nvn-ownership.md): section and libs evidence are kept by address, the rest is computed\n";
-const COLUMNS: [&str; 11] = [
-    "address", "name", "nvn procs (without nvn)", "instructions", "caller count", "callers (* = replaced by libs)",
-    "pointers to it", "owner", "section", "tests where it called NVN", "libs evidence",
-];
-/// The sections: the letter, the table's section column, what it covers
-const SECTIONS: [(char, &str, &str); 25] = [
-    ('A', "submit", "submit, waits, command memory"),
-    ('B', "present", "present, window, display buffers"),
-    ('C', "resolution", "resolution and GPU timing"),
-    ('D', "views", "view, environment and light blocks"),
-    ('E', "foliage", "foliage and the GPU cull lists"),
-    ('F', "terrain", "terrain"),
-    ('G', "effects", "effects (Vfx3)"),
-    ('H', "cull", "CPU cull and occlusion queries"),
-    ('I', "models", "models, skeletons, instances"),
-    ('J', "shape lists", "shape lists recorded ahead"),
-    ('K', "mesh data", "vertex and index data"),
-    ('L', "block helpers", "uniform and storage block helpers"),
-    ('M', "pools", "memory pools and heaps"),
-    ('N', "descriptors", "descriptor pools, texture views, samplers"),
-    ('O', "programs", "shader programs"),
-    ('P', "textures", "textures: load, streaming, texel writes"),
-    ('Q', "water and sky", "water, fluid, fog and sky"),
-    ('R', "probes", "light probes and bake records"),
-    ('S', "shadows", "local shadows"),
-    ('T', "2d", "2D: layouts, text, HUD"),
-    ('U', "leftover draws", "leftover draws and draw helpers"),
-    ('V', "upscaler", "upscaler network (NDSR)"),
-    ('W', "movie", "movie drawing"),
-    ('X', "captures", "save picture and captures"),
-    ('Y', "boot", "device, queues, boot"),
-];
-
-/// A row of the table as written: its columns by name
-struct TableRow(HashMap<String, String>);
-
-impl TableRow {
-    fn get(&self, c: &str) -> &str {
-        self.0.get(c).map_or("-", String::as_str)
-    }
-    fn size(&self) -> u64 {
-        self.get("instructions").parse().unwrap_or(0)
-    }
-    /// called NVN in a coverage run
-    fn ran(&self) -> bool {
-        !matches!(self.get("tests where it called NVN"), "-" | "not run" | "")
-    }
-}
-
-fn read_table(text: &str) -> Vec<TableRow> {
-    let mut lines = text.lines().filter(|l| !l.starts_with('#'));
-    let Some(header) = lines.next() else { return Vec::new() };
-    let cols: Vec<&str> = header.split('\t').collect();
-    lines.map(|l| TableRow(cols.iter().zip(l.split('\t')).map(|(c, v)| (c.to_string(), v.to_string())).collect())).collect()
-}
-
-/// (functions, instructions, of them called NVN in a test: functions, instructions)
-fn totals<'a>(rows: impl Iterator<Item = &'a TableRow>) -> (usize, u64, usize, u64) {
-    rows.fold((0, 0, 0, 0), |(n, s, rn, rs), r| if r.ran() { (n + 1, s + r.size(), rn + 1, rs + r.size()) } else { (n + 1, s + r.size(), rn, rs) })
-}
-
-/// Each section's totals, from the table: the rows libs' by the first count are apart
-fn totals_report(text: &str, from: &str) -> String {
-    let rows = read_table(text);
-    let mut out = format!("nvn: section: functions / instructions left; of them called NVN in a test ({from})\n");
-    let line = |out: &mut String, name: &str, t: (usize, u64, usize, u64)| {
-        writeln!(out, "  {name:<60} {:>4} / {:>7}; ran {:>3} / {:>7}", t.0, t.1, t.2, t.3).unwrap();
-    };
-    for (letter, section, what) in SECTIONS {
-        line(&mut out, &format!("{letter}. {what} ({section})"), totals(rows.iter().filter(|r| r.get("section") == section)));
-    }
-    let known: HashSet<&str> = SECTIONS.iter().map(|s| s.1).chain([FIRST_COUNT]).collect();
-    let mut other: BTreeSet<&str> = rows.iter().map(|r| r.get("section")).filter(|s| !known.contains(s)).collect();
-    for s in std::mem::take(&mut other) {
-        line(&mut out, &format!("{s} (no section of the page)"), totals(rows.iter().filter(|r| r.get("section") == s)));
-    }
-    line(&mut out, "all left", totals(rows.iter().filter(|r| r.get("section") != FIRST_COUNT)));
-    line(&mut out, FIRST_COUNT, totals(rows.iter().filter(|r| r.get("section") == FIRST_COUNT)));
-    out
-}
-
-/// One section's rows, from the table, largest first, and its totals. `which`: its letter or its section column
-fn section_report(text: &str, which: &str) -> Result<String, String> {
-    let (letter, section, what) = SECTIONS
-        .iter()
-        .find(|s| which.eq_ignore_ascii_case(&s.0.to_string()) || which == s.1)
-        .copied()
-        .ok_or_else(|| format!("nvn: --section {which}? (a letter A..Y of docs/graphics/seam/nvn-ownership.md)"))?;
-    let rows = read_table(text);
-    let mut rows: Vec<&TableRow> = rows.iter().filter(|r| r.get("section") == section).collect();
-    rows.sort_by(|a, b| b.size().cmp(&a.size()).then_with(|| a.get("address").cmp(b.get("address"))));
-    let t = totals(rows.iter().copied());
-    let mut out = String::new();
-    writeln!(out, "nvn: {letter}. {what} (section {section:?}): {} functions / {} instructions left; {} / {} called NVN in a test", t.0, t.1, t.2, t.3).unwrap();
-    for r in rows {
-        writeln!(out, "{} {} ({} instructions): {}", r.get("name"), r.get("address"), r.size(), r.get("owner")).unwrap();
-        writeln!(out, "  callers (* libs'): {}", r.get("callers (* = replaced by libs)")).unwrap();
-        writeln!(out, "  tests: {}", r.get("tests where it called NVN")).unwrap();
-        if r.get("libs evidence") != "-" {
-            writeln!(out, "  note: {}", r.get("libs evidence")).unwrap();
-        }
-    }
-    Ok(out)
-}
 
 /// The export of tools/re (ounce-lift re-export): the image from its base, the code ranges, the function bodies as runs
 /// of consecutive instructions, the PLT stubs and the symbols
@@ -458,82 +351,105 @@ fn data_namers(ex: &Export, words: &[(u64, u64)], named: &[(u64, u32)], a: u64, 
     (!out.is_empty()).then_some(out)
 }
 
-/// The cuts: functions the game still names that libs keeps from running, where no replace row says so (a
-/// listener's slot libs answers itself): docs/graphics/seam/nvn-cuts.tsv, "<address>\t<label>\t<why>" a line
-const CUTS: &str = "docs/graphics/seam/nvn-cuts.tsv";
-fn read_cuts(repo: &Path) -> BTreeMap<u64, String> {
-    let text = std::fs::read_to_string(repo.join(CUTS)).unwrap_or_else(|e| fail(format!("{CUTS}: {e}")));
-    let mut out = BTreeMap::new();
-    for line in text.lines().filter(|l| !l.starts_with('#') && !l.trim().is_empty()) {
-        let f: Vec<&str> = line.split('\t').collect();
-        let a = u64::from_str_radix(f[0].trim_start_matches("0x"), 16).unwrap_or_else(|_| fail(format!("{CUTS}: {line:?}")));
-        out.insert(a, f.get(1).copied().unwrap_or("").to_string());
-    }
-    out
-}
-
-/// A row of the table
+/// A game function with a call of NVN that may run
 struct Row {
     entry: u64,
     name: String,
     procs: BTreeSet<String>,
     size: u64,
+    /// (each and whether it is libs')
     callers: Vec<(String, bool)>,
-    pointers: usize,
-    owner: &'static str,
-    section: String,
     tests: BTreeSet<String>,
-    evidence: String,
 }
 
-/// The coverage runs' call sites: (test, return address, proc, calls)
-fn read_sites(layout: &ounce_core::layout::Layout) -> Vec<(String, u64, String, u64)> {
-    let mut out = Vec::new();
-    let runs = layout.run_dir("x").parent().map(Path::to_path_buf).unwrap_or_default();
-    let Ok(dirs) = std::fs::read_dir(&runs) else { return out };
-    let mut dirs: Vec<PathBuf> = dirs.flatten().map(|e| e.path()).collect();
-    dirs.sort();
-    for d in dirs {
-        let Some(test) = d.file_name().and_then(|n| n.to_str()).and_then(|n| n.strip_prefix("coverage-")).map(str::to_string) else { continue };
-        let Ok(text) = std::fs::read_to_string(d.join("nvn_calls.tsv")) else { continue };
-        for line in text.lines().filter(|l| !l.starts_with('#')) {
-            let f: Vec<&str> = line.split('\t').collect();
-            if let [lr, proc, calls] = f.as_slice() {
-                if let (Ok(lr), Ok(calls)) = (u64::from_str_radix(lr, 16), calls.parse()) {
-                    out.push((test.clone(), lr, proc.to_string(), calls));
-                }
-            }
+impl Row {
+    fn text(&self) -> String {
+        let list = |s: &BTreeSet<String>| if s.is_empty() { "none".to_string() } else { s.iter().cloned().collect::<Vec<_>>().join(" ") };
+        let mut callers: Vec<String> = self.callers.iter().take(6).map(|(c, ours)| format!("{c}{}", if *ours { "*" } else { "" })).collect();
+        if self.callers.len() > 6 {
+            callers.push(format!("+{}", self.callers.len() - 6));
+        }
+        format!(
+            "{} {:08x} ({} instructions)\n  procs: {}\n  tests: {}\n  callers (* libs'): {}\n",
+            self.name, self.entry, self.size, list(&self.procs), list(&self.tests), if callers.is_empty() { "none by name".into() } else { callers.join(" ") }
+        )
+    }
+}
+
+/// The answer. `tests`: the coverage runs read; none: whether a function called NVN is not known
+fn report(rows: &[Row], tests: &BTreeSet<String>, runs: &str, all: bool) -> String {
+    let mut out = format!("nvn: {} game functions with a call of NVN may be reached by the static walk ({} instructions)", rows.len(), rows.iter().map(|r| r.size).sum::<u64>());
+    out += if all { "\n" } else { "; --all lists them\n" };
+    let ran: Vec<&Row> = rows.iter().filter(|r| !r.tests.is_empty()).collect();
+    if tests.is_empty() {
+        writeln!(out, "nvn: whether one of them calls NVN is not known: no coverage run ({runs})").unwrap();
+    } else {
+        writeln!(out, "nvn: {} of them called NVN in the {} coverage runs ({runs}: {})", ran.len(), tests.len(), tests.iter().cloned().collect::<Vec<_>>().join(" ")).unwrap();
+    }
+    for r in ran {
+        out += &r.text();
+    }
+    if all {
+        out += "nvn: the others that may be reached:\n";
+        for r in rows.iter().filter(|r| r.tests.is_empty()) {
+            out += &r.text();
         }
     }
     out
 }
 
+/// The coverage runs: their tests, the call sites (test, return address, proc, calls), and what is missing in them
+struct Runs {
+    tests: BTreeSet<String>,
+    sites: Vec<(String, u64, String, u64)>,
+    notes: Vec<String>,
+}
+
+/// `dir`: the coverage build's runs folder, each run in coverage-<test>
+fn read_runs(dir: &Path) -> Runs {
+    let mut runs = Runs { tests: BTreeSet::new(), sites: Vec::new(), notes: Vec::new() };
+    let Ok(dirs) = std::fs::read_dir(dir) else { return runs };
+    let mut dirs: Vec<PathBuf> = dirs.flatten().map(|e| e.path()).collect();
+    dirs.sort();
+    for d in dirs {
+        let Some(test) = d.file_name().and_then(|n| n.to_str()).and_then(|n| n.strip_prefix("coverage-")).map(str::to_string) else { continue };
+        let path = d.join("nvn_calls.tsv");
+        let Ok(text) = std::fs::read_to_string(&path) else {
+            runs.notes.push(format!("the run of {test} has no nvn_calls.tsv: not counted"));
+            continue;
+        };
+        for line in text.lines() {
+            if let Some(head) = line.strip_prefix('#') {
+                if let Some(n) = head.rsplit("dropped ").next().filter(|n| head.contains("dropped ") && *n != "0") {
+                    runs.notes.push(format!("the run of {test} dropped {n} calls: its table of call sites was full"));
+                }
+                continue;
+            }
+            let f: Vec<&str> = line.split('\t').collect();
+            let site = match f.as_slice() {
+                [lr, proc, calls] => u64::from_str_radix(lr, 16).ok().zip(calls.parse().ok()).map(|(lr, calls)| (test.clone(), lr, proc.to_string(), calls)),
+                _ => None,
+            };
+            runs.sites.push(site.unwrap_or_else(|| fail(format!("{}: {line:?}", path.display()))));
+        }
+        runs.tests.insert(test);
+    }
+    runs
+}
+
 pub fn command(args: &[String]) {
     let (mut layout, game, rest) = game_args("nvn", args);
     layout.kind = Kind::Coverage;
-    let (mut write, mut why, mut section) = (false, Vec::<String>::new(), None::<String>);
+    let (mut all, mut why) = (false, Vec::<String>::new());
     let mut rest = rest.iter();
     while let Some(a) = rest.next() {
         match a.as_str() {
-            "--write" => write = true,
+            "--all" => all = true,
             "--why" => why.push(rest.next().cloned().unwrap_or_else(|| fail("nvn: --why <label or address>"))),
-            "--section" => section = Some(rest.next().cloned().unwrap_or_else(|| fail("nvn: --section <letter>"))),
             _ => fail(format!("nvn: what is {a}? (ounce help)")),
         }
     }
     let repo = ounce_core::games::root().unwrap_or_else(|e| fail(e));
-    // (the plain command and --section read the table; --write and --why count)
-    if !write && why.is_empty() {
-        let text = std::fs::read_to_string(repo.join(TABLE)).unwrap_or_else(|e| fail(format!("{TABLE}: {e}")));
-        match section {
-            Some(s) => print!("{}", section_report(&text, &s).unwrap_or_else(|e| fail(e))),
-            None => print!("{}", totals_report(&text, TABLE)),
-        }
-        return;
-    }
-    if section.is_some() {
-        fail("nvn: --section reads the table; give it without --write or --why");
-    }
     let Some(dir) = export_dir(&repo) else { fail("nvn: no tools/re export of the game (work/re/oot/export of the main checkout, or $OUNCE_WORK): run tools/re/re --game oot export") };
     let ex = read_export(&dir);
     let n = ex.entries.len();
@@ -635,7 +551,7 @@ pub fn command(args: &[String]) {
 
     // (the image's data: runs of words that each hold a code address (tables: vtables, callbacks), and the words
     // elsewhere that point into one. A table counts while code that runs names it, or a word names it that such code
-    // names, or one that no code names (a structure the walk cannot follow): the rule of the first count)
+    // names, or one that no code names (a structure the walk cannot follow))
     let mut tables: Vec<(u64, u64)> = Vec::new();
     let mut ptr_words: Vec<Vec<(u64, usize)>> = vec![Vec::new(); n];
     let mut data_words: Vec<(u64, u64)> = Vec::new();
@@ -692,11 +608,9 @@ pub fn command(args: &[String]) {
         table_namers.push(fs);
     }
 
-    // (what never runs as the game's: replaced, cut (`TABLE`'s cuts file), or reached only from what never
-    // runs, to a fixed point)
+    // (what never runs as the game's: replaced, or reached only from what never runs, to a fixed point)
     let libs = libs_side(&repo, &game.name);
-    let cuts = read_cuts(&repo);
-    let off: Vec<bool> = ex.entries.iter().map(|e| libs.replaced.contains(e) || cuts.contains_key(e)).collect();
+    let off: Vec<bool> = ex.entries.iter().map(|e| libs.replaced.contains(e)).collect();
     // (what may run as the game's: reached from a root by calls, addresses taken and tables named. The roots: what libs
     // calls or hooks, the functions nothing names (something the walk cannot see may), and the tables no code names)
     let mut callees: Vec<Vec<usize>> = vec![Vec::new(); n];
@@ -771,20 +685,31 @@ pub fn command(args: &[String]) {
             }
         }
     }
-    let data_refs: Vec<usize> = (0..n).map(|k| ptr_words[k].iter().filter(|&&(_, t)| live_table[t]).count()).collect();
+    if !why.is_empty() {
+        return;
+    }
 
     // (the coverage runs' call sites, by function)
-    let sites = read_sites(&layout);
-    let mut tests_run: BTreeSet<String> = BTreeSet::new();
+    let folder = |l: &ounce_core::layout::Layout| l.run_dir("x").parent().map(Path::to_path_buf).unwrap_or_default();
+    let mut dir = folder(&layout);
+    let mut runs = read_runs(&dir);
+    let mut stamp = layout.game_dir().join("build.txt");
+    if runs.tests.is_empty() {
+        if let Some(main) = crate::textures::main_checkout(&layout.root) {
+            let mut l = ounce_core::layout::Layout::new(main, &game.name);
+            l.kind = Kind::Coverage;
+            dir = folder(&l);
+            runs = read_runs(&dir);
+            stamp = l.game_dir().join("build.txt");
+        }
+    }
     let mut seen: HashMap<usize, BTreeSet<String>> = HashMap::new();
-    let (mut libs_calls, mut lost): (u64, BTreeMap<u64, (BTreeSet<String>, u64)>) = (0, BTreeMap::new());
+    let mut lost: BTreeMap<u64, (BTreeSet<String>, u64)> = BTreeMap::new();
     // (functions the walk found no proc in that made calls: their procs)
     let mut found: BTreeMap<usize, BTreeSet<String>> = BTreeMap::new();
-    for (test, lr, proc, calls) in &sites {
-        tests_run.insert(test.clone());
+    for (test, lr, proc, calls) in &runs.sites {
         // (0: libs' calls (a context of their own); an address outside the game's code: the host's)
         if !ex.in_code(*lr) {
-            libs_calls += calls;
             continue;
         }
         // (who made the call: a BLR there is the function's own call; a BL there called a function that jumps to the
@@ -822,21 +747,6 @@ pub fn command(args: &[String]) {
         }
     }
 
-    // (the table: kept columns by address)
-    let table = repo.join(TABLE);
-    let old = std::fs::read_to_string(&table).unwrap_or_default();
-    let mut kept: HashMap<u64, (String, String)> = HashMap::new();
-    for line in old.lines().filter(|l| !l.starts_with('#') && !l.starts_with("address")) {
-        let f: Vec<&str> = line.split('\t').collect();
-        if let Ok(a) = u64::from_str_radix(f[0], 16) {
-            let col = |name: &str, old_at: usize| -> String {
-                let hdr: Vec<&str> = old.lines().find(|l| l.starts_with("address")).unwrap_or("").split('\t').collect();
-                let at = hdr.iter().position(|h| *h == name).unwrap_or(old_at);
-                f.get(at).map_or("-".into(), |s| s.to_string())
-            };
-            kept.insert(a, (col("section", 8), col("libs evidence", 9)));
-        }
-    }
     let mut rows = Vec::new();
     for (&k, ps) in &found {
         procs[k] = ps.iter().map(|p| format!("{p}(run)")).collect();
@@ -847,87 +757,35 @@ pub fn command(args: &[String]) {
         }
         let e = ex.entries[k];
         let cs: Vec<(String, bool)> = callers[k].iter().map(|&c| (name_of(ex.entries[c]), gone[c])).collect();
-        let (section, evidence) = kept.get(&e).cloned().unwrap_or_else(|| ("?".into(), "-".into()));
-        let ours = callers[k].iter().filter(|&&c| gone[c]).count();
-        let owner = if section == FIRST_COUNT {
-            FIRST_COUNT
-        } else if libs.hooked.contains(&e) {
-            "game, hooked by libs"
-        } else if libs.called.contains(&e) {
-            "game, called by libs"
-        } else if ours > 0 {
-            "partly"
-        } else if evidence != "-" {
-            "libs, not connected"
-        } else {
-            "game"
-        };
         rows.push(Row {
             entry: e,
             name: name_of(e),
             procs: procs[k].iter().map(|p| p.trim_start_matches("nvn").to_string()).collect(),
             size: ex.size(k),
             callers: cs,
-            pointers: data_refs[k] + code_refs[k].iter().filter(|&&c| !gone[c]).count(),
-            owner,
-            section,
             tests: seen.get(&k).cloned().unwrap_or_default(),
-            evidence,
         });
     }
 
-    // (the summary)
-    let mut out = String::new();
-    let total: u64 = rows.iter().map(|r| r.size).sum();
-    let (fc_n, fc_size) = rows.iter().filter(|r| r.owner == FIRST_COUNT).fold((0, 0), |(n, s), r| (n + 1, s + r.size));
-    let ran = rows.iter().filter(|r| !r.tests.is_empty());
-    let (ran_n, ran_size) = ran.fold((0, 0), |(n, s), r| (n + 1, s + r.size));
-    writeln!(out, "nvn: {} proc slots, {} loaders; {} game functions call NVN ({total} instructions), {fc_n} of them ({fc_size}) libs' by the first count; {} replaced or reached only from replaced code are left out",
-        slots.len(), loaders.len(), rows.len(), (0..n).filter(|&k| !procs[k].is_empty() && gone[k]).count()).unwrap();
-    if tests_run.is_empty() {
-        writeln!(out, "nvn: no coverage runs (ounce coverage {} --exclusive): which of them run is not known", game.name).unwrap();
-    } else {
-        writeln!(out, "nvn: the coverage runs of {}: {ran_n} of them called NVN ({ran_size} instructions); libs' and the host's calls {libs_calls}", tests_run.iter().cloned().collect::<Vec<_>>().join(", ")).unwrap();
+    print!("{}", report(&rows, &runs.tests, &dir.display().to_string(), all));
+    if !runs.tests.is_empty() {
+        // (the commit of the coverage build, as ounce verify --affected takes it)
+        let built = std::fs::read_to_string(&stamp).unwrap_or_default().lines().next().unwrap_or("").trim().to_string();
+        let behind = crate::affected::commits_behind(&repo, &built);
+        println!("nvn: {}", match behind {
+            None => "the runs' build is no ancestor of HEAD: they do not speak for this tree".into(),
+            Some(n) if n > crate::affected::STALE => format!("the runs' build is {n} commits behind HEAD, too old to speak for this tree: ounce coverage {}", game.name),
+            Some(n) => format!("the runs' build is {n} commits behind HEAD"),
+        });
     }
-    let mut by_owner: BTreeMap<&str, (usize, u64)> = BTreeMap::new();
-    for r in &rows {
-        let e = by_owner.entry(r.owner).or_default();
-        e.0 += 1;
-        e.1 += r.size;
-    }
-    for (o, (c, s)) in &by_owner {
-        writeln!(out, "  owner {o}: {c} / {s}").unwrap();
+    for note in &runs.notes {
+        println!("nvn: {note}");
     }
     for (lr, (what, calls)) in &lost {
         let f = ex.functions_of(lr.wrapping_sub(4));
-        let names: Vec<String> = f.iter().map(|&k| format!("{} ({})", name_of(ex.entries[k]), if gone[k] { "left out as libs', but it ran" } else { "?" })).collect();
-        writeln!(out, "  ran, though libs' (a cut or a replace is wrong): {lr:#x} in {}: {} calls of {}", if names.is_empty() { "no function".into() } else { names.join(", ") }, calls, what.iter().cloned().collect::<Vec<_>>().join(", ")).unwrap();
-    }
-    for r in rows.iter().filter(|r| r.owner == FIRST_COUNT && !r.tests.is_empty()) {
-        writeln!(out, "  libs' by the first count, but it called NVN in {}: {} (give it a section)", r.tests.iter().cloned().collect::<Vec<_>>().join(" "), r.name).unwrap();
-    }
-    for (&k, ps) in &found {
-        writeln!(out, "  found at run time only (the walk saw no proc): {} ({})", name_of(ex.entries[k]), ps.iter().cloned().collect::<Vec<_>>().join(" ")).unwrap();
-    }
-    print!("{out}");
-    {
-        let mut t = String::from(HEADER);
-        t += &COLUMNS.join("\t");
-        t.push('\n');
-        for r in &rows {
-            let mut cs: Vec<String> = r.callers.iter().take(6).map(|(c, g)| format!("{c}{}", if *g { "*" } else { "" })).collect();
-            if r.callers.len() > 6 {
-                cs.push(format!("+{}", r.callers.len() - 6));
-            }
-            let cs = if cs.is_empty() { "-".to_string() } else { cs.join("; ") };
-            let tests = if tests_run.is_empty() { "not run".to_string() } else if r.tests.is_empty() { "-".to_string() } else { r.tests.iter().cloned().collect::<Vec<_>>().join(" ") };
-            writeln!(t, "{:08x}\t{}\t{}\t{}\t{}\t{cs}\t{}\t{}\t{}\t{tests}\t{}", r.entry, r.name, r.procs.iter().cloned().collect::<Vec<_>>().join(" "), r.size, r.callers.len(), r.pointers, r.owner, r.section, r.evidence).unwrap();
-        }
-        print!("{}", totals_report(&t, if write { TABLE } else { "this count, not written" }));
-        if write && t != old {
-            std::fs::write(&table, t).unwrap_or_else(|e| fail(format!("{}: {e}", table.display())));
-            println!("nvn: wrote {TABLE}");
-        }
+        let names: Vec<String> = f.iter().map(|&k| name_of(ex.entries[k])).collect();
+        println!("nvn: ran, though it is replaced or reached only from replaced code: {lr:#x} in {}: {calls} calls of {}",
+            if names.is_empty() { "no function".into() } else { names.join(", ") }, what.iter().cloned().collect::<Vec<_>>().join(", "));
     }
 }
 
@@ -949,24 +807,38 @@ mod tests {
         assert_eq!(sext(0x7F, 7), -1);
     }
 
+    fn row(name: &str, tests: &[&str]) -> Row {
+        let set = |v: &[&str]| v.iter().map(|s| s.to_string()).collect();
+        Row { entry: 0x80000100, name: name.into(), procs: set(&["BufferMap"]), size: 50, callers: vec![("g".into(), true)], tests: set(tests) }
+    }
+
     #[test]
-    fn sections_come_from_the_table() {
-        let t = format!(
-            "{HEADER}{}\n\
-             80000000\tf_a\tBufferMap\t100\t1\tg*\t0\tpartly\tcull\tkokiri\t-\n\
-             80000100\tf_b\tBufferMap\t50\t0\t-\t0\tgame\tcull\t-\ttest x\n\
-             80000200\tf_c\tBufferMap\t7\t0\t-\t0\tlibs (first count)\tlibs (first count)\t-\t-\n\
-             80000300\tf_d\tBufferMap\t9\t0\t-\t0\tgame\t?\t-\t-\n",
-            COLUMNS.join("\t")
-        );
-        let s = section_report(&t, "h").unwrap();
-        assert!(s.starts_with("nvn: H. CPU cull and occlusion queries (section \"cull\"): 2 functions / 150 instructions left; 1 / 100"), "{s}");
-        assert!(s.find("f_a").unwrap() < s.find("f_b").unwrap() && s.contains("  note: test x\n"), "{s}");
-        assert_eq!(section_report(&t, "cull").unwrap(), s);
-        assert!(section_report(&t, "Z").is_err());
-        let all = totals_report(&t, TABLE);
-        assert!(all.lines().any(|l| l.contains("H. CPU cull") && l.ends_with("2 /     150; ran   1 /     100")), "{all}");
-        assert!(all.lines().any(|l| l.starts_with("  ? (no section") && l.contains("1 /       9")), "{all}");
-        assert!(all.lines().any(|l| l.starts_with("  all left") && l.contains("3 /     159")), "{all}");
+    fn the_coverage_runs_give_the_answer() {
+        let rows = [row("f_a", &["kokiri"]), row("f_b", &[])];
+        let tests: BTreeSet<String> = ["kokiri".to_string(), "market".to_string()].into();
+        let t = report(&rows, &tests, "runs", false);
+        assert!(t.contains("2 game functions") && t.contains("1 of them called NVN in the 2 coverage runs"), "{t}");
+        assert!(t.contains("f_a 80000100") && t.contains("tests: kokiri") && t.contains("callers (* libs'): g*") && !t.contains("f_b"), "{t}");
+        assert!(report(&rows, &tests, "runs", true).contains("f_b 80000100"));
+        // (no run is no answer, not 0)
+        let t = report(&rows[1..], &BTreeSet::new(), "runs", false);
+        assert!(t.contains("not known: no coverage run") && !t.contains("0 of them"), "{t}");
+    }
+
+    #[test]
+    fn a_run_without_its_calls_is_named() {
+        let dir = std::env::temp_dir().join(format!("ounce-nvn-runs-{}", std::process::id()));
+        for (test, text) in [("a", Some("# lr\tproc\tcalls (x); dropped 3\n80001000\tnvnBufferMap\t7\n")), ("b", None)] {
+            let d = dir.join(format!("coverage-{test}"));
+            std::fs::create_dir_all(&d).unwrap();
+            if let Some(t) = text {
+                std::fs::write(d.join("nvn_calls.tsv"), t).unwrap();
+            }
+        }
+        let runs = read_runs(&dir);
+        std::fs::remove_dir_all(&dir).unwrap();
+        assert_eq!(runs.sites, [("a".to_string(), 0x80001000, "nvnBufferMap".to_string(), 7)]);
+        assert_eq!(runs.tests, BTreeSet::from(["a".to_string()]));
+        assert!(runs.notes.len() == 2 && runs.notes[0].contains("dropped 3") && runs.notes[1].contains("run of b"), "{:?}", runs.notes);
     }
 }

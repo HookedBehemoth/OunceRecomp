@@ -4,4 +4,3 @@
 # ounce regen checks the counts against the tree. The tables made from libs' declarations (the boundary's inventory, the
 # ports map) are not committed: the build writes them into work/<game>/
 tools/boundary/counts.tsv merge=ounce-table ounce-table=counts
-docs/graphics/seam/nvn-ownership.tsv merge=ounce-table ounce-table=cells

@@ -127,12 +127,11 @@ const HELP: &str = "ounce <command> ...
                                          which ports the smoke tests run (docs/ports.md#coverage): each test (default
                                          all) from the coverage build, joined with ports.tsv and the twin runs'
                                          reports (default the twin build's runs); in work/<game>-coverage/coverage.txt
-  nvn <game> [--section <letter>] [--write] [--why <label>]
-                                         which game functions still call NVN (docs/graphics/seam/nvn-ownership.md):
-                                         each section's totals from nvn-ownership.tsv, or --section's rows; --write
-                                         counts again (the tools/re export and libs' side of the boundary, joined with
-                                         the coverage runs' NVN call sites of ounce coverage) and rewrites the TSV;
-                                         --why: why a function is taken as libs' or not
+  nvn <game> [--all] [--why <label>]...
+                                         whether a game function calls NVN: those that did in the coverage runs
+                                         (ounce coverage; none should), with their procs, tests and callers, and how
+                                         many with a call the static walk reaches (more than run: nvn.rs); --all lists
+                                         these; --why: what reaches a function by the walk
   test <game> [--name T] [--golden | --golden-reset | --golden-kept] [--keep-shots] [--core] [--run <folder>] [--build <game folder>] [--full] [--stress N] [--hang <seconds>] [--set key=value]...
                                          a smoke test of games/<game>/tests.toml (without --name: its default ones):
                                          a short headless run against the golden runs, then a verdict: a pass in
@@ -240,7 +239,7 @@ const TOOL_HELP: &str = "ounce tool <command> ...
                                        with the game's image)
   merge-table <base> <ours> <theirs> <path>
                                        git's merge driver of the generated tables (regen.rs; .gitattributes'
-                                       merge=ounce-table, docs/agents.md): rows, counts or cells merged
+                                       merge=ounce-table, docs/agents.md): rows or counts merged
   objeq <a.o> <b.o>                    equal as linker input: allocated sections, symbols but FILE ones, relocations
   objeq --libs [<commit>]              libs' and hrhost's objects have the commit's code (default HEAD), whatever their
                                        debug information says: for a change of names or comments (objeq.rs)

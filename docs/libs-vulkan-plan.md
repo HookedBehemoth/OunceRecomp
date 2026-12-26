@@ -7,8 +7,7 @@ ported. The renderer it builds on is described in [architecture.md](direct/archi
 
 ## Where we are
 
-No function of OoT's own code calls NVN any more ([the recount](graphics/seam/nvn-ownership.md) gives 0 in every
-section). A command that libs records is two calls:
+No function of OoT's own code calls NVN any more (`ounce nvn oot`: 0 in the coverage runs). A command that libs records is two calls:
 
 | Step | Where |
 |---|---|
@@ -75,7 +74,7 @@ the guard on uploaded pools included. GPU addresses stay NVN-style until nothing
 
 The largest one. Texture loading is libs', the files used in place and the terrain
 tiles included, and nothing asks any more which texture lives at an address. No game function calls a texture proc
-(`ounce nvn`: 0 left), so what remains is between libs and the renderer. `runtime/nvn_native.c` holds
+(`ounce nvn oot`), so what remains is between libs and the renderer. `runtime/nvn_native.c` holds
 the device's procs alone.
 
 | # | Step | Procs that go | Who asks for them | Waits on |

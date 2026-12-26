@@ -11,7 +11,6 @@ note in `games/oot/labels.txt`.
 | [Foliage and terrain](foliage-and-terrain.md) | The inputs game logic gives the two modules |
 | [What game logic reads back](answers.md) | GPU results and model queries |
 | [The frame spine](frame-spine.md) | What of the frame's job graph is libs' and what is the game's |
-| [NVN ownership](nvn-ownership.md) | The count of game functions that call NVN |
 
 ## Conventions
 

@@ -36,7 +36,7 @@ extern int (*hos_proc_hook)(HosProc* p, GuestContext* c);   // (1: the call is n
 
 namespace {
 
-// Who calls NVN (docs/graphics/seam/nvn-ownership.md, ounce nvn): each proc call's guest return address (x30 of the
+// Who calls NVN (ounce nvn reads it): each proc call's guest return address (x30 of the
 // context the proc gets) and proc, counted, written into the run folder as nvn_calls.tsv beside the profile. A game
 // function's call through a proc pointer (BLR) leaves its return address there; libs' calls (frame_spine.c call_host)
 // and the host's give a context of their own, whose x30 is 0. A site a slot of an open-addressed table, its key the

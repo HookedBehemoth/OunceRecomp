@@ -23,7 +23,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 /// a coverage build this many commits behind HEAD is stale: what runs where has moved since
-const STALE: u64 = 100;
+pub(crate) const STALE: u64 = 100;
 
 /// What --affected found: the tests (None: every test), and the lines that say why
 pub struct Affected {
@@ -106,6 +106,12 @@ fn functions_at(text: &str, at: &[usize]) -> Result<BTreeSet<String>, usize> {
     Ok(out)
 }
 
+/// How many commits HEAD has since the commit a build is of; None: it is no ancestor of HEAD
+pub(crate) fn commits_behind(root: &Path, built: &str) -> Option<u64> {
+    git(root, &["merge-base", "--is-ancestor", built, "HEAD"])?;
+    git(root, &["rev-list", "--count", &format!("{built}..HEAD")])?.trim().parse().ok()
+}
+
 /// The coverage this checkout's verify reads: the report's rows (symbol -> tests, label -> tests), the tests it ran, the
 /// runs' profiles when they are needed, and what it is of
 struct Coverage {
@@ -131,9 +137,7 @@ impl Coverage {
             // (the commit the coverage build is of: its game folder's stamp)
             let stamp = std::fs::read_to_string(layout.game_dir().join("build.txt")).unwrap_or_default();
             let built = stamp.lines().next().unwrap_or("").trim().to_string();
-            let behind = git(root, &["merge-base", "--is-ancestor", &built, "HEAD"])
-                .and_then(|_| git(root, &["rev-list", "--count", &format!("{built}..HEAD")]))
-                .and_then(|n| n.trim().parse::<u64>().ok());
+            let behind = commits_behind(root, &built);
             let short = &built[..built.len().min(10)];
             match behind {
                 None => {
