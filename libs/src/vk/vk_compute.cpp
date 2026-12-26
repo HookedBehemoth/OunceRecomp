@@ -63,22 +63,6 @@ extern thread_local u32 g_nvn2_compute_layout_end;
 #endif
 
 namespace hsd {
-/// debug.writer=<hex>[,<hex>...]: the guest addresses watched
-const std::vector<uint64_t>& writer_watch() {
-    static const std::vector<uint64_t> w = [] {
-        std::vector<uint64_t> out;
-        for (const char* v = dbg_value(SET_DBG_WRITER); v && *v;) {
-            char* e = nullptr;
-            const uint64_t a = strtoull(v, &e, 16);
-            if (e == v) break;
-            out.push_back(a);
-            if (*e != ',') break;
-            v = e + 1;
-        }
-        return out;
-    }();
-    return w;
-}
 double seconds_since_device();                                         // (vk_draw.cpp)
 
 namespace {
@@ -150,9 +134,9 @@ struct ListComp {
 namespace {
 
 // ---- skips and counts ----
-/// A dispatch that cannot be made for any other cause than its empty grid (or debug.skipcs) ends the run (refuse)
-enum Reason { D_DRAWN, D_INDIRECT, D_EMPTY, D_SKIPPED, D_COUNT };
-const char* const kReasons[D_COUNT] = {"recorded", "of them indirect", "empty grid", "left out by debug.skipcs"};
+/// A dispatch that cannot be made for any other cause than its empty grid ends the run (refuse)
+enum Reason { D_DRAWN, D_INDIRECT, D_EMPTY, D_COUNT };
+const char* const kReasons[D_COUNT] = {"recorded", "of them indirect", "empty grid"};
 struct TStats {   // (the recording thread's own, summed by compute_log: as vk_draw.cpp's)
     std::atomic<int64_t> by_kind[GPU_LIST_KINDS][D_COUNT];
     std::atomic<int64_t> ticks, past_range, updated_ubo, clears;
@@ -822,24 +806,6 @@ void bank_fill(ListComp& c, const Layout& l, const uint32_t grid[3], uint8_t* d,
     }
 }
 
-/// debug.skipcs=<key prefix>[+<prefix>...]: those programs' dispatches left out (a hang's diagnosis)
-bool skipped_by_dbg(uint64_t key) {
-    static const std::string list = [] {
-        const char* v = dbg_value(SET_DBG_SKIPCS);
-        return std::string(v ? v : "");
-    }();
-    if (list.empty()) return false;
-    char hex[24];
-    std::snprintf(hex, sizeof hex, "%016llx", (unsigned long long)key);
-    for (size_t at = 0; at < list.size();) {
-        const size_t e = list.find('+', at);
-        const std::string k = list.substr(at, e == std::string::npos ? std::string::npos : e - at);
-        if (!k.empty() && !std::strncmp(hex, k.c_str(), k.size())) return true;
-        at = e == std::string::npos ? list.size() : e + 1;
-    }
-    return false;
-}
-
 ListComp& ctx(List* l) {
     if (!l->cctx) l->cctx = new ListComp;
     return *l->cctx;
@@ -856,7 +822,7 @@ void count(List* l, Reason r) { bump(me().by_kind[l->info.kind][r]); }
 void tell_first(Variant& v, const List* l, const uint8_t* bank, uint32_t n, const uint32_t grid[3], bool indirect) {
     if (v.told) return;
     v.told = true;
-    static const bool log_compute = dbg_log(SET_DBG_LOGCOMPUTE);
+    static const bool log_compute = dbg(SET_DBG_LOGALL);
     if (!log_compute) return;
     char b[2000];
     int k = std::snprintf(b, sizeof b, "direct: compute %016llx first dispatched in a %s list: %s %ux%ux%u, workgroup %ux%ux%u, "
@@ -1027,7 +993,6 @@ void dispatch_impl(List* l, bool indirect, int gx, int gy, int gz, uint64_t args
     }
     Variant* v = pick(*set, c, fam.lay);
     if (!v || !v->cs || v->skip) refuse(l, v && v->skip ? v->skip : "its program has no variant for the state");
-    if (skipped_by_dbg(v->key)) return count(l, D_SKIPPED);
     VkCommandBuffer cb = cmd(l);   // (and the list's slot, whose arena the bank goes to)
     // (the uniform buffers' addresses: c0's copy in the arena, c1, the game's in its region)
     uint8_t* map;
@@ -1117,15 +1082,6 @@ void dispatch_impl(List* l, bool indirect, int gx, int gy, int gz, uint64_t args
         w.count = grid[0], w.instances = grid[1], w.extra = grid[2];
         ps = pstat_before(cb, w);
     }
-    if (texdump_prog_first(&v->key, 1)) {   // (debug.texdumpprog: the textures it samples, as they are before it)
-        uint32_t hs[32];
-        int nh = 0;
-        for (const auto& t : v->info.texture_descriptors)
-            if (t.cbuf_index == 0 && nh < 32) hs[nh++] = word_of(map, v->bank_bytes, t.cbuf_offset);
-        for (const auto& t : v->info.image_descriptors)   // (the images too: their ids are the texture pool's)
-            if (t.cbuf_index == 0 && nh < 32) hs[nh++] = word_of(map, v->bank_bytes, t.cbuf_offset);
-        texdump_dispatch(cb, v->key, hs, nh);
-    }
     if (indirect) pDispatchIndirect(cb, abuf, aoff);
     else pDispatch(cb, grid[0], grid[1], grid[2]);
     l->after_dispatch = true;
@@ -1146,30 +1102,6 @@ void dispatch_impl(List* l, bool indirect, int gx, int gy, int gz, uint64_t args
             blockdump_buffer(l, "dispatch", v->key, 5, 's', i, c.ssbo[i].addr, c.ssbo[i].size);
         }
     if (draw_log_frame()) trace_dispatch(*v, l, map, v->bank_bytes, grid, indirect ? args : 0, dn);
-    else   // (debug.writer=<hex>,...: every dispatch whose storage buffers cover one)
-        for (const uint64_t watch : writer_watch()) {
-            bool hit = false;
-            for (int i = 0; i < 16 && !hit; i++)
-                if (c.ssbo[i].addr <= watch && watch < c.ssbo[i].addr + std::max<uint64_t>(c.ssbo[i].size, 1)) {
-                    logf("direct: writer: present %llu, s%d covers %#llx:", (unsigned long long)present_count(), i, (unsigned long long)watch);
-                    trace_dispatch(*v, l, map, v->bank_bytes, grid, indirect ? args : 0, dn);
-                    hit = true;
-                }
-            // (and the storage images whose texture is at that address: a texture written through another one over its memory)
-            char want[40];
-            std::snprintf(want, sizeof want, "texture %#llx ", (unsigned long long)watch);
-            for (size_t j = 0; j < v->info.image_descriptors.size() && !hit; j++) {
-                const auto& im = v->info.image_descriptors[j];
-                const uint32_t h = im.cbuf_index == 0 ? word_of(map, v->bank_bytes, im.cbuf_offset) : 0;
-                char e[320];
-                pool_describe(h & 0xFFFFF, e, sizeof e);
-                if (std::strstr(e, want)) {
-                    logf("direct: writer: present %llu, image %zu is %#llx:", (unsigned long long)present_count(), j, (unsigned long long)watch);
-                    trace_dispatch(*v, l, map, v->bank_bytes, grid, indirect ? args : 0, dn);
-                    hit = true;
-                }
-            }
-        }
     count(l, D_DRAWN);
     if (indirect) count(l, D_INDIRECT);
 }
@@ -1320,15 +1252,6 @@ void compute_cache_index() {
 }
 
 void compute_log(double frames) {
-    if (const char* pk = dbg_value(SET_DBG_PEEK)) {   // (debug.peek=<guest address>: 64 KB there, nonzero bytes and a checksum)
-        const uint64_t at = strtoull(pk, nullptr, 16);
-        static std::vector<uint8_t> b(64 << 10);
-        const bool ok = vk::ReadMemory(at, b.data(), b.size());
-        uint64_t nz = 0, sum = 0;
-        for (uint8_t x : b) nz += x != 0, sum = sum * 31 + x;
-        logf("direct: peek %#llx: %s %llu of %zu bytes nonzero, sum %016llx", (unsigned long long)at, ok ? "read," : "unreadable,",
-             (unsigned long long)nz, b.size(), (unsigned long long)sum);
-    }
     static char out[4096];
     const size_t cap = sizeof out;
     static const char* const kinds[GPU_LIST_KINDS] = {"unclassified", "load", "job", "layer", "gate", "compute", "head", "immediate"};

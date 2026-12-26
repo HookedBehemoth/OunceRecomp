@@ -5,8 +5,8 @@
 // store's format for it (BC7), loaded or made by the game. A texture with no image this GPU can hold (a format with no
 // Vulkan twin, a size the driver refuses) ends the run; a buffer texture gets none. An image's texels come only from the
 // texture store, a game patch's upload, or the GPU's own writes (rendering, copies, clears): a texture the store has no
-// record of and one with packaged data that is not the store's end the run. The back end never reads texture storage; the
-// CPU's writes into it, which no image gets, are found with debug.texwatch.
+// record of and one with packaged data that is not the store's end the run. The back end never reads texture storage: no
+// image gets the CPU's writes into it.
 #pragma once
 
 #include <atomic>
@@ -130,7 +130,7 @@ void image_upload_region(const vk::Texture* t, unsigned level, unsigned layer0, 
 /// A view's swizzle on an image: the guest's (R..A, ZERO, ONE as VkComponentSwizzle) composed with an asset
 /// image's channel map (final[c] = map[guest[c] - R]); identity map for every other image
 VkComponentMapping image_swizzle(const Image* im, VkComponentMapping guest);
-/// An extra reference on an image (a check reading it back), dropped by image_unhold
+/// An extra reference on an image (the viewer shows it), dropped by image_unhold
 void image_hold(Image* im);
 void image_unhold(Image* im);
 void image_stats(char* out, size_t cap);

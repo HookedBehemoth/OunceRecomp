@@ -42,7 +42,6 @@ bool gputime_on();
 void gputime_present_begin(VkCommandBuffer cb, uint32_t& slot);
 void gputime_present_end(VkCommandBuffer cb, uint32_t slot);
 void gputime_read();
-bool gputime_row(double out[3]);
 void gputime_stats(char* out, size_t cap);
 extern std::atomic<int64_t> st_fence_wait_ns;
 namespace {
@@ -413,12 +412,12 @@ void log_line() {
     if (own) logf("direct: images' memory: %s", own + 2);
     image_pool_stats(b, sizeof b);
     logf("direct: %s", b);
-    static const bool log_pass = dbg_log(SET_DBG_LOGPASS), log_lists = dbg_log(SET_DBG_LOGLISTS);
+    static const bool log_all = dbg(SET_DBG_LOGALL);
     pool_stale_census(b, sizeof b);
     char text[8192 + 32];
     std::snprintf(text, sizeof text, "direct: transient pool: %s", b);
     logf_changed("transient pool: descriptor ids", text);
-    if (log_pass) {
+    if (log_all) {
         sync_age_stats(b, sizeof b);
         logf("direct: transient pool: %s", b);
     }
@@ -430,7 +429,7 @@ void log_line() {
     logf("direct: %s", b);
     mem_stats(b, sizeof b);   // 
     logf("direct: %s", b);
-    if (log_lists) {
+    if (log_all) {
         sites_stats(b, sizeof b, frames);
         logf("direct: %s", b);
     }
@@ -445,31 +444,6 @@ void log_line() {
 }
 
 }  // namespace
-
-/// stats_after=<seconds>: the memory lines and the images', assets' and the memory pools' lines at that time, for a run that
-/// presents nothing yet (the 600-present lines never come); from a thread of its own (the lines read atomics and take
-/// their own locks)
-void stats_after_start() {
-    const int64_t after = vk::GetOptions().statsAfterSeconds;
-    if (after <= 0) return;
-    std::thread([after] {
-        std::this_thread::sleep_for(std::chrono::seconds(after));
-        static char b[8192];
-        logf("direct: stats after %lld s (presents %lld)", (long long)after, (long long)presents);
-        // (the lines that take no image lock first: a thread stuck making an image holds it)
-        mem_stats(b, sizeof b);
-        logf("direct: %s", b);
-        memory_stats(b, sizeof b);
-        logf("direct: %s", b);
-        assets_stats(b, sizeof b, 1);
-        logf("direct: %s", b);
-        memory_lines();
-        image_stats(b, sizeof b);
-        logf("direct: %s", b);
-        image_pool_stats(b, sizeof b);
-        logf("direct: %s", b);
-    }).detach();
-}
 
 int present_start(bool window) {
     VkCommandPoolCreateInfo pi{VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO};
@@ -516,17 +490,6 @@ uint64_t present_count() { return asked.load(std::memory_order_acquire); }
 void present(gpu_queue* queue, const vk::Texture& t, const int* crop) {   // (the engine's Presentation Thread)
     const auto now = clk::now();
     if (presents) intervals_ms.push_back(std::chrono::duration<float, std::milli>(now - last_present).count());
-    {   // (debug.frames= each present's interval in frames.csv; with gputime also the GPU's frame time, busy and idle as the
-        // timestamps of an earlier frame came in, a row late; measurement)
-        static FILE* frames_file = dbg(SET_DBG_FRAMES) ? std::fopen("frames.csv", "w") : nullptr;
-        if (frames_file && presents) {
-            double g[3] = {0, 0, 0};
-            const bool have = gputime_row(g);
-            std::fprintf(frames_file, "%lld,%.4f,%.4f,%.4f,%.4f\n", (long long)presents, std::chrono::duration<double, std::milli>(now - last_present).count(),
-                         have ? g[0] : -1.0, have ? g[1] : -1.0, have ? g[2] : -1.0);
-            if (presents % 600 == 0) std::fflush(frames_file);
-        }
-    }
     last_present = now;
     presents++;
     if (presents % 600 == 0) log_line();
@@ -546,7 +509,6 @@ void present(gpu_queue* queue, const vk::Texture& t, const int* crop) {   // (th
 }
 
 void present_run(const vk::Texture& t, const int crop[4]) {   // (vk_sync.cpp's mu held: one at a time)
-    draw_meshlog_after();   // (debug.meshlog's GPU-side records)
     if (const uint64_t want = dev.offscreen ? resize_to.exchange(0, std::memory_order_acquire) : 0; want)
         if (!resize_offscreen((uint32_t)(want >> 32), (uint32_t)want)) return;
     // (a new present mode, the frame_rate setting changed while the game runs: the swapchain made again at its size)

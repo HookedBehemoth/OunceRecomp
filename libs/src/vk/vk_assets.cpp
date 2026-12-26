@@ -1,9 +1,7 @@
 // Prepared assets (vk_assets.h). The store is the builder's (FORMAT_VERSION 1; ounce/tex/src/store.rs describes the
 // format): index.bin and the packs are mapped read-only once; a texture's frames are standard zstd frames (third_party/zstd,
 // linked into this library) decompressed straight into the upload's staging, mip by mip, by the thread that initializes
-// the texture. Debug aids: debug.assetcheck=<n> reads back n prepared images and the sampled terrain and glyph uploads
-// after the load and compares them with the store's bytes and the bytes given; assetdump writes a font atlas, terrain
-// tiles, a UI texture and normal maps as PNGs into <dumpdir or the run's folder>/assets.
+// the texture.
 
 #include <chrono>
 #include <cmath>
@@ -167,7 +165,7 @@ std::atomic<int64_t> f_n[S_N]{}, f_bytes[S_N]{}, t_n[S_N]{}, t_bytes[S_N]{}, t_n
 std::atomic<int64_t> st_loads{0}, st_inplace{0}, st_prepared{0}, st_miss_name{0}, st_miss_desc{0}, st_miss_place{0},
     st_miss_nobntx{0}, st_miss_nostore{0}, st_rebinds{0}, st_rebind_nolink{0}, st_created{0}, st_unarmed{0}, st_link_desc{0},
     st_unseen{0}, st_fills{0}, st_fill_bytes{0}, st_fill_zbytes{0}, st_fill_ns{0}, st_zstd_ns{0}, st_fill_uploads{0},
-    st_read_fail{0}, st_no_tex[S_N]{}, st_jobs{0};
+    st_read_fail{0}, st_jobs{0};
 std::atomic<int64_t> st_staging_max{0};
 std::atomic<int64_t> st_kept_taken{0}, st_kept_had{0};   // (GPU_TEXELS_TERRAIN_KEPT)
 
@@ -196,33 +194,6 @@ void name_once(const char* fmt, ...) {
         if (named.size() >= 400 || !named.insert(b).second) return;
     }
     logf("direct: assets: %s", b);
-}
-
-// ---- debug checks and dumps (debug.assetcheck=<n>, assetdump) ----
-struct Check {
-    Image* im = nullptr;
-    uint32_t rec = 0;   // (a prepared image: compared with the store)
-    uint8_t source = 0;
-    uint32_t level = 0, layer = 0, layers = 1;
-    int32_t x = 0, y = 0;
-    uint32_t w = 0, h = 0;
-    std::vector<uint8_t> bytes;   // (a region upload: the bytes given)
-    const uint8_t* live = nullptr;  // (a glyph atlas: its guest memory (texel 0, 0), compared whole with the image)
-    uint64_t live_row = 0;
-    std::string what;
-};
-std::mutex check_mu;
-std::vector<Check> checks, dumps;
-int check_n = -1;
-bool dump_on = false;
-int64_t checked_regions[S_N] = {};
-void dbg_read() {
-    static std::once_flag once;
-    std::call_once(once, [] {
-        const char* v = dbg_value(SET_DBG_ASSETCHECK);
-        check_n = v ? std::max(1, atoi(v)) : 0;
-        dump_on = dbg(SET_DBG_ASSETDUMP);
-    });
 }
 
 }  // namespace
@@ -607,37 +578,6 @@ bool read_range(const Rec& r, uint64_t a, uint64_t b, uint8_t* dst, int64_t& zby
     return true;
 }
 
-void hold_for_checks(Image& im, uint32_t rec) {
-    dbg_read();
-    if (!check_n && !dump_on) return;
-    std::lock_guard lk(check_mu);
-    static std::mt19937_64 rng(12345);
-    uint32_t nl = 0;
-    const char* nm = assets_name(rec, &nl);
-    const std::string name(nm, nl);
-    const bool nrm = name.size() > 4 && name.compare(name.size() - 4, 4, "_Nrm") == 0;
-    if (check_n && (checks.size() < (size_t)check_n * 4 ? rng() % 8 == 0 : false)) {
-        Check c;
-        c.im = &im, c.rec = rec, c.what = name;
-        image_hold(&im);
-        checks.push_back(std::move(c));
-    }
-    if (dump_on) {   // (normal maps, colour BC7 ones and UI textures, up to two each)
-        static int n_nrm = 0, n_bc7 = 0, n_ui = 0;
-        Rec r;
-        rec_at(rec - 1, r);
-        const uint8_t* fp = S.files + (size_t)r.file * 64;
-        const bool ui = rd<uint32_t>(fp + 4) >= 3 && !std::memcmp(S.str + rd<uint32_t>(fp), "UI/", 3) && im.width >= 128;
-        const bool bc7 = !ui && im.format == VK_FORMAT_BC7_SRGB_BLOCK && im.width >= 256;
-        if ((nrm && n_nrm < 2) || (bc7 && n_bc7 < 2) || (ui && n_ui < 2)) {
-            (nrm ? n_nrm : ui ? n_ui : n_bc7)++;
-            Check c;
-            c.im = &im, c.rec = rec, c.what = (nrm ? "normal_" : ui ? "ui_" : "colour_") + name;
-            image_hold(&im);
-            dumps.push_back(std::move(c));
-        }
-    }
-}
 }  // namespace
 
 void assets_fill(Image& im, uint32_t rec) {
@@ -720,7 +660,6 @@ void assets_fill(Image& im, uint32_t rec) {
     st_zstd_ns.fetch_add(zns, std::memory_order_relaxed);
     st_fill_uploads.fetch_add(uploads, std::memory_order_relaxed);
     assets_note_upload(W_STORE, r.raw, dt);
-    hold_for_checks(im, rec);
 }
 
 void assets_note_upload(uint8_t source, uint64_t bytes, int64_t ns) {
@@ -739,216 +678,10 @@ void assets_note_upload(uint8_t source, uint64_t bytes, int64_t ns) {
 
 void assets_job_list() { st_jobs.fetch_add(1, std::memory_order_relaxed); }
 
-// ---- region checks (image_upload_region's bytes, sampled) ----
-void assets_check_region(Image* im, uint8_t source, uint32_t level, uint32_t layer, uint32_t layers, int32_t x, int32_t y, uint32_t w,
-                         uint32_t h, const uint8_t* bytes, uint64_t n, const uint8_t* src, uint64_t row) {
-    dbg_read();
-    const int si = src_index(source);
-    if ((!check_n && !dump_on) || si == S_STORE || si == S_TEXELS || n > (8u << 20)) return;
-    std::lock_guard lk(check_mu);
-    static int seen[S_N] = {}, held_dump[S_N] = {};
-    const int k = seen[si]++;
-    if (check_n && (k < 16 || k % 64 == 0) && checked_regions[si] < check_n) {
-        Check c;
-        c.im = im, c.source = source, c.level = level, c.layer = layer, c.layers = layers, c.x = x, c.y = y, c.w = w, c.h = h;
-        if (si == S_GLYPH && im->bpb == 1 && im->bw == 1) c.live = src - (uint64_t)y * row - x, c.live_row = row;
-        else c.bytes.assign(bytes, bytes + n);
-        c.what = kSrcNames[si];
-        image_hold(im);
-        checks.push_back(std::move(c));
-        checked_regions[si]++;
-    }
-    if (dump_on && held_dump[si] < (si == S_TERRAIN ? 3 : 1)) {   // (terrain tiles, the first font atlas: dumped after the load)
-        held_dump[si]++;
-        Check c;
-        c.im = im, c.source = source, c.layer = layer;
-        c.what = si == S_TERRAIN ? "terrain_tile" : "font_atlas";
-        image_hold(im);
-        dumps.push_back(std::move(c));
-    }
-}
-
 namespace {
-
-/// One readback of the image's level / layers / region into host memory (the calling thread's upload, waited for)
-bool readback(Image* im, uint32_t level, uint32_t layer, uint32_t layers, int32_t x, int32_t y, uint32_t w, uint32_t h, uint64_t bytes,
-              std::vector<uint8_t>& out) {
-    VkBuffer buf = VK_NULL_HANDLE;
-    Mem* mem = nullptr;
-    void* map = nullptr;
-    if (!mem_buffer(bytes, VK_BUFFER_USAGE_TRANSFER_DST_BIT, true, buf, mem, &map) || !map) return false;
-    Upload u = upload_begin(0);
-    VkMemoryBarrier2 b{VK_STRUCTURE_TYPE_MEMORY_BARRIER_2};
-    b.srcStageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, b.srcAccessMask = VK_ACCESS_2_MEMORY_WRITE_BIT;
-    b.dstStageMask = VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT, b.dstAccessMask = VK_ACCESS_2_TRANSFER_READ_BIT;
-    VkDependencyInfo d{VK_STRUCTURE_TYPE_DEPENDENCY_INFO};
-    d.memoryBarrierCount = 1;
-    d.pMemoryBarriers = &b;
-    vkCmdPipelineBarrier2(u.cb, &d);
-    VkBufferImageCopy c{};
-    c.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, level, layer, layers};
-    c.imageOffset = {x, y, 0};
-    c.imageExtent = {w, h, 1};
-    vkCmdCopyImageToBuffer(u.cb, im->image, VK_IMAGE_LAYOUT_GENERAL, buf, 1, &c);
-    const uint64_t v = upload_end(u);
-    const bool ok = v && sync_wait_value(v, 10ull * 1000000000ull);
-    if (ok) {
-        mem_invalidate(mem);
-        out.assign((const uint8_t*)map, (const uint8_t*)map + bytes);
-    }
-    mem_buffer_free(buf, mem);
-    return ok;
-}
-
-void run_checks() {
-    std::vector<Check> todo;
-    {
-        std::lock_guard lk(check_mu);
-        todo.swap(checks);
-    }
-    int64_t n[S_N] = {}, good[S_N] = {}, bytes = 0;
-    std::mt19937_64 rng(777);
-    std::shuffle(todo.begin(), todo.end(), rng);
-    int prepared = 0;
-    for (Check& c : todo) {
-        const int si = c.rec ? S_STORE : src_index(c.source);
-        if (c.rec && prepared >= check_n) {
-            image_unhold(c.im);
-            continue;
-        }
-        bool ok = true;
-        if (c.rec) {
-            prepared++;
-            Rec r;
-            rec_at(c.rec - 1, r);
-            std::vector<uint8_t> want(r.raw), got;
-            int64_t z = 0;
-            ok = read_range(r, 0, r.raw, want.data(), z);
-            for (uint32_t m = 0; ok && m < r.mips; m++) {
-                uint64_t o;
-                uint32_t lb;
-                mip_at(r, m, o, lb);
-                const uint64_t mb = (uint64_t)lb * r.layers;
-                ok = readback(c.im, m, 0, c.im->layers, 0, 0, std::max(1u, c.im->width >> m), std::max(1u, c.im->height >> m), mb, got) &&
-                     !std::memcmp(got.data(), want.data() + o, mb);
-                if (!ok) logf("direct: assetcheck: '%s' (vk format %d %ux%u x%u, %u mips) mip %u differs from the store", c.what.c_str(),
-                              (int)c.im->format, c.im->width, c.im->height, c.im->layers, r.mips, m);
-                bytes += (int64_t)mb;
-            }
-        } else if (c.live) {   // (the whole atlas against its guest memory now: the CPU's copy is the truth)
-            std::vector<uint8_t> got;
-            const uint32_t w = c.im->width, h = c.im->height;
-            ok = readback(c.im, 0, 0, 1, 0, 0, w, h, (uint64_t)w * h, got);
-            int64_t bad = 0;
-            for (uint32_t y = 0; ok && y < h; y++)
-                for (uint32_t x = 0; x < w; x++) bad += got[(size_t)y * w + x] != c.live[y * c.live_row + x];
-            if (bad) logf("direct: assetcheck: glyph atlas image #%u (%ux%u): %lld texels differ from its guest memory", c.im->id, w, h,
-                          (long long)bad);
-            ok = ok && !bad;
-            bytes += (int64_t)w * h;
-        } else {
-            std::vector<uint8_t> got;
-            ok = readback(c.im, c.level, c.layer, c.layers, c.x, c.y, c.w, c.h, c.bytes.size(), got) && got == c.bytes;
-            if (!ok) logf("direct: assetcheck: a %s upload (image #%u, %d,%d %ux%u x%u) differs from the bytes given (or was written "
-                          "again since)", c.what.c_str(), c.im->id, c.x, c.y, c.w, c.h, c.layers);
-            bytes += (int64_t)c.bytes.size();
-        }
-        n[si]++, good[si] += ok;
-        image_unhold(c.im);
-    }
-    logf("direct: assetcheck: prepared images read back %lld, equal to the store's bytes %lld; terrain uploads %lld, equal %lld; glyph "
-         "uploads %lld, equal %lld (%.1f MB compared)", (long long)n[S_STORE], (long long)good[S_STORE], (long long)n[S_TERRAIN],
-         (long long)good[S_TERRAIN], (long long)n[S_GLYPH], (long long)good[S_GLYPH], bytes / 1048576.0);
-}
-
-void run_dumps() {
-    std::vector<Check> todo;
-    {
-        std::lock_guard lk(check_mu);
-        todo.swap(dumps);
-    }
-    const char* dd = dbg_value(SET_DBG_DUMPDIR);
-    const std::string dir = std::string(dd ? dd : ".") + "/assets";
-    os_mkdir(dir.c_str());
-    int written = 0;
-    for (Check& c : todo) {
-        Image* im = c.im;
-        VkFormatProperties fp{};
-        vkGetPhysicalDeviceFormatProperties(dev.physical, im->format, &fp);
-        const uint32_t sw = im->width, sh = im->height;
-        const uint32_t scale = std::max(1u, (std::max(sw, sh) + 1023) / 1024);
-        const uint32_t w = std::max(1u, sw / scale), h = std::max(1u, sh / scale);
-        if (!(fp.optimalTilingFeatures & VK_FORMAT_FEATURE_BLIT_SRC_BIT)) {
-            logf("direct: assetdump: %s (vk format %d) cannot be blitted: not written", c.what.c_str(), (int)im->format);
-            image_unhold(im);
-            continue;
-        }
-        VkImageCreateInfo ci{VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO};
-        ci.imageType = VK_IMAGE_TYPE_2D, ci.format = VK_FORMAT_R8G8B8A8_UNORM, ci.extent = {w, h, 1};
-        ci.mipLevels = ci.arrayLayers = 1, ci.samples = VK_SAMPLE_COUNT_1_BIT, ci.tiling = VK_IMAGE_TILING_OPTIMAL;
-        ci.usage = VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
-        VkImage tmp = VK_NULL_HANDLE;
-        Mem* tmem = nullptr;
-        VkBuffer buf = VK_NULL_HANDLE;
-        Mem* bmem = nullptr;
-        void* map = nullptr;
-        if (!mem_image(ci, tmp, tmem) || !mem_buffer((uint64_t)w * h * 4, VK_BUFFER_USAGE_TRANSFER_DST_BIT, true, buf, bmem, &map)) {
-            image_unhold(im);
-            continue;
-        }
-        Upload u = upload_begin(0);
-        VkImageMemoryBarrier2 ib{VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2};
-        ib.srcStageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, ib.srcAccessMask = VK_ACCESS_2_MEMORY_WRITE_BIT;
-        ib.dstStageMask = VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT;
-        ib.dstAccessMask = VK_ACCESS_2_TRANSFER_READ_BIT | VK_ACCESS_2_TRANSFER_WRITE_BIT;
-        ib.oldLayout = VK_IMAGE_LAYOUT_UNDEFINED, ib.newLayout = VK_IMAGE_LAYOUT_GENERAL;
-        ib.srcQueueFamilyIndex = ib.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
-        ib.image = tmp;
-        ib.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
-        VkDependencyInfo d{VK_STRUCTURE_TYPE_DEPENDENCY_INFO};
-        d.imageMemoryBarrierCount = 1;
-        d.pImageMemoryBarriers = &ib;
-        vkCmdPipelineBarrier2(u.cb, &d);
-        VkImageBlit bl{};
-        bl.srcSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, c.layer, 1};
-        bl.srcOffsets[1] = {(int32_t)sw, (int32_t)sh, 1};
-        bl.dstSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
-        bl.dstOffsets[1] = {(int32_t)w, (int32_t)h, 1};
-        vkCmdBlitImage(u.cb, im->image, VK_IMAGE_LAYOUT_GENERAL, tmp, VK_IMAGE_LAYOUT_GENERAL, 1, &bl, VK_FILTER_LINEAR);
-        VkMemoryBarrier2 mb{VK_STRUCTURE_TYPE_MEMORY_BARRIER_2};
-        mb.srcStageMask = VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT, mb.srcAccessMask = VK_ACCESS_2_TRANSFER_WRITE_BIT;
-        mb.dstStageMask = VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT, mb.dstAccessMask = VK_ACCESS_2_TRANSFER_READ_BIT;
-        VkDependencyInfo d2{VK_STRUCTURE_TYPE_DEPENDENCY_INFO};
-        d2.memoryBarrierCount = 1;
-        d2.pMemoryBarriers = &mb;
-        vkCmdPipelineBarrier2(u.cb, &d2);
-        const VkBufferImageCopy cp{0, 0, 0, {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1}, {0, 0, 0}, {w, h, 1}};
-        vkCmdCopyImageToBuffer(u.cb, tmp, VK_IMAGE_LAYOUT_GENERAL, buf, 1, &cp);
-        const uint64_t v = upload_end(u);
-        if (v && sync_wait_value(v, 10ull * 1000000000ull)) {
-            mem_invalidate(bmem);
-            std::vector<uint8_t> px((const uint8_t*)map, (const uint8_t*)map + (size_t)w * h * 4);
-            const bool one = im->format == VK_FORMAT_R8_UNORM || im->format == VK_FORMAT_R8_SRGB || im->format == VK_FORMAT_BC4_UNORM_BLOCK ||
-                             im->format == VK_FORMAT_R32_SFLOAT;
-            if (one)
-                for (size_t i = 0; i < px.size(); i += 4) px[i + 1] = px[i + 2] = px[i];   // (one channel: grey)
-            char path[1024];
-            std::snprintf(path, sizeof path, "%s/%02d_%s_%ux%u_vk%d_l%u.png", dir.c_str(), written, c.what.c_str(), sw, sh,
-                          (int)im->format, c.layer);
-            for (char* p = path + dir.size() + 1; *p; p++)
-                if (*p == '/' || *p == ':' || *p == ' ') *p = '_';
-            if (dump_write_png(path, px.data(), w, h)) written++;
-        }
-        mem_buffer_free(buf, bmem);
-        mem_image_free(tmp, tmem);
-        image_unhold(im);
-    }
-    logf("direct: assetdump: %d images written to %s", written, dir.c_str());
-}
 
 int64_t load_t0 = 0;
 uint64_t first_play = 0;
-bool checks_started = false;
 
 }  // namespace
 
@@ -967,14 +700,6 @@ void assets_present(uint64_t present) {
             k += std::snprintf(b + k, k < (int)sizeof b ? sizeof b - k : 0, "%s %lld uploads (%.1f MB, %.0f ms)%s", kSrcNames[i],
                                (long long)t_n[i].load(), t_bytes[i].load() / 1048576.0, t_ns[i].load() / 1e6, i + 1 < S_N ? ", " : "");
         logf("%s", b);
-    }
-    dbg_read();
-    if ((check_n || dump_on) && first_play && !checks_started && present >= first_play + 600) {
-        checks_started = true;
-        os_thread_release(os_thread_start([](void*) {
-            if (dump_on) run_dumps();
-            if (check_n) run_checks();
-        }, nullptr, 0, "direct checks"));
     }
 }
 

@@ -126,6 +126,9 @@ After stage 7, with nothing else running on the PC: no agents, no builds. Backgr
    costliest shaders' registers and spills.
 3. **The game and libs**: what they ask for that a PC does not need, or could ask for in another way.
 
+**Linked shader stages** were tried and dropped: at equal frame rates about 2 % of GPU time in hyrule_field and nothing in kokiri, for 64 % larger
+binaries. The patch is `/mnt/multimedia/hookshot-scratch/stage3/linked_trial.patch`; repeat it with nothing else running.
+
 Each change is measured alone against the report, and one that gains less than the runs differ goes.
 
 ## Why commands before memory

@@ -18,10 +18,10 @@ noticeably more registers. `tools/shaders/build.sh` builds `meshobjects` and `sp
 `ounce tool shaders <romfs> --all --game games/<game> --out <seed>` makes the seed. The pass's unit test is
 `renderer::spv_late` in `cargo test`.
 
-## Limits and switches
+## Limits
 
 - It reorders; it does not recompute. The stages that still spill hold their values across blocks, often in loops: that
   needs another translation, not another order.
 - The budget is 160 values, not 250, because the count does not see what the driver itself turns into registers.
 - Moving values into branches (`--sink-peak`) is off: it made some stages spill more.
-- `debug.nolate` turns the pass off. It can reset the GPU, so it needs `debug.nolate_unsafe` too.
+- There is no switch for it: without the pass, mesh stages that spill can reset an AMD GPU.

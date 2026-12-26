@@ -253,11 +253,6 @@ void strict_event(const char* reason, const char* where, ...) {
         if (n < 3) logf("strict: known event at present %llu: %s: %s (known: %s)", p, reason, w, k->why);
         return;
     }
-    static const bool survey = dbg(SET_DBG_STRICTALL);   // (debug.strict,strictall: a survey, every reason's first events logged, no stop)
-    if (survey) {
-        if (n < 3) logf("strict: event at present %llu (survey, not stopped): %s: %s", p, reason, w);
-        return;
-    }
     logf("strict: STOP at present %llu (armed at %llu): %s: %s", p, (unsigned long long)armed_at.load(), reason, w);
     char b[2048];
     strict_stats(b, sizeof b);
@@ -273,8 +268,6 @@ void strict_present(uint64_t present) {
         logf("strict: armed at present %llu (from %llu)", (unsigned long long)present, (unsigned long long)strict_from());
     }
 }
-
-bool strict_armed() { return armed.load(std::memory_order_acquire); }
 
 void strict_stats(char* out, size_t cap) {
     if (!strict_enabled) {

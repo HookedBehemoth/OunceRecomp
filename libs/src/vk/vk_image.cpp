@@ -874,7 +874,6 @@ void image_upload_region(const vk::Texture* t, unsigned level, unsigned layer0, 
     c.imageOffset = {s.x, s.y, s.z};
     c.imageExtent = {s.w, s.h, s.d};
     vkCmdCopyBufferToImage(u.cb, u.staging, s.im->image, VK_IMAGE_LAYOUT_GENERAL, 1, &c);
-    if (source != W_TEXELS) assets_check_region(s.im, source, s.level, s.layer, s.layers, s.x, s.y, s.w, s.h, u.map, packed, src, row);
     upload_end(u);
     s.im->written.fetch_or(source, std::memory_order_relaxed);
     assets_note_upload(source, packed, hos_now_ns() - t0);

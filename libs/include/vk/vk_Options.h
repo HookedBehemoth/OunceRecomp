@@ -30,18 +30,9 @@ struct ShotOptions {
     int64_t flickerPresents = 0;   ///< how many presents it maps
 };
 
-/// The frames whose pass targets are hashed and handed over for the comparison (vk_fence.h)
-struct CompareOptions {
-    int64_t frame = -1;      ///< the first (-1: none)
-    int64_t interval = 0;    ///< and every so many presents after it (0: that frame only)
-};
-
 struct RendererOptions {
     PictureOptions picture;
     ShotOptions shots;
-    CompareOptions compare;
-    int64_t statsAfterSeconds = 0;   ///< the memory's and the images' lines logged then (0: never)
-    std::string shaderDumpFolder;    ///< the game's shaders as they are set, into this folder (empty: none)
 };
 
 /// Before the renderer starts, once. Without it every option is at its default

@@ -74,7 +74,7 @@ u64 ReadAt(FileHandle handle, s64 offset, void* pBuffer, u64 size) {
     if (offset < 0 || !IsBuffer(pBuffer, size)) return 0;
     if (const auto onRead = GetHostFiles().onRead) onRead();
     const u64 address = reinterpret_cast<u64>(pBuffer);
-    ounce::BeginWatchedRead(address, size, file.path);
+    ounce::BeginWatchedRead(address, size);
     nvn_pool_file_read(address, size, 0);
     s64 count = 0;
     const auto readAll = [&] {

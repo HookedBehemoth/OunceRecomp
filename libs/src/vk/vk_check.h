@@ -42,7 +42,6 @@ inline bool strict_on() { return strict_enabled; }
 void strict_event(const char* reason, const char* where, ...) __attribute__((format(printf, 2, 3)));
 /// Each present (the Presentation Thread): arming
 void strict_present(uint64_t present);
-bool strict_armed();
 /// (the 600-present block) "strict: ..." the events by reason, before and after arming, and the known list
 void strict_stats(char* out, size_t cap);
 

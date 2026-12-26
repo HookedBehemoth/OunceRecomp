@@ -49,7 +49,7 @@ and its maker's role: [memory](../graphics/memory.md). A use outside every pool 
 ## Reports and render conditions
 
 A report is a Vulkan query whose result a compute step writes to its guest address; a condition is conditional rendering on
-the low word of its first counter. `debug.condcheck` counts conditions that need more. See `libs/src/vk/vk_query.h`.
+the low word of its first counter. See `libs/src/vk/vk_query.h`.
 
 ## Submission
 

@@ -54,7 +54,6 @@ void exec_set_render_enable_conditional(List* l, int mode, uint64_t addr) {
 }
 
 void exec_clear_buffer(List* l, uint64_t dst, uint64_t size, uint32_t value) {
-    draw_log_buffer_op(l, true, dst, size, value);
     pass_clear_buffer(l, dst, size, value);
 }
 void exec_update_uniform_buffer(List* l, uint64_t dst, uint64_t size, const void* data) {
@@ -170,11 +169,9 @@ void exec_draw_mesh(List* l, int kind, int x, int y, int z, uint64_t indirect, u
     pass_draw(l, dc);
 }
 void exec_dispatch_compute(List* l, int x, int y, int z) {
-    draw_log_dispatch(l, false, x, y, z, 0);
     pass_dispatch(l, x, y, z);
 }
 void exec_dispatch_compute_indirect(List* l, uint64_t addr) {
-    draw_log_dispatch(l, true, 0, 0, 0, addr);
     pass_dispatch_indirect(l, addr);
 }
 
@@ -239,13 +236,6 @@ void check_handles(int n) {
     if (n < 0 || n > 32) hos_fatal(nullptr, "bind of %d handles", n);
 }
 
-/// debug.lognvn: a command's first calls logged, then every so many
-bool log_now(std::atomic<int64_t>& calls, int64_t first, int64_t every, int64_t& n) {
-    static const bool on = dbg_log(SET_DBG_LOGNVN);
-    n = calls.fetch_add(1, std::memory_order_relaxed) + 1;
-    return on && (n <= first || n % every == 0);
-}
-
 // Lists keep textures by pointer to an immutable copy: the caller may finalize or reuse a texture object after recording,
 // before the submit. One copy a content (the object without its serial and its image): the engine initializes its transient
 // targets again every frame, the same texture under a new serial. Copies live for the session (~100 bytes each)
@@ -274,19 +264,12 @@ using namespace hsd;
 
 void SignalEvent(NativeCommandList* list, gpu_event* event, u32 value) {
     CMD_ENTER(list, CMD_SIGNAL_EVENT);
-    static std::atomic<int64_t> calls;
-    int64_t n;
-    if (log_now(calls, 40, 5000, n)) logf("direct: event signal #%lld: event %p value %u", (long long)n, (void*)event, value);
     if (l->packet || l->dl) { pkt_put(l, CMD_SIGNAL_EVENT, PEvent{(uint64_t)(uintptr_t)event, 0, value}); if (l->packet) return; }
     exec_signal_event(l, event, value);
 }
 
 void WaitEvent(NativeCommandList* list, gpu_event* event, u32 value) {
     CMD_ENTER(list, CMD_WAIT_EVENT);
-    static std::atomic<int64_t> calls;
-    int64_t n;
-    if (log_now(calls, 40, 5000, n))
-        logf("direct: event wait #%lld: event %p value %u (now %u)", (long long)n, (void*)event, value, gpu_event_value(event));
     if (l->packet || l->dl) { pkt_put(l, CMD_WAIT_EVENT, PEvent{(uint64_t)(uintptr_t)event, 0, value}); if (l->packet) return; }
     exec_wait_event(l, event, value);
 }
@@ -667,11 +650,6 @@ void DrawElementsIndirect(NativeCommandList* list, nn::gfx::DrawPrimitive primit
 namespace {
 void draw_mesh(NativeCommandList* list, bool from_buffer, int first, int count, uint64_t indirect) {
     CMD_ENTER(list, CMD_DRAW_MESH);
-    static std::atomic<int64_t> calls;
-    int64_t n;
-    if (log_now(calls, 3, 20000, n))
-        logf("nvn: DrawMeshTasks%s: %lld so far (%d %d, arguments at %#llx)", from_buffer ? "Indirect" : "", (long long)n, first, count,
-             (unsigned long long)indirect);
     const int kind = from_buffer, max_draws = from_buffer;
     if (l->packet || l->dl) {
         pkt_put(l, CMD_DRAW_MESH, PDrawMesh{kind, first, count, 0, max_draws, 0, indirect, 0});

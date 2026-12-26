@@ -25,16 +25,12 @@ vk::PictureOptions ReadPictureOptions() {
 }
 
 vk::RendererOptions ReadRendererOptions() {
-    const char* pCompare = setting_str(SET_HR_COMPARE);
     return {.picture = ReadPictureOptions(),
             .shots = {.folder = setting_str(SET_SHOTS),
                       .interval = static_cast<int>(setting_int(SET_SHOT_EVERY)),
                       .origin = static_cast<vk::ShotOrigin>(setting_int(SET_SHOTS_FROM)),
                       .flickerFrom = setting_int(SET_FLICKER_FROM),
-                      .flickerPresents = setting_int(SET_FLICKER_PRESENTS)},
-            .compare = {.frame = *pCompare != '\0' ? std::atoll(pCompare) : -1, .interval = setting_int(SET_HR_COMPARE_EVERY)},
-            .statsAfterSeconds = setting_int(SET_STATS_AFTER),
-            .shaderDumpFolder = setting_str(SET_SHADER_DUMP)};
+                      .flickerPresents = setting_int(SET_FLICKER_PRESENTS)}};
 }
 
 }  // namespace

@@ -375,8 +375,7 @@ pub fn run(layout: &Layout, config: &Config, game: &Game, o: &Options) -> Result
 /// it makes (ounce_InputRecording.cpp, IsKept)
 fn own_setting(key: &str) -> bool {
     key.starts_with("input.")
-        || ["shots", "shot_every", "shots_from", "headless", "audio", "bench", "debug.dump", "debug.dumpdir",
-            "debug.dumpw", "debug.dumpraw", "debug.resize"]
+        || ["shots", "shot_every", "shots_from", "headless", "audio", "bench", "debug.dump", "debug.resize"]
             .contains(&key)
 }
 
@@ -540,7 +539,7 @@ mod tests {
     fn like_a_window_run() {
         let log = "[hos 0.010 p0 host] settings: frame_rate = 60 (the options file)\n\
                    [hos 0.010 p0 host] settings: field_of_view = 140% (the options file)\n\
-                   [hos 0.010 p0 host] settings: debug.poolpoison = 1 (--set)\n\
+                   [hos 0.010 p0 host] settings: debug.marks = 1 (--set)\n\
                    [hos 0.010 p0 host] settings: shots = /tmp/x (--set)\n\
                    [hos 0.010 p0 host] settings: /home/u/game/ounce_options.ini: 9 lines\n\
                    [hos 0.076 p0 host] frame: 1280x720, camera ratio 1.7778, HUD and movies in the middle 100.0%\n\
@@ -550,7 +549,7 @@ mod tests {
         let get = |k: &str| s.iter().find(|(a, _)| a == k).map(|(_, v)| v.as_str());
         assert_eq!(get("frame_rate"), Some("60"));
         assert_eq!(get("field_of_view"), Some("140%"));
-        assert_eq!(get("debug.poolpoison"), Some("1"));
+        assert_eq!(get("debug.marks"), Some("1"));
         assert_eq!(get("shots"), None);
         assert_eq!(get("window_size"), Some("1280x720"));
         assert_eq!(get("debug.resize"), Some("1920x1080@500"));

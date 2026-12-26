@@ -16,7 +16,6 @@
 #include "ounce/ounce_LoadHold.h"
 #include "ounce/ounce_RenderScale.h"
 #include "ounce/ounce_SettingKeys.h"
-#include "ounce/ounce_TextureWatch.h"
 #include "ounce_Bench.h"
 #include "ounce_FramePacer.h"
 #include "ounce_FrameReport.h"
@@ -128,7 +127,6 @@ void hos_window_presented(void) {
     guest::CountCallsAtPresent(hos_present_count);
     agl::GetDynamicTexturePlaces().BeginPresent();
     ounce::UpdateWriteWatch();
-    ounce::ReportTextureWatch();
     __atomic_add_fetch(&hos_present_count, 1, __ATOMIC_SEQ_CST);
     ounce::ReportGlyphs(ounce::GetPresentNumber());
     ounce::OnPresented();

@@ -277,20 +277,6 @@ private:
 // <stamp shared>
 // ---- the profile (vk_shader.cpp make_profile with RX_VK_DESC_HEAP_BDA=2 on layer 0) ----
 Shader::Profile make_profile() {
-    // (debug.nolate guard: without the late pass, task+mesh stages that spill registers lose the AMD device (a GPU reset,
-    // VRAM lost); refused unless debug.nolate_unsafe is given too. Checked before the first stage is translated)
-    if (dbg(SET_DBG_NOLATE) && !dbg(SET_DBG_NOLATE_UNSAFE)) {
-        logf("direct: FATAL: debug.nolate is refused: without the late register pass, spilling task+mesh stages reset the GPU on "
-             "AMD. Set debug.nolate_unsafe=1 as well to run it anyway");
-        hos_log_flush();
-        os_exit(89);
-    }
-    // (debug.loopcap=<n>, a diagnosis: the trips the translator's loop safety counter allows, 8192 without it; in the
-    // caches' stamps, device_stamp)
-    if (const char* v = dbg_value(SET_DBG_LOOPCAP); v && std::atoi(v) > 0) {
-        Settings::values.shader_loop_safety_count = (u32)std::atoi(v);
-        logf("direct: loopcap: loops end after %u trips (a diagnosis)", Settings::values.shader_loop_safety_count);
-    }
     {   // (the translation's per-GPU settings: in the stamp)
         using namespace Shader::Backend::SPIRV;
         frag_nan_guard = true;
@@ -609,21 +595,8 @@ void get_info(Reader& r, Shader::Info& i) {
 }
 
 // <stamp graphics>
-/// The register-pressure pass on mesh stages' SPIR-V (vk_spv_late.h; docs/direct/spv-late.md): on, unless
-/// debug.nolate (a diagnosis: the translator's order as it is; the program cache is stamped by it, so the two do not mix)
-bool late_mesh() {
-    static const bool on = !dbg(SET_DBG_NOLATE);
-    return on;
-}
-/// The same on vertex stages: off, unless debug.latevertex (a trial: 21 vertex stages of the game spill as RADV compiles
-/// them and 769 are at the register limit, none with the pass; but no harness holds a vertex stage's outputs against it yet)
-bool late_vertex() {
-    static const bool on = late_mesh() && dbg(SET_DBG_LATEVERTEX);
-    return on;
-}
-/// A stage's SPIR-V as the translator emitted it, through the pass
-void schedule_late(std::vector<uint32_t>& spirv, bool on) {
-    if (!on) return;
+/// A mesh stage's SPIR-V as the translator emitted it, through the register-pressure pass (vk_spv_late.h; docs/direct/spv-late.md)
+void schedule_late(std::vector<uint32_t>& spirv) {
     const auto t0 = std::chrono::steady_clock::now();
     LateResult r;
     spv_schedule_late(spirv, &r);
@@ -635,8 +608,8 @@ void schedule_late(std::vector<uint32_t>& spirv, bool on) {
 
 // </stamp graphics>
 
-/// What translated code depends on besides the translator's source: the device's subgroup answers, the loop cap
-/// (debug.loopcap), the compiler that built the translator, the record's in-memory layout
+/// What translated code depends on besides the translator's source: the device's subgroup answers, the loop cap,
+/// the compiler that built the translator, the record's in-memory layout
 uint64_t device_stamp() {
     uint64_t h = 0xCBF29CE484222325ull;
     const auto add = [&h](const void* d, size_t n) { h = hash_bytes(d, n, h); };
@@ -666,7 +639,7 @@ uint64_t disk_stamp() {
     const uint32_t depth = is_depth_minus_w();
     add(&depth, sizeof depth);
     using namespace Shader::Backend::SPIRV;
-    const uint32_t flags = (position_invariant ? 1u : 0u) | (frag_nan_guard ? 2u : 0u) | (late_mesh() ? 4u : 0u) | (late_vertex() ? 8u : 0u);
+    const uint32_t flags = (position_invariant ? 1u : 0u) | (frag_nan_guard ? 2u : 0u) | 4u;
     add(&flags, sizeof flags);
     return h;
 }
@@ -1116,7 +1089,6 @@ bool translate_variant(Variant& v, const Code& vsc, const Code* gsc, const Code*
         VStage& vst = v.stages.emplace_back();
         vst.nvn_stage = 0, vst.vk_stage = VK_SHADER_STAGE_VERTEX_BIT;
         vst.spirv = emit_stage(VK_SHADER_STAGE_VERTEX_BIT, vrt, vs->program);
-        schedule_late(vst.spirv, late_vertex());
         spv_dump(vsc.key, vst.spirv);
         vst.info = vs->program.info;
         vst.c1 = vsc.c1;
@@ -1189,7 +1161,7 @@ bool translate_mesh_variant(Variant& v, const Code& mc, const Code* prim, const 
         VStage& mst = v.stages.emplace_back();
         mst.nvn_stage = 7, mst.vk_stage = VK_SHADER_STAGE_MESH_BIT_EXT;
         mst.spirv = emit_stage(VK_SHADER_STAGE_MESH_BIT_EXT, mrt, ms->program);
-        schedule_late(mst.spirv, late_mesh());
+        schedule_late(mst.spirv);
         mst.info = ms->program.info;
         mst.c1 = mc.c1;
         st_game_words.fetch_add(menv.game_words, std::memory_order_relaxed);
@@ -1254,7 +1226,7 @@ bool translate_task_mesh_variant(Variant& v, const Code& tc, const Code& mc, con
         VStage& mst = v.stages.emplace_back();
         mst.nvn_stage = 7, mst.vk_stage = VK_SHADER_STAGE_MESH_BIT_EXT;
         mst.spirv = emit_stage(VK_SHADER_STAGE_MESH_BIT_EXT, mrt, ms->program);
-        schedule_late(mst.spirv, late_mesh());
+        schedule_late(mst.spirv);
         mst.info = ms->program.info;
         mst.c1 = mc.c1;
         st_game_words.fetch_add(menv.game_words, std::memory_order_relaxed);
@@ -1384,7 +1356,7 @@ void scan_slot(const ProgramRef& program) {
     if (fresh)
         for (const uint64_t k : {s->vs.key, s->has_fs ? s->fs.key : 0, s->has_gs ? s->gs.key : 0, s->task ? s->task_key : 0})
             if (k) pack_check_set(k, "program code");
-    static const bool log_mesh = dbg_log(SET_DBG_LOGMESH);
+    static const bool log_mesh = dbg(SET_DBG_LOGALL);
     if (fresh && s->mesh && log_mesh)
         logf("direct: program serial %llu is %s: %s%s%smesh %016llx fragment %016llx (header-only stage %016llx)", (unsigned long long)s->prog->serial,
              s->task ? "task+mesh" : "mesh-only", s->task ? "task " : "", s->task ? hex16(s->task_key).c_str() : "", s->task ? " (a compute step) " : "",

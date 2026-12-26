@@ -199,8 +199,7 @@ bool sampled_view(const Image* im, const vk::Texture* t, const vk::TextureView* 
     // (the game's swizzle names the source texture's channels; a prepared image keeps them where its record's channel map
     // says (BC4 / BC5 / RG8 move them: an ASTC normal map read R,A is stored R,G), so the view reads through that map too)
     const VkComponentMapping game{component(sw[0]), component(sw[1]), component(sw[2]), component(sw[3])};
-    static const bool unmapped = dbg(SET_DBG_NOCHANMAP);   // (a diagnosis: the game's swizzle alone)
-    vi.components = unmapped ? game : image_swizzle(im, game);
+    vi.components = image_swizzle(im, game);
     if (std::memcmp(&vi.components, &game, sizeof game)) st_remapped.fetch_add(1, std::memory_order_relaxed);
     VkImageAspectFlags aspect = im->aspect;
     if (aspect == (VK_IMAGE_ASPECT_DEPTH_BIT | VK_IMAGE_ASPECT_STENCIL_BIT)) aspect = VK_IMAGE_ASPECT_DEPTH_BIT;

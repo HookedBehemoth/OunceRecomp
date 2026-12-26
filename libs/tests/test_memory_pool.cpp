@@ -82,7 +82,7 @@ namespace {
 
 constexpr NvnMemoryPoolFlags kCached = NvnMemoryPoolFlags::CpuCached | NvnMemoryPoolFlags::GpuCached;
 
-/// The flags and roles of the game's pools (nvn.log_pools), and combinations that no rule covers
+/// The flags and roles of the game's pools, and combinations that no rule covers
 struct ClassRow {
     u32 flags;
     PoolRole role;

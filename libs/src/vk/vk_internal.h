@@ -59,9 +59,6 @@ void logf_changed(const char* key, const char* text);
 void log_long(const char* line, const char* prefix);
 /// A debug aid (a debug.* setting, libs/include/ounce/ounce_Settings.h) is on: a bool set, or a string given
 bool dbg(setting_id id);   // (a diagnosis; what the host asks for is in vk_Options.h)
-extern bool deferred_check;   // (debug.deferredcheck, vk_draw.cpp; set by renderer_init)
-/// A debug log: its setting or debug.logall. Read it once into a static
-bool dbg_log(setting_id id);
 /// A debug aid's value (null: not given)
 const char* dbg_value(setting_id id);
 /// The Vulkan loader's own variables (VK_LOADER_LAYERS_ENABLE, VK_INSTANCE_LAYERS) enable a layer whose name has part
@@ -194,7 +191,6 @@ void regs_stats(char* out, size_t cap);
 // ---- vk_present.cpp ----
 int present_start(bool window);
 void shots_init();   // (vk_Options.h ShotOptions; before the swapchain is made)
-void stats_after_start();   // (stats_after: the back end's lines at that time)
 void present_resize(int width, int height);
 void present(gpu_queue* queue, const vk::Texture& t, const int crop[4]);   // (vk::Present: noted, run in the queue's order)
 /// The present's GPU work, when every submission handed to its queue before it has been sent (vk_sync.cpp's mu held)
@@ -222,7 +218,6 @@ VkDeviceAddress memory_address(List* l, MemUse use, uint64_t gpu, uint64_t size)
 /// is reached through the pool's own buffer
 void memory_storage(List* l, bool written, uint64_t gpu, uint64_t size);
 void memory_list_free(List* l);   // (vk_lists.cpp: the list's holds on regions end)
-bool memory_pool_of(uint64_t addr, uint64_t& base, uint64_t& size, uint32_t& flags, bool& in_vram);   // (debug logs)
 /// The pool that holds an address, and its class (false: none)
 bool memory_pool_class(uint64_t addr, uint64_t& base, uint64_t& size, uint32_t& flags, vk::PoolClass& cls);
 /// [gpu, gpu + size) is in one pool the CPU and the GPU share one copy of (host-cached, mapped): the CPU may write it

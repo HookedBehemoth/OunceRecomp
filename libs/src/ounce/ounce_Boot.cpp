@@ -25,7 +25,6 @@
 #include "ounce/ounce_Picture.h"
 #include "ounce/ounce_RenderTargetPool.h"
 #include "ounce/ounce_SettingKeys.h"
-#include "ounce_StatsAfter.h"
 #include "ounce_GameFolder.h"
 #include "ounce_HostStart.h"
 #include "ounce_MemoryNotice.h"
@@ -131,7 +130,6 @@ int RunGameThread() {
     hos_trace = GetSettings().Get(setting::TRACE);
     RecordSaves(s_Files.userFolder);
     host::InstallCrashReport();
-    StartStatsAfter();
     if (!LoadImage(s_Files.image)) return 1;
     guest::Memory& memory = guest::GetMemory();
     memory.Initialize(hos_image_end);

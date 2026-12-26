@@ -283,8 +283,7 @@ void sender_drain_at_exit() {
 // (debug.gputime= measurement) The GPU's own time: each vkQueueSubmit2 of the batch and each present's command
 // buffer is bracketed by two timestamps (top of pipe before its first command, all commands after its last). In the
 // queue's order these give the time the queue had work (the union of the brackets) and its idle gaps: the GPU waiting
-// for the CPU. Read once available, at the presents; every 600 presents a line, and with debug.frames each present's
-// row in frames.csv (vk_present.cpp)
+// for the CPU. Read once available, at the presents; every 600 presents a line
 struct GpuTime {
     bool on = false;
     VkQueryPool pool = VK_NULL_HANDLE;
@@ -299,11 +298,9 @@ struct GpuTime {
     PFN_vkGetQueryPoolResults results = nullptr;
     double period_ns = 10;
     uint64_t busy_end = 0;
-    double busy_ns = 0, idle_ns = 0, frame_busy = 0, frame_idle = 0, last_present_end = 0;
+    double busy_ns = 0, idle_ns = 0;
     int64_t idle_gaps = 0, presents = 0;
     double longest_gap = 0;
-    // (per present, for vk_present.cpp's rows: GPU frame time, busy, idle)
-    std::deque<std::array<double, 3>> rows;
 };
 GpuTime gt;
 void gputime_init() {
@@ -337,7 +334,7 @@ void gputime_init() {
         gt.write(gt.end[i], VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, gt.pool, 2 * i + 1);
         vkEndCommandBuffer(gt.end[i]);
     }
-    logf("direct: gputime: every submit and present bracketed by timestamps (debug.gputime/frames, measurement)");
+    logf("direct: gputime: every submit and present bracketed by timestamps (debug.gputime, measurement)");
 }
 /// a slot for the next submit (taken at the hand-over, order_mu held, or by the present after it, mu held: in queue order)
 uint32_t gputime_slot(int kind) {
@@ -362,20 +359,14 @@ void gputime_poll() {
         const uint64_t a = v[0], b = v[2];
         if (gt.busy_end && a > gt.busy_end) {
             const double gap = (a - gt.busy_end) * gt.period_ns;
-            gt.idle_ns += gap, gt.frame_idle += gap, gt.idle_gaps++;
+            gt.idle_ns += gap, gt.idle_gaps++;
             gt.longest_gap = std::max(gt.longest_gap, gap);
         }
         if (b > gt.busy_end) {
-            const double d = (b - std::max(a, gt.busy_end)) * gt.period_ns;
-            gt.busy_ns += d, gt.frame_busy += d;
+            gt.busy_ns += (b - std::max(a, gt.busy_end)) * gt.period_ns;
             gt.busy_end = b;
         }
-        if (kind == 1) {   // (a present: a GPU frame ends)
-            const double end = b * gt.period_ns;
-            if (gt.last_present_end > 0) gt.rows.push_back({(end - gt.last_present_end) / 1e6, gt.frame_busy / 1e6, gt.frame_idle / 1e6});
-            while (gt.rows.size() > 4096) gt.rows.pop_front();
-            gt.last_present_end = end, gt.frame_busy = gt.frame_idle = 0, gt.presents++;
-        }
+        if (kind == 1) gt.presents++;   // (a present: a GPU frame ends)
     }
 }
 const BarrierBuffers& barrier_buffers() {
@@ -496,22 +487,6 @@ void send_chunk(Queue& q, Sub& s, bool last) {
         static uint64_t waited = 0;
         const uint64_t up = upload_value();
         if (up > waited) wait_gfx = std::max(wait_gfx, up), waited = up, st_upload_waits_gpu++;
-    }
-    {   // (debug.sublog=<present>: the chunks sent while that present is the newest, in their order)
-        static const int64_t at = [] {
-            const char* v = dbg_value(SET_DBG_SUBLOG);
-            return v ? atoll(v) : -1;
-        }();
-        if (at >= 0 && (int64_t)present_count() == at) {
-            char b[600];
-            int k = std::snprintf(b, sizeof b, "direct: sublog present %lld: queue %u seq %llu chunk %u%s%s%s: %zu command buffers (%zu of %zu items), lists:",
-                                  (long long)at, q.index, (unsigned long long)s.seq, s.chunks, s.cur_compute ? " [compute]" : "",
-                                  s.wait_next ? " after a wait" : "", last ? " last" : "",
-                                  s.pending.size(), s.at, s.items.size());
-            for (const List* l : s.lists)
-                if (k < 540) k += std::snprintf(b + k, sizeof b - k, " %u", l->info.kind);
-            logf("%s", b);
-        }
     }
     st_age_sent[std::min<uint64_t>(present_count() - std::min(present_count(), s.frame), 3)].fetch_add(1, std::memory_order_relaxed);
     const bool bar = !s.pending.empty() && s.wait_next;
@@ -715,14 +690,6 @@ void gputime_present_begin(VkCommandBuffer cb, uint32_t& slot) {
 }
 void gputime_present_end(VkCommandBuffer cb, uint32_t slot) { gt.write(cb, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, gt.pool, 2 * slot + 1); }
 void gputime_read() { gputime_poll(); }
-bool gputime_row(double out[3]) {
-    std::lock_guard lk(gt.mu);
-    if (gt.rows.empty()) return false;
-    const auto r = gt.rows.front();
-    gt.rows.pop_front();
-    out[0] = r[0], out[1] = r[1], out[2] = r[2];
-    return true;
-}
 void gputime_stats(char* out, size_t cap) {
     std::lock_guard lk(gt.mu);
     const double f = gt.presents ? (double)gt.presents : 1;
@@ -877,26 +844,6 @@ extern "C" void gpu_queue_submit(gpu_queue* q, void* const* lists, uint32_t n) {
     if (dlist_enabled()) dlist_submit(q, s.lists);   // (debug.dlist)
     {
         auto lk = lock_mu();
-        static const bool cap = dbg(SET_DBG_CAPTURE);   // (debug.capture= an immediate list's submit, and what the queues hold)
-        bool imm = false, drawn = false;
-        struct R { static bool any(const List* l, int d) {
-            if (l->cap_drawn) return true;
-            if (d > 8) return false;
-            for (const FrameOp& o : l->ops) if (o.kind == FrameOpKind::Call && o.callee && any(o.callee, d + 1)) return true;
-            for (const Seg& g : l->segs) if (g.callee && any(g.callee, d + 1)) return true;
-            return false;
-        } };
-        if (cap) for (const List* l : s.lists) imm |= l->info.kind == GPU_LIST_IMMEDIATE, drawn |= R::any(l, 0);
-        if (cap && drawn) logf("capture: a list that renders the 543x306 target submitted on queue %u at present %llu", q->index,
-                               (unsigned long long)present_count());
-        if (cap && imm) {
-            char b[256];
-            int k = 0;
-            for (const Queue* x : queues)
-                k += std::snprintf(b + k, k < (int)sizeof b ? sizeof b - k : 0, " q%u %zu", x->index, x->subs.size());
-            logf("capture: immediate list submitted on queue %u at present %llu; not sent yet per queue:%s", q->index,
-                 (unsigned long long)present_count(), b);
-        }
         s.seq = ++q->seq;
         q->subs.push_back(std::move(s));
         progress();

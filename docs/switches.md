@@ -24,7 +24,7 @@ Every setting is in one table, `libs/include/ounce/ounce_Settings.h`, with its d
 | `debug.dlist=<present>[+<frames>]` | What the GPU was asked to draw ([dlist.md](dlist.md)) |
 | `debug.dump=<present>` | Every pass's targets of that frame as PNGs |
 | `debug.marks=1`, `debug.fault=1` | A lost device: the unfinished draws, the addresses bound and unbound |
-| `debug.logall=1`, `debug.log<part>=1` | The detailed log lines |
+| `debug.logall=1` | The renderer's detailed log lines |
 | `debug.seed=<u32>` | A deterministic run for captures |
 | `debug.watch=<expression>:<bytes>` | Who changes guest memory |
 

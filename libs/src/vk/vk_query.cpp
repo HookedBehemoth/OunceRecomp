@@ -87,7 +87,7 @@ std::atomic<double> cal_host{0}, cal_scale{0};
 enum {
     Q_REPORTS, Q_SAMPLES, Q_TIMESTAMP, Q_TOP, Q_OTHER, Q_RESETS, Q_RESETS_OTHER, Q_QUERIES, Q_STRETCHES, Q_NO_RESET,
     Q_SUMMED, Q_WRITTEN, Q_FLUSHES, Q_DISPATCHES, Q_IN_JOB,
-    Q_CONDS, Q_COND_JOB, Q_COND_BEGUN, Q_COND_DRAWS, Q_COND_CLEARS, Q_COND_PENDING, Q_COND_Y, Q_COND_HI,
+    Q_CONDS, Q_COND_JOB, Q_COND_BEGUN, Q_COND_DRAWS, Q_COND_CLEARS, Q_COND_PENDING,
     Q_COND_AT_EXEC, Q_EXEC_COUNTING, Q_EXEC_OWN, Q_JOB_PENDING_LEFT, Q_CLOBBERED, Q_COUNT
 };
 const char* const kNames[Q_COUNT] = {
@@ -96,7 +96,6 @@ const char* const kNames[Q_COUNT] = {
     "reports summing stretches", "reports written by the GPU",
     "flushes", "resolve dispatches", "reports in job secondaries", "conditions", "of them in job secondaries",
     "conditions begun", "gated draws", "gated clears", "conditions on a report not written yet in their list",
-    "conditions whose second word is not 0 (condcheck)", "conditions whose first word is past 32 bits (condcheck)",
     "jobs executed under their caller's condition", "jobs executed in a counting rendering",
     "jobs with counters of their own executed in a counting rendering", "job reports never executed", "reports after a job with counters of its own since their reset (not NVN's value)"};
 struct QueryStats;
@@ -162,74 +161,8 @@ void stretch_end(ListQuery& x, VkCommandBuffer cb, bool keep) {
     x.open = -1, x.open_q = nullptr;
 }
 
-// ---- (debug.replog) a frame's reports and conditions every 600 presents (at 300 past), read back 4 presents later ----
-struct Seen {
-    uint64_t addr;
-    uint32_t kind;   // (a counter type, or 100 + a condition's mode)
-};
-std::mutex log_mu;
-std::vector<Seen> log_seen;
-std::atomic<uint64_t> log_frame{0};
-std::atomic<bool> log_due{false};
-void log_note(uint64_t addr, uint32_t kind) {
-    static const bool on = dbg(SET_DBG_REPLOG);
-    if (!on) return;
-    const uint64_t f = present_count();
-    if (f % 600 == 300 && f > 300) {
-        std::lock_guard lk(log_mu);
-        if (log_frame.load() != f) log_seen.clear(), log_frame.store(f), log_due.store(true);
-        if (log_seen.size() < 2048) log_seen.push_back({addr, kind});
-        return;
-    }
-    if (!log_due.load(std::memory_order_relaxed) || f < log_frame.load() + 4) return;
-    std::vector<Seen> v;
-    {
-        std::lock_guard lk(log_mu);
-        if (!log_due.exchange(false)) return;
-        v.swap(log_seen);
-    }
-    std::vector<uint64_t> samples;
-    char first[400];
-    int k = 0;
-    first[0] = 0;
-    uint32_t conds = 0, on_now = 0, ts_n = 0;
-    double ts_lag_ms = 0;
-    const uint64_t now19 = hos_ticks() * 32 * 12 / 625;
-    std::vector<uint64_t> pools;
-    for (const Seen& s : v) {
-        uint64_t w[3]{};
-        vk::ReadMemory(s.addr, w, s.kind >= 100 ? 24 : 16);
-        if (s.kind == NVN_COUNTER_TYPE_SAMPLES_PASSED) {
-            samples.push_back(w[0]);
-            if (k < 360) k += std::snprintf(first + k, sizeof first - k, " %llu", (unsigned long long)w[0]);
-        } else if (s.kind == NVN_COUNTER_TYPE_TIMESTAMP || s.kind == NVN_COUNTER_TYPE_TIMESTAMP_TOP) {
-            ts_n++, ts_lag_ms += (double)((int64_t)(now19 - w[1])) * 625 / 12 / 1e6;
-        } else if (s.kind >= 100) {
-            conds++;
-            if ((w[0] != w[2]) == (s.kind == 101)) on_now++;
-        }
-        uint64_t base, size;
-        uint32_t flags;
-        bool in_vram;
-        if (pools.size() < 6 && memory_pool_of(s.addr, base, size, flags, in_vram) &&
-            std::find(pools.begin(), pools.end(), base) == pools.end()) {
-            pools.push_back(base);
-            logf("direct: replog: reports at %#llx in pool %#llx+%#llx flags %#x, %s", (unsigned long long)s.addr, (unsigned long long)base,
-                 (unsigned long long)size, flags, in_vram ? "in VRAM" : "host memory");
-        }
-    }
-    std::vector<uint64_t> sorted = samples;
-    std::sort(sorted.begin(), sorted.end());
-    const size_t zeros = (size_t)(std::upper_bound(sorted.begin(), sorted.end(), 0ull) - sorted.begin());
-    logf("direct: replog present %llu (read at %llu): %zu samples reports (%zu zero; median %llu, max %llu), first:%s; %u timestamps %.2f ms "
-         "before now (mean); %u conditions, %u of them render now", (unsigned long long)log_frame.load(), (unsigned long long)f, samples.size(), zeros,
-         sorted.empty() ? 0ull : (unsigned long long)sorted[sorted.size() / 2], sorted.empty() ? 0ull : (unsigned long long)sorted.back(), first,
-         ts_n, ts_n ? ts_lag_ms / ts_n : 0.0, conds, on_now);
-}
-
 void report(List* l, ListQuery& x, uint64_t type_in, uint64_t addr, bool rendering, CmdOf cmd) {
     const uint32_t type = (uint32_t)type_in;
-    log_note(addr, type);
     count(Q_REPORTS);
     count(type == NVN_COUNTER_TYPE_SAMPLES_PASSED ? Q_SAMPLES : type == NVN_COUNTER_TYPE_TIMESTAMP ? Q_TIMESTAMP
                                                   : type == NVN_COUNTER_TYPE_TIMESTAMP_TOP ? Q_TOP : Q_OTHER);
@@ -335,7 +268,6 @@ void query_report_counter(List* l, uint64_t type, uint64_t addr, bool rendering,
 void query_set_render_enable_conditional(List* l, int mode, uint64_t addr) {
     ListQuery& x = qx(l);
     count(Q_CONDS);
-    log_note(addr, 100 + (uint32_t)mode);
     if (l->secondary) count(Q_COND_JOB);
     if (x.cond_on && l->cur) cond_end(x, l->cur);
     x.cond_want = true, x.cond_addr = addr, x.cond_mode = mode;
@@ -344,13 +276,6 @@ void query_set_render_enable_conditional(List* l, int mode, uint64_t addr) {
             count(Q_COND_PENDING);
             break;
         }
-    static const bool check = dbg(SET_DBG_CONDCHECK);
-    if (check) {
-        uint64_t a[3]{};
-        vk::ReadMemory(addr, a, 24);
-        if (a[2]) count(Q_COND_Y);
-        if (a[0] >> 32) count(Q_COND_HI);
-    }
 }
 
 void query_set_render_enable(List* l) {
@@ -374,8 +299,7 @@ void query_draw(List* l, VkCommandBuffer cb) {
 void query_condition(List* l, VkCommandBuffer cb) {
     if (!l->qctx) return;
     ListQuery& x = *l->qctx;
-    static const bool nocond = dbg(SET_DBG_QNOCOND);   // (A/B aid: conditions not evaluated, their draws drawn)
-    if (x.cond_want && !x.cond_on && !nocond) {
+    if (x.cond_want && !x.cond_on) {
         VkBuffer b;
         VkDeviceSize off;
         memory_span(l, MU_CONDITION, x.cond_addr, 4, b, off);
@@ -447,9 +371,6 @@ void query_flush(List* l, CmdOf cmd) {
     push.windows = draw_window_table();
     push.dev0 = cal_dev.load(std::memory_order_acquire), push.host0 = cal_host.load(std::memory_order_relaxed);
     push.scale = cal_scale.load(std::memory_order_relaxed);
-    static const bool cpu_ts = dbg(SET_DBG_QCPUTS), fixed = dbg(SET_DBG_QFIXED);   // (A/B aids: timestamps of the recording time; samples 4096)
-    if (cpu_ts) push.scale = 0, push.host0 = (double)(hos_ticks() * 32 * 12 / 625);
-    push.pad = fixed ? 4096 : 0;
     for (size_t i = 0; i < x.pend.size();) {
         size_t j = i;
         QSlot* q = x.pend[i].q;
@@ -517,26 +438,12 @@ void query_readbacks(const List* l, std::vector<ReadbackItem>& out) {
 
 void query_stats(char* out, size_t cap, double frames) {
     calibrate();
-    if (const char* v = dbg_value(SET_DBG_POOLOF)) {   // (debug.poolof=<hex>+<hex>...: the pools of those guest addresses, at each line)
-        for (const char* s = v; *s;) {
-            char* e;
-            const uint64_t a = strtoull(s, &e, 16);
-            if (e == s) break;
-            uint64_t base = 0, size = 0;
-            uint32_t flags = 0;
-            bool in_vram = false;
-            const bool found = memory_pool_of(a, base, size, flags, in_vram);
-            logf("direct: poolof %#llx: %s pool %#llx+%#llx flags %#x, %s", (unsigned long long)a, found ? "in" : "NOT in a", (unsigned long long)base,
-                 (unsigned long long)size, flags, in_vram ? "in VRAM" : "host memory");
-            s = *e == '+' ? e + 1 : e;
-        }
-    }
     int k = std::snprintf(out, cap, "reports a frame:");
     for (int i = 0; i < Q_COUNT; i++) {
         if (i == Q_CONDS) logf("direct: %s", out), k = std::snprintf(out, cap, "conditions a frame:");
         k += std::snprintf(out + k, k < (int)cap ? cap - k : 0, "%s %s %.1f", i == 0 || i == Q_CONDS ? "" : ",", kNames[i], st.take(i) / frames);
     }
-    static const bool log_pass = dbg_log(SET_DBG_LOGPASS);   // (the caller prints nothing for an empty text)
+    static const bool log_pass = dbg(SET_DBG_LOGALL);   // (the caller prints nothing for an empty text)
     if (!log_pass) out[0] = 0;
 }
 

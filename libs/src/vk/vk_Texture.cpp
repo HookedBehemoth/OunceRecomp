@@ -86,9 +86,7 @@ void Texture::Initialize(const nn::gfx::TextureDesc& desc, const MemoryPool* pPo
 void Texture::Move(const MemoryPool* pPool, s64 offset) {
     if (!IsInitialized()) host::Fatal("no texture at %p: it cannot move", static_cast<const void*>(this));
     if (!IsAllowed()) return;
-    const Texture from = *this;
     Place(pPool, offset);
-    TextureMoved(from, *this);
 }
 
 void Texture::Finalize() {

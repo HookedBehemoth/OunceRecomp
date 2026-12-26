@@ -23,4 +23,3 @@ begun`. A count under "3+" means that 3 presents are no longer safe.
 
 "A transient target placed outside the slots" or one that does not fit means that the range is too small
 (`ounce::TransientRangeSize`). Scene loads are the peak, because the dynamic resolution steps through several sizes.
-`nvn.log_tex=<w>x<h>` logs each texture of a size as it is made, moved and ended.

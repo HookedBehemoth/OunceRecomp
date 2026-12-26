@@ -29,7 +29,6 @@
 #include "vk_draw.h"
 #include "vk_dump.h"
 #include "vk_region.h"
-#include "vk_fence.h"
 #include "vk_image.h"
 #include "vk_pass.h"
 #include "vk_passtime.h"
@@ -312,22 +311,10 @@ void suspend(List* l) {
     }
     p.jobs = p.job_draws = 0;
     dump_pass(l, l->cur);
-    texdump_pass(l, l->cur);
-    ubopeek_pass(l, l->cur);
     p.last_prog = 0;
     query_flush(l, &cmd);   // (its reports written, after it and before what follows)
 }
-static bool cap_target(const PassRec& p) {   // (debug.capture= a pass whose first colour target is 543x306)
-    static const bool cap = dbg(SET_DBG_CAPTURE);
-    static const uint32_t also = [] { const char* v = dbg_value(SET_DBG_CAPID); return v ? (uint32_t)atoi(v) : 0u; }();   // (capid:<image id>)
-    return cap && p.noted && p.n && p.color[0].im &&
-           ((p.color[0].im->width == 543 && p.color[0].im->height == 306) || (also && p.color[0].im->id == also));
-}
 void end_pass(List* l) {
-    static std::atomic<int> cap_lines{0};
-    if (cap_target(l->pass) && (l->pass.color[0].im->width == 543 || cap_lines++ < 20000))
-        logf("capture: pass on image %u ends: list kind %u at present %llu, rendered %d, load %#x, rt %llu", l->pass.color[0].im->id,
-             l->info.kind, (unsigned long long)present_count(), (int)l->pass.rendered, l->pass.load, (unsigned long long)l->pass.set_rt_at), l->cap_drawn = true;
     suspend(l);
     l->pass.noted = false;
 }
@@ -369,18 +356,6 @@ void set_rt(List* l, int n_in, const vk::Texture* const* colors, const vk::Textu
     };
     for (int i = 0; i < p.n; i++) target(colors ? colors[i] : nullptr, cviews ? cviews[i] : nullptr, p.color[i]);
     target(depth, dview, p.depth);
-    static const bool log_rt = dbg(SET_DBG_RTLOG);   // (debug.rtlog= 200 SetRenderTargets from present 1500 on, named)
-    static std::atomic<int> logged{0};
-    if (log_rt && present_count() >= 1500 && logged++ < 200) {
-        char b[1024];
-        int k = std::snprintf(b, sizeof b, "direct: rtlog present %llu list %u rt %llu n %d:", (unsigned long long)present_count(),
-                              l->info.kind, (unsigned long long)p.set_rt_at, p.n);
-        for (int i = 0; i < p.n && k < 900; i++)
-            k += std::snprintf(b + k, sizeof b - k, " [%#llx L%u l%u %s]", (colors && colors[i]) ? (unsigned long long)colors[i]->GetGpuAddress() : 0ull,
-                               p.color[i].level, p.color[i].layer, p.color[i].view ? "ok" : "none");
-        if (depth) std::snprintf(b + k, sizeof b - k, " depth %#llx %s", (unsigned long long)depth->GetGpuAddress(), p.depth.view ? "ok" : "none");
-        logf("%s", b);
-    }
     if (!any) {   // (no target at all: drawn with no attachments over the viewport's area (a fragment stage that writes memory), as
                   // NVN draws it)
         count(S_EMPTY_RT);
@@ -519,15 +494,6 @@ LevelSize level_size(const vk::Texture* t, const vk::TextureView* v) {
 void copy_bt(List* l, uint64_t buf_addr, const vk::Texture* tex, const vk::TextureView* view, const NVNcopyRegion& region, int flags, bool to_image) {
     Sub s;
     const bool ok = image_sub(tex, view, region, s);
-    static const bool cap = dbg(SET_DBG_CAPTURE);   // (debug.capture, diagnosis: each copy to a buffer, its source image)
-    if (cap && !to_image) {
-        const Image* im = s.im;
-        logf("capture: T2B list kind %u at present %llu: tex %#llx -> buf %#llx (%dx%d): %s; image %u %ux%u pooled %d owner %d "
-             "claimed %llu written %#x", l->info.kind, (unsigned long long)present_count(),
-             (unsigned long long)(tex ? tex->GetGpuAddress() : 0), (unsigned long long)buf_addr, region.width, region.height, ok ? "found" : "empty",
-             im ? im->id : 0, im ? im->width : 0, im ? im->height : 0, im ? (int)im->pooled : -1, im ? (int)im->owner.load() : -1,
-             im ? (unsigned long long)im->claimed.load() : 0ull, im ? im->written.load() : 0);
-    }
     if (!ok) return;
     const char* why = flags & ~kCopyHints ? "mirrored"
                       : to_image && s.im->aspect == (VK_IMAGE_ASPECT_DEPTH_BIT | VK_IMAGE_ASPECT_STENCIL_BIT) ? "into depth and stencil"
@@ -674,7 +640,6 @@ void outside_op(const List* l, const char* what) {
 }
 
 }  // namespace
-bool cap_pass(const List* l) { return cap_target(l->pass); }   // (debug.capture)
 
 void pass_set_scissor(List* l, int x, int y, int w, int h) {
     l->pass.scissor[0] = x, l->pass.scissor[1] = y, l->pass.scissor[2] = w, l->pass.scissor[3] = h;
@@ -845,10 +810,6 @@ void pass_call(List* l, const List* callee) {
     if (callee->info.kind == GPU_LIST_JOB) task_job_step(l, callee);
     if (callee->draws) l->draws = true;
     if ((callee->info.kind == GPU_LIST_JOB || callee->draws) && records(l) && l->pass.noted && !l->pass.begun) begin(l);
-    if (cap_target(l->pass))
-        logf("capture: a call into the pass on image %u: callee kind %u, has_cmds %d draws %d secondary %d ended %d sec %d, n_drawn %u",
-             l->pass.color[0].im->id, callee->info.kind, (int)callee->has_cmds, (int)callee->draws,
-             (int)callee->secondary, (int)callee->ended, callee->sec != VK_NULL_HANDLE, (unsigned)callee->n_drawn);
     if (callee->info.kind == GPU_LIST_JOB) {   // (executed inside the caller's rendering; the key's formats noted)
         const auto not_executed = [l](int k) {   // (debug.dlist: noted at the call's record)
             jcount(k);
@@ -884,7 +845,6 @@ void pass_call(List* l, const List* callee) {
         draw_invalidate(l);   // (the caller's dynamic state, shaders, buffers and push data are undefined after it)
         l->executed.push_back(callee);
         jcount(J_EXECUTED);
-        fence_executed(l, callee);   // (hr.compare: the job's draws and samples are this rendering's)
         if (draw_log_frame())   // (the verify capture: a job's draws (drawlog ls) belong to this pass of the caller)
             logf("direct: verify exec ls %u rt %llu job ls %u key %#llx", l->serial, (unsigned long long)l->pass.set_rt_at, callee->serial,
                  (unsigned long long)callee->info.pass_key);
@@ -985,7 +945,7 @@ void jobs_stats(char* out, size_t cap, double frames) {
                        seen, known, nsets);
     for (KeySlot& s : keys)
         if (const int64_t n = s.inl.exchange(0)) k += std::snprintf(out + k, k < (int)cap ? cap - k : 0, " %#llx %lld", (unsigned long long)s.key.load(), (long long)n);
-    static const bool log_pass = dbg_log(SET_DBG_LOGPASS);
+    static const bool log_pass = dbg(SET_DBG_LOGALL);
     for (KeySlot& s : keys)   // (one line each: the line's length is bounded)
         if (const int64_t e = log_pass ? s.executed.exchange(0) : 0)
             logf("direct: pass key %#llx (target %#llx): a frame %.2f jobs executed, their draws %.1f",

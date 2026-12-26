@@ -55,10 +55,6 @@ void MemoryPool::Initialize(u8* pStorage, u64 size, NvnMemoryPoolFlags flags, co
             host::Fatal("pool %#llx: its storage %p (%#llx bytes) could not be sealed", static_cast<Hex>(m_GpuAddress), static_cast<void*>(pStorage), static_cast<Hex>(size));
         }
     }
-    if (setting_bool(SET_NVN_LOG_POOLS)) {
-        host::Log("nvn: pool %#llx size %#llx flags %#x role %s by %s: %s, storage %p", static_cast<Hex>(m_GpuAddress), static_cast<Hex>(size), flagBits,
-                  GetPoolRoleName(maker.role), pName, GetPoolClassName(m_Class), static_cast<void*>(pStorage));
-    }
 }
 
 void MemoryPool::InitializeVirtual(u64 size, NvnMemoryPoolFlags flags, const nn::gfx::PoolMaker& maker) {
@@ -88,7 +84,6 @@ void MemoryPool::Finalize() {
             EndStorageWrite(m_pStorage, m_Size);   // (it may lie in an uploaded pool's)
         }
         ReleaseAddresses(m_GpuAddress);
-        if (setting_bool(SET_NVN_LOG_POOLS)) host::Log("nvn: pool %#llx ended", static_cast<Hex>(m_GpuAddress));
     }
     *this = {};
 }

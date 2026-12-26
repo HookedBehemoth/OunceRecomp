@@ -222,8 +222,6 @@ void fault_report(const char* why) {
         }
     }
     mem_fault_snapshot();
-    if (const char* a = dbg_value(SET_DBG_FAULTAT); a && *a)   // (an address from the kernel's log, to look up as well)
-        ranges_at(std::strtoull(a, nullptr, 0), "the given address");
     write_ring();
 }
 

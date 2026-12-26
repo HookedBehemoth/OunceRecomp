@@ -1,9 +1,8 @@
 // debug.dump=<present>[+<frames>]: every pass's targets of the frame after that present
 // (the submissions handed in between it and the next present), each as its rendering ends, scaled to at most 320 wide and
-// written as dump_<present>/NNN_<what>_<gpu>.png in the run's folder (debug.dumpdir=<dir>: there), with one log line
-// each and a row of dump_<present>/index.tsv (the step, the pass: list serial (drawlog / blockdump "ls"), kind, return
-// address, SET_RT number, last program, attachment; the image, its format and size, the files). debug.dumpraw: each
-// item's texels beside its PNG, lossless at debug.dumpw:4096 (.f32 for float and depth, .u32 / .s32 for integer formats).
+// written as dump_<present>/NNN_<what>_<gpu>.png in the run's folder, with one log line each and a row of
+// dump_<present>/index.tsv (the step, the pass: list serial (drawlog / blockdump "ls"), kind, return address, SET_RT
+// number, last program, attachment; the image, its format and size, the file).
 // Lists are recorded before their frame's submit, so passes are copied from two presents before it on; only the copies
 // of the submissions of that frame are numbered (in submission order) and written.
 #pragma once
@@ -37,14 +36,6 @@ struct DumpItem {
     int att = 0;
     uint32_t level = 0, layer = 0;   // (the attachment's mip level and layer (a 3D image's slice))
     bool claimed = false;   // (numbered for its frame: the writer frees it, not its list)
-    // (hr.compare, vk_fence.cpp: 1 a pass's attachment: its place among the frame's steps, its texels in their own format
-    // only when a program row can select it; 2 an image a consumer draw sampled at a rule's slot, all its layers; 3 an
-    // image a requested pass's draws sampled (hr.compare_inputs), its level 0 and all its layers, what: where. 0: the dump's)
-    int fence = 0;
-    int rule = -1;   // (2: the slot rule)
-    uint32_t layers = 1, texel = 0;   // (the layers copied; bytes per texel as copied)
-    uint64_t bytes = 0;               // (the copy's size: 0 none)
-    std::shared_ptr<std::vector<FenceDraw>> draws;   // (1: its pass's draws; their deferred uniform bytes read at the claim)
 };
 
 /// Passes are being copied now (the frame to dump is near)
@@ -60,27 +51,6 @@ void dump_sent(uint64_t value);
 void dump_present(uint64_t present);
 /// A list's items it still owns, freed
 void dump_free(std::vector<DumpItem*>& items);
-/// debug.texdump=<present> (vk_draw.cpp texdump_draw notes the textures): the images of the list's noted textures copied
-/// (its rendering just ended, outside it), each image once and only one without an asset name; the noted list emptied
-void texdump_pass(List* l, VkCommandBuffer cb);
-/// A job's noted texture (a rendering secondary cannot copy): copied as the next primary rendering whose first colour
-/// target has the same format and size ends (the job's caller, I: a texture is copied there, after the draw sampled it)
-void texdump_job(const TexdumpUse& u);
-/// debug.texdumpprog=<hex key>[@<present>],...: whether this dispatch is its program's first at or after that present
-/// (default debug.texdump's, else 0): its textures and images are then copied before it (texdump_dispatch)
-bool texdump_prog_first(const uint64_t* keys, int n);
-/// A dispatch's sampled texture handles copied now, before it (its key's first use, texdump_prog_first)
-void texdump_dispatch(VkCommandBuffer cb, uint64_t key, const uint32_t* handles, int n);
-/// A present: the copies written once the GPU is done with them, as texdump/img<image id>.bin (the Presentation Thread)
-void texdump_present(uint64_t present);
-/// debug.ubopeek (vk_draw.cpp ubopeek): a draw's uniform buffer range (its region buffer and offset; VK_NULL_HANDLE: none)
-/// noted with the CPU's bytes at the draw: copied on the GPU as the list's rendering ends (a job's: the next primary
-/// rendering with the same first colour format and size), written as ubopeek/<name>.gpu and .cpu at a later present
-void ubopeek_note(const List* l, VkBuffer buffer, VkDeviceSize offset, VkDeviceSize size, const std::vector<uint8_t>& cpu, const char* name);
-/// The noted ranges of that list (or of jobs drawn into a rendering like it) copied: its rendering just ended, outside it
-void ubopeek_pass(const List* l, VkCommandBuffer cb);
-/// A present: the copies written once the GPU is done with them, three presents after the last noted (the Presentation Thread)
-void ubopeek_present(uint64_t present);
 /// An RGBA8 picture as a PNG (its alpha left out)
 bool dump_write_png(const char* path, const uint8_t* rgba, uint32_t w, uint32_t h);
 

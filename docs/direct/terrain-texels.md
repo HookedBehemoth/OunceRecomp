@@ -31,6 +31,5 @@ their text every frame.
 
 ## Find a new CPU writer
 
-If a texture shows wrong content and no call explains it, run with `debug.texwatch`: storage pages are write-protected, and
-each writer is logged once with its guest return address. Then hand the bytes over at that writer
-(`ounce::HandOverWrittenStorage`).
+If a texture shows wrong content and no call explains it, `debug.watch=<address>:<bytes>` over its storage names the writer.
+Then hand the bytes over at that writer (`ounce::HandOverWrittenStorage`).

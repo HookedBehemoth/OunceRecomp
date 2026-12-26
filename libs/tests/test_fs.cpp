@@ -215,7 +215,7 @@ extern const uint64_t hos_program_id = 0x0123456789abcdef;
 void nvn_pool_file_read(uint64_t, uint64_t, int isDone) { g_Uploaded += isDone; }
 }
 namespace ounce {
-void BeginWatchedRead(uint64_t, uint64_t, const char*) { ++g_Announced; }
+void BeginWatchedRead(uint64_t, uint64_t) { ++g_Announced; }
 void EndWatchedRead() { --g_Announced; }
 }  // namespace ounce
 

@@ -2,7 +2,7 @@
 // stands still while that frame's commands are recorded again and drawn each present, so that one can step through its
 // draws, mute some, highlight one, and look at any texture the frame writes or reads as it is at the step (and as it was
 // before the step's command). Opened by F9 in a window (the panel: vk_overlay.h), or by debug.dlist_view=<present> with
-// debug.dlist_step, _mute, _hl, _target, _follow, _diff, _show and _pixel for a headless run. Off, a present tests
+// debug.dlist_step, _mute, _target, _show and _pixel for a headless run. Off, a present tests
 // dlview_armed.
 #pragma once
 
@@ -121,7 +121,5 @@ void dlview_set(const DlCtl& c);
 DlReport dlview_report();
 /// The viewer opened (it holds the next whole frame) or closed (the game goes on); its state after
 bool dlview_toggle();
-/// Opened or holding a frame
-bool dlview_open();
 
 }  // namespace hsd

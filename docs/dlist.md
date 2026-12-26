@@ -128,16 +128,14 @@ frame is recorded again each present, under a panel with the tree, the selection
 texture as it is at the step. Keys: Left/Right a draw back or on (Shift: 10), Home the whole frame, H highlight, M mute, a
 double click steps, F9 closes. A click in the view asks for the pixel's last writer.
 
-For headless runs every control is a setting (`debug.dlist_*`, described in `--list-settings`). Numbers differ between runs, so
+For headless runs the step, the mutes and the view are settings (`debug.dlist_*`, described in `--list-settings`). Numbers differ between runs, so
 they also take `?<text>[+k]`, the first draw whose row or state holds the text:
 
 ```sh
 ounce run oot --headless --seconds 32 --shots 60 --name dv --set fs.overlay=<overlay> \
   --set debug.dlist_view=1200+120 --set debug.dlist_step=?teeth_child+40     # shots from 1320 on: the pass up to #n
-  --set debug.dlist_hl=?teeth_child-1                                        # one draw in magenta
   --set debug.dlist_mute=^?teeth_child                                       # the list holding the draw left out
-  --set debug.dlist_follow=1 --set debug.dlist_diff=1                        # what #n changed in its target
-  --set debug.dlist_follow=1 --set debug.dlist_pixel=960,540                 # who last changed that pixel
+  --set debug.dlist_target=t0 --set debug.dlist_pixel=960,540                # who last changed that pixel of a target
 ```
 
 - What a frame carries over (exposure, a fluid step) is put back before each replay, but not memory only the GPU

@@ -262,7 +262,6 @@ hsd::Image* TextureMade(const Texture& texture, const char* pMaker) {
     nn::test::gpu::s_pTextureMaker = pMaker;
     return reinterpret_cast<hsd::Image*>(texture.GetSerial() << 4);   // (only told apart)
 }
-void TextureMoved(const Texture&, const Texture&) { nn::test::gpu::s_Textures.moved++; }
 void Present(gpu_queue*, const Texture& texture, const s32 (&)[4]) { Keep("Present", nullptr, &texture); }
 void TextureEnded(const Texture& texture) {
     nn::test::gpu::s_Textures.ended++;

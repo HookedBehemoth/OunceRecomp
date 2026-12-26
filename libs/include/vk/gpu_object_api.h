@@ -24,7 +24,6 @@ void ReadTexels(const Texture* pTexture, const TextureView* pView, const NVNcopy
 /// the same, or it ends. The record is read before the call returns.
 /// A texture that is made gets its image with one count, which its end gives back (null: it has none)
 hsd::Image* TextureMade(const Texture& texture, const char* pMaker);
-void TextureMoved(const Texture& from, const Texture& to);
 void TextureEnded(const Texture& texture);
 /// agl let go of the texture into its cache (registered still, its texels kept), or took it back: counted, nothing goes
 void TextureCached(const Texture& texture, bool isCached);

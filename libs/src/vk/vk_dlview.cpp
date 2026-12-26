@@ -388,7 +388,6 @@ std::string issuer_text(uint32_t id, std::unordered_map<uint32_t, std::string>& 
 }
 
 const char* const kKinds[] = {"packet", "load", "job", "layer", "gate", "compute", "head", "immediate"};
-const char* const kOps[] = {"draw", "drawx", "drawind", "mesh", "disp", "dispind"};
 const char* prim_name(int p) {
     static const char* const n[] = {"points", "lines", "lineloop", "linestrip", "tris", "tristrip", "trifan", "quads", "quadstrip",
                                     "polygon", "linesadj", "linestripadj", "trisadj", "tristripadj", "patches"};
@@ -1123,13 +1122,9 @@ void dlview_present(uint64_t n, const vk::Texture* t, const int crop[4]) {
         std::lock_guard lk(mu);
         ctl = scripted = DlCtl{};
         scripted.step = pick_draw(dbg_value(SET_DBG_DLIST_STEP), *mm);
-        scripted.hl = pick_draw(dbg_value(SET_DBG_DLIST_HL), *mm);
         scripted.mute = parse_mute(dbg_value(SET_DBG_DLIST_MUTE), *mm);
-        scripted.sel = scripted.hl >= 0 ? scripted.hl : scripted.step;
+        scripted.sel = scripted.step;
         scripted.pin = parse_target(dbg_value(SET_DBG_DLIST_TARGET), *mm);
-        auto on = [](const char* v) { return v && *v && std::strcmp(v, "0"); };
-        scripted.follow = on(dbg_value(SET_DBG_DLIST_FOLLOW));
-        if (const char* dv = dbg_value(SET_DBG_DLIST_DIFF); on(dv)) scripted.diff = std::strcmp(dv, "before") ? 1 : 2;
         if (const char* pv = dbg_value(SET_DBG_DLIST_PIXEL); pv && *pv && std::sscanf(pv, "%d,%d", &scripted.px, &scripted.py) == 2) scripted.pick = 1;
         report = DlReport{};
         if (!apply_after) ctl = scripted;
@@ -1143,8 +1138,8 @@ void dlview_present(uint64_t n, const vk::Texture* t, const int crop[4]) {
             for (size_t k = 0; k < std::min(now.size(), was.size()); k++) changed += now[k] != was[k];
             all += now.size();
         }
-        logf("dlist view: %s held at present %llu (%zu of %zu uniform blocks written again since; step %lld, highlight %lld, %zu mutes)",
-             mm->summary.c_str(), (unsigned long long)n, changed, all, (long long)scripted.step, (long long)scripted.hl, scripted.mute.size());
+        logf("dlist view: %s held at present %llu (%zu of %zu uniform blocks written again since; step %lld, %zu mutes)",
+             mm->summary.c_str(), (unsigned long long)n, changed, all, (long long)scripted.step, scripted.mute.size());
         {
             size_t lists = 0, deep = 0;
             for (const int32_t k : mm->event_node) lists += k < 0 || mm->nodes[k].kind != DlNode::Action, deep += k < 0;
@@ -1361,7 +1356,6 @@ void dlview_set(const DlCtl& c) {
     std::lock_guard lk(mu);
     ctl = c;
 }
-bool dlview_open() { return state.load() != Idle; }
 bool dlview_toggle() {
     if (state.load() == Idle) {
         close_asked.store(false);

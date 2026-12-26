@@ -291,54 +291,11 @@ VkBuffer make_region_buffer(uint64_t size) {
     return vkCreateBuffer(dev.device, &bi, nullptr, &b) == VK_SUCCESS ? b : VK_NULL_HANDLE;
 }
 
-// (debug.poolnoreuse, debug.poolpoison) A finalized one-copy pool's memory, once the GPU is done with it: kept out of the
-// arena for good, or filled with kPoison and held a while, then checked before the arena may hand it out again: a byte
-// that changed was written through the finalized pool's mapping (a stale CPU pointer) or by GPU work that outlived it
-constexpr uint8_t kPoison = 0xCD;
-struct Quarantined {
-    Region* r;
-    clk::time_point since;
-};
-std::vector<Quarantined> quarantine;   // (mu)
-std::atomic<int64_t> st_poison_checked{0}, st_poison_hit{0};
-
 void give_back(Region* r) {   // (mu held)
     if (r->block != UINT32_MAX) arena_of(r->cls).give(r->block, r->block_off, r->block_size), r->block = UINT32_MAX;
 }
 
-void poison_check(Region* r) {   // (mu held) the poisoned range before it goes back
-    const uint64_t n = r->block_size;
-    const uint8_t* p = arena_of(r->cls).blocks[r->block].map + r->block_off;
-    uint64_t first = n, count = 0;
-    for (uint64_t k = 0; k < n; k++)
-        if (p[k] != kPoison) first = std::min(first, k), count++;
-    st_poison_checked.fetch_add(1, std::memory_order_relaxed);
-    if (!count) return;
-    st_poison_hit.fetch_add(1, std::memory_order_relaxed);
-    logf("direct: memory: POISON: %llu bytes of finalized pool %#llx+%#llx (class %s, role %s by %s) changed after its "
-         "finalize, the first at +%#llx (pool offset %+lld): %02x %02x %02x %02x", (unsigned long long)count,
-         (unsigned long long)r->gpu, (unsigned long long)r->size, class_name(r->cls), role_name(r->role), r->by ? r->by : "?",
-         (unsigned long long)first, (long long)first - (long long)r->gpu_off, p[first], first + 1 < n ? p[first + 1] : 0,
-         first + 2 < n ? p[first + 2] : 0, first + 3 < n ? p[first + 3] : 0);
-    strict_event("a finalized pool's memory written after its finalize", "pool %#llx+%#llx by %s: %llu bytes, first at +%#llx",
-                 (unsigned long long)r->gpu, (unsigned long long)r->size, r->by ? r->by : "?", (unsigned long long)count,
-                 (unsigned long long)first);
-}
-
 void retired_sweep() {   // (mu held)
-    static const bool noreuse = dbg(SET_DBG_POOLNOREUSE), poison = dbg(SET_DBG_POOLPOISON);
-    const auto now = clk::now();
-    for (size_t i = 0; i < quarantine.size();) {   // (2 s: well past the frames in flight and the game's own reuse)
-        if (now - quarantine[i].since < std::chrono::seconds(2)) {
-            i++;
-            continue;
-        }
-        Region* r = quarantine[i].r;
-        poison_check(r);
-        give_back(r);
-        quarantine[i] = quarantine.back();
-        quarantine.pop_back();
-    }
     const uint64_t done = sync_completed();
     for (size_t i = 0; i < retired.size();) {
         Region* r = retired[i].r;
@@ -347,15 +304,7 @@ void retired_sweep() {   // (mu held)
             continue;
         }
         if (r->buffer) vkDestroyBuffer(dev.device, r->buffer, nullptr), r->buffer = VK_NULL_HANDLE;
-        const bool one_copy = IsOneCopy(r->cls) && r->block != UINT32_MAX;
-        if (one_copy && noreuse) {
-            // (kept: its range stays taken and its block stays mapped)
-        } else if (one_copy && poison) {
-            std::memset(arena_of(r->cls).blocks[r->block].map + r->block_off, kPoison, (size_t)r->block_size);
-            quarantine.push_back({r, now});
-        } else {
-            give_back(r);
-        }
+        give_back(r);
         r->map = nullptr;
         st_regions_freed.fetch_add(1, std::memory_order_relaxed);
         retired[i] = retired.back();
@@ -799,15 +748,6 @@ void memory_list_free(List* l) {
     l->mem_last = nullptr;
 }
 
-bool memory_pool_of(uint64_t addr, uint64_t& base, uint64_t& size, uint32_t& flags, bool& in_vram) {
-    std::lock_guard lk(mu);
-    const PoolRec* p = pool_holding(addr);
-    if (!p) return false;
-    base = p->gpu, size = p->size, flags = p->flags;
-    in_vram = p->cls == PoolClass::Vram || p->cls == PoolClass::Uploaded || p->cls == PoolClass::Mapped;
-    return true;
-}
-
 bool memory_pool_class(uint64_t addr, uint64_t& base, uint64_t& size, uint32_t& flags, vk::PoolClass& cls) {
     std::lock_guard lk(mu);
     const PoolRec* p = pool_holding(addr);
@@ -1013,8 +953,7 @@ void memory_stats(char* out, size_t cap) {
                   "(%zu retiring); arenas: DEVICE_LOCAL %lld MB in use of %lld, HOST_CACHED %lld of %lld, BAR %lld of %lld; sync: "
                   "%lld submits (%lld with copies), %lld uploads, %lld MB copied (%lld MB first copies, %lld zero pages skipped), "
                   "%.1f ms (%.1f ms waiting for the pools' lock); staging %lld chunks (%lld at most); %lld "
-                  "buffer uses of render-target storage served by the transient pool's buffer; finalized one-copy ranges poisoned and checked %lld, written after their "
-                  "finalize %lld, quarantined now %zu",
+                  "buffer uses of render-target storage served by the transient pool's buffer",
                   (long long)st_pools_created.load(), (long long)st_pools_destroyed.load(), pools.size(),
                   mb(st_class_bytes[index_of(PoolClass::HostOnly)].load()), mb(st_class_bytes[index_of(PoolClass::Vram)].load()),
                   mb(st_class_bytes[index_of(PoolClass::Uploaded)].load()), mb(st_class_bytes[index_of(PoolClass::HostCached)].load()),
@@ -1026,8 +965,7 @@ void memory_stats(char* out, size_t cap) {
                   (long long)st_submits_synced.load(), (long long)st_submits_copied.load(), (long long)st_uploads.load(),
                   mb(st_upload_bytes.load()), mb(st_initial_bytes.load()), (long long)st_zero_pages.load(), st_sync_ns.load() / 1e6,
                   st_lock_ns.load() / 1e6, (long long)st_chunks.load(), (long long)st_chunks_peak.load(),
-                  (long long)st_pool_buffer_uses.load(), (long long)st_poison_checked.load(),
-                  (long long)st_poison_hit.load(), quarantine.size());
+                  (long long)st_pool_buffer_uses.load());
 }
 
 }  // namespace hsd

@@ -53,38 +53,6 @@ struct FrameOp {
 struct Image;
 struct CmdSlot;
 struct DumpItem;
-struct TexdumpUse {   // (debug.texdump: a texture a draw sampled: its handle, where the handle was, the program)
-    uint32_t handle = 0;
-    uint8_t bank = 0, stage = 0;
-    uint16_t offset = 0;
-    uint64_t prog = 0;
-    VkFormat format = VK_FORMAT_UNDEFINED;   // (the pass's first colour target and size)
-    uint32_t w = 0, h = 0;
-};
-/// hr.compare (vk_fence.h): a draw's record in the comparison's window, as the drawlog and blockdump key and hold it
-struct FenceBinding {
-    uint8_t stage = 0, kind = 0;   // (the NVN stage; 0 a uniform block, 1 a storage buffer)
-    uint16_t slot = 0;             // (the bank index (c3..c18), or the storage slot)
-    uint32_t size = 0;
-    uint64_t address = 0;
-    std::vector<uint8_t> bytes;   // (a uniform block's bytes as the program reads them at the draw; a storage buffer's: none)
-    bool deferred = false;        // (bytes sized, read at the list's submission: fence_claim)
-};
-struct FenceDraw {
-    uint32_t ls = 0, dn = 0;
-    uint64_t keys[2]{};   // (the vertex (or mesh) and fragment code keys)
-    uint32_t count = 0, instances = 0;
-    std::vector<FenceBinding> bindings;
-};
-struct FenceUse {   // (an image a consumer draw sampled at one of vk_fence.cpp's slots)
-    int rule = 0;
-    uint32_t texture = 0;   // (the texture id the handle names)
-};
-struct FenceInput {   // (a texture a draw sampled: where its handle was, the texture id)
-    uint8_t stage = 0, bank = 0;
-    uint16_t offset = 0;
-    uint32_t texture = 0;
-};
 struct ListDraw;   // (vk_draw.cpp: its state and draw caches)
 struct ListComp;   // (vk_compute.cpp: its compute state)
 struct ListQuery;  // (vk_query.cpp: its counter and condition)
@@ -153,10 +121,6 @@ struct List {
     uint64_t set_rts = 0;
     uint32_t last_op = 0, last_op2 = 0;   // (the ops before the one being handled, for logs)
     std::vector<DumpItem*> dumps;   // (debug.dump= its passes' copies, in order)
-    std::vector<TexdumpUse> texdump;   // (debug.texdump= textures its rendering's draws sampled, copied as it ends)
-    std::vector<FenceDraw> fence_draws;   // (hr.compare: its rendering's draws so far, a job's executed in it included)
-    std::vector<FenceUse> fence_uses;     // (hr.compare: the consumer slots its rendering's draws sampled)
-    std::vector<FenceInput> fence_inputs; // (hr.compare with input requests: every texture its rendering's draws sampled)
     ListDraw* dctx = nullptr;   // (made at its first state op)
     bool rec = false;         // (it records Vulkan commands: layer, gate, compute, head lists, and jobs with their pass's formats)
     bool secondary = false;   // (a job: one rendering secondary, cur, executed by its caller inside the caller's rendering)
@@ -171,7 +135,6 @@ struct List {
         if (p && (programs.empty() || programs.back().get() != p)) programs.emplace_back(p);
     }
     std::atomic<List*> submitted{nullptr};   // (a packet the game submits itself: the immediate list of its ops, list_for_submit)
-    bool cap_drawn = false;   // (debug.capture= it renders into a 543x306 target)
     uint64_t counted = 0;     // (its bytes as counted to MO_M_LISTS)
     std::vector<const List*> executed;   // (secondaries executed in its renderings: their slots go with its submissions)
     // (vk_memory.cpp: the pools' regions its commands use, each held until the list is freed, which comes after the

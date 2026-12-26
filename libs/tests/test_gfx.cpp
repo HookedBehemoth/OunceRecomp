@@ -291,12 +291,12 @@ void TestTextures() {
     const hsd::Image* const pImage = texture.GetImage();
     texture.Move(&pool, 0x80);
     NN_TEST_CHECK(pImage != nullptr && texture.GetImage() == pImage && texture.GetSerial() == serial && texture.GetGpuAddress() == pool.GetGpuAddress() + 0x80 && texture.GetStorageSize() != 0);
-    NN_TEST_CHECK(nn::test::gpu::GetTextureCounts().ended == before.ended && nn::test::gpu::GetTextureCounts().moved == before.moved + 1);
+    NN_TEST_CHECK(nn::test::gpu::GetTextureCounts().ended == before.ended);
     // (the twin's child: refused, the texture stays where it is)
     vk::g_pBeforeTextureWork = [] { return false; };
     texture.Move(&pool, 0);
     vk::g_pBeforeTextureWork = nullptr;
-    NN_TEST_CHECK(texture.GetOffset() == 0x80 && nn::test::gpu::GetTextureCounts().moved == before.moved + 1);
+    NN_TEST_CHECK(texture.GetOffset() == 0x80);
     texture.Initialize(desc, &pool, 0, "a test");
     NN_TEST_CHECK(texture.GetSerial() != serial && nn::test::gpu::GetTextureCounts().ended == before.ended + 1);
     // (each end gives back the image that the making gave)

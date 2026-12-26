@@ -21,7 +21,6 @@
 #include "os.h"
 #include "vk_list_api.h"
 #include "vk_image.h"
-#include "vk_texture_log.h"
 #include "vk_pool.h"
 #include "vk_shader.h"
 #include "vk_query.h"
@@ -75,7 +74,6 @@ void log_long(const char* line, const char* prefix) {
 
 bool dbg(setting_id id) { return setting_int(id) != 0; }
 
-bool dbg_log(setting_id id) { return dbg(id) || dbg(SET_DBG_LOGALL); }
 
 const char* dbg_value(setting_id id) { return setting_given(id) ? setting_str(id) : nullptr; }
 
@@ -223,7 +221,6 @@ int start(bool window) {
     if (!sync_init()) return 0;
     memory_init();
     shader_warm();
-    stats_after_start();
     dlview_init();   // (debug.dlist_view)
     return present_start(window);
 }
@@ -279,7 +276,6 @@ extern "C" int renderer_init(void) {
     using namespace hsd;
     {   // (the settings read once)
         strict_enabled = dbg(SET_DBG_STRICT);
-        deferred_check = dbg(SET_DBG_DEFERREDCHECK);
         shots_init();
     }
     if (!load_global()) {
@@ -319,13 +315,9 @@ u64 vk::MeasureImage(const TextureShape& shape, u64* pAlignment) { return hsd::i
 void vk::TargetGiven(const Texture& texture) { hsd::image_target_given(&texture); }
 hsd::Image* vk::TextureMade(const vk::Texture& texture, const char* pMaker) {
     hsd::count(hsd::R_TEX_MADE);
-    hsd::Image* pImage = hsd::image_texture_created(&texture, pMaker);
-    hsd::log_texture_made(texture, pMaker);
-    return pImage;
+    return hsd::image_texture_created(&texture, pMaker);
 }
-void vk::TextureMoved(const vk::Texture& from, const vk::Texture& to) { hsd::log_texture_moved(from, to); }
 void vk::TextureEnded(const vk::Texture& texture) {
-    hsd::log_texture_ended(texture);
     hsd::count(hsd::R_TEX_GONE);
     hsd::image_texture_released(&texture);
 }
@@ -339,17 +331,6 @@ void vk::WriteTexels(const vk::Texture* pTexture, const TextureView* pView, cons
     const FormatBlock block = GetFormatBlock(pTexture->GetFormat());
     const u64 rowBytes = (u64)((region.width > 0 ? region.width : 0) + block.width - 1) / block.width * (u64)block.bytes;
     const u64 rows = (u64)((region.height > 0 ? region.height : 0) + block.height - 1) / block.height;
-    const u64 size = rowBytes * rows * (u64)(region.depth > 1 ? region.depth : 1);
-    static const bool isLogged = setting_bool(SET_NVN_LOG_TEXELS);
-    if (isLogged) {   // (who, from where, and how much of the data is not zero)
-        size_t nonZero = 0;
-        for (u64 i = 0; i < std::min<u64>(size, 64u << 20); ++i) nonZero += pTexels[i] != 0;
-        u64 frames[6] = {};
-        guest::Thread::CopyCallFrames(frames, 6);
-        hsd::logf("direct: texels written from %p (%zu of %llu bytes nonzero) by %llx < %llx < %llx < %llx < %llx < %llx", pTexels, nonZero, (unsigned long long)size,
-                  (unsigned long long)frames[0], (unsigned long long)frames[1], (unsigned long long)frames[2], (unsigned long long)frames[3],
-                  (unsigned long long)frames[4], (unsigned long long)frames[5]);
-    }
     hsd::count(hsd::R_WRITE_TEXELS);
     hsd::image_write_texels(pTexture, pView != nullptr ? pView->GetFirstLevel() : 0, pView != nullptr ? pView->GetFirstLayer() : 0, &region, pTexels,
                             rowBytes, rowBytes * rows);

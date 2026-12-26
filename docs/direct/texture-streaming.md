@@ -39,6 +39,6 @@ eviction".
 ## What will surprise you
 
 - **A prepared texture needs its channel map.** The store keeps channels in its own order, so each view applies the game's
-  swizzle on top of the store's. Without it static meshes are under-lit. `debug.nochanmap` shows it.
+  swizzle on top of the store's. Without it static meshes are under-lit.
 - **The game renders into compressed textures:** it encodes noise volumes to BC4 on the GPU through an uncompressed view of
   the block's size. So a compressed image that is not the store's must be view-compatible and a color attachment.

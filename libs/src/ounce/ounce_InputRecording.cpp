@@ -41,7 +41,7 @@ int64_t GetPresentCount() { return __atomic_load_n(&hos_present_count, __ATOMIC_
 /// A setting that the session was given and a replay is to have too: not the run's own
 bool IsKept(std::string_view key) {
     constexpr std::string_view kOwn[] = {"shots", "shot_every", "shots_from",    "headless",    "audio",
-                                         "bench", "debug.dump", "debug.dumpdir", "debug.dumpw", "debug.dumpraw", "debug.resize"};
+                                         "bench", "debug.dump", "debug.resize"};
     return !key.starts_with("input.") && std::find(std::begin(kOwn), std::end(kOwn), key) == std::end(kOwn);
 }
 

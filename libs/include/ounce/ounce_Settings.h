@@ -76,7 +76,6 @@ extern "C" {
     S(MODS, "mods", DEV, "", "the mods folder (default: mods beside the game)")                                               \
     S(PREPARED, "prepared", DEV, "", "the texture store (default: prepared beside the game)")                                 \
     /* ---- threads and timing */                                                                                             \
-    I(STATS_AFTER, "stats_after", DEV, 0, 0, 100000, "seconds: the threads and the back end's memory logged then")      \
     /* ---- logs and traces (a line each when on) */                                                                          \
     B(TRACE, "trace", DEV, 0, "trace the host calls, the TLS and the threads")                                               \
     B(LOG_AUDIO_STATS, "log.audio_stats", DEV, 0, "once a second, what plays and where the signal is")                        \
@@ -88,83 +87,27 @@ extern "C" {
     I(STOP_AT, "stop_at", DEV, 0, 0, 1000000000, "a present: the game stops before the frame after it, logs it, and waits for the run to end it (the last present a test's verdict needs)") \
     I(STOP_ANCHOR, "stop_anchor", DEV, 0, 0, 1000000000, "with stop_at: not before this many presents after the shots' anchor (shots_from: Link first in play, or the scenario's anchor)") \
     I(STOP_SCENARIO, "stop_scenario", DEV, 0, 0, 1000000000, "with stop_at: not before this many presents after the scenario's end") \
-    /* ---- the NVN layer's diagnostics */                                                                                    \
-    B(NVN_LOG_OBJECTS, "nvn.log_objects", DEV, 0, "every NVN object made")                                                    \
-    B(NVN_LOG_POOLS, "nvn.log_pools", DEV, 0, "who makes each memory pool")                                                   \
-    S(NVN_LOG_TEX, "nvn.log_tex", DEV, "", "<w>x<h>: textures of that size")                                                  \
-    B(NVN_LOG_TEXELS, "nvn.log_texels", DEV, 0, "every texel upload")                                                         \
-    S(SHADER_DUMP, "nvn.shader_dump", DEV, "", "a folder: the game's shaders as they are set")                                \
     /* ---- debug aids (renderer and patches) */                                                                              \
-    B(DBG_LOGALL, "debug.logall", DEV, 0, "every debug log below")                                                            \
-    B(DBG_LOGMESH, "debug.logmesh", DEV, 0, "the renderer's mesh draws")                                                      \
-    B(DBG_LOGPASS, "debug.logpass", DEV, 0, "the renderer's passes")                                                          \
-    B(DBG_LOGDRAW, "debug.logdraw", DEV, 0, "the renderer's draws")                                                           \
-    B(DBG_LOGLISTS, "debug.loglists", DEV, 0, "the renderer's lists")                                                         \
-    B(DBG_LOGCOMPUTE, "debug.logcompute", DEV, 0, "the renderer's dispatches")                                                \
-    B(DBG_LOGNVN, "debug.lognvn", DEV, 0, "the NVN layer's blocks")                                                           \
+    B(DBG_LOGALL, "debug.logall", DEV, 0, "the renderer's detailed lines")                                                    \
     B(DBG_VALIDATION, "debug.validation", DEV, 0, "the Khronos validation layer, with synchronization validation")            \
     S(DBG_STRICT, "debug.strict", DEV, "", "any validation message ends the run (a value: only that reason)")                 \
-    B(DBG_STRICTALL, "debug.strictall", DEV, 0, "with debug.strict: every reason's first messages, no stop")                 \
     S(DBG_DUMP, "debug.dump", DEV, "", "<present>[+<frames>]: every pass's targets of those frames as PNGs")                  \
-    S(DBG_DUMPDIR, "debug.dumpdir", DEV, "", "the dumps' folder")                                                             \
-    S(DBG_DUMPW, "debug.dumpw", DEV, "", "the dumps' largest width")                                                          \
-    B(DBG_DUMPRAW, "debug.dumpraw", DEV, 0, "the dumps' raw texels too")                                                      \
-    B(DBG_FRAMES, "debug.frames", DEV, 0, "frames.csv: a row per present")                                                    \
     B(DBG_GPUTIME, "debug.gputime", DEV, 0, "the GPU's busy and idle time per present")                                       \
     S(DBG_CRASH, "debug.crash", DEV, "", "<segv|abort|fatal|threads>@<present>: a crash on purpose (the crash report's check)") \
     B(DBG_MARKS, "debug.marks", DEV, 0, "GPU breadcrumbs for a lost device")                                                  \
     B(DBG_FAULT, "debug.fault", DEV, 0, "the GPU addresses bound and unbound, written down at a lost device")                 \
-    S(DBG_FAULTAT, "debug.faultat", DEV, "", "with debug.fault: <address> looked up as well")                                 \
     S(DBG_PSTATS, "debug.pstats", DEV, "", "<present>|@<seconds>|bench: every draw's time over one frame (pstats.csv)")       \
-    B(DBG_CAPTURE, "debug.capture", DEV, 0, "a capture's passes kept apart")                                                  \
-    S(DBG_CAPID, "debug.capid", DEV, "", "the capture's pass id")                                                             \
-    B(DBG_CONDCHECK, "debug.condcheck", DEV, 0, "conditional draws' conditions checked")                                      \
-    B(DBG_DEFERREDCHECK, "debug.deferredcheck", DEV, 0, "deferred draws checked")                                             \
     S(DBG_DRAWLOG, "debug.drawlog", DEV, "", "draws logged (a value: their filter)")                                          \
     S(DBG_BLOCKDUMP, "debug.blockdump", DEV, "", "<present>: the bytes of every uniform and storage buffer bound per draw and dispatch") \
-    S(DBG_TEXDUMP, "debug.texdump", DEV, "", "<present>: the texels of every texture without an asset name a scene-colour draw samples") \
-    S(DBG_TEXDUMPID, "debug.texdumpid", DEV, "", "<hex id> or <hex gpu va>+<hex off> (a u32 handle read there),...: with debug.texdump, those pool textures described and copied (asset textures too) at its present") \
-    S(DBG_SPVDUMP, "debug.spvdump", DEV, "", "<folder>: each graphics stage translated (not read from the program cache) written there as <stage code key>.spv (a diagnosis). Do not pair it with debug.nolate: without the late pass, mesh stages that spill lose the AMD device") \
+    S(DBG_SPVDUMP, "debug.spvdump", DEV, "", "<folder>: each graphics stage translated (not read from the program cache) written there as <stage code key>.spv (a diagnosis)") \
     S(DBG_FSPROBE, "debug.fsprobe", DEV, "", "<fs code key hex>:<N>=<opcode>[,<N>=<opcode>[,<N>=<opcode>]]: that fragment stage writes its IR values %N (IR::DumpProgram's numbering, checked against the opcodes' names) to colour target 0 in every draw of it, one as (v, v, v, 1), two or three as (v0, v1, v2 or 0, 1), not read from or written to the program cache; with debug.spvdump its IR is written there as <key>.ir (a diagnosis, shader_recompiler/ir_opt/value_probe.h; the probed draw's colour feeds the frame's exposure readbacks)") \
-    S(DBG_UBOPEEK, "debug.ubopeek", DEV, "", "<fs hex>@<x>:<y>:<z>[#a-b],...: at debug.dump's present, each matching draw (as debug.drawcut matches) has its uniform buffers logged as resolved (guest range, device address, region buffer and offset) and their bound bytes copied on the GPU when its rendering ends, written to ubopeek/ next to the CPU's bytes at the draw (a diagnosis)") \
     S(DBG_DLIST, "debug.dlist", DEV, "", "<present>[+<frames>] or @<k>[+<frames>] (from k presents after the shots' anchor, shots_from): every NVN command of those frames, with its state and who issued it (the patch label of libs' function, or the game's return addresses), with the uniform blocks, vertices, indices and storage buffers it reads, written to dlist/<present>.bin in the run folder (ounce dlist show|find|diff; docs/dlist.md)") \
-    S(DBG_DLIST_VIEW, "debug.dlist_view", DEV, "", "<present>[+<k>][x<n>]: the display-list viewer (docs/dlist.md): that frame is captured as debug.dlist captures it, then the game stands still while the frame is recorded again and drawn each present, with debug.dlist_step, _mute and _hl applied (from the k-th present held on) and the viewer's panel over it, closed at the n-th present held (F9 opens and closes it in a window)") \
+    S(DBG_DLIST_VIEW, "debug.dlist_view", DEV, "", "<present>[+<k>][x<n>]: the display-list viewer (docs/dlist.md): that frame is captured as debug.dlist captures it, then the game stands still while the frame is recorded again and drawn each present, with debug.dlist_step and _mute applied (from the k-th present held on) and the viewer's panel over it, closed at the n-th present held (F9 opens and closes it in a window)") \
     S(DBG_DLIST_STEP, "debug.dlist_step", DEV, "", "<pick>: the viewer runs no command after #n and shows #n's render target; a pick is n (ounce dlist's numbers) or ?<text>[+k|-k], the first draw whose row or state holds the text, k on") \
     S(DBG_DLIST_MUTE, "debug.dlist_mute", DEV, "", "<#n|a-b|l<serial>|s<i>|?<text>|<pick>..<pick>|^<pick>>,...: the viewer skips the draws and dispatches of those commands, of each call of list <serial>, of submission <i>, of every draw holding the text, of a range, of the list a command is in") \
-    S(DBG_DLIST_HL, "debug.dlist_hl", DEV, "", "<pick>: the viewer draws that draw again in flat magenta over everything (no depth test; debug.dlist_step's picks)") \
     S(DBG_DLIST_TARGET, "debug.dlist_target", DEV, "", "t<k>|<k>|@<pick>[:<k>]|<text>: the viewer's view shows that texture as it is at the step, pinned: the k-th target the frame writes (in the order of their first write), the k-th image a command writes, or the first target whose name (size, format, depth, who first writes it) holds the text") \
-    S(DBG_DLIST_FOLLOW, "debug.dlist_follow", DEV, "", "1: with no debug.dlist_target, the viewer's view shows the first image the highlighted (else the step's) command writes") \
-    S(DBG_DLIST_DIFF, "debug.dlist_diff", DEV, "", "1|before: the viewer's view tints the pixels the step's command changed in its image (the whole frame: the image's last writer), or shows the image as it was before that command") \
     S(DBG_DLIST_SHOW, "debug.dlist_show", DEV, "", "<lo>:<hi>,auto,ev<n>,<channels r g b a>,stencil,linear,srgb,zoom<n>@<x>:<y>: how the viewer's view scales the first image it shows: the values lo..hi (auto: the image's own) to black..white (after times 2^n), the channels shown, a depth target's stencil, sRGB encoding on or off, a zoom about a pixel") \
     S(DBG_DLIST_PIXEL, "debug.dlist_pixel", DEV, "", "<x>,<y>: the viewer looks for the last command up to the step that changed that pixel of its view's image (the pixel history, logged)") \
-    S(DBG_DRAWCUT, "debug.drawcut", DEV, "", "<fs hex>@<x>:<y>:<z>[#a-b],...: at debug.dump's present and the two after, the draws of that fragment program whose c4 world translation is within 0.01 of the point (the a-th to b-th of them in the present, from 0) are not drawn (logged)") \
-    S(DBG_TEXDUMPPROG, "debug.texdumpprog", DEV, "", "<hex key>[@<present>],...: with debug.texdump, the textures and images of each program's first dispatch at or after that present, copied before it") \
-    S(DBG_MESHLOG, "debug.meshlog", DEV, "", "mesh draws logged (a value: their filter)")                                     \
-    B(DBG_LATEVERTEX, "debug.latevertex", DEV, 0, "late vertex fetch for every program")                                      \
-    B(DBG_NOLATE, "debug.nolate", DEV, 0, "no late SPIR-V edits (refused without debug.nolate_unsafe: spilling mesh stages lose the AMD device)") \
-    B(DBG_NOLATE_UNSAFE, "debug.nolate_unsafe", DEV, 0, "debug.nolate allowed (it can reset the GPU on AMD)") \
-    S(DBG_LOOPCAP, "debug.loopcap", DEV, "", "shader loops capped at that count")                                             \
-    B(DBG_NOCHANMAP, "debug.nochanmap", DEV, 0, "the game's swizzle alone")                                                   \
-    B(DBG_PHLOG, "debug.phlog", DEV, 0, "placeholder textures logged")                                                        \
-    B(DBG_QCPUTS, "debug.qcputs", DEV, 0, "query timestamps of the recording time")                                           \
-    B(DBG_QFIXED, "debug.qfixed", DEV, 0, "query samples fixed at 4096")                                                     \
-    B(DBG_QNOCOND, "debug.qnocond", DEV, 0, "conditions not evaluated, their draws drawn")                                    \
-    B(DBG_REPLOG, "debug.replog", DEV, 0, "query reports logged")                                                             \
-    S(DBG_POOLOF, "debug.poolof", DEV, "", "<hex>: the pool of that address")                                                 \
-    B(DBG_POOLNOREUSE, "debug.poolnoreuse", DEV, 0, "a finalized host-cached or mapped pool's memory never reused")           \
-    B(DBG_POOLPOISON, "debug.poolpoison", DEV, 0, "a finalized host-cached or mapped pool's memory poisoned, checked at reuse") \
-    B(DBG_RTLOG, "debug.rtlog", DEV, 0, "render targets logged")                                                              \
-    B(DBG_TMWAIT, "debug.tmwait", DEV, 0, "task-mesh waits logged")                                                           \
-    B(DBG_UBOCLAMP, "debug.uboclamp", DEV, 0, "uniform ranges clamped")                                                       \
-    B(DBG_UBORANGE, "debug.uborange", DEV, 0, "uniform ranges checked")                                                       \
-    S(DBG_PEEK, "debug.peek", DEV, "", "a dispatch's buffer read back")                                                       \
-    S(DBG_SKIPCS, "debug.skipcs", DEV, "", "dispatches of that program skipped")                                              \
-    S(DBG_WRITER, "debug.writer", DEV, "", "<hex>[,<hex>...]: who writes those addresses (GPU copies and dispatches)")                                                          \
-    S(DBG_SUBLOG, "debug.sublog", DEV, "", "submissions logged")                                                              \
-    S(DBG_WORKERS, "debug.workers", DEV, "", "the renderer's worker threads")                                                 \
-    S(DBG_ASSETCHECK, "debug.assetcheck", DEV, "", "prepared textures compared with the game's")                              \
-    B(DBG_ASSETDUMP, "debug.assetdump", DEV, 0, "prepared textures dumped")                                                   \
-    B(DBG_TEXWATCH, "debug.texwatch", DEV, 0, "CPU writes into texture storage")                                              \
     S(DBG_WATCH, "debug.watch", DEV, "", "<expr>[:<bytes>],...: guest writes that change those bytes, with the writer (guestlog's expressions)") \
     S(DBG_RESIZE, "debug.resize", DEV, "", "<w>x<h>@<present>[+...]: the window resized then")                                \
     E(DBG_RAND, "debug.rand", DEV, 0, "game|actor", "OoT, test-only: the global sead::Random: the game's; actor: each actor's update draws from its own (game::ActorRandomScope), and nn::vfx's set seeds come from the sets' names (ounce::StableVfxSetSeed)") \
@@ -176,10 +119,6 @@ extern "C" {
     S(DBG_STATECMP, "debug.statecmp", DEV, "", "<spec>: a statecmp build's dumps of what its wrapped function's calls leave (ounce statecmp writes it; libs/src/ounce/ounce_StateCompare.cpp, docs/twin.md)") \
     S(DBG_STATECMP_OUT, "debug.statecmp_out", DEV, "", "<file>: where debug.statecmp's dumps go")                            \
     I(DBG_STRESS, "debug.stress", DEV, 0, 0, 256, "test-only: <n> host threads spin from the start to the end, a load like other programs' (ounce check --stress: what follows the timing)") \
-    /* ---- the renderer rewrite in the game's process (docs/graphics/hr-in-process.md) */                                 \
-    S(HR_COMPARE, "hr.compare", DEV, "", "<present>: the comparison's frame: the game's selected pass targets of the frame after that present (libs/src/vk/vk_fence.h), each hashed and handed to hr with its pass's draws") \
-    I(HR_COMPARE_EVERY, "hr.compare_every", DEV, 0, 0, 1000000, "with hr.compare: that frame and every N presents after it (0: that frame only; at least 4)") \
-    S(HR_COMPARE_INPUTS, "hr.compare_inputs", DEV, "", "with hr.compare: <hex program>,...: also the images each pass whose last program starts with one of those (8 hex digits) sampled, handed as its inputs (what hr asks for with gpu_compare_inputs)")
 
 /* the controls (ounce_Controls.h): the gamepad input that presses each Switch button (HOS_PAD_* position, -1 none, -2 the
    default) and its two keys (<code>,<code>; "" the default), the keys of the sticks after them */

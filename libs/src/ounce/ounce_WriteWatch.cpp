@@ -26,7 +26,6 @@
 #include "ounce/ounce_SettingKeys.h"
 #include "ounce_GuestExpression.h"
 #include "ounce_PresentNumber.h"
-#include "ounce/ounce_TextureWatch.h"
 
 namespace ounce {
 
@@ -249,14 +248,13 @@ void UpdateWriteWatch() {
     s_Watch.Evaluate();
 }
 
-void BeginWatchedRead(uint64_t address, uint64_t size, const char* pPath) {
+void BeginWatchedRead(uint64_t address, uint64_t size) {
     if (size == 0) return;
     if (WriteWatch* pWatch = s_pWatch.load(std::memory_order_acquire)) {
         pWatch->GetFileReadLock().LockRead();
         t_IsInFileRead = true;
         Protect(address, size, host::Protection::ReadWrite);
     }
-    OpenTexturesForRead(address, size, pPath);
 }
 
 void EndWatchedRead() {

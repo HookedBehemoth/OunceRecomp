@@ -34,8 +34,6 @@ void blockdump_buffer(const List* l, const char* what, uint64_t prog, int stage,
 /// Direct access to the list's draw state (allocated on first use)
 DState& draw_state_mut(List* l);
 void draw_update_uniform_buffer(List* l, uint64_t dst, uint64_t size, const void* data);
-void draw_log_dispatch(const List* l, bool indirect, int x, int y, int z, uint64_t addr);
-void draw_log_buffer_op(const List* l, bool is_clear, uint64_t a, uint64_t b, uint64_t c);
 /// A draw command; recording: the list's pass is begun in l->cur
 void draw_emit(List* l, const DrawCmd& cmd, bool recording);
 /// (the display-list viewer's highlight, vk_dlview.cpp) the list's last draw, just drawn, drawn again with a flat magenta
@@ -74,6 +72,5 @@ void draw_arena(CmdSlot* slot, uint32_t bytes, uint8_t*& map, VkDeviceAddress& a
 void draw_arena_buffer(CmdSlot* slot, uint32_t bytes, uint8_t*& map, VkDeviceAddress& addr, VkBuffer& buf, VkDeviceSize& off);
 VkDeviceAddress draw_window_table();
 VkDeviceAddress draw_zero_address();
-void draw_meshlog_after();
 
 }  // namespace hsd

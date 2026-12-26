@@ -555,7 +555,7 @@ struct HeldTexture {
         NN_TEST_CHECK((pTexture->GetSerial() == serial) == isImageKept);
         const nn::test::gpu::TextureCounts& now = nn::test::gpu::GetTextureCounts();
         const s32 made = isImageKept ? 0 : 1;
-        NN_TEST_CHECK(now.made == counts.made + made && now.ended == counts.ended + made && now.moved == counts.moved + 1 - made);
+        NN_TEST_CHECK(now.made == counts.made + made && now.ended == counts.ended + made);
         // the descriptor: the same id, with the same view of the same texture
         const nn::test::gpu::Descriptor& descriptor = nn::test::gpu::GetDescriptor(id);
         NN_TEST_CHECK(IdOf(data) == id && descriptor.serial == pTexture->GetSerial() && descriptor.address == pTexture->GetGpuAddress());
