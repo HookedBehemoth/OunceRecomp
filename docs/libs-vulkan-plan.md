@@ -110,6 +110,26 @@ wrote, and what is free room in our blocks. Then libs decides it as a whole: who
 memory, and what leaves when it gets tight. The game's budgets and pool sizes are a console's and stay only where its own
 code reads them.
 
+#### Resources stay with the game's objects
+
+The renderer finds much of what it needs in tables of its own, by an address or a key, where the game's object could hold it.
+Each goes when its object has it. Sizes and offsets stay: the data goes into bytes of the object that are ours.
+
+| # | Table | Finds | Goes to |
+|---|---|---|---|
+| 1 | `by_serial`, `links` (`vk_assets.cpp`) | a texture's asset record, and the record for the object's next making | the texture's image; an argument of the making |
+| 2 | `by_key` for a storage address, `find_by_key` (`vk_image.cpp`) | the image over a storage in a shape | the texture; who makes a second texture over a storage names the first |
+| 3 | `tile_places` (`vk_image.cpp`), `s_WrittenTiles` (`ounce_NvnTexels.cpp`) | a terrain tile by address; the tiles written | `tera::ResourceData` |
+| 4 | `Pool::caps` (`vk_image.cpp`) | the bytes of a render target's slot | the slot of `agl_DynamicTexturePlaces` |
+| 5 | `pools` (`vk_memory.cpp`) | a pool by address | `vk::MemoryPool` (212 bytes of it are free) |
+| 6 | `List::mem_refs`, `retired` (`vk_memory.cpp`) | the pools a list uses, and those waiting for the GPU | nothing: the game ends a pool when the GPU is done with it. First a run with the validation layer |
+| 7 | `formats_by_key` (`vk_pass.cpp`), `s_Hashes` (`ounce_Passes.cpp`) | a pass's formats | the pass |
+| 8 | `s_Works` (`agl_JobWork.cpp`) | the waits and dispatches of a pass's jobs | the pass |
+| 9 | `s_States` (`ounce_TextureEvents.cpp`) | whether a texture is live, cached or an alias | `agl::TextureDataUnit`, or nothing: counters read it |
+
+`regions` stays while the game binds buffers by address; where it has a `Buffer`, that names the pool. What stays: what is shared
+by content (prepared images, shader code, objects and constants), the caches' indices, the descriptor table, whose numbers are the game's.
+
 ### 8. Performance
 
 After stage 7, with nothing else running on the PC: no agents, no builds. Background work makes the numbers useless.
