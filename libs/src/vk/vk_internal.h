@@ -61,7 +61,6 @@ bool memory_holds(uint64_t gpu, uint64_t size);
 /// holds it, or for a write use of an uploaded pool
 void memory_span(MemUse use, uint64_t gpu, uint64_t size, VkBuffer& buffer, VkDeviceSize& offset);
 // (vk_pass.cpp's call still names its list)
-inline void memory_span(List*, MemUse use, uint64_t gpu, uint64_t size, VkBuffer& buffer, VkDeviceSize& offset) { memory_span(use, gpu, size, buffer, offset); }
 VkDeviceAddress memory_address(MemUse use, uint64_t gpu, uint64_t size);
 /// The same for a storage buffer, which its program reaches by its address: checked only. One in the transient pool's range
 /// is reached through the pool's own buffer

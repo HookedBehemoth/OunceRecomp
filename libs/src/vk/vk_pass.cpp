@@ -467,7 +467,7 @@ void copy_bt(List* l, uint64_t buf_addr, const vk::Texture* tex, const vk::Textu
     const uint64_t size = wb * s.bpb * hb * s.layers * s.d;   // (rows and layers packed)
     VkBuffer buf;
     VkDeviceSize off;
-    memory_span(l, to_image ? MU_TEXELS : MU_COPY_DST, buf_addr, size, buf, off);
+    memory_span(to_image ? MU_TEXELS : MU_COPY_DST, buf_addr, size, buf, off);
     suspend_for_transfer(l);
     VkBufferImageCopy c{};
     c.bufferOffset = off;
