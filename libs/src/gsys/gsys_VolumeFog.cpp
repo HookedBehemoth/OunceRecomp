@@ -91,7 +91,7 @@ void UpdateAreas(EnvVolumeFog& fog, VolumeFogSceneContext& context) {
 // The clock and the wind
 
 void UpdateClockAndWind(EnvVolumeFog& fog) {
-    const f32 step = GetFrameUnk08();
+    const f32 step = GetFrameSeconds();
     fog.clock += step;
     const VfxGsysState& vfx = *gsys::s_pVfxGsys;
     const f32 distance = vfx.windSpeed * step;
@@ -144,7 +144,7 @@ void UpdateZPower(EnvVolumeFog& fog, const RmScene& scene) {
     const auto nearCount = std::count_if(std::begin(cascades.fogWords), std::end(cascades.fogWords),
                                          [&](const auto& word) { return word.value < fog.nearDistance; });
     fog.nearRatio = static_cast<f32>(nearCount) * (1.0f / RmCascadeRecord::FogWordCount);
-    const f32 change = fog.zPowerSpeed * GetFrameUnk08();
+    const f32 change = fog.zPowerSpeed * GetFrameSeconds();
     fog.zPower = fog.nearRatio <= fog.nearRatioThreshold ? nn::util::math::fmax(fog.zPower - change, 0.5f) : nn::util::math::fmin(fog.zPower + change, 1.0f);
 }
 

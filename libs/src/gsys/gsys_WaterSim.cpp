@@ -28,21 +28,6 @@ const T* Load(const void* pAddress) {
 
 const agl::TextureData& AsTexture(const ShadowViewSource& source) { return source; }
 
-/// The calling thread's record of the frame's time; null: it reads the timer's own (as GetCoreRecord)
-const FrameTimer::CoreRecord* GetThreadRecord(const FrameTimer& timer) {
-    if (timer.usesCoreRecords == 0) return nullptr;
-    const ThreadSystem& system = *s_pThreadSystem;
-    if (system.pJobThreads == nullptr) return nullptr;
-    const u32 slot = *reinterpret_cast<const u32*>(&s_pThreadRegistry->threadSlot);
-    const auto* pThread = static_cast<const ThreadObject*>(engine::ThreadValue(slot));
-    if (pThread == nullptr || pThread->kind != ThreadObject::Kind_Unk10) return nullptr;
-    const JobThreadIds& jobs = *system.pJobThreads;
-    const bool isJob = std::find(std::begin(jobs.coreThreadIds), std::end(jobs.coreThreadIds), pThread->id) != std::end(jobs.coreThreadIds);
-    if (pThread->id != system.mainThreadId && !isJob && pThread->id != jobs.extraThreadId) return nullptr;
-    const u32 core = engine::WorkerIndex();
-    return &timer.cores[core < FrameTimer::CoreCount ? core : 0];
-}
-
 void BindImage(agl::DrawHolder& holder, const agl::ShaderProgram& program, agl::TextureImage& image, u32 slot) {
     agl::record::ResolveProgram(program.state.lock, program);
     agl::BindImage(image, holder, program.pImageLocations[slot < program.imageCount ? slot : 0u].location, 0);
@@ -91,11 +76,9 @@ void WaterSim::Simulate(agl::DrawHolder& holder, RmViewRecord& record) {
         flags = flags & ~WaterSimFlag::Clear;
     }
 
-    const auto& timer = *gsys::s_pFrameTimer;
-    const FrameTimer::CoreRecord* pTime = GetThreadRecord(timer);
     const s32 subStep = pSettings->pParam->SubStep();
     // PATCH: stretch steps out over multiple 1-6 frames
-    const f32 dt = pTime != nullptr ? pTime->step : timer.step;
+    const f32 dt = GetFrameStep();
     const s32 steps = static_cast<s32>(engine::WholeFrames(this, static_cast<f32>(subStep) * dt));
     for (s32 i = 0; i < steps; i++) {
         u32 variation = i == 0 ? kVariation_FirstStep : kVariation_Step;
@@ -148,9 +131,7 @@ void WaterSim::Update(agl::DrawHolder& holder, RmViewRecord& view) {
         flags = flags | WaterSimFlag::Clear;
         return;
     } else {
-        const auto& timer = *gsys::s_pFrameTimer;
-        const FrameTimer::CoreRecord* pTime = GetThreadRecord(timer);
-        secondsLeft -= pTime != nullptr ? pTime->unk08 : timer.unk08;
+        secondsLeft -= GetFrameSeconds();
     }
     Simulate(holder, view);
 }

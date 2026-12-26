@@ -16,21 +16,32 @@ class Heap;
 
 namespace gsys {
 
-/// *[g_84c9e890]: the frame's time steps. A worker core has its own record while usesCoreRecords is set.
+/// The frame's time steps. A job thread's core has its own while an actor of a time group with another rate is stepped on it
 struct FrameTimer {
     static constexpr u32 CoreCount = 6;
     static constexpr u32 GroupCount = 16;
 
     struct CoreRecord {
-        f32 step = 0.0f;              // +0x0: 1 in a 60 Hz frame
-        u8 reserved04[4] = {};
-        f32 unk08 = 0.0f;             // +0x8: the fog's clock adds it
-        u8 reserved0c[0x24] = {};
+        f32 step = 0.0f;              // +0x00: 1 in a 60 Hz frame
+        f32 stepInverse = 0.0f;       // +0x04
+        f32 seconds = 0.0f;           // +0x08: the step in seconds
+        f32 framesPerSecond = 0.0f;   // +0x0c
+        /// The time groups of what runs on the core, one inside another: a ring of which only the end moves
+        u32* pGroups = nullptr;       // +0x10
+        s32 groupCapacity = 0;        // +0x18
+        s32 groupStart = 0;           // +0x1c
+        s32 groupCount = 0;           // +0x20
+        u8 reserved24[0xc] = {};
+
+        u32& GetGroup(s32 i) {
+            const s32 index = groupStart + i;
+            return pGroups[index < groupCapacity ? index : index - groupCapacity];
+        }
     };
 
     f32 step = 0.0f;                  // +0x000
     u8 reserved004[4] = {};
-    f32 unk08 = 0.0f;                 // +0x008
+    f32 seconds = 0.0f;               // +0x008
     u8 reserved00c[4] = {};
     f32 stepRatio = 0.0f;             // +0x010: the step over 1/60 s (frame_seconds_from_ratio): the foliage's and the actors' step rate
     u8 reserved014[4] = {};
@@ -44,15 +55,18 @@ struct FrameTimer {
     };
     GroupRate groupRates[GroupCount]; // +0x140: the actor time groups' rates
     f32 groupScale = 0.0f;            // +0x1c0
-    u32 usesCoreRecords = 0;          // +0x1c4
+    u32 coreGroups = 0;               // +0x1c4: four bits a core: the time group it is in (0: the timer's own steps)
+
+    f32 GetGroupRate(u32 group) const { return groupRates[group < GroupCount ? group : 0].rate; }
 };
 static_assert(NN_OFFSETOF(FrameTimer, stepRatio) == 0x10);
 static_assert(NN_OFFSETOF(FrameTimer, frameTime) == 0x18);
 static_assert(NN_OFFSETOF(FrameTimer, cores) == 0x20);
+static_assert(NN_OFFSETOF(FrameTimer::CoreRecord, groupCount) == 0x20);
 static_assert(sizeof(FrameTimer::CoreRecord) == 0x30);
 static_assert(NN_OFFSETOF(FrameTimer, groupRates) == 0x140);
 static_assert(NN_OFFSETOF(FrameTimer, groupScale) == 0x1c0);
-static_assert(NN_OFFSETOF(FrameTimer, usesCoreRecords) == 0x1c4);
+static_assert(NN_OFFSETOF(FrameTimer, coreGroups) == 0x1c4);
 
 /// The job threads' ids ([thread system + 0x80]) and the proc whose job each runs
 struct JobThreadIds {
@@ -88,7 +102,7 @@ struct ProcOrder {
 /// *[g_84c9dc40]
 struct ThreadSystem {
     u8 reserved000[0x80] = {};
-    const JobThreadIds* pJobThreads = nullptr;   // +0x080
+    JobThreadIds* pJobThreads = nullptr;         // +0x080
     u8 reserved088[0x2b0 - 0x88] = {};
     const u32* pProcThreadIds = nullptr;         // +0x2b0: a ring of the threads that run procs
     s32 procThreadCapacity = 0;                  // +0x2b8
@@ -110,6 +124,8 @@ struct ThreadSystem {
     u8 reserved444[0x44c - 0x444] = {};
     ProcStep procStep;                           // +0x44c
     u32 mainThreadId = 0;                        // +0x450
+    u8 reserved454[0x460 - 0x454] = {};
+    s32 procHeapAlignment = 0;                   // +0x460
 };
 static_assert(NN_OFFSETOF(ThreadSystem, pJobThreads) == 0x80);
 static_assert(NN_OFFSETOF(ThreadSystem, procOrders) == 0x318);
@@ -118,6 +134,7 @@ static_assert(NN_OFFSETOF(ThreadSystem, procStep) == 0x44c);
 static_assert(NN_OFFSETOF(ThreadSystem, procStateLists) == 0x3e8);
 static_assert(NN_OFFSETOF(ThreadSystem, pStateProc) == 0x438);
 static_assert(NN_OFFSETOF(ThreadSystem, mainThreadId) == 0x450);
+static_assert(NN_OFFSETOF(ThreadSystem, procHeapAlignment) == 0x460);
 static_assert(NN_OFFSETOF(ThreadSystem, procThreadCount) == 0x2c0);
 
 /// A thread's object, in the thread slot (a sead::Thread)
@@ -145,11 +162,28 @@ static_assert(NN_OFFSETOF(ThreadRegistry, threadSlot) == 0x48);
 struct FrameTimer;
 extern ThreadSystem* const s_pThreadSystem;
 extern const ThreadRegistry* const s_pThreadRegistry;
-extern const FrameTimer* const s_pFrameTimer;
+extern FrameTimer* const s_pFrameTimer;
 
 /// The time step of the calling thread: the main thread and the job threads read their core's record
 f32 GetFrameStep();
-/// The same thread's unk08
-f32 GetFrameUnk08();
+/// The same in seconds
+f32 GetFrameSeconds();
+
+/// The calling thread's time steps are the time group's for as long as this is there (group 0, or a thread that is
+/// neither the main thread nor a job thread: they stay)
+class TimeGroupScope {
+public:
+    explicit TimeGroupScope(u32 group);
+    ~TimeGroupScope();
+    TimeGroupScope(const TimeGroupScope&) = delete;
+    TimeGroupScope& operator=(const TimeGroupScope&) = delete;
+
+    /// The group's rate over group 0's
+    f32 GetRate() const { return m_Rate; }
+
+private:
+    u32 m_Group;
+    f32 m_Rate = 1.0f;
+};
 
 }  // namespace gsys

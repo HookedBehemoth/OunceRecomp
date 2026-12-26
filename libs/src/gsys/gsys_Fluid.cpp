@@ -293,7 +293,7 @@ void UpdateFluid(EnvFluid& fluid, const RmModelScene& modelScene, const EnvView&
 
     FluidView& fluidView = fluid.pViews[view.index < fluid.viewCount ? view.index : 0];
     f32 stepRate = GetFrameStep() * 0.5f;
-    const f32 timeStep = GetFrameUnk08();
+    const f32 timeStep = GetFrameSeconds();
     const f32 lastTime = fluidView.time;
     fluidView.time += timeStep;
     const GridMove move = MoveGrid(fluidView, centre, gridSize);

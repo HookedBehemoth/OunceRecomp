@@ -199,7 +199,7 @@ const FoliageWindManager* const s_pFoliageWindManager = nullptr;
 const FoliageEnvValues* const s_pFoliageEnvValues = nullptr;
 const u8 s_OwnerlessDistanceRule = 0;
 QueryPool* s_pQueryPool = nullptr;
-const FrameTimer* const s_pFrameTimer = nullptr;
+FrameTimer* const s_pFrameTimer = nullptr;
 SystemPrograms* s_pSystemPrograms = nullptr;
 ArenaSlot* s_pArenaSlots = nullptr;
 
