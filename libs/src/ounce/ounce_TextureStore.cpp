@@ -140,7 +140,7 @@ vk::TextureContent OnTextureLoad(TextureDataUnit& data, const void* pTexels, boo
         key.pAliased = GetNvnObject(owner.texture);
     }
     const vk::TextureContent content = vk::FindContent(key);
-    NoteTextureMade(&data, isAlias);
+    NoteTextureMade(data, isAlias);
     ++s_Loads;
     if (pTexels == nullptr) return content;
     ++s_SkippedCopies;

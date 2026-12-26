@@ -4,8 +4,6 @@
 // memory is short (docs/direct/texture-streaming.md)
 #include <algorithm>
 #include <atomic>
-#include <mutex>
-#include <unordered_map>
 
 #include "agl/agl_TextureData.h"
 #include "game_hooks.h"
@@ -20,14 +18,8 @@ namespace ounce {
 
 namespace {
 
-enum class TextureState : u8 {
-    Live,
-    Cached,   // released to the manager's cache
-    Alias,    // it has its memory, and its image, from another
-};
+using HostState = agl::TextureDataUnit::HostState;
 
-std::mutex s_Mutex;
-std::unordered_map<const void*, TextureState> s_States;   // (under s_Mutex)
 std::atomic<s64> s_Created, s_Aliases, s_Moved, s_Cached, s_TakenBack, s_Destroyed, s_InCache, s_Unknown;
 
 const vk::Texture* GetNvnObject(const agl::TextureDataUnit& data) {
@@ -44,11 +36,8 @@ TextureEventCounts GetTextureEventCounts() {
     return {s_Created, s_Aliases, s_Moved, s_Cached, s_TakenBack, s_Destroyed, s_InCache, s_Unknown};
 }
 
-void NoteTextureMade(const void* pData, bool isAlias) {
-    const std::lock_guard lock(s_Mutex);
-    TextureState& state = s_States[pData];
-    if (state == TextureState::Cached) --s_InCache;
-    state = isAlias ? TextureState::Alias : TextureState::Live;
+void NoteTextureMade(agl::TextureDataUnit& data, bool isAlias) {
+    if (data.hostState.exchange(isAlias ? HostState::Alias : HostState::Live) == HostState::Cached) --s_InCache;
     ++(isAlias ? s_Aliases : s_Created);
 }
 
@@ -70,35 +59,24 @@ namespace agl {
 using namespace ounce;
 
 void OnTextureCached(TextureDataUnit& data, bool cached) {
-    bool isChanged = false;
-    {
-        const std::lock_guard lock(s_Mutex);
-        const auto it = s_States.find(&data);
-        if (it == s_States.end()) {
-            ++s_Unknown;
-            return;
-        }
-        const TextureState state = cached ? TextureState::Cached : TextureState::Live;
-        isChanged = it->second != state && it->second != TextureState::Alias;
-        if (isChanged) {
-            it->second = state;
-            s_InCache += cached ? 1 : -1;
-        }
+    const HostState state = data.hostState.load();
+    if (state == HostState::None) {
+        ++s_Unknown;
+        return;
+    }
+    const HostState newState = cached ? HostState::Cached : HostState::Live;
+    const bool isChanged = state != newState && state != HostState::Alias;
+    if (isChanged) {
+        data.hostState.store(newState);
+        s_InCache += cached ? 1 : -1;
     }
     ++(cached ? s_Cached : s_TakenBack);
     if (isChanged) SetCached(data, cached);
 }
 
 void OnTextureDestroyed(TextureDataUnit& data) {
-    bool wasCached = false;
-    {
-        const std::lock_guard lock(s_Mutex);
-        if (const auto it = s_States.find(&data); it != s_States.end()) {
-            wasCached = it->second == TextureState::Cached;
-            s_States.erase(it);
-        }
-        if (wasCached) --s_InCache;
-    }
+    const bool wasCached = data.hostState.exchange(HostState::None) == HostState::Cached;
+    if (wasCached) --s_InCache;
     ++s_Destroyed;
     if (wasCached) SetCached(data, false);
 }

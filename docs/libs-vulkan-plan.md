@@ -126,7 +126,7 @@ Each goes when its object has it. Sizes and offsets stay: the data goes into byt
 | 6 | `List::mem_refs`, `retired` (`vk_memory.cpp`) | the pools a list uses, and those waiting for the GPU | nothing: the game ends a pool when the GPU is done with it. First a run with the validation layer |
 | 7 | `formats_by_key` (`vk_pass.cpp`), `s_Hashes` (`ounce_Passes.cpp`) | a pass's formats | the pass |
 | 8 | `s_Works` (`agl_JobWork.cpp`) | the waits and dispatches of a pass's jobs | the pass |
-| 9 | `s_States` (`ounce_TextureEvents.cpp`) | whether a texture is live, cached or an alias | `agl::TextureDataUnit`, or nothing: counters read it |
+| 9 | (done) `s_States` (`ounce_TextureEvents.cpp`) | whether a texture is live, cached or an alias; how many are cached, for the eviction | `agl::TextureDataUnit::hostState` |
 
 `regions` stays while the game binds buffers by address; where it has a `Buffer`, that names the pool. What stays: what is shared
 by content (prepared images, shader code, objects and constants), the caches' indices, the descriptor table, whose numbers are the game's.

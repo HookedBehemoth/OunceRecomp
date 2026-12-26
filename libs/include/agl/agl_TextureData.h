@@ -113,6 +113,13 @@ struct TextureDataUnit {
         InMap = 1 << 2,
         Ready = 1 << 3,
     };
+    /// (ours) How the host's textures follow it (OnTextureLoad, OnTextureCached)
+    enum class HostState : u8 {
+        None,
+        Live,
+        Cached,   // released to the manager's cache
+        Alias,    // it has its memory, and its image, from another
+    };
     static constexpr u64 ResourceSize = 0x1d0;     // the resource's bytes after the object, without user data
     static constexpr u32 NameCapacity = 0x7e;
     static constexpr s32 HolderNameCapacity = 4;
@@ -123,7 +130,7 @@ struct TextureDataUnit {
 
     u16 references = 0;                          // +0x00
     nn::os::Atomic<u8> flags{0};                    // +0x02: Flag
-    u8 reserved03 = 0;
+    nn::os::Atomic<HostState> hostState{HostState::None};   // +0x03 (the game's code leaves it alone)
     nn::os::Atomic<s32> pins{0};                    // +0x04: while the texels are written: the memory is locked
     nn::os::Atomic<void*> pPinOwner{nullptr};       // +0x08: the thread changing the lock
     s32 pinDepth = 0;                            // +0x10

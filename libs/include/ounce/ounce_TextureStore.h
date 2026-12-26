@@ -2,6 +2,10 @@
 
 #include "nn/types.h"
 
+namespace agl {
+struct TextureDataUnit;
+}
+
 /// The host's textures: made of the prepared store (ounce tool textures) when the game loads one, and followed through
 /// agl's cache, moves and end. What agl and nn::gfx tell the host is declared there (agl_TextureData.h, "the host's
 /// texture events"; nn::gfx::OnFileTextureInitialize)
@@ -13,7 +17,7 @@ struct TextureEventCounts {
 };
 TextureEventCounts GetTextureEventCounts();
 /// A texture of the manager's made (with texels, or as an alias of another)
-void NoteTextureMade(const void* pData, bool isAlias);
+void NoteTextureMade(agl::TextureDataUnit& data, bool isAlias);
 
 /// The terrain's stream heaps' compaction, by page
 struct HeapCopyCounts {
