@@ -146,9 +146,10 @@ One run of the scene, at present 1800 (standing still for 900): the driver repor
   video memory at all. A lap of the areas destroyed 22,000 textures; the
   host's threshold was raised in 0 to 91 frames of such laps.
 
-**The rule:** agl may end the texture at once, but its image and descriptors go only when every list begun before then is
-sent (3 presents, as `kReuseAfter`) and the GPU has finished what was sent by that time. Until then a new texture of the same
-content takes the image back. A larger margin does not help: the age of the release decides, not the bytes.
+**The rule:** the fault is in what the host adds to the game's eviction. It counts the images' bytes, with those already leaving,
+and takes only textures that were released longer ago than a list needs to be sent and run. Ending a texture stays
+immediate: the game releases one when its drawing is done. The heap's 2,432 MB, which evict with no shortage of video memory, go
+with our own budget.
 
 #### Which budgets the game reads
 
@@ -164,7 +165,7 @@ content takes the image back. A larger margin does not help: the age of the rele
 
 | What | Who allocates | How long | Memory |
 |---|---|---|---|
-| Texels | the texture's maker, an image. A pool under textures gets numbers, no memory | the texture, then the rule above | device |
+| Texels | the texture's maker, an image. A pool under textures gets numbers, no memory | the texture | device |
 | Transient targets | the slots, as now | the block, until it was empty for a while | device |
 | Models | the file's pool, as now | the file | device |
 | What the CPU writes each frame | its pool or arena | its owner | device, mapped |
@@ -177,13 +178,12 @@ reference never leaves. Our budget replaces the 2,432 MB, so nothing is evicted 
 
 | # | Step | Saves |
 |---|---|---|
-| 1 | The images' delayed end (the rule above) | a correctness fault |
+| 1 | The host's eviction by our budget and the images' bytes, and by the age of the release (the rule above) | a correctness fault; up to the cache's 743 MB, only when tight |
 | 2 | Pools for compressible memory (0x80) are `HostOnly` in `ClassifyPool`. A buffer use of one then ends the program. First read who uses the block of `f_80dd9c40` | 501 MB measured, 547 with that block |
 | 3 | Image blocks of 4 MB, an image from 2 MB in memory of its own | about 500 MB at the tour's worst, 320 at its end: a replay of its 55,000 allocations. The same replay gives today's blocks within 2 %. About 1,100 allocations in place of 310: loading times are not measured |
-| 4 | Eviction by our budget and the images' bytes, once 1 holds | up to the cache's 743 MB, only when tight |
-| 5 | The driver's 570 MB: hook `amdgpu_bo_alloc` in a run and see which are command buffers, scratch or descriptors | not known |
-| 6 | The sun module's 64 MB map, the shadow atlas' size | up to 64; the atlas not known |
-| 7 | A model's upload at its first use. Its address has to exist before, so it needs sparse buffers, and a hitch is likely | at most 843 MB, an estimate |
+| 4 | The driver's 570 MB: hook `amdgpu_bo_alloc` in a run and see which are command buffers, scratch or descriptors | not known |
+| 5 | The sun module's 64 MB map, the shadow atlas' size | up to 64; the atlas not known |
+| 6 | A model's upload at its first use. Its address has to exist before, so it needs sparse buffers, and a hitch is likely | at most 843 MB, an estimate |
 
 #### Resources stay with the game's objects
 
