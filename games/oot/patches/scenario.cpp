@@ -237,7 +237,14 @@ static int warp(uint64_t actor, uint64_t sp, const char *args) {
         G64(link) = (uint64_t)(uintptr_t)g_event_link_vtbl;
         game_ProcLink_Release_sp(arg, link);
     }
-    if (ok) hos_scenario_answer(1, "warp: %s%s%s requested (result %u)", banc, *start ? " at " : "", start, result);
+    if (ok && result == 0) {
+        /* (event_request's own tests: the manager's flags +0xb8, the one event it takes +0xc0 (empty: any), the starter's
+           state flags and its request) */
+        hos_scenario_answer(0, "warp: the game refuses the event (the event manager's flags %#x, it takes only \"%s\", Link's flags %#x and request %#x)",
+                            G32(events + 0xb8), (const char *)GP(G64(events + 0xc0)), G32(actor + 0x30), G32(actor + 0x4ac));
+        return 1;
+    }
+    if (ok) hos_scenario_answer(1, "warp: %s%s%s requested", banc, *start ? " at " : "", start);
     else hos_scenario_answer(0, "warp: the event request could not be built");
     return 1;
 }

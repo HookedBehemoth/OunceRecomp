@@ -61,7 +61,11 @@ A scenario is a text file of what the player does and what must hold afterwards,
 - `effects` logs each emitter set's name, to find what an action makes.
 - After a `teleport` the camera stays where it was: `press ZL` puts it behind Link, or what he does may be out of view, and
   its effects culled. A map's actor positions are in its banc (`tools/dump/byml.py`).
-- `warp` without a start can put Link out of bounds; follow it with `wait_until in_play`.
+- `warp` wants the start of a door that leads there, as the name of a `StartPos` in the map's banc: `warp FireTemple FireTemple`,
+  `warp DodongoCavern DodongoCavern_MountainTrailSide`. The doors have it as `NextStartPosName` in the banc on the other side.
+  Without a start Link can fall out of the map for ever, never 60 presents in play. With a start no door uses (`EntrancePos`)
+  he stands right, but the arrival event does not play, and the game refuses each event after it, the next `warp` too (which
+  fails then). Follow it with `wait_until in_play`.
 - `freeze` stands the world still while it is drawn, for comparing frames; `freeze early` freezes two runs alike whatever their
   loads took.
 
