@@ -561,28 +561,27 @@ void EffectStep::DrawLast() {
 }
 
 /// The view, null: the step has nothing to do
-RmViewRecord* GetActiveView(RenderPipeline& pipeline, s32 viewIndex, s32 step) {
+RmViewRecord* GetActiveView(RenderPipeline& pipeline, s32 viewIndex) {
     const u32 index = static_cast<u32>(viewIndex);
     RmViewRecord& view = pipeline.pViews[index < static_cast<u32>(pipeline.viewCount) ? index : 0u];
     if ((view.flags54dc & RmViewRecord::Flag54dc_Phases) == 0) return nullptr;
-    engine::CountStep(step);
     return &view;
 }
 
 }  // namespace
 
 void DrawLayer3DSceneLayers(RenderPipeline& pipeline, agl::lyr::LayerStep& step, s32 viewIndex) {
-    RmViewRecord* pView = GetActiveView(pipeline, viewIndex, Layer3DStep::SceneLayers);
+    RmViewRecord* pView = GetActiveView(pipeline, viewIndex);
     if (pView != nullptr) EffectStep(pipeline, *step.pHolder, *pView, viewIndex, PipelineListener::Call_SceneLayers).DrawSceneLayers();
 }
 
 void DrawLayer3DEffects(RenderPipeline& pipeline, agl::lyr::LayerStep& step, s32 viewIndex) {
-    RmViewRecord* pView = GetActiveView(pipeline, viewIndex, Layer3DStep::PostEffects);
+    RmViewRecord* pView = GetActiveView(pipeline, viewIndex);
     if (pView != nullptr) EffectStep(pipeline, *step.pHolder, *pView, viewIndex, PipelineListener::Call_Effects).DrawEffects();
 }
 
 void DrawLayer3DLast(RenderPipeline& pipeline, agl::lyr::LayerStep& step, s32 viewIndex) {
-    RmViewRecord* pView = GetActiveView(pipeline, viewIndex, Layer3DStep::Last);
+    RmViewRecord* pView = GetActiveView(pipeline, viewIndex);
     if (pView != nullptr) EffectStep(pipeline, *step.pHolder, *pView, viewIndex, PipelineListener::Call_Last).DrawLast();
 }
 

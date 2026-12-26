@@ -39,8 +39,6 @@ float hr_host_global_step(float base, float quotient) { return oot_frame_step(ba
 uint64_t oot_frame_end_tick(uint64_t module);   /* frame_sleep.c */
 uint64_t hr_host_frame_end_tick(void *module) { return oot_frame_end_tick(ARG(module)); }
 float hr_host_sun_shadow_scale(void) { return oot_sun_shadow_scale(); }
-/* (while libs' version is compared, the game's has updated the object already) */
-/* (while libs' version is compared, the game's has told the listener already) */
 
 /* ---- the operating system, and the renderer */
 uint32_t hr_engine_worker_index(void) {   /* (the engine's: its TLS slot's value - 1, else the core) */
@@ -259,16 +257,6 @@ static const struct { uint64_t lr, name; } s_texture_places[] = {
 #undef TEXTURE_PLACE
 };
 float hr_host_local_shadow_scale(void) { return oot_local_shadow_scale(); }
-/* (a patch's calls by libs: the first one logged, then every 100th with debug.logpatch) */
-static int spine_log_counts(void) {
-    static int on = -1;
-    if (on < 0) on = hos_log_switch(SET_DBG_LOGPATCH);
-    return on;
-}
-static void count_call(volatile int32_t *n, const char *what) {
-    const int32_t k = os_atomic_inc(n);
-    if (k % 100 == 1 && (k == 1 || spine_log_counts())) hos_log("frame spine: %s: %d calls by libs", what, k);
-}
 void hr_engine_fatal(const char *message) { hos_fatal(NULL, "frame spine: %s", message); }
 
 struct spine_addresses {   /* engine::Addresses: the one list, engine_CallList.h */
@@ -276,81 +264,6 @@ struct spine_addresses {   /* engine::Addresses: the one list, engine_CallList.h
     ENGINE_ADDRESS_LIST(ENGINE_ADDRESS)
 #undef ENGINE_ADDRESS
 };
-
-/* ---- the patches inside functions that libs replaces: they do not run (logged once at start) */
-static const struct { uint32_t first, count; const char *name; } s_replaced[] = {   /* (count: its instructions) */
-    {0x802f3ae0, 351, "the 2D layouts' draw"}, {0x81557ca0, 104, "ui_layer_draw"}, {0x81557e40, 339, "a layout's walk"}, {0x81558540, 178, "a layout's targets"},
-    {0x81558810, 311, "a pane's draw"}, {0x81550720, 147, "ui_picture_draw"}, {0x8155cd80, 162, "ui_text_draw"}, {0x8154ee50, 86, "ui_capture_draw"},
-    {0x807cd380, 150, "layer_lists_call"}, {0x8006cd60, 1275, "layer_list_record_post"}, {0x8006e160, 515, "layer_item_step"},
-    {0x8006fe10, 77, "layer_step_kind0"},  {0x806dc280, 57, "layer_step_kind1"},
-    {0x8006f9c0, 127, "layer_decals_static_shadow"}, {0x80681320, 2206, "pass_draw_inline"}, {0x806688c0, 445, "pass_job_caller"}, {0x8028a2a0, 338, "pass_key_draw"}, {0x8008fc00, 5733, "draw_material_bind"},
-    {0x8008f8e0, 198, "draw_shape"}, {0x800955a0, 3752, "draw_occlusion_gated_b"}, {0x802798a0, 162, "the owner items' draw"}, {0x808a3050, 1205, "ubo_env_block_write"},
-    {0x80293f10, 491, "exposure_pass_sum_a"}, {0x80294720, 567, "exposure_pass_sum_b"}, {0x802b69c0, 940, "exposure_pass_sum_c"},
-    {0x80288be0, 75, "pass_env_cube_capture_gate"}, {0x80288d10, 79, "pass_env_cube_capture"}, {0x80288e50, 248, "pass_env_cube_capture_face"}, {0x80664d00, 244, "pass_compute_242"}, {0x80295f30, 388, "view_frustum_cluster_dispatch"}, {0x8025fee0, 1804, "pass_env_cubemap"}, {0x80291ab0, 106, "exposure_record_pass"}, {0x802952b0, 231, "env_cube_exposure_pass"}, {0x80295060, 147, "pass_env_cube_compute"},
-    {0x80658660, 2655, "light_visibility_pass"},
-    {0x8007a8f0, 271, "gpu_times_update"}, {0x8074b190, 182, "dynres_gpu_timestamps"}, {0x836cf230, 158, "perf_item_draw"},
-    {0x8034f440, 285, "dynres_gpu_timing_read"},
-    {0x80bd22b0, 248, "texdata_copy_to_buffer"},
-    {0x83b81bd0, 136, "movie_renderer_init"},
-    {0x83b81a80, 41, "movie_renderer_destruct"},
-    {0x83b81b60, 27, "movie_renderer_finalize"},
-    {0x83b82250, 121, "movie_renderer_copy_frame"},
-    {0x80290f20, 91, "cull_pass_calls_a"}, {0x82c21140, 41, "foliage_cull_dispatch_all"}, {0x808832f0, 60, "cull_pass_vegetation"}, {0x80583d90, 55, "cull_pass_calls_c"},
-    {0x80582be0, 354, "cull_grass_cut_dispatch"}, {0x80583e70, 663, "cull_dispatch_lists"}, {0x808833e0, 1418, "vegetation_mesh_placement"},
-    {0x82c222a0, 350, "vegetation_draw_list_dispatch"}, {0x82c22820, 177, "vegetation_grid_draw_list_dispatch"}, {0x80583170, 774, "cull_ubo_bind_named"},
-    {0x805848d0, 1239, "shader_program_storage_block_bind_named"}, {0x80585c40, 1248, "cull_list_bind_named"}, {0x802ad740, 502, "pass_occlusion_depth"}, {0x80684a10, 64, "the occlusion queries' callback"},
-    {0x80684b20, 960, "the occlusion queries' draw"}, {0x80291fc0, 969, "pass_camera_alpha"}, {0x80292ef0, 165, "camera_alpha_depth_draw"},
-    {0x8043f6a0, 172, "camera_alpha_colour_draw"}, {0x8043f950, 1370, "camera_alpha_item_draw"}, {0x802910a0, 489, "pass_vegetation_compute"}, {0x802a1ab0, 748, "pass_sky_lut"},
-    {0x802a41f0, 260, "the sky tables' target"}, {0x802ab030, 420, "sampled_view_draw"}, {0x8361ef90, 145, "pass_decal_ao"}, {0x8361f5e0, 442, "the decals' layer draw"},
-    {0x80666d20, 952, "pass_soft_edge_depth"}, {0x8067d890, 485, "pass_occlusion_grid_gather"}, {0x80364080, 649, "light_probe_interpolator_dispatch"},
-    {0x806650d0, 499, "frame_compute_list_begin"}, {0x802a46e0, 114, "draw_viewport_scissor"}, {0x8005ed00, 3967, "dta_alloc"},
-    {0x80667d20, 404, "system_texture_table_write"}, {0x802640a0, 707, "pass_local_shadow_depth"}, {0x80669460, 334, "pass_sun_shadow_alloc"}, {0x80ea2450, 54, "pass_sun_shadow_quality_init"}, {0x80825aa0, 713, "dynres_config_update"},
-    {0x80ea2f30, 104, "display_base_resolution"}, {0x831f41d0, 81, "dynres_fixed_flag"}, {0x831f3200, 1010, "scene_resolution_update"}, {0x806702e0, 341, "display_scale_mode_select"}, {0x806668b0, 282, "frame_list_end_submit"}, {0x80665980, 970, "frame_head_begin"}, {0x834c0540, 70, "holder_submit"}, {0x8007de00, 251, "job_gpu_sync"}, {0x83539880, 68, "layer_lists_submit"}, {0x80527f00, 306, "frame_submit_queues"}, {0x8114c5e0, 23, "display_frame_max_size"},
-    {0x8027e6c0, 93, "pass_bloom_stage"}, {0x8027f550, 99, "pass_dof_stage"},
-    {0x80664830, 306, "pass_screen_space_shadow"},
-    {0x8065e9a0, 506, "screen_space_shadow_dispatch"},
-    {0x80663c20, 183, "pass_ssao"},
-    {0x80660010, 96, "pass_ssao_work"},
-    {0x802a0590, 1136, "pass_ssao_chain"},
-    {0x8065f190, 317, "pass_shading_rate_image"},
-    {0x8065dca0, 82, "pass_shadow_prepass_light"},
-    {0x8065ddf0, 226, "pass_shadow_prepass_temp"},
-    {0x8065e180, 519, "pass_shadow_prepass"},
-    {0x8067e030, 200, "depth_buffer_effects_end"},
-    {0x80101ec0, 3015, "sysbind_system"}, {0x8027c9e0, 245, "draw_method_dispatch"}, {0x8027ce80, 111, "vfx_draw_list_build"}, {0x8027c880, 85, "vfx_draw_method"}, {0x81270d60, 156, "vfx_draw"},
-    {0x81261320, 165, "vfx_emitter_draw"}, {0x81291e00, 177, "vfx_particle_renderer_inst_draw"}, {0x805e5a30, 102, "vfx_renderer_draw_setup"}, {0x812902e0, 146, "vfx_particle_renderer_draw"}, {0x81269c40, 71, "vfx_compute_program_bind"}, {0x80105170, 827, "f_80105170"},
-    {0x81270c20, 73, "vfx_set_write"}, {0x81260600, 620, "vfx_particle_stream_write"}, {0x81299720, 172, "f_81299720"}, {0x812a3dc0, 90, "f_812a3dc0"}, {0x812a87c0, 90, "f_812a87c0"},
-    {0x802740c0, 715, "pass_vrs_bilateral"}, {0x802757d0, 219, "pass_vrs_bilateral's draw"}, {0x80274bf0, 148, "the closest surfaces' end"}, {0x80274e40, 151, "the texture part's end"}, {0x802750a0, 268, "the texture part's mask's end"},
-    {0x83b6ea90, 40, "frame_global_step"}, {0x8348c680, 145, "frame_body"},
-    {0x80271420, 99, "ndsr_stage_pass"}, {0x83518ac0, 13, "ndsr_stage_pass_scaled"}, {0x802715b0, 300, "pass_smaa_output"},
-};
-static const struct { uint32_t pc; const char *caller; } s_called_by_hand[] = {
-    {0x800855a8, "libs' BindInheritedStorages"},
-    {0x80670308, "libs' DisplaySettings"}, {0x806705f8, "libs' DisplaySettings"}, {0x8114c604, "libs' DisplaySettings"},
-    {0x831f3fec, "libs' ApplyScale"}, {0x831f3efc, "libs' ChooseScale"}, {0x831f3f08, "libs' ChooseScale"}, {0x831f3200, "diagnosis only"},
-    {0x80ea2f94, "libs' GetDisplaySize"}, {0x80ea2fa4, "libs' GetDisplaySize"}, {0x80ea2ffc, "libs' SetBaseResolution"},
-    {0x80ea303c, "libs' SetBaseResolution"}, {0x80ea3044, "libs' SetBaseResolution"},
-    {0x802a4824, "adjust_viewport"},
-    {0x8005fb74, "libs' DynamicTexturePlaces"}, {0x80061814, "libs' DynamicTexturePlaces"}, {0x8005f724, "dta_pool_record_create (pools.c's role there)"},
-    {0x80264128, "libs' GetTextureSize (gsys_LocalShadowMap.cpp)"}, {0x802640a0, "libs' GetTextureSize (gsys_LocalShadowMap.cpp)"},
-    {0x80669460, "libs' SunShadowQuality"}, {0x80ea2508, "libs' SunShadowQuality"}, {0x80825bcc, "libs' ResolutionControl"}, {0x80826420, "libs' ResolutionControl"}, {0x8027176c, "upscale"}, {0x80271448, "libs' SmaaRenderer::DrawTo"}, {0x83518ad8, "libs' SmaaRenderer::DrawTo"}, {0x80101ec0, "libs' BindInheritedStorages"}, {0x8027e6dc, "is_bloom_wanted"}, {0x8027f578, "is_depth_of_field_wanted"},
-    {0x83b6eaf8, "libs' DisplayFrame::RunFrame"}, {0x8348c76c, "libs' DisplayFrame::RunFrameBody"},
-};
-extern const char __start_hos_patch[], __stop_hos_patch[];   /* (patch.h: the declarations' text, one string each) */
-static void log_lost_patches(void) {
-    for (const char *p = __start_hos_patch; p < __stop_hos_patch; p += strlen(p) + 1) {
-        unsigned pc;
-        if (!strncmp(p, "PATCH_FUNC", 10) || sscanf(p, "PATCH_%*[A-Z_](%x", &pc) != 1) continue;
-        for (size_t i = 0; i < sizeof s_replaced / sizeof *s_replaced; i++) {
-            if (pc - s_replaced[i].first >= 4 * s_replaced[i].count) continue;
-            const char *caller = NULL;
-            for (size_t k = 0; k < sizeof s_called_by_hand / sizeof *s_called_by_hand; k++)
-                if (s_called_by_hand[k].pc == pc) caller = s_called_by_hand[k].caller;
-            hos_log("frame spine: patch %.90s is inside %s: %s%s", p, s_replaced[i].name,
-                    caller ? "libs calls it by hand, " : "LOST, it does not run", caller ? caller : "");
-        }
-    }
-}
 
 void frame_spine_init(void) {
     static spine_addresses a;
@@ -387,11 +300,9 @@ void frame_spine_init(void) {
         ounce_set_texture_places(resolved, (uint32_t)(sizeof resolved / sizeof *resolved));
     }
     hr_host_spine_setup(&a);
-    log_lost_patches();
     hos_log("frame spine: on");
 }
 
-extern uint32_t determinism_eset_seed(uint64_t eset, uint64_t res, uint32_t drawn);
 PATCH_FUNC(0x812abd60, word(0xd503237f), body(0xf8b3090607d1df3e), aapcs, w0, vfx_system_entry_resource, as(x0, system), as(x1, data),
            as(w2, id), as(x3, name), as(x4, name_len), as(x5, user_data)) {
     return (uint32_t)hr_host_spine_vfx_system_entry_resource(GP(system), GP(data), id, name ? GP(name) : NULL, name_len,
@@ -402,16 +313,7 @@ PATCH_FUNC(0x812abd60, word(0xd503237f), body(0xf8b3090607d1df3e), aapcs, w0, vf
    word (w23) before the game tests it, and libs runs them where the last one is tested. The game keeps its own state and goes on after it */
 enum { NODE_PARTS = 1 << 9 | 1 << 10 | 1 << 15 };
 static _Thread_local uint32_t t_parts;
-static void note_node(uint32_t word) {   /* (which bits run on which threads: each thread's new bits once; debug.logpatch) */
-    static _Thread_local uint32_t seen;
-    if (word & ~seen) {
-        seen |= word;
-        if (spine_log_counts()) hos_log("frame spine: job_scheduler: bits %#x run on this thread so far", seen);
-    }
-}
 PATCH_AT(0x80080868, word(0xb94012d7), after, w23, spine_node_begin, w23) {
-    note_node(w23);
-    t_parts = 0;
     t_parts = w23 & NODE_PARTS;
     /* (a word with no bits left would skip the node: bit 31, which nothing tests, stands in for the ones taken out) */
     return t_parts ? (w23 & ~(uint32_t)NODE_PARTS) | 1u << 31 : w23;
@@ -421,9 +323,3 @@ PATCH_AT(0x800809d4, word(0x5280003c), after, none, spine_node_parts, guest(comp
     t_parts = 0;
     if (parts) hr_host_spine_record_frame(parts);
 }
-/* (the other scheduler: does it run?) */
-static void note_other(const char *name) {
-    static _Thread_local int n;
-    if (n++ < 2) hos_log("frame spine: %s runs on this thread", name);
-}
-PATCH_AT(0x80083960, word(0xd503237f), before, none, spine_virtual_ran) { note_other("job_scheduler_virtual"); }

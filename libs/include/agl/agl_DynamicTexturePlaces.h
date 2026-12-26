@@ -36,25 +36,6 @@ struct DynamicTextureRequest {
 
 class DynamicTexturePlaces {
 public:
-    struct Counts {
-        u64 allocations = 0;
-        u64 placed = 0;
-        u64 slotsMade = 0;
-        u64 evicted = 0;
-        u64 outside = 0;      // placed in the arena's memory: no slot was free
-        u64 parked = 0;
-        u64 givenAgain = 0;   // parked ones
-        u64 released = 0;     // parked ones
-        u64 stolen = 0;       // slots taken from parked ones
-        u32 slots = 0;
-        u32 usedSlots = 0;
-        u32 parkedNow = 0;
-        u64 slotSize = 0;
-        u64 peakSlotSize = 0;
-        u64 rangeSize = 0;
-        u64 backedSize = 0;     // what the renderer has allocated
-        u64 peakHeldSize = 0;   // slots no other texture may take, at a present, since the last GetCounts
-    };
     struct Parked {
         DynamicTextureRequest request;
         DynamicTexture* pTexture = nullptr;
@@ -75,7 +56,6 @@ public:
     std::vector<Parked> TakeExpired();
 
     void BeginPresent();
-    Counts GetCounts();
 
 private:
     struct Slot {
@@ -117,7 +97,6 @@ private:
     std::vector<Slot> m_Slots;   // by offset
     std::vector<Parked> m_Parked;   // the first is parked the longest
     std::vector<Parked> m_Stolen;   // to be released
-    Counts m_Counts;
 };
 
 DynamicTexturePlaces& GetDynamicTexturePlaces();

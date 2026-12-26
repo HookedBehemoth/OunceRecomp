@@ -24,10 +24,3 @@ w[node+0x10]. libs has three of them; the game keeps the others, the graph and i
 - **The camera blocks' clocks** (bit 0xb) are the game's: libs' `RenderPipeline::WriteViewClocks` must not be called as
   well. Each uniform write after the hand-over has exactly one writer.
 - The next frame's stage A may start before this frame's lists are submitted. Which objects it touches is not known.
-- `job_scheduler_virtual` 0x80083960 was never seen to run; a patch logs it if it does.
-
-## Patches inside replaced functions
-
-A patch inside a function that libs replaces does not run; the log names each at start. `s_replaced` in `frame_spine.c` lists the replaced
-functions (add a new one there), `s_called_by_hand` the patches whose work libs does itself. `tools/re/lost_patches.py
-list` finds the lost ones, but not those behind calls through pointers.

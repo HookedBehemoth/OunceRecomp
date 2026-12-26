@@ -17,7 +17,6 @@ IMAGE_DATA(0x84e98e28, uint64_t, g_oot_player_status);  /* the pouch and PlayerS
 IMAGE_DATA(0x84c54f10, const uint64_t[], g_cct_vtbl);         /* a character controller's: +0xe8 phys_cct_change_position (oot_scenario.c) */
 IMAGE_DATA(0x84994b20, const uint64_t[], g_event_link_vtbl);  /* an event request's actor link's, as SeqOneShotRequestEvent resets it (oot_scenario.c) */
 IMAGE_DATA(0x84e9cfa8, struct GameUiSingleton *, g_ui_singleton);   /* the UI singleton (hrhost/game_options.h, +0x500 the option table; GOT slot 0x84c9e2a8) */
-IMAGE_DATA(0x84ea2780, uint64_t, g_render_job_lists);   /* the frame's render-job lists (diag_trace.c: +0x30 count, +0x38 the lists; GOT slot 0x84ca9cc0) */
 IMAGE_DATA(0x84e9f7ac, uint32_t, g_worker_tls_slot);    /* the TLS slot of the engine's worker index (frame_spine.c) */
 IMAGE_DATA(0x84ea17e8, uint8_t[], g_texture_data_mgr);  /* the agl::TextureDataMgr* (hooks.c: its +0x338 its Replace thread's work pending; GOT slot 0x84ca9bf0) */
 IMAGE_ALIAS(0x83f0ffb0, tera::s_BakeZeros);     /* (0, 0, 0, 0): tera_programs_bake_c's first layer's constant (tera_DrawTargets.cpp) */
@@ -40,8 +39,6 @@ IMAGE_DATA(0x84c061c8, const uint64_t[], g_84c061c8);
 IMAGE_DATA(0x84c07b30, const uint64_t[], g_84c07b30);
 
 /* ---- functions compared as code pointers */
-IMAGE_FN(0x801e9390, f_shape_item_submesh_count);   /* diag_trace.c: a vtable +0x30 (GOT slot 0x84cb5d60) */
-IMAGE_FN(0x83607670, f_shape_item_part_box_get);    /* diag_trace.c: vtable 0x84c29760's +0x38 */
 
 /* ---- the game's globals */
 IMAGE_FN(0x831e5d50, f_draw_bias_per_shape);             /* the same, taken at 0x80256610 */

@@ -292,7 +292,7 @@ mod tests {
         assert!(g.title.contains("Ocarina of Time"));
         assert_eq!(g.exe, "Ocarina of Time");
         assert_eq!(g.local_continuations, vec![(0x8011060C, 0x10FFFCA7), (0x80110694, 0x10000047)]);
-        assert!(g.boundary_written.iter().any(|w| w.pc == 0x8043D720 && w.regs == ((1u128 << 68) - (1u128 << 52))), "{:?}", g.boundary_written);
+        assert!(g.boundary_written.iter().any(|w| w.pc == 0x83A6AF68 && w.regs == (0b111u128 << 37 | 0b11u128 << 41)), "{:?}", g.boundary_written);
         let s = g.sources(&repo()).unwrap();
         assert!(s.iter().all(|p| p.is_file()), "{s:?}");
         assert!(s[0].starts_with(repo().join("games/oot/patches")), "{s:?}");

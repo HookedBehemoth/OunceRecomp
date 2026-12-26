@@ -27,7 +27,7 @@ volatile uint64_t hos_gfx_module = MOD;
 volatile int hos_fixed_resolution, hos_dynres_runs;
 volatile uint32_t hos_fixed_scale_bits;
 volatile float hos_text_scale;
-volatile uint64_t hos_step_probe, hos_res_module;
+volatile uint64_t hos_step_probe;
 volatile uint32_t hos_frame_seconds_bits;
 @HOST@
 @PROBES@

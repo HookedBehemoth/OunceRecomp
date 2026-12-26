@@ -5,7 +5,6 @@
 #include "hr_host.h"
 #include "guest/guest_CallCounts.h"
 #include "game_functions.h"
-#include "game_scene.h"
 #include "game_vfx.h"
 
 #include "agl/agl_Layer.h"
@@ -58,13 +57,6 @@
 #include "ui2d/ui2d_LayerDraw.h"
 #include "ui2d/ui2d_Picture.h"
 #include "ui2d/ui2d_TextBox.h"
-
-extern "C" volatile uint64_t hos_res_module;   // (games/oot/patches/frame_rate.c)
-
-void hrhost::UpdateScene(gsys::RmScene& scene, bool isPaused) {
-    hos_res_module = reinterpret_cast<uintptr_t>(&scene);
-    gsys::UpdateScene(scene, isPaused);
-}
 
 void hr_host_spine_setup(const spine_addresses* addresses) {
     engine::addresses = *addresses;

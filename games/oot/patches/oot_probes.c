@@ -15,8 +15,7 @@
      base 60.0 or 30.0, added to the game clock; f_83b6ea90: the global step) become base * seconds, both or neither (one
      timed and the other stepping 1/60 s would run the game's two clocks apart). The engine's own rate is never above 60
      and its controller puts 60 back over a higher one, so above 60 fps every frame stepped 1/60 s and the game ran
-     fps / 60 times too fast. hos_step_probe: f_80706be0's x19, which tells the host the hook is in this build and gives
-     it the game clock for its log (log.fps).
+     fps / 60 times too fast. hos_step_probe: f_80706be0's x19, which gives the host the game clock.
    - A movie's frame count above a 60 cap (issue 1742): the movie player counts its updates (f_83b7c710, +760 of the
      player), a cutscene places its narration, rumble and end by that count, and the movie itself follows the clock; the
      count grows by the frames' time instead (hos_movie_frames, frame_rate.c).
@@ -537,14 +536,6 @@ PATCH_AT(0x82c41728, word(0xf9000bea), after, none, hos_oot_player_update, guest
 extern volatile uint64_t hos_wide_out, hos_wide_scene;
 extern volatile float hos_wide_ratio, hos_wide_margin, hos_wide_squeeze;
 
-/* f_8114c5e0, the frame's largest size by mode, from a table of 16:9 sizes ({2560, 1440} docked): as wide as the
-   picture's shape at that height, so a wider picture's frame is not cut to 16:9's width */
-PATCH_AT(0x8114c604, word(0xf8687928), after, x8, hos_oot_frame_max, as(x8, size)) {   /* ldr x8, [x9, x8, lsl #3] */
-    const uint32_t w = (uint32_t)size, h = (uint32_t)(size >> 32), pw = picture_size(0), ph = picture_size(1);
-    if (!ph || (uint64_t)pw * h <= (uint64_t)w * ph) return size;
-    return (uint64_t)h << 32 | (uint32_t)((uint64_t)h * pw / ph);
-}
-
 /* libs/src/ounce/ounce_Picture.cpp (start), libs/src/ounce/ounce_Window.cpp (a settled resize): the game's frame is
    now w x h (the window's pixels, at most 3840 x 2160's count, at most the picture's size): the main camera, HUD and
    movies take its shape, and the game sizes its frame and targets again */
@@ -604,7 +595,6 @@ PATCH_AT(0x83b7c758, word(0xa941a269), after, none, hos_oot_wide_movie, as(x29, 
    middle of any frame; the screens whose UI keeps the whole picture (the item-wheel and pause / system menu
    backgrounds redraw a capture of it; the event and loading fades cover it) are left alone, by their screen's vtable */
 static const uint64_t *const oot_keep_vtables[] = {g_84c0d098, g_84c04fb0, g_84c061c8, g_84c07b30};
-static volatile int64_t hud_n[4];   /* (canvas setups seen, squeezed, kept whole by their screen, canvases rescaled) */
 static int hud_squeezed(uint64_t canvas, const void *q1, const void *q4) {   /* the UI's full-screen projection, not kept whole */
     float m00, m11;
     memcpy(&m00, q1, 4);
@@ -664,7 +654,6 @@ static void hud_rescale(void) {
             for (int col = 0; col < 4; col++) m[col * 4] *= kx, m[col * 4 + 1] *= ky;
         }
         hud_canvas[i].x = x, hud_canvas[i].y = y;
-        __atomic_fetch_add(&hud_n[3], 1, __ATOMIC_RELAXED);
     }
     hud_reanchor();
     os_mutex_unlock(&hud_lock);
@@ -672,9 +661,7 @@ static void hud_rescale(void) {
 
 /* the projection's first row (q1): squeezed on a frame wider than 16:9 */
 PATCH_AT(0x80794368, word(0xad401041), after, q1, hos_oot_wide_hud, as(x0, canvas), q1, q4) {
-    __atomic_fetch_add(&hud_n[0], 1, __ATOMIC_RELAXED);
-    if (!hud_squeezed(canvas, &q1, &q4)) { __atomic_fetch_add(&hud_n[2], 1, __ATOMIC_RELAXED); return q1; }
-    __atomic_fetch_add(&hud_n[1], 1, __ATOMIC_RELAXED);
+    if (!hud_squeezed(canvas, &q1, &q4)) return q1;
     const float k = hud_x();
     hud_note(canvas, 0, k);
     if (k != 1.0f) scale_row(&q1, k);
@@ -834,11 +821,6 @@ static void hud_follow(void) {
     os_mutex_unlock(&hud_lock);
 }
 
-void hos_oot_hud_log(void) {
-    hos_log("widescreen HUD: canvas setups %lld, squeezed %lld, kept whole %lld, rescaled at resizes %lld (since the start)",
-            (long long)hud_n[0], (long long)hud_n[1], (long long)hud_n[2], (long long)hud_n[3]);
-}
-
 /* The save's picture (issue 952): the pause menu draws the whole picture into a 543 x 306 texture, the save's JPEG,
    through the game's viewport-and-scissor helper (f_802a46e0: SetScissor, then SetViewport(x, y, w, h) in w1-w4, called
    by blr x8 after ldr x8, [x8]). Wider than 16:9 the whole picture was squeezed into it: that one viewport is made wider
@@ -855,71 +837,4 @@ void hos_oot_save_picture_viewport(int32_t *x, int32_t *y, uint32_t *width, uint
         const int h = (int)(306.0f * (16.0f / 9.0f) / r + 0.5f);
         *y = (306 - h) / 2, *height = (uint32_t)h;
     }
-}
-
-/* ---- the actor singleton's per-core rings (singleton at 0x84c9e890; ring k at +0x20 + k * 0x30: buffer +0x10,
-   capacity +0x18, head +0x1c, count +0x20). The game pushes and pops them without a lock or atomics, indexed by
-   GetCurrentCoreNumber, so they are safe only while one thread per core number ever writes each ring. Every push and
-   pop site (its PATCH_AT_SITE declarations) calls hos_oot_ring_write with the ring's address. The first
-   writer of a ring is its owner (logged: "ring owner: ring N is A's"); a different thread writing it is logged once
-   per (ring, thread): "ring owner: ring N pushed by A and B (pc P)". Always on: on the owner's writes, a guest load
-   of the singleton, a relaxed add and a compare. */
-enum { OOT_RINGS = 7 };
-static struct {
-    HosThread *volatile owner;
-    volatile int64_t pushes, pops;
-    HosThread *volatile others[4];
-    char pad[64 - 7 * 8];
-} rings[OOT_RINGS];
-static volatile int64_t ring_conflicts;
-
-PATCH_AT(0x8004c820, word(0xb9002128), after, none, hos_oot_ring_write, as(x9, elem), as(k(0), pop), as(k(0x8004c820), pc)) {
-    const uint64_t obj = (uint64_t)(uintptr_t)hr_pFrameTimer;
-    const uint64_t k = (elem - obj - 0x20) / 0x30;
-    if (!obj || elem < obj + 0x20 || k >= OOT_RINGS) return;
-    HosThread *self = hos_self();
-    __atomic_fetch_add(pop ? &rings[k].pops : &rings[k].pushes, 1, __ATOMIC_RELAXED);
-    HosThread *owner = __atomic_load_n(&rings[k].owner, __ATOMIC_RELAXED);
-    if (owner == self) return;
-    if (!owner && __atomic_compare_exchange_n(&rings[k].owner, &owner, self, 0, __ATOMIC_RELAXED, __ATOMIC_RELAXED)) {
-        hos_log("ring owner: ring %d is %s's (pc %#x)", (int)k, hos_thread_name(self), (unsigned)pc);
-        return;
-    }
-    for (int i = 0; i < 4; i++) {   /* (once per (ring, thread)) */
-        HosThread *seen = __atomic_load_n(&rings[k].others[i], __ATOMIC_RELAXED);
-        if (seen == self) return;
-        if (!seen && __atomic_compare_exchange_n(&rings[k].others[i], &seen, self, 0, __ATOMIC_RELAXED,
-                                                 __ATOMIC_RELAXED))
-            break;
-        if (seen == self) return;
-    }
-    __atomic_fetch_add(&ring_conflicts, 1, __ATOMIC_RELAXED);
-    hos_log("ring owner: ring %d %s by %s and %s (pc %#x)", (int)k, pop ? "popped" : "pushed",
-            hos_thread_name(owner), hos_thread_name(self), (unsigned)pc);
-}
-PATCH_AT_SITE(0x800b0b1c, word(0xb9002128), after, none, hos_oot_ring_write, x9, k(0), k(0x800b0b1c));
-PATCH_AT_SITE(0x800b4228, word(0xb900212b), after, none, hos_oot_ring_write, x9, k(0), k(0x800b4228));
-PATCH_AT_SITE(0x800b7630, word(0xb9002128), after, none, hos_oot_ring_write, x9, k(0), k(0x800b7630));
-PATCH_AT_SITE(0x8073a17c, word(0xb900212b), after, none, hos_oot_ring_write, x9, k(0), k(0x8073a17c));
-PATCH_AT_SITE(0x83af6328, word(0xb9002128), after, none, hos_oot_ring_write, x9, k(0), k(0x83af6328));
-PATCH_AT_SITE(0x83af5bb4, word(0xb9002128), after, none, hos_oot_ring_write, x9, k(0), k(0x83af5bb4));
-PATCH_AT_SITE(0x8004c988, word(0xb9002109), after, none, hos_oot_ring_write, x8, k(1), k(0x8004c988));
-PATCH_AT_SITE(0x800b0ca0, word(0xb9002109), after, none, hos_oot_ring_write, x8, k(1), k(0x800b0ca0));
-PATCH_AT_SITE(0x800b4468, word(0xb900210a), after, none, hos_oot_ring_write, x8, k(1), k(0x800b4468));
-PATCH_AT_SITE(0x800b787c, word(0xb900210a), after, none, hos_oot_ring_write, x8, k(1), k(0x800b787c));
-PATCH_AT_SITE(0x8073c9d0, word(0xb900210a), after, none, hos_oot_ring_write, x8, k(1), k(0x8073c9d0));
-PATCH_AT_SITE(0x83af6724, word(0xb900210a), after, none, hos_oot_ring_write, x8, k(1), k(0x83af6724));
-PATCH_AT_SITE(0x83af5d9c, word(0xb900210a), after, none, hos_oot_ring_write, x8, k(1), k(0x83af5d9c));
-
-/* (a bench run's end: who owns each ring, and its pushes and pops per present so far) */
-void game_bench_report(void) {
-    extern volatile int64_t hos_present_count;   /* (libs/src/ounce/ounce_Presents.cpp) */
-    const double frames = hos_present_count > 0 ? (double)hos_present_count : 1.0;
-    char line[1024];
-    int n = snprintf(line, sizeof line, "rings: second writers %lld;", (long long)ring_conflicts);
-    for (int k = 0; k < OOT_RINGS && n < (int)sizeof line - 96; k++)
-        n += snprintf(line + n, sizeof line - n, " %d %s %.1f+%.1f/frame;", k,
-                      rings[k].owner ? hos_thread_name(rings[k].owner) : "-", rings[k].pushes / frames,
-                      rings[k].pops / frames);
-    hos_log("%s", line);
 }

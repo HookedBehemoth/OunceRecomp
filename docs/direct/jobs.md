@@ -12,8 +12,7 @@ records before its pass has its targets.
 - **A miss draws the pass inline** (a key's first frame, a settings change): the recorder returns at entry, and the layer
   list records the pass itself. No job is recorded against a guessed format.
 
-With `debug.logpatch`, the "direct patch passes" line shows no inline pass that a recorder asked for in steady play. The
-game's own local passes without jobs, about 20 a frame, are no misses.
+The game's own local passes without jobs, about 20 a frame, are no misses.
 
 ## What a job inherits
 

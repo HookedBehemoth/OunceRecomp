@@ -211,7 +211,6 @@ void Bench::Finish() {
     host::Log("bench: %zu frames in %.3f s (ready at %.2f s): frame mean %.3f ms, median %.3f, p99 %.3f, max %.3f; %.1f draws a frame; game steps not 1/60 s: %lld",
               ms.size(), summary.total / 1e3, m_ReadySeconds, summary.mean, summary.median, summary.p99, summary.most, static_cast<double>(draws) / static_cast<double>(ms.size()),
               static_cast<long long>(CountOffSteps(steps)));
-    game_bench_report();
     CpuTimes::Take().LogSince(m_CpuBefore, static_cast<int>(ms.size()));
     host::FlushLog();
     host::ExitProcess(0);

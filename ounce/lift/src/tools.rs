@@ -1056,7 +1056,7 @@ PATCH_AT(0x80001004, word(0x8b020020), after, x19, t_x19, x1) { return x1; }
 
     #[test]
     fn a_replaced_functions_code_without_its_rows() {
-        // (a diagnosis row at F's entry that takes x9 and v16, as state_snap.c's take every register: F's code reads x0
+        // (a diagnosis row at F's entry that takes x9 and v16: F's code reads x0
         // (the cbz), x1 and x2 (the add, and C's x1); with its rows x9 and v16 too, at the entry, a patch row's)
         let b = base("PATCH_AT(0x80001000, word(0xb4000040), before, none, t_snap, x0, x9, q16) {}\n");
         let pa = b.patches(&b.ps).unwrap();

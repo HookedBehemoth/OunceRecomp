@@ -41,5 +41,3 @@ Every line starts with `[hos <seconds> p<present> <thread>]`. The first names th
 - `FATAL: the game threw a C++ exception of type <name> from <address>`: lifted code cannot unwind
   ([lifter-output.md](lifter-output.md#fibers-and-c-exceptions)).
 - A line naming an unimplemented import or NVN proc: [patches.md](patches.md#calls-that-stop-the-game).
-- `ring owner: ring N pushed by <A> and <B>`: a second thread wrote one of the game's per-core rings, which the game updates
-  without a lock: the host's threading broke the game's assumption.

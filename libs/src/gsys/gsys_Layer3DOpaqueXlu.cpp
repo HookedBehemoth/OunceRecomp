@@ -732,7 +732,6 @@ void DrawLayer3DOpaqueXlu(RenderPipeline& pipeline, agl::lyr::LayerStep& step, s
     const u32 index = static_cast<u32>(viewIndex);
     RmViewRecord& view = pipeline.pViews[index < static_cast<u32>(pipeline.viewCount) ? index : 0u];
     if ((view.flags54dc & RmViewRecord::Flag54dc_Phases) == 0) return;
-    engine::CountStep(Layer3DStep::OpaqueXlu);
     OpaqueXluStep(pipeline, *step.pHolder, view, viewIndex).Run();
 }
 

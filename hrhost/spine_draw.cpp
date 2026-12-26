@@ -6,8 +6,3 @@
 void hr_host_spine_texture_places_present(void) {
     agl::GetDynamicTexturePlaces().BeginPresent();
 }
-void hr_host_spine_texture_places(hr_texture_places* out) {
-    const agl::DynamicTexturePlaces::Counts c = agl::GetDynamicTexturePlaces().GetCounts();
-    *out = {c.allocations, c.placed, c.slotsMade, c.evicted, c.outside, c.parked, c.givenAgain, c.released, c.stolen,
-            c.slotSize, c.peakSlotSize, c.rangeSize, c.backedSize, c.peakHeldSize, c.slots, c.usedSlots, c.parkedNow};
-}

@@ -22,24 +22,11 @@ void hr_host_spine_ui_constants_memory(void *memory, void *heap, const void *siz
 void hr_host_spine_ui_constants_swap(void *memory);
 void hr_host_spine_ui_glyphs_plot(void *texture, const void *picture, void *place, int missing, const void *style, const void *sizes, int character);
 int hr_host_spine_ui_glyphs_end_plots(void *texture);
-/* (the check) the texels that are plotted, at a row */
 int32_t hr_host_spine_vfx_system_entry_resource(void *system, const void *data, int32_t id, const char *name, uint64_t name_len,
                                                   uint64_t user_data);
 uint32_t hr_host_spine_vfx_handle_is_alive(const void *handle);
 void hr_host_spine_frame(int64_t present);   /* (each present: guest_CallCounts.cpp) */
-/* (the drawing helpers: spine_draw.cpp) */
-/* (the resource system: game_resource.cpp) */
-/* agl::TextureDataMgr (libs/src/agl/agl_TextureData.cpp, agl_TextureReplace.cpp, agl_TextureDataMgrInit.cpp) */
-/* aglTextureDataMgr::CompactibleHeap (hrhost/game_texture.cpp) */
-typedef struct {   /* (agl::DynamicTexturePlaces::Counts) */
-    uint64_t allocations, placed, slots_made, evicted, outside, parked, given_again, released, stolen;
-    uint64_t slot_size, peak_slot_size, range_size, backed_size, peak_held_size;
-    uint32_t slots, used_slots, parked_now;
-} hr_texture_places;
 void hr_host_spine_texture_places_present(void);   /* (at each present) */
-void hr_host_spine_texture_places(hr_texture_places *out);
-/* (the submits: spine_submit.cpp) */
-void hr_host_spine_submit_counts(uint32_t counts[11]);   /* (agl::SubmitCounts) */
 void hr_host_spine_fluid(void *fluid, const void *scene, const void *view, void *random);
 
 /* ---- what hrhost/ calls in the game's patches (C; hrhost/game_call.h CALL_HOST counts each call). The settings, the log

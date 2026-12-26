@@ -144,7 +144,7 @@ fn movie_frame_count() {
     let s = find(&oot, "PATCH_AT(0x83b7c7c8, word(0x11000508), after, w8, hos_oot_movie_count,");
     let count = &oot[s..s + find(&oot[s..], "\n")];
     let vi = read("games/oot/patches/frame_rate.c");
-    let host = format!("{}\n{}", block_top(&vi, "static uint32_t movie_log("), block_top(&vi, "uint32_t hos_movie_frames(uint64_t player) {"));
+    let host = block_top(&vi, "uint32_t hos_movie_frames(uint64_t player) {").to_string();
     let lifted = format!("{LOAD_ADD}    c->x[8] = hos_oot_movie_count((uint32_t)c->x[8], c->x[20]);\n{STORE}");
     let t = Tmp::new("movie-count");
     let flags = ["-std=c11", "-Wall", "-Wextra", "-Werror", &inc("runtime")];

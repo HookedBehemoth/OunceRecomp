@@ -1,11 +1,9 @@
 #include "ounce/ounce_FrameWhole.h"
 
-#include <atomic>
 #include <cstdint>
 
 #include "hos.h"
 #include "nn/os/os_Mutex.h"
-#include "ounce/ounce_Settings.h"
 
 extern volatile uint32_t hos_frame_seconds_bits;
 
@@ -69,17 +67,6 @@ extern "C" uint32_t hos_frame_whole_of(uint64_t at, float amount) {
     const bool carry = __atomic_load_n(&hos_frame_seconds_bits, __ATOMIC_RELAXED) != 0;
     const u32 whole = Step(g_state, at, amount, carry);
     nn::os::UnlockMutex(&mutex);
-
-    static int on = -1;
-    static std::atomic<long> calls{0};
-    if (on < 0) on = setting_bool(SET_DBG_WHOLE);
-    if (on) {
-        const long n = calls.fetch_add(1, std::memory_order_relaxed) + 1;
-        if (n <= 8 || n % 600 == 0) {
-            hos_log("whole: call %ld counter %#llx amount %.4f took %u", n,
-                    static_cast<unsigned long long>(at), static_cast<double>(amount), whole);
-        }
-    }
     return whole;
 }
 

@@ -43,28 +43,10 @@ volatile uint32_t hos_frame_seconds_bits = 0;   /* (the frame's seconds as a flo
 /* A movie's frame count while the frames' time is given (a Frame rate cap above 60): how many 60ths of a second this update of
    that movie player is worth, the rest carried to its next one, so the count the cutscene's cues are placed by keeps the clock
    as the movie's picture does (issue 1742: the narration ran ahead above 60 fps). 1, the game's own step, otherwise. Called by the lifted f_83b7c710 (games/oot/patches/oot_probes.c). */
-/* debug.movie (diagnostic): every 5 s of wall time while a movie counts, its updates and the frames they counted, per
-   second */
-static uint32_t movie_log(uint32_t n) {
-    static int on = -1;
-    static int64_t since;
-    static uint64_t calls, frames;
-    if (on < 0) on = setting_bool(SET_DBG_MOVIE);
-    if (!on) return n;
-    const int64_t now = hos_now_ns();
-    if (!since) since = now;
-    calls++, frames += n;
-    if (now - since >= 5000000000LL) {
-        const double s = (double)(now - since) / 1e9;
-        hos_log("movie: %.1f updates and %.1f frames counted a second", (double)calls / s, (double)frames / s);
-        since = now, calls = frames = 0;
-    }
-    return n;
-}
 uint32_t hos_movie_frames(uint64_t player) {
     enum { PLACES = 16 };
     const uint32_t bits = __atomic_load_n(&hos_frame_seconds_bits, __ATOMIC_RELAXED);   /* (game_frame_timing writes it at each present) */
-    if (!bits) return movie_log(1);
+    if (!bits) return 1;
     static os_mutex lock = OS_MUTEX_INIT;
     /* (these three under the lock) */
     static struct { uint64_t player, used; double part; } carry[PLACES];
@@ -96,9 +78,8 @@ uint32_t hos_movie_frames(uint64_t player) {
         carry[i].part -= n;
     }
     os_mutex_unlock(&lock);
-    return movie_log(n);
+    return n;
 }
-volatile uint64_t hos_res_module = 0;   /* (f_831f3200's object, whose +0xe5c is the 3D's scale: games/oot/patches/oot_probes.c) */
 /* Quantize the time step to the engine's integer nominal rate. Keep debt from a short frame even when the minimum
    step is 1/60: discarding it made alternating short/long frames advance more game time than elapsed wall time.
    Keep at most four nominal frames of debt so unpaced fast presents cannot leave a long recovery. Steps beyond
@@ -146,61 +127,9 @@ void game_frame_timing(int64_t now) {
         }
         memcpy((void *)&hos_fixed_scale_bits, &s, 4);
     }
-    {   /* every change of the 3D's scale (+0xe5c), with the sizes it is taken against */
-        static uint32_t last;
-        static long long presents;
-        const uint64_t m = hos_res_module;
-        ++presents;
-        if (m && *(uint32_t *)GP(m + 0xe5c) != last) {
-            float f[4];
-            memcpy(f, GP(m + 0xe50), sizeof f);
-            hos_log("vi: 3D scale %.3f (+0xe50 %.0f %.0f %.0f) at present %lld, fixed %d", f[3], f[0], f[1], f[2], presents,
-                    hos_fixed_resolution);
-            last = *(uint32_t *)GP(m + 0xe5c);
-        }
-    }
-    {   /* log.res: the 3D's scale every 300 presents. +0xe20: flags (bit 3: 0.75, bit 4: 0.5 in place of the scale),
-           +0xe2c bit 3: recompute asked, +0xe50/+0xe54/+0xe58: the sizes the scale is taken against, +0xe5c: the scale */
-        static int on = -1;
-        static long long n;
-        if (on < 0) on = setting_bool(SET_LOG_RES);
-        const uint64_t m = hos_res_module;
-        if (on && m && !(n++ % 300)) {
-            float f[4], s;
-            memcpy(f, GP(m + 0xe50), sizeof f);
-            memcpy(&s, (const void *)&hos_fixed_scale_bits, 4);
-            hos_log("vi: res: fixed %d (scale %.3f), +0xe20 %llx, +0xe2c %x, +0xe50 %.0f %.0f %.0f, 3D scale %.3f", hos_fixed_resolution, s,
-                    (unsigned long long)*(uint64_t *)GP(m + 0xe20), *(uint32_t *)GP(m + 0xe2c), f[0], f[1], f[2], f[3]);
-        }
-    }
     const uint64_t mod = hos_gfx_module;
     if (!mod) return;
     const int cap = hos_fps_max();   /* (the frame_rate setting: it may change while the game runs) */
-    {   /* The frame limiter (f_8042cd20 sleeps to 1 / +0xfc): frame_variable_refresh writes it (oot_vrr_rate above
-           raises it with the layer's rate). A cap of 30 leaves it: the engine writes its 60 back every frame, and the
-           display pacing (libs/src/ounce/ounce_Presents.cpp) holds the frames to 30, the game's rate (+0x2c8) following them. log.fps: what
-           the game asks for, every 300 presents */
-        static int log_on = -1;
-        static long long n;
-        if (log_on < 0) log_on = setting_bool(SET_LOG_FPS);
-        int *limit = (int *)GP(mod + 0xfc);
-        if (log_on && !(n++ % 300))
-            hos_log("vi: frame limiter %d, vrr %d %d, nominal %d, controller +0x58.. %d %d %d %d", *limit, *(uint8_t *)GP(mod + 0x231),
-                    *(uint8_t *)GP(mod + 0x232), *(int *)GP(mod + 0x2c8), *(int *)GP(mod + 0x270 + 0x58), *(int *)GP(mod + 0x270 + 0x28),
-                    *(int *)GP(mod + 0x270 + 0x2c), *(int *)GP(mod + 0x270 + 0x30));
-        if (log_on && !((n - 1) % 300) && hos_step_probe) {   /* (game speed: the game clock's 1/60 s units a second of wall time, 60.0 at speed 1) */
-            static double clock_before;
-            static int64_t at_before;
-            double game_clock;
-            memcpy(&game_clock, GP(hos_step_probe + 0xd58), 8);
-            if (at_before && now > at_before) {
-                const double rate = (game_clock - clock_before) * 1e9 / (double)(now - at_before);
-                hos_log("vi: game clock %.1f: %.2f a second of wall time (speed %.3f) at %.1f fps", game_clock, rate, rate / 60.0,
-                        300e9 / (double)(now - at_before));
-            }
-            clock_before = game_clock, at_before = now;
-        }
-    }
     /* (a benchmark: a frame is a 60th of a second of game time, at any cap. An input recording or its replay
        (input.fixed_step, ounce_PlayerInput.cpp): a fixed 1/<rate> s, the cap's, through the engine's rate up to 60 and the
        frames' time above) */
@@ -223,7 +152,6 @@ void game_frame_timing(int64_t now) {
     static int64_t last;
     static double samples[5], carry;
     static unsigned count, next;
-    static long long steps;
     const double dt = (now - last) / 1e9;
     last = now;
     if (dt <= 0 || dt > 0.25) { count = next = 0; carry = 0; return; }   /* (a load: the average starts again) */
@@ -261,7 +189,6 @@ void game_frame_timing(int64_t now) {
     const int fps = realtime_rate(ratio, top, &frame_carry);
     carry = timed ? 0 : frame_carry;
     *slot = fps;
-    if (!(steps++ % 3000)) hos_log("vi: real-time step on: ratio %.3f, game's frame rate %d", ratio, fps);
 }
 
 /* the game clock in 1/60 s (f_80706be0's module +0xd58), 0 before the frame step's hook has run */

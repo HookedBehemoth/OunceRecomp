@@ -6,7 +6,7 @@
 #include "image_symbols.h"
 #include "../../../hrhost/hr_host.h"
 
-void dta_frame(void);   /* frame_spine_draw.c */
+void ui_glyphs_present(void);   /* ui_spine.c */
 void frame_spine_init(void);   /* frame_spine.c */
 extern volatile int64_t hos_present_count;   /* (display.c) */
 
@@ -15,10 +15,9 @@ void game_boot(void) {
 }
 
 void game_frame(void) {
-    dta_frame();
-    patches_frame();   /* (the patches' lines) */
+    hr_host_spine_texture_places_present();
+    ui_glyphs_present();
     hr_host_spine_frame(hos_present_count);   /* (libs/src/guest/guest_CallCounts.cpp: the spine's calls back into the game counted) */
-    determinism_present(hos_vi_present_number());   /* (debug.seed: the fluids' update counts at the dumped present) */
     rand_present(hos_vi_present_number());   /* (debug.rand=actor: the actor streams seeded again at the anchor) */
 }
 

@@ -354,8 +354,6 @@ void renderer_resize(int width, int height) { hsd::present_resize(width, height)
 void renderer_stats(int64_t* draws, int64_t* pipelines) { hsd::stats(draws, pipelines); }
 int renderer_wait_jobs(int64_t timeout_ns) { return hsd::work::wait_all(timeout_ns); }
 void rx_wait_writebacks_reading(const void* p, uint64_t n) { hsd::wait_writebacks_reading(p, n); }
-int64_t gpu_texture_registrations(void) { return hsd::regs[hsd::R_TEX].load(std::memory_order_relaxed); }
-int64_t gpu_textures_made(void) { return hsd::regs[hsd::R_TEX_MADE].load(std::memory_order_relaxed); }
 }
 
 void vk::Present(gpu_queue* pQueue, const Texture& texture, const s32 (&crop)[4]) { hsd::present(pQueue, texture, crop); }

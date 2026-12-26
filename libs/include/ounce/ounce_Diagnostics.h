@@ -4,7 +4,6 @@
 
 namespace ounce {
 
-void CountStep(s32 step);
 void CountVfx(s32 count, s64 amount, const char* pEffect);
 void DeviationRan(const char* pId);
 // A message one of the game's threads waited for and took (the benchmarks' scene counts them: libs/src/ounce/ounce_Scene.h)

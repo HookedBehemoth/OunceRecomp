@@ -20,13 +20,13 @@ spine = true
 # the game's patch files (C, beside this file): built with the runtime's (runtime/sources.txt) and read by the patch scan.
 # Rows at one instruction run in this order
 patches = [
-    "patches/frame_spine.c", "patches/frame_spine_draw.c", "patches/ui_spine.c", "patches/frame_spine_blocks.c", "patches/diag_env.c", "patches/diag_trace.c",
+    "patches/frame_spine.c", "patches/frame_spine_draw.c", "patches/ui_spine.c", "patches/frame_spine_blocks.c",
     "patches/cull_lists.c",
- "patches/ndsr.c", "patches/patch_log.c",
+    "patches/ndsr.c",
     "patches/mouse_native.c", "patches/nn_zstd.c", "patches/oot_probes.c", "patches/prompts.c",
     "patches/hooks.c",
     "patches/frame_sleep.c", "patches/frame_counters.c", "patches/frame_rate.c", "patches/graphics.c",
-    "patches/determinism.c", "patches/rand_streams.c", "patches/oot_scenario.c", "patches/vfx_guard.c", "patches/state_snap.c",
+    "patches/determinism.c", "patches/rand_streams.c", "patches/oot_scenario.c",
 ]
 # the header of the image's names (IMAGE_DATA, IMAGE_FN: runtime/patch.h), beside this file: the lift
 # defines each at its address
@@ -163,12 +163,6 @@ pc = 0x806703B0
 word = 0x37A80C89
 regs = ["x3"]
 why = "display_scale_mode_select: tbnz w9 bit 21 to the crop's call repeats 0x80670384's test of the same w9, taken only through 0x8067052c, whose ways on load x3 (0x80670538, 0x8067081c)"
-
-[[boundary_written]]
-pc = 0x8043D720
-word = 0xD503237F
-regs = ["v16-v31"]
-why = "tera_view_mask_build's entry: state_snap.c's rows (debug.snap) take every register as it is; the game's code reads none of these"
 
 [[boundary_written]]
 pc = 0x83A6AF68

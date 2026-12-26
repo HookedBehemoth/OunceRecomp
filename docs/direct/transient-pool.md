@@ -18,7 +18,7 @@ freed targets registered for long.
 
 ## What to look for in the log
 
-Every 600 presents: `direct: transient pool`, `rt slots`, and `lists handed to the queue 0, 1, 2, 3+ presents after they were
+Every 600 presents: `direct: transient pool` and `lists handed to the queue 0, 1, 2, 3+ presents after they were
 begun`. A count under "3+" means that 3 presents are no longer safe.
 
 "A transient target placed outside the slots" or one that does not fit means that the range is too small: raise

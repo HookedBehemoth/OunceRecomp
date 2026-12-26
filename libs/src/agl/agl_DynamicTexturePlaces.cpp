@@ -71,7 +71,6 @@ DynamicTexturePlaces& GetDynamicTexturePlaces() {
 
 DynamicTexture* DynamicTexturePlaces::TakeParked(const DynamicTextureRequest& request, DynamicTexture** pTight) {
     const std::lock_guard lock(m_Mutex);
-    m_Counts.allocations++;
     *pTight = nullptr;
     if (!request.IsPlaceable()) return nullptr;
     const auto it = std::find_if(m_Parked.begin(), m_Parked.end(), [&](const Parked& parked) { return parked.request.IsSame(request); });
@@ -80,11 +79,9 @@ DynamicTexture* DynamicTexturePlaces::TakeParked(const DynamicTextureRequest& re
     m_Parked.erase(it);
     if (IsTight(GetArena(*request.pAllocator, *pTexture))) {
         *pTight = pTexture;
-        m_Counts.released++;
         return nullptr;
     }
     if (Slot* pSlot = FindSlot(pTexture->pBlock)) pSlot->lastPresent = m_Present;
-    m_Counts.givenAgain++;
     return pTexture;
 }
 
@@ -95,7 +92,6 @@ bool DynamicTexturePlaces::Park(DynamicTexture& texture) {
     if (pSlot == nullptr) return false;
     pSlot->lastPresent = m_Present;
     m_Parked.push_back({pSlot->request, &texture, m_Present});
-    m_Counts.parked++;
     return true;
 }
 
@@ -118,7 +114,6 @@ std::vector<DynamicTexturePlaces::Parked> DynamicTexturePlaces::TakeExpired() {
                                             [&](const Parked& parked) { return parked.present + parkedPresents > m_Present; });
     expired.insert(expired.end(), kept, m_Parked.end());
     m_Parked.erase(kept, m_Parked.end());
-    m_Counts.released += expired.size();
     return expired;
 }
 
@@ -132,7 +127,6 @@ bool DynamicTexturePlaces::MakeRange(const detail::MemoryPool& pool) {
     m_PoolAddress = address;
     m_Begin = poolSize;
     m_End = poolSize + engine::TransientRangeSize(poolSize);
-    m_Counts.rangeSize = m_End - m_Begin;
     m_State = engine::TransientPool(address + m_Begin, address + m_End) != 0 ? State::Made : State::Failed;
     return m_State == State::Made;
 }
@@ -146,13 +140,11 @@ void DynamicTexturePlaces::Place(DynamicTextureBlock& block, const DynamicTextur
     const bool isAligned = (textureAlignment & (textureAlignment - 1)) == 0 && textureAlignment <= kMaxAlignment && alignment <= kSlotAlignment;
 
     const std::lock_guard lock(m_Mutex);
-    m_Counts.placed++;
     u64 offset = kNoOffset;
     if (isAligned && MakeRange(*block.memory.pPool)) {
         offset = GetPlace(block, request, nn::util::Max(imageSize, block.size), nn::util::Max(textureAlignment, kSlotAlignment));
     }
     if (offset == kNoOffset) {
-        m_Counts.outside++;
         engine::TransientOutside(request.desc.pName, shape.width, shape.height, block.size);
         return;
     }
@@ -210,9 +202,6 @@ DynamicTexturePlaces::Slot* DynamicTexturePlaces::Make(const DynamicTextureReque
     Slot slot;
     slot.offset = offset;
     slot.size = size;
-    m_Counts.slotsMade++;
-    m_Counts.slotSize += size;
-    m_Counts.peakSlotSize = nn::util::Max(m_Counts.peakSlotSize, m_Counts.slotSize);
     const auto next = std::lower_bound(m_Slots.begin(), m_Slots.end(), offset, [](const Slot& a, u64 b) { return a.offset < b; });
     return &*m_Slots.insert(next, slot);
 }
@@ -232,7 +221,6 @@ DynamicTexturePlaces::Slot* DynamicTexturePlaces::Steal(u64 size, u64 alignment)
     if (pFound == nullptr) return nullptr;
     m_Stolen.push_back(*found);
     m_Parked.erase(found);
-    m_Counts.stolen++;
     return pFound;
 }
 
@@ -256,8 +244,6 @@ bool DynamicTexturePlaces::EvictOldest(u64 idlePresents) {
     }
     if (oldest == m_Slots.end()) return false;
     engine::TransientSlot(m_PoolAddress + oldest->offset, 0);
-    m_Counts.slotSize -= oldest->size;
-    m_Counts.evicted++;
     m_Slots.erase(oldest);
     return true;
 }
@@ -330,22 +316,6 @@ void DynamicTexturePlaces::Give(const DynamicTexture& texture) {
 void DynamicTexturePlaces::BeginPresent() {
     const std::lock_guard lock(m_Mutex);
     m_Present++;
-    u64 held = 0;
-    for (const Slot& slot : m_Slots) {
-        if (slot.pBlock != nullptr || slot.lastPresent + kReuseAfter > m_Present) held += slot.size;
-    }
-    m_Counts.peakHeldSize = nn::util::Max(m_Counts.peakHeldSize, held);
-}
-
-DynamicTexturePlaces::Counts DynamicTexturePlaces::GetCounts() {
-    const std::lock_guard lock(m_Mutex);
-    Counts counts = m_Counts;
-    counts.slots = static_cast<u32>(m_Slots.size());
-    counts.usedSlots = static_cast<u32>(std::count_if(m_Slots.begin(), m_Slots.end(), [](const Slot& slot) { return slot.pBlock != nullptr; }));
-    counts.parkedNow = static_cast<u32>(m_Parked.size());
-    counts.backedSize = static_cast<u64>(__builtin_popcountll(m_BackedChunks)) * kChunkSize;
-    m_Counts.peakHeldSize = 0;
-    return counts;
 }
 
 }  // namespace agl

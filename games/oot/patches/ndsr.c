@@ -20,11 +20,7 @@
    pass_smaa_output resolves SMAA into "ndsr::smaa_output" (RGB9E5F) at the render size, and the network
    (ndsr_network_run_kind3) takes it to the output.
 
-   - The network flag, at its two readers (f_80271420, f_83518ac0), is whether the render size differs from the
-     output's: at the same size SMAA writes the output itself, and no upscaler runs. (At ratio 1.0 the network would
-     run anyway, a 1:1 pass over SMAA's output at about 1.3 ms a frame at 2560 x 1440.)
-   - pass_smaa_output's network call runs the game's network or the host's upscaler, by hos_upscaler_get() at each
-     frame.
+   - Whether the network runs, and the host's upscaler in its place, is libs' (gsys::SmaaRenderer, hrhost/game_post_effects.cpp).
    - Above a 3D scale of 1.0 the view renders at the output's size times the scale (the stage's ratios stop at 1.0, and
      scene_resolution_update cuts the scale to the output's size): the host's upscaler takes it down. The render
      targets' pool grows for the scale at boot (games/oot/patches/oot_probes.c).
@@ -46,53 +42,8 @@ PATCH_AT(0x80f713f8, word(0xd63f0100), instead, x0, ndsr_pack_left_out, as(x1, n
 }
 PATCH_AT_SITE(0x80f71460, word(0xd63f0100), instead, x0, ndsr_pack_left_out, x1);   /* blr x8 */
 
-/* pass_smaa_output's argument block of its network call (x2): the sizes, the colour's and the output's NVNtexture and
-   pool ids; the stage entry's parameter at +0x48 (ndsr_network_run_kind3; +0x4c is kind 2's) */
-typedef struct {
-    uint64_t zero;
-    uint32_t in_w, in_h;       /* (pass_smaa_output's x3) */
-    uint32_t view_w, view_h;   /* (its x6; 0 on the scaled path) */
-    uint32_t out_w, out_h;     /* (its x5) */
-    uint32_t kind, kind_b;
-    uint64_t src_tex;
-    uint32_t src_id, pad0;
-    uint64_t dst_tex;
-    uint32_t dst_id, pad1;
-    float param_a, param_c;
-} ndsr_block;
-_Static_assert(__builtin_offsetof(ndsr_block, in_w) == 0x08 && __builtin_offsetof(ndsr_block, out_w) == 0x18 &&
-                   __builtin_offsetof(ndsr_block, src_tex) == 0x28 && __builtin_offsetof(ndsr_block, src_id) == 0x30 &&
-                   __builtin_offsetof(ndsr_block, dst_tex) == 0x38 && __builtin_offsetof(ndsr_block, dst_id) == 0x40 &&
-                   __builtin_offsetof(ndsr_block, param_a) == 0x48 && __builtin_offsetof(ndsr_block, param_c) == 0x4c,
-               "pass_smaa_output's block");
-
-GUEST_FN(0x80271a60, none, ndsr_network_run_kind3, as(x0, uint64_t, net), as(x1, uint64_t, cmd), as(x2, uint64_t, block));
 GUEST_FN(0x80675040, x0, ndsr_stage_ratio_update, as(x0, uint64_t, stage), as(x1, uint64_t, size), as(x2, uint64_t, a2),
          as(s0, float, sx), as(s1, float, sy));
-
-/* pass_smaa_output's kind 3 network call (net x0, cmd x1, the block x2): the game's network or the host's upscaler.
-   (Its kind 1 and kind 2 calls have no network to run: those packs are left out.) */
-void ndsr_network_run_by_hand(uint64_t net, uint64_t cmd, uint64_t block) {
-    const ndsr_block *b = GP(block);
-    if (hos_upscaler_get() == HOS_UPSCALER_GAME) {
-        if (b->in_w > b->out_w || b->in_h > b->out_h)   /* (the settings never pair them: hos_upscaler_allows) */
-            hos_fatal(NULL, "ndsr: the game's network asked to take %ux%u down to %ux%u", b->in_w, b->in_h, b->out_w, b->out_h);
-        ndsr_network_run_kind3(net, cmd, block);
-        return;
-    }
-    const hos_upscale u = {cmd, b->src_id, b->in_w, b->in_h, b->dst_id, b->out_w, b->out_h, b->param_a};
-    hos_upscale_record(&u);
-}
-PATCH_AT(0x8027176c, word(0x940000bd), instead, none, ndsr_network_run, guest(0x80271a60), as(x0, net), as(x1, cmd),
-         as(x2, block)) {   /* bl ndsr_network_run_kind3 */
-    ndsr_network_run_by_hand(net, cmd, block);
-}
-
-/* the stage entry's network flag (+0x18) at its two readers: set when the render size (x3) is not the output's (x5) */
-PATCH_AT(0x80271448, word(0x39406108), after, w8, ndsr_network_flag, as(x3, in), as(x5, out)) {   /* ldrb w8, [x8, #24] (f_80271420) */
-    return in != out;
-}
-PATCH_AT_SITE(0x83518ad8, word(0x39406108), after, w8, ndsr_network_flag, x3, x5);   /* ldrb w8, [x8, #24] (f_83518ac0) */
 
 /* f_80674e70's render size from the stage (ndsr_stage_ratio_update(stage, the full size x1, 8, the 3D scale s0, s1)):
    above 1.0 the full size times the scale. The stage's ratios are 1.0 and up, so it takes the frame no larger than the

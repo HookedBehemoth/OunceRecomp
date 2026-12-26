@@ -98,7 +98,6 @@ void DrawLayer3D(agl::lyr::Layer& layer, agl::lyr::LayerStep& step) {
 void DrawLayer3DSetup(RenderPipeline& pipeline, agl::lyr::LayerStep& step, s32 viewIndex) {
     RmViewRecord& view = GetView(pipeline, viewIndex);
     if ((view.flags54dc & kViewSetupStep) == 0) return;
-    engine::CountStep(Layer3DStep::Setup);
     UseLastTurn(pipeline, step, view);
     if (GetTurn(pipeline, view.viewSlot).state != ViewTurn::State_Skipped) {
         const RenderPassConfig& config = *pipeline.pPassConfig;
@@ -113,7 +112,6 @@ void DrawLayer3DSetup(RenderPipeline& pipeline, agl::lyr::LayerStep& step, s32 v
 void DrawLayer3DDecalsStaticShadow(RenderPipeline& pipeline, agl::lyr::LayerStep& step, s32 viewIndex) {
     RmViewRecord& view = GetView(pipeline, viewIndex);
     if ((view.flags54dc & kViewCameraStep) == 0) return;
-    engine::CountStep(Layer3DStep::DecalsStaticShadow);
     agl::DrawHolder* pHolder = step.pHolder;
     const bool isSuspended = NN_UTIL_HAS_ANY(view.pCameraHolder->layer3DFlags, agl::lyr::Layer3DFlag::Suspended);
     if (!isSuspended && pipeline.lateCompute == 0) {
@@ -136,7 +134,6 @@ void DrawLayer3DDecalsStaticShadow(RenderPipeline& pipeline, agl::lyr::LayerStep
 void WriteLayer3DCamera(RenderPipeline& pipeline, s32 viewIndex) {
     RmViewRecord& view = GetView(pipeline, viewIndex);
     if ((view.flags54dc & kViewCameraStep) == 0) return;
-    engine::CountStep(Layer3DStep::Camera);
     for (s32 i = 0; i < pipeline.workItemCount; ++i) {
         pipeline.ppWorkItems[i]->WriteCamera(view);
     }

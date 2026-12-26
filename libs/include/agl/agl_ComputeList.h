@@ -19,22 +19,6 @@ GUEST_REPLACE(frame_compute_list_begin) void BeginComputeList(DrawHolder& holder
 /// The holder's job ends (frame_list_end_submit)
 GUEST_REPLACE(frame_list_end_submit) void EndComputeList(DrawHolder& holder);
 
-/// How often each way of submitting ran (for the log)
-struct SubmitCounts {
-    u32 submittedNow = 0;
-    u32 fenced = 0;
-    u32 fenceWaits = 0;
-    u32 putOnWaiting = 0;
-    u32 sortedSubmits = 0;
-    u32 sortedLists = 0;        // of all sorted submits
-    u32 mostSortedLists = 0;    // of one
-    u32 lockMisses = 0;         // sorted submits without the lock
-    u32 layerSubmits = 0;
-    u32 holderSubmits = 0;
-    u32 finishes = 0;
-};
-extern SubmitCounts g_SubmitCounts;
-
 /// The render manager's queues
 driver::DriverQueues& GetDriverQueues();
 /// Submits one list (DriverQueues::SubmitLists of it alone)

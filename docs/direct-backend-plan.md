@@ -87,7 +87,6 @@ Each item is open at the time of writing. Remove an item when you close it.
 | Pictures per pass | `debug.dump=<present>` dumps the targets; `tools/direct_picture_check.py` compares them with stored references |
 | Validation | `debug.validation` runs the Vulkan validation layers with synchronization validation; any message is a failure |
 | Counters | the `direct:` log lines every 600 presents: skipped draws and jobs, unclassified lists, objects created a frame, cross-list uniform overlaps; all 0 in steady play |
-| Game patches | `debug.logpatch`: one line per patch every 600 presents, which shows that it still applies |
 | Hangs | `debug.marks` writes GPU breadcrumbs for a lost device; save the kernel log into the run folder after each loss |
 
 If you take timing, turn the frame cap off and run one game process on an idle machine. Frames per second at the cap

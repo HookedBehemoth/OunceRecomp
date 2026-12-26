@@ -101,8 +101,6 @@ extern "C" {
     /* ---- logs and traces (a line each when on) */                                                                          \
     B(TRACE, "trace", DEV, 0, "trace the host calls, the TLS and the threads")                                               \
     B(LOG_TIME, "log.time", DEV, 1, "the log's lines carry the time")                                                         \
-    B(LOG_FPS, "log.fps", DEV, 0, "the frame limiter, the rate and the game speed, every 300 presents")                       \
-    B(LOG_RES, "log.res", DEV, 0, "OoT: the 3D's scale, every 300 presents")                                                  \
     B(LOG_FP, "log.fp", DEV, 0, "the guest FPCR and the host MXCSR at presents 1, 60 and 600")                                \
     B(LOG_SLEEP, "log.sleep", DEV, 0, "sleeps and their overshoot")                                                           \
     B(LOG_TICK, "log.tick", DEV, 0, "the guest tick's reads")                                                                 \
@@ -147,7 +145,6 @@ extern "C" {
     B(DBG_LOGDRAW, "debug.logdraw", DEV, 0, "the renderer's draws")                                                           \
     B(DBG_LOGLISTS, "debug.loglists", DEV, 0, "the renderer's lists")                                                         \
     B(DBG_LOGCOMPUTE, "debug.logcompute", DEV, 0, "the renderer's dispatches")                                                \
-    B(DBG_LOGPATCH, "debug.logpatch", DEV, 0, "the game patches' counters (the frame spine's every 100th call)")                               \
     B(DBG_LOGNVN, "debug.lognvn", DEV, 0, "the NVN layer's blocks")                                                           \
     B(DBG_LOGVI, "debug.logvi", DEV, 0, "the display's pacing")                                                               \
     B(DBG_VALIDATION, "debug.validation", DEV, 0, "the Khronos validation layer, with synchronization validation")            \
@@ -163,7 +160,6 @@ extern "C" {
     B(DBG_MARKS, "debug.marks", DEV, 0, "GPU breadcrumbs for a lost device")                                                  \
     B(DBG_FAULT, "debug.fault", DEV, 0, "the GPU addresses bound and unbound, written down at a lost device")                 \
     S(DBG_FAULTAT, "debug.faultat", DEV, "", "with debug.fault: <address> looked up as well")                                 \
-    S(DBG_SNAP, "debug.snap", DEV, "", "<name>[:<count>][@<present>],...: memory copied at a function")                       \
     S(DBG_PSTATS, "debug.pstats", DEV, "", "<present>|@<seconds>|bench: every draw's time over one frame (pstats.csv)")       \
     B(DBG_CAPTURE, "debug.capture", DEV, 0, "a capture's passes kept apart")                                                  \
     S(DBG_CAPID, "debug.capid", DEV, "", "the capture's pass id")                                                             \
@@ -219,23 +215,17 @@ extern "C" {
     S(DBG_MEMFIND, "debug.memfind", DEV, "", "<values>[@<present>]: where in guest memory those values are")                  \
     S(DBG_GUESTLOG, "debug.guestlog", DEV, "", "<expr>[:<bytes>],...: guest memory logged at debug.dump's present ([a] reads a pointer, @g the guest address of NVN GPU address g)") \
     S(DBG_WATCH, "debug.watch", DEV, "", "<expr>[:<bytes>],...: guest writes that change those bytes, with the writer (guestlog's expressions)") \
-    S(DBG_TRACE, "debug.trace", DEV, "", "OoT: <pc>[:<item>;...],...: entries of guest functions with registers, memory and lr frames (games/oot/patches/diag_trace.c's sites)") \
-    B(DBG_MODELWALK, "debug.modelwalk", DEV, 0, "OoT: the render job lists' models and their shapes' cull spheres at the dump's present") \
     S(DBG_RESIZE, "debug.resize", DEV, "", "<w>x<h>@<present>[+...]: the window resized then")                                \
     B(DBG_SJ, "debug.sj", DEV, 0, "setjmp and longjmp logged")                                                                \
-    B(DBG_WHOLE, "debug.whole", DEV, 0, "OoT: whole-frame counters")                                                          \
     E(DBG_RAND, "debug.rand", DEV, 0, "game|actor", "OoT, test-only: the global sead::Random: the game's; actor: each actor's update draws from its own (games/oot/patches/rand_streams.c), and nn::vfx's set seeds come from the sets' names (ounce::StableVfxSetSeed)") \
     S(DBG_FREEZE_EXPOSURE, "debug.freeze_exposure", DEV, "", "OoT, test-only: <A>,<B>: the eye adaptation's two averages while the scenario's freeze holds them (1,1)") \
     B(DBG_HOLD_LOADS, "debug.hold_loads", DEV, 1, "test runs (stop_at, input.fixed_step): the next frame's game logic waits until the loader threads are idle, so a load takes the same presents on a busy PC") \
-    S(DBG_SEED, "debug.seed", DEV, "", "OoT: <u32>: a deterministic run for captures (the boot tick, the fluid's and the Vfx3 seeds), creations logged") \
+    S(DBG_SEED, "debug.seed", DEV, "", "OoT: <u32>: a deterministic run for captures (the boot tick and the fluid's seed; the effects' with debug.rand=actor)") \
     S(DBG_ORIG, "debug.orig", DEV, "", "<label>[,<label>...] (a trailing * a prefix; * every one): in a twin build, the replaced functions whose game body runs instead of libs' port in the frames a scenario's code game asks for (docs/dlist.md)") \
     S(DBG_TWIN, "debug.twin", DEV, "", "<label>[,<label>...][@<samples>]: a twin build's twin runs of those replaced functions (a label ending in * a prefix; docs/twin.md)") \
     S(DBG_STATECMP, "debug.statecmp", DEV, "", "<spec>: a statecmp build's dumps of what its wrapped function's calls leave (ounce statecmp writes it; libs/src/ounce/ounce_StateCompare.cpp, docs/twin.md)") \
     S(DBG_STATECMP_OUT, "debug.statecmp_out", DEV, "", "<file>: where debug.statecmp's dumps go")                            \
-    B(DBG_MOVIE, "debug.movie", DEV, 0, "OoT: a movie's frame counts, every 5 s")                                             \
     I(DBG_STRESS, "debug.stress", DEV, 0, 0, 256, "test-only: <n> host threads spin from the start to the end, a load like other programs' (ounce check --stress: what follows the timing)") \
-    B(DBG_START_TUNIC, "debug.start_tunic", DEV, 0, "OoT: adult Link spawns in the Goron tunic when no body armour is saved (hot stages without heat damage; games/oot/patches/determinism.c)") \
-    B(DBG_START_NOHEAT, "debug.start_noheat", DEV, 0, "OoT: the scorching condition never starts (hot stages without heat damage, either age; games/oot/patches/determinism.c)") \
     /* ---- the renderer rewrite in the game's process (docs/graphics/hr-in-process.md) */                                 \
     S(HR_COMPARE, "hr.compare", DEV, "", "<present>: the comparison's frame: the game's selected pass targets of the frame after that present (libs/src/vk/vk_fence.h), each hashed and handed to hr with its pass's draws") \
     I(HR_COMPARE_EVERY, "hr.compare_every", DEV, 0, 0, 1000000, "with hr.compare: that frame and every N presents after it (0: that frame only; at least 4)") \

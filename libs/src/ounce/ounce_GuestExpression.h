@@ -12,9 +12,9 @@
 /// (docs/graphics/pass-manifest.md)
 namespace ounce {
 
-/// An item of `<expr>[:<bytes>],...`. An expression is a hex number, [<expr>] (the 64-bit value at that address), $<name> (a
-/// root that a patch sets) or @<hex> (the address that a GPU address maps to), each followed by +<hex> or -<hex> terms. A
-/// number in the static image is an address as labels.txt has it
+/// An item of `<expr>[:<bytes>],...`. An expression is a hex number, [<expr>] (the 64-bit value at that address)
+/// or @<hex> (the address that a GPU address maps to), each followed by +<hex> or -<hex> terms. A number in the static
+/// image is an address as labels.txt has it
 struct GuestItem {
     static constexpr int kMaxSize = 64;
 
@@ -23,7 +23,7 @@ struct GuestItem {
 };
 std::vector<GuestItem> ParseGuestItems(const char* pList, int defaultSize);
 
-/// Nothing: no expression, a root that is not set yet, or a pointer that cannot be read
+/// Nothing: no expression, or a pointer that cannot be read
 std::optional<uint64_t> EvaluateGuestExpression(const std::string& expression);
 /// False: not readable (an object of the game's may lie in the host's memory, which no table of the guest's names)
 bool ReadGuestBytes(uint64_t address, uint8_t* pOut, size_t size);

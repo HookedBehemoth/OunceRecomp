@@ -2,7 +2,6 @@
 
 #include <algorithm>
 #include <array>
-#include <atomic>
 #include <bit>
 #include <cstdio>
 #include <cstdlib>
@@ -30,18 +29,6 @@ namespace {
 
 using Hex = unsigned long long;
 
-struct Root {
-    std::array<char, 24> name;
-    std::atomic<uint64_t> value;
-};
-constinit std::array<Root, 8> s_Roots{};
-
-const Root* FindRoot(const char* pName, size_t length) {
-    for (const Root& root : s_Roots)
-        if (std::strlen(root.name.data()) == length && length != 0 && std::strncmp(root.name.data(), pName, length) == 0) return &root;
-    return nullptr;
-}
-
 /// One reading of an expression, from left to right
 class Reader {
 public:
@@ -65,7 +52,6 @@ private:
 
     uint64_t ReadTerm() {
         switch (*m_pText) {
-        case '$': return ReadRoot();
         case '@': {
             ++m_pText;
             const auto address = reinterpret_cast<uint64_t>(vk::GetCpuPointer(ReadNumber()));
@@ -87,15 +73,6 @@ private:
             return number >= hos_image_base && number < hos_image_end ? hos_img_addr(number) : number;
         }
         }
-    }
-
-    uint64_t ReadRoot() {
-        const char* const pName = ++m_pText;
-        while (*m_pText == '_' || (*m_pText >= 'a' && *m_pText <= 'z') || (*m_pText >= '0' && *m_pText <= '9')) ++m_pText;
-        const Root* pRoot = FindRoot(pName, static_cast<size_t>(m_pText - pName));
-        const uint64_t value = pRoot ? pRoot->value.load(std::memory_order_relaxed) : 0;
-        m_IsGood = m_IsGood && value != 0;
-        return value;
     }
 
     uint64_t ReadNumber() {
@@ -239,11 +216,3 @@ void LogGuestMemory() {
 }
 
 }  // namespace ounce
-
-void hos_guest_root_set(const char* name, uint64_t value) {
-    for (ounce::Root& root : ounce::s_Roots) {
-        if (root.name[0] == 0) std::snprintf(root.name.data(), root.name.size(), "%s", name);
-        if (std::strcmp(root.name.data(), name) == 0) return root.value.store(value, std::memory_order_relaxed);
-    }
-    host::Fatal("more than %zu roots of guest expressions (%s)", ounce::s_Roots.size(), name);
-}

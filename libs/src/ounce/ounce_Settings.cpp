@@ -51,6 +51,5 @@ const char* setting_text(setting_id id, char* out, size_t cap) { return Store().
 void setting_write_int(setting_id id, int64_t v) { Store().Write(id, static_cast<double>(v)); }
 void setting_write_float(setting_id id, double v) { Store().Write(id, v); }
 
-int hos_log_switch(setting_id id) { return setting_bool(id) || setting_bool(SET_DBG_LOGALL); }
 
 }  // extern "C"

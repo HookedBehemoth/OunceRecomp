@@ -160,7 +160,7 @@ GUEST_REPLACE(display_base_resolution) void SetBaseResolution(RmScene& scene, s3
 GUEST_REPLACE(dynres_fixed_flag) void RestartResolution(RmScene& scene);
 
 /// The scene's update before its pictures (scene_resolution_update)
-void UpdateScene(RmScene& scene, bool isPaused);
+GUEST_REPLACE(scene_resolution_update) void UpdateScene(RmScene& scene, bool isPaused);
 
 /// The main pipeline's upscaling as the scene asks for it: the network, its ratio and options, or the filter in its place
 /// (ndsr_stage_settings)

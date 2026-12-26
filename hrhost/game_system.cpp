@@ -42,7 +42,6 @@ void*DtaAllocAt(u32 place, void* pAllocator, void* pHolder, const void* pDesc, u
 }
 u32 LocalShadowRounding() { return static_cast<u32>(CALL_HOST(setting_int, SET_RT_QUANT)); }
 f32 LocalShadowScale() { return CALL_HOST(hr_host_local_shadow_scale); }
-void CountStep(s32 step) { ounce::CountStep(step); }
 void CountVfx(VfxCount count, s64 amount, const char* pEffect) { ounce::CountVfx(static_cast<s32>(count), amount, pEffect); }
 void DeviationRan(const char* pId) { ounce::DeviationRan(pId); }
 bool KnowsPass(const gsys::RenderPassKey& key) { return ounce::KnowsPass(key); }

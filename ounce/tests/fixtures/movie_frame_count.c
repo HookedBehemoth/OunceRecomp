@@ -11,8 +11,6 @@ typedef int os_mutex;
 static void os_mutex_lock(os_mutex *l) { CHECK(!*l); *l = 1; }
 static void os_mutex_unlock(os_mutex *l) { CHECK(*l); *l = 0; }
 volatile uint32_t hos_frame_seconds_bits;
-static void hos_log(const char *fmt, ...) { (void)fmt; }
-int64_t hos_now_ns(void) { return 0; }
 @HOST@
 /* (the lifted update with the patch, on a small guest: the count at +760 of the player) */
 typedef struct { uint64_t x[31]; } Ctx;

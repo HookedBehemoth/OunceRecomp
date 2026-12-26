@@ -10,10 +10,6 @@
 
 struct gpu_queue;   // (vk_list_api.h)
 
-// (games/oot/patches/patch_log.c, frame_spine_draw.c) textures registered, and made, since the start
-extern "C" int64_t gpu_texture_registrations(void);
-extern "C" int64_t gpu_textures_made(void);
-
 namespace vk {
 
 /// The descriptors: from now on a handle with the id is this texture (with its view, or whole: null) or this sampler, which
