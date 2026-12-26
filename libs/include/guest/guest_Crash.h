@@ -12,7 +12,5 @@ void ExplainCrashAddress(uintptr_t pc);
 void LogCrashedThread();
 /// host::Fatal's end of the process, with the guest's lr and sp in its line
 [[noreturn]] void EndByFatal(const char* pWhy);
-/// The calling thread's frame chain, on stderr
-void PrintBacktrace();
 
 }  // namespace guest

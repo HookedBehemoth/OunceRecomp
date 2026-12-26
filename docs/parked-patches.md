@@ -30,4 +30,4 @@ got the jittered matrix while the game's cameras and shadow cascades kept the or
 | `ldr q26, [x9]` at `0x806dcf8c` | Row 0 in `q26` |
 | `ldr q6, [x9]` at `0x806dcf9c` | Row 1 in `q6` |
 
-The jitter goes on the third column of the two rows. `runtime/dlss_math.h` has the Halton sequence and the projection check.
+The jitter goes on the third column of the two rows.

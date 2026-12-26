@@ -143,9 +143,6 @@ enum { OS_PATH_NONE = 0, OS_PATH_FILE = 1, OS_PATH_DIR = 2, OS_PATH_LINK = 4 }; 
 int os_path_kind(const char *path);   /* what is there (links followed; OS_PATH_LINK when the path itself is one) */
 int os_mkdir(const char *path);       /* 0, OS_EEXIST, OS_ENOENT (the parent is missing), ... */
 int os_rename(const char *from, const char *to, bool replace);
-/* the executable's path as os_exe_path's, but in the game folder when the executable is in its "bin": a caller strips the
-   name and adds a file's (host::GetGamePath) */
-uint32_t hos_game_path_a(char *buf, uint32_t size);
 
 /* ---- the log (host_Log.h) -------------------------------------------------------------------------------------------- */
 void hos_log(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
@@ -220,9 +217,6 @@ void hos_mouse_give_back(int32_t dx, int32_t dy);
 #define VK_OEM_6 0xDD
 #define VK_OEM_7 0xDE
 #endif
-
-/* ---- the pads (host/media/host_Gamepads.h) ------------------------------------------------------------------------------ */
-int hos_sdl_pads(uint64_t *buttons, int32_t stick[4]);
 
 #ifdef __cplusplus
 }

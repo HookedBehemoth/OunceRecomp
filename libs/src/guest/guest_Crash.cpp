@@ -80,11 +80,4 @@ void EndByFatal(const char* pWhy) {
     host::ReportFatal(pWhy, detail);
 }
 
-void PrintBacktrace() {
-    const Context* pContext = Thread::CurrentContext();
-    if (!pContext) return;
-    std::fprintf(stderr, "[hos] %s\n", BacktraceLine(*pContext, "guest backtrace: lr").text);
-    std::fflush(stderr);
-}
-
 }  // namespace guest

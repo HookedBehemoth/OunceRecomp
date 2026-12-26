@@ -50,13 +50,10 @@ int hos_issuer_get(const char **labels, int cap, uint64_t *frames, int *nframes)
 
 /* ---- memory (guest_Memory.h) */
 uint64_t hos_sys_alloc(uint64_t size, uint64_t align);     /* zeroed, from the system region, never freed */
-uint64_t hos_region_alloc(uint64_t size, uint64_t align);  /* a mapping of its own */
 void hos_mem_discard(uint64_t addr, uint64_t size);        /* its whole pages read as zero again */
 int hos_mapped_range(const void *p, size_t n);             /* [p, p + n) is the guest's */
 uint64_t hos_mem_resident(void);
 int hos_mem_ranges(uint64_t (*out)[3], int cap);           /* {base, size, guest::MemoryKind} each: how many there are */
-uint64_t hos_program_size(void);
-void hos_heap_range(uint64_t *base, uint64_t *size);       /* nn::os::SetMemoryHeapSize's */
 
 /* ---- threads (guest_Thread.h) */
 HosThread *hos_self(void);                                 /* NULL on a host thread */
@@ -64,7 +61,6 @@ struct GuestContext *hos_ctx(void);                        /* the registers of t
 const char *hos_thread_name(const HosThread *t);
 int hos_current_core(uint64_t lr);                         /* GetCurrentCoreNumber for the running thread, asked at lr */
 void hos_thread_fp_log(long long present);                 /* log.fp: FPCR and MXCSR of the calling thread */
-void hos_backtrace(void);                                  /* the calling thread's guest frame chain, on stderr */
 
 /* ---- time (guest_Clock.h) */
 #define HOS_TICK_HZ 31250000ULL

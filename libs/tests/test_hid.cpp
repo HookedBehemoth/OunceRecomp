@@ -84,7 +84,6 @@ int game_state_text(char*, size_t) { return 0; }
 void gpu_shots_anchor(void) {}
 int game_textures_settled(void) { return 1; }
 void game_frame_size(uint32_t, uint32_t, int) {}
-void hos_bind(int set, int button, int slot, int code);
 int hos_input_mouse_camera(int32_t* pX, int32_t* pY);
 extern double hos_mouse_sens;
 }
@@ -117,11 +116,11 @@ void TestControls() {
     NN_TEST_CHECK(!controls.IsDown(HOS_SW_Y, true));
 
     // A key is taken from the control that had it, a gamepad's input changes places
-    hos_bind(HOS_BIND_KEY, HOS_KEY_CAM_UP, 0, 'E');
+    controls.SetKey(HOS_KEY_CAM_UP, 0, 'E');
     NN_TEST_CHECK(controls.GetKey(HOS_SW_A, 0) == 0 && controls.GetKey(HOS_KEY_CAM_UP, 0) == 'E');
-    hos_bind(HOS_BIND_PAD, HOS_KEY_CAM_UP, 0, HOS_PAD_SOUTH);   // (it has no gamepad input)
+    controls.SetPadInput(HOS_KEY_CAM_UP, HOS_PAD_SOUTH);   // (it has no gamepad input)
     NN_TEST_CHECK(controls.GetPadInput(HOS_SW_B) == HOS_PAD_SOUTH);
-    hos_bind(HOS_BIND_PAD, HOS_SW_A, 0, HOS_PAD_SOUTH);
+    controls.SetPadInput(HOS_SW_A, HOS_PAD_SOUTH);
     NN_TEST_CHECK(controls.GetPadInput(HOS_SW_A) == HOS_PAD_SOUTH && controls.GetPadInput(HOS_SW_B) == HOS_PAD_EAST);
     NN_TEST_CHECK(controls.MapPad(uint64_t{1} << HOS_PAD_SOUTH | uint64_t{1} << HOS_PAD_EAST) == (ToBit(Button::A) | ToBit(Button::B)));
 
@@ -132,7 +131,7 @@ void TestControls() {
     NN_TEST_CHECK(!controls.IsDown(HOS_SW_PLUS, false));
     g_Held[kTab] = true;   // (Alt hides no other key)
     NN_TEST_CHECK(controls.IsDown(HOS_SW_PLUS, false));
-    hos_bind(HOS_BIND_KEY, -1, 0, 0);
+    controls.Reset();
     NN_TEST_CHECK(controls.GetKey(HOS_KEY_MOVE_UP, 0) == 'W' && controls.GetKey(HOS_SW_A, 0) == 'E' && controls.GetPadInput(HOS_SW_A) == HOS_PAD_EAST);
     Release();
 }
@@ -347,7 +346,7 @@ void TestTaps(guest::ReturnAddress caller) {
     usleep(1100000);
     NN_TEST_CHECK(read() == 0);
     // The side buttons
-    hos_bind(HOS_BIND_KEY, HOS_SW_A, 1, 5), hos_bind(HOS_BIND_KEY, HOS_SW_B, 1, 6);
+    GetControls().SetKey(HOS_SW_A, 1, 5), GetControls().SetKey(HOS_SW_B, 1, 6);
     g_Held[5] = true;
     NN_TEST_CHECK(read() == kA);
     g_Held[6] = true;

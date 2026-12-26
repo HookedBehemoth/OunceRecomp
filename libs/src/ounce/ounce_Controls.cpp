@@ -149,14 +149,3 @@ bool Controls::IsDown(int control, bool withMouse) {
 }
 
 }  // namespace ounce
-
-extern "C" {
-
-/// `set` HOS_BIND_PAD or HOS_BIND_KEY; button -1: every control at its default
-void hos_bind(int set, int button, int slot, int code) {
-    ounce::Controls& controls = ounce::GetControls();
-    if (button < 0) controls.Reset();
-    else if (set != HOS_BIND_PAD) controls.SetKey(button, slot, code);
-    else if (slot == 0) controls.SetPadInput(button, code);
-}
-}

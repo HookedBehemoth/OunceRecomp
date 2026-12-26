@@ -49,7 +49,6 @@ private:
     u8 m_Reserved[0xd4];
 };
 static_assert(sizeof(MemoryPool) == 0x100 && alignof(MemoryPool) == 8);
-/// (nothing outside the class goes by them: snap_load.py, which serves old snapshots, finds a pool by the procs' symbols)
 struct MemoryPoolLayoutAssert {
     static_assert(NN_OFFSETOF(MemoryPool, m_Magic) == 0x00);
     static_assert(NN_OFFSETOF(MemoryPool, m_Flags) == 0x04);

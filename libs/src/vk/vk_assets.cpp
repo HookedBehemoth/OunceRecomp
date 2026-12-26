@@ -453,14 +453,6 @@ extern "C" int gpu_asset_load(const gpu_asset_key* k) {
     return l.rec ? 1 : 0;
 }
 
-extern "C" void gpu_asset_rebind(const void* tex) {
-    st_rebinds.fetch_add(1, std::memory_order_relaxed);
-    std::lock_guard lk(links_mu);
-    auto it = links.find(tex);
-    if (it == links.end()) return void(st_rebind_nolink.fetch_add(1, std::memory_order_relaxed));
-    it->second.armed = true;
-}
-
 extern "C" void gpu_asset_pool(uint64_t lo, uint64_t hi) {
     pool_lo.store(lo, std::memory_order_relaxed);
     pool_hi.store(hi, std::memory_order_release);

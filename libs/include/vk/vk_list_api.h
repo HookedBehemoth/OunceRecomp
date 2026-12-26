@@ -75,14 +75,13 @@ typedef struct gpu_asset_key {
                                       alias's target, docs/direct/texture-streaming.md) */
 } gpu_asset_key;
 enum { GPU_ASSET_LOAD = 1, GPU_ASSET_INPLACE = 2, GPU_ASSET_REBIND = 3, GPU_ASSET_SAME = 4, GPU_ASSET_CPU = 5 };
-/* (REBIND: a record found replaces the link; none: the link stays, armed as by gpu_asset_rebind. SAME : a load with no
+/* (REBIND: a record found replaces the link; none: the link stays, armed. SAME : a load with no
    data whose texels are another texture's, same_as: it takes that texture's link (its record or its plain image) when the
    descriptors agree; the host's game patch names it (the alias's target, read from the alias's chain). CPU: a texture
    whose texels the game's code made (agl's TextureInfo path: a default such as DummyTexNotFound), not in the store: a
    plain image, filled by the patch's GPU_TEXELS_CPU upload after its initialization) */
 int  gpu_assets_open(const char *dir);              /* the store's folder (index.bin, pack_NNN.bin): its textures, 0 none */
 int  gpu_asset_load(const gpu_asset_key *k);        /* 1: a prepared record; 0: the texture gets the placeholder (named) */
-void gpu_asset_rebind(const void *tex);             /* tex is initialized again over new storage (the same record) */
 void gpu_asset_pool(uint64_t lo, uint64_t hi);      /* the asset heap's pool (pool 127): its textures need a load */
 /* what vk::UploadTexels takes its texels from */
 enum { GPU_TEXELS_TERRAIN = 1, GPU_TEXELS_GLYPH = 2, GPU_TEXELS_FILE = 3, GPU_TEXELS_TERRAIN_KEPT = 4, GPU_TEXELS_CPU = 5 };

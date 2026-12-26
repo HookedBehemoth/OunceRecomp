@@ -144,6 +144,5 @@ int os_rename(const char* from, const char* to, bool replace) {
 }
 
 // ---- the process ----
-uint32_t hos_game_path_a(char* buf, uint32_t size) { return host::GetGamePath(buf, size); }
 
 }  // extern "C"

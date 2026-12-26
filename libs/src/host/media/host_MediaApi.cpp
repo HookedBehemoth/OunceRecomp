@@ -1,7 +1,6 @@
 // os.h's window and pads, and the two the renderer asks of the window (libs/include/vk/host.h)
 #include "host/os.h"
 
-#include "host/media/host_Gamepads.h"
 #include "host/media/host_Sdl.h"
 #include "host/media/host_Window.h"
 
@@ -19,12 +18,5 @@ int hos_window_vulkan_surface(void* instance, void* surface_out) {
     return GetWindow().CreateSurface(static_cast<VkInstance_T*>(instance), static_cast<VkSurfaceKHR_T**>(surface_out));
 }
 void hos_window_pixel_size(int* width, int* height) { GetWindow().GetPixelSize(width, height); }
-
-int hos_sdl_pads(uint64_t* buttons, int32_t stick[4]) {
-    StickState sticks{{stick[0], stick[1], stick[2], stick[3]}};
-    const int count = GetGamepads().Read(buttons, &sticks);
-    for (int i = 0; i < 4; ++i) stick[i] = sticks.axes[i];
-    return count;
-}
 
 }  // extern "C"

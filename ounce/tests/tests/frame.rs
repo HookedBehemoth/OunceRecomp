@@ -1,4 +1,4 @@
-//! The frame's time: games/oot/patches/frame_rate.c's real-time clock, dlss_math.h, and the game's patches that step by the frame's time
+//! The frame's time: games/oot/patches/frame_rate.c's real-time clock, and the game's patches that step by the frame's time
 //! (games/oot/patches: frame_whole.h, oot_probes.c's At rows as the lifter scans them), compiled from the source as it
 //! is around authored clocks and registers.
 
@@ -58,20 +58,6 @@ fn realtime_rate() {
 fn frame_whole() {
     let t = Tmp::new("frame-whole");
     let exe = build(&t, "t.c", &fixture("frame_whole.c"), &["-std=gnu11", "-Wall", "-O1", &inc("games/oot/patches")]);
-    run(&mut clean(&exe));
-}
-
-/// NVIDIA DLSS's camera math (runtime/dlss_math.h): the jitter's Halton sequence, the reprojection that makes the
-/// motion vectors, the jitter taken off the motion, the jitter in DLSS's pixels and which projections get it; the
-/// header also built as C, as rx_backend.c includes it.
-#[test]
-fn dlss_math() {
-    let t = Tmp::new("dlss-math");
-    let c = build(&t, "c.c", "#include \"dlss_math.h\"\nint main(void) { float j[2]; dlss_jitter_pixels(3, 16, j); return j[0] < 0.5f ? 0 : 1; }\n",
-                  &["-std=c11", "-Wall", "-Wextra", "-Werror", &inc("runtime")]);
-    run(&mut clean(&c));
-    let exe = compile(&cxx(), &["-std=c++20".to_string(), "-Wall".into(), "-Wextra".into(), "-Werror".into(), inc("runtime"),
-                               fixture_path("dlss_math_test.cpp").display().to_string()], &t.join("dlss-math"));
     run(&mut clean(&exe));
 }
 

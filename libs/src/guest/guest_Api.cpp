@@ -14,7 +14,6 @@ extern "C" {
 
 // ---- memory ----
 uint64_t hos_sys_alloc(uint64_t size, uint64_t align) { return GetMemory().AllocateSystem(size, align != 0 ? align : 1); }
-uint64_t hos_region_alloc(uint64_t size, uint64_t align) { return GetMemory().AllocateRegion(size, align); }
 void hos_mem_discard(uint64_t addr, uint64_t size) { GetMemory().Discard(addr, size); }
 int hos_mapped_range(const void* p, size_t n) { return GetMemory().Contains(reinterpret_cast<uint64_t>(p), n); }
 uint64_t hos_mem_resident(void) { return GetMemory().GetResidentSize(); }
@@ -37,12 +36,6 @@ void hos_memory_regions(uint64_t out[8]) {   // (libs/include/vk/host.h)
         out[i++] = range.size;
     }
 }
-uint64_t hos_program_size(void) { return GetMemory().GetProgramSize(); }
-void hos_heap_range(uint64_t* base, uint64_t* size) {
-    const MemoryRange& heap = GetMemory().GetHeap();
-    *base = heap.base;
-    *size = heap.size;
-}
 
 // ---- threads ----
 HosThread* hos_self(void) { return Thread::Current(); }
@@ -50,7 +43,6 @@ GuestContext* hos_ctx(void) { return Thread::CurrentContext(); }
 const char* hos_thread_name(const HosThread* t) { return t->GetName(); }
 int hos_current_core(uint64_t lr) { return Thread::AskCurrentCore(static_cast<ReturnAddress>(lr)); }
 void hos_thread_fp_log(long long present) { LogFpMode(present); }
-void hos_backtrace(void) { PrintBacktrace(); }
 
 // ---- time ----
 uint64_t hos_ticks(void) { return GetTick(); }
