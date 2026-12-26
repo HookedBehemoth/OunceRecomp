@@ -18,7 +18,7 @@ controls when it serves the file. The Talk ring's buttons and the ocarina hint's
 
 Each face's images (the notes, the letters, the controller picture drawn by tools/prompts/prompt_draw.py, the leader lines) are made as
 layers first: --dump <dir> writes them as PNG, and a PNG of the same name in tools/prompts/prompt_faces/<face>/ takes a layer's place, to
-rework one by hand (tools/prompts/prompt_faces/README.md).
+rework one by hand.
 
 The faces' fonts are larger than the game's, and the game drops a file larger than its entry in the resource size table: <out>/
 rsizetable.zs is the game's table with the font's entry raised to fit the largest, served in its place.

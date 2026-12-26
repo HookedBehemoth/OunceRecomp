@@ -16,7 +16,7 @@
 #   terrain_, texdata_, texheap_, texres_, texview_, thread_, ubo_, ui2d_, ui_, util_, vbuf_, vegetation_, vfx_,
 #   world_, zstd_.
 
-80001bd0 module_rtld_lazy_bind_trampoline # docs/lifter2-abi-census.md: rtld's PLT resolver: reads x16, x30 as data, leaves SP+16 (unused: the image binds every import)
+80001bd0 module_rtld_lazy_bind_trampoline # rtld's PLT resolver: reads x16, x30 as data, leaves SP+16 (unused: the image binds every import)
 80021a20 actor_model_shapes_count         # (shape list) its count, the parents' included
 80021a60 model_unit_param_lod_steps       # the model unit parameter: the LOD steps
 80021ac0 model_unit_param_unranked        # the model unit parameter: not among the nearest
@@ -362,8 +362,8 @@
 8021d680 model_shader_buffers_finalize    # libs/include/gsys/gsys_ModelShaderSet.h (gsys::ModelShaderBuffers::Finalize): (buffers, device) each nn::gfx::Buffer of +0x40 (+0x50 of them) finalized, then +0x08 and +0x30, +0x38 cleared
 8021dea0 heap_operator_delete_size        # tools/re/image.py exports (main): operator delete
 8021f7c0 heap_operator_delete_array       # tools/re/image.py exports (main): operator delete[]
-8022b6f0 event_release_link               # docs/parked-patches.md (the teleport cheat): used by the teleport cheat (release_link)
-8022d9c0 gamedata_get_bool                # docs/parked-patches.md: GameDataMgr bool by MurMur3 name hash
+8022b6f0 event_release_link               # games/oot/patches/oot_scenario.c: used by its warp command (release_link)
+8022d9c0 gamedata_get_bool                # GameDataMgr bool by MurMur3 name hash
 8022e220 event_acquire_link               # libs/src/game/game_ProcLink.cpp: ProcLink::Acquire: the linked proc for use, or null; sets *arg2 when the holder's use lock (+0x20) must be held while it is used
 802320b0 actor_component420_calc          # CalcComponent420: (components +0x420, rates)
 80247fb0 phys_filter_shape_test          # docs/graphics/vfx-sim.md "The collision filter": the game collision filter's +0x30 (shape level); mesh shapes go through f_80249b00 (per-shapeTag userData entries)
@@ -542,7 +542,7 @@
 802d4280 env_value_find                   # libs gsys::FindEnvValue: the environment value of a key (x0 points to it), or null
 802dbd90 actor_info_lookup                # docs/graphics/pre-actor.md: actor info cache entry by name (murmur3); creates the PreActorRenderInfo when UsePreActorRenderer
 802dc200 event_copy_link                  # libs/src/game/game_ProcLink.cpp: ProcLink::CopyFrom: releases the old link, then event_set_link to the source's proc when it is alive
-802dc440 event_set_link                   # docs/parked-patches.md (the teleport cheat): used by the teleport cheat (set_link)
+802dc440 event_set_link                   # games/oot/patches/oot_scenario.c: used by its warp command (set_link)
 802eaa40 sead_task_mgr_prepare_next       # libs/include/sead/sead_Framework.h sead::TaskMgr::PrepareNext (GUEST_REPLACE): doPrepare_: a queued task's prepare on the calling thread (its primary heap current), its heaps adjusted by its record's policies, its state Prepared
 802eabd0 frame_proc_calc                  # task create, the calc tree; in the same function table as frame_proc_draw (0x84c168a0..0x84c16910), and stays the game's
 802eacc0 sead_method_tree_call            # the method tree's recursive call (calc and draw trees)
@@ -1715,7 +1715,7 @@
 80cb5d30 vegetation_shoot_param_register   # libs/src/gsys/gsys_FoliageParam.cpp VegetationManager::RegisterShootLeaf (GUEST_REPLACE): (mgr, flags bit 0, 0x40 record, 0x90 draw record, &leaf handle, &shape handle) packs one ResShootLeaf's two records (4368 instructions, its getters inlined); a null or empty handle clears record +0, +0xb, +4 and draw +4
 80cc1f90 byml_iter_size                   # libs/src/agl/agl_Byml.cpp: (iter) the container's count (0xc0/0xc8, 0xc1, 0xc4, (type & 0xe0) == 0x20), 0 otherwise; reads only
 80cc35e0 byml_resolve_root                # libs/include/gsys/gsys_StarField.h (gsys::ResolveBymlRoot): (file, root offset + 4, big endian) the node of a root that is not a container
-80cd0ea0 gamedata_get_string              # docs/parked-patches.md: GameDataMgr String64 by MurMur3 name hash
+80cd0ea0 gamedata_get_string              # GameDataMgr String64 by MurMur3 name hash
 80cf8c50 ndsr_layer_ctor                  # games/oot/patches/ndsr.c: the "aglndsr" layer (a model scene's +0x200, a graphics scene's +0x1d58): its stage pointer +0x2f8 = 0
 80cf8cc0 ndsr_layer_params_init           # games/oot/patches/ndsr.c: the "aglndsr" layer's parameters: enable +0x70, view_enable_mask +0x90, upscale_ratio +0xb0, two_step_upscale_ratio_threshold +0xd0, vr_upscale_ratio "倍率 (dynamic ratio)" +0xf0, vr_enable_dithering +0x110, vr_sharpening_amount +0x130 (read by ndsr_stage_update)
 80cf8f30 proj_shadow_item_init            # libs/docs/gsys-shadows.md: the aglprojsdw env object (0x5d8 bytes): BiasScale, AnimTransVel, AnimSwing*, BiasTrans, AnimRotSpeed, BiasRotate, Repeat
@@ -1751,8 +1751,8 @@
 80d7e090 terrain_tera_polish              # libs/src/tera/tera_Polish.cpp (tera::PolishTexture): the stream manager's request listener 4: dependencies drawn (ResourceType +0x40), or the parent's quarter copied and read back; a compressed texture through a temporary uncompressed one
 80d98ff0 job_event_timed_wait             # libs/src/engine/engine_JobQueue.cpp JobEvent::TimedWait (GUEST_REPLACE): (event, ticks) TimedWaitLightEvent of +0x20 for the ticks' time span
 80d99030 resource_ticket_release          # libs/src/engine/engine_Job.cpp JobTicket::Release (GUEST_REPLACE): (ticket) under its queue's lock: waiters (+4) less one; none left (or none counted), its job let go (job_release) and +8 cleared
-80d99f10 event_make_arg                   # docs/parked-patches.md (the teleport cheat): used by the teleport cheat
-80d9a820 event_request                    # docs/parked-patches.md (the teleport cheat): used by the teleport cheat
+80d99f10 event_make_arg                   # games/oot/patches/oot_scenario.c: used by its warp command
+80d9a820 event_request                    # games/oot/patches/oot_scenario.c: used by its warp command
 80db8770 volume_fog_common_param_ctor      # slice 57 (implementer): VolumeFogCommonParam, 0xa8 bytes
 80dbcd70 thread_module_workers_create     # work/assets/native/engine-jobs.md: ModuleSystemWorker pool ("ThreadPoolHeap")
 80dbd050 thread_context_make               # libs/include/engine/engine_Resource.h MakeThreadContext (an engine call) ? (table, thread, caches) an object from the table's ring (+0x50, count +0x58, at +0x5c, left +0x60) put in a node (free list +0x38, used +0x48 of +0x4c; f_836e7960 the insert) for the thread, else the thread's node given it; the TLS slot set when caches
@@ -2421,7 +2421,7 @@
 821158c0 roulibr_rouleau_rgbx1_720_1280_dispatch # image RTTI: roulibr::nvn::internal::RouleauRGBX1Component<720,1280,36,29,39,11,20,13,36,11,1,4>'s dispatch (its vtable's +0), an NDVE kernel's 12 compute passes
 82116610 roulibr_rouleau_rgbx1_608_512_dispatch # image RTTI: roulibr::nvn::internal::RouleauRGBX1Component<608,512,37,25,27,12,15,8,13,4,1,4>'s dispatch (its vtable's +0), an NDVE kernel's 12 compute passes
 82117310 roulibr_rouleau_rgbx1_1440_2560_dispatch # image RTTI: roulibr::nvn::internal::RouleauRGBX1Component<1440,2560,44,60,62,93,55,60,54,42,1,60>'s dispatch (its vtable's +0), an NDVE kernel's 12 compute passes
-82118640 cxx_call_terminate               # docs/lifter2-abi-census.md: __clang_call_terminate: __cxa_begin_catch then std::terminate, noreturn
+82118640 cxx_call_terminate               # __clang_call_terminate: __cxa_begin_catch then std::terminate, noreturn
 8214e9a0 net_npln_worker                  # nn::account::EnsureNetworkServiceAccountIdTokenCacheAsync (libs/include/nn/account/account_User.h): OoT's npln worker (site 0x8214eac0 waits on the account AsyncContext)
 823a6080 net_grpc_authority_table_arg     # docs/lifter-output.md, "Indirect calls and jumps": a gRPC pointer channel argument "grpc.target_authority_table" (x1 the pointer) with the vtable 0x84978ed8 (role)
 823a6140 net_grpc_authority_table_arg_cmp # docs/lifter-output.md, "Indirect calls and jumps": that vtable's compare (+0x10): three-way, by the function pointer at +0x10 (null: 0x823a62b0) by address, then +0x18: the one ordered compare of code addresses in main; it orders channel arguments, so host pointers change only that order
@@ -2431,14 +2431,14 @@
 82678f80 camera_env_elink_update          # docs/graphics/vfx-sim.md "The Camera user": the camera's ELink driver: property name loop, searchAndEmit FieldEnvEffect (a0+0x20) / CloudSet (a0+0x40) / ...
 826ac770 mtx33_make_axis_rotation         # libs/include/agl/agl_PrimitiveDraw.h agl::record::MakeAxisRotation (GUEST_CALL): (angle s0, out 3x3 rows, axis) the rotation about the axis
 82849ab0 volume_fog_area_param_load       # hr/palette.cpp: FogParams name -> resource at a0+0x20
-8284c6f0 libcxx_bad_variant_access_abort  # docs/lifter2-abi-census.md: "bad_variant_access was thrown in -fno-exceptions mode": noreturn, 603 call sites
+8284c6f0 libcxx_bad_variant_access_abort  # "bad_variant_access was thrown in -fno-exceptions mode": noreturn, 603 call sites
 828a6360 math_matrix34_slerp              # libs/src/util/util_Matrix.cpp (MatrixRowMajor4x3f::SlerpRotation; GUEST_REPLACE gsys::SlerpMatrixRotation): (t, out, a, b): out's rotation the slerp of a's and b's quaternions at t, its translation 0
 828a90d0 seq_wait_load_screen_name        # tools/shadercensus/shadermap.py (scene loads): the name of the AI action "ExecuteWaitLoadScreen" (vtable pointer at 0x84a00758) # ?
 828d4a70 ui_pouch_add_remove              # docs/parked-patches.md: OneShotAddOrRemovePouchContent
-829df380 event_banc_change_arg            # docs/parked-patches.md: QueryBancChangeEventRequestArg: fills an EventRequestArg
+829df380 event_banc_change_arg            # QueryBancChangeEventRequestArg: fills an EventRequestArg
 829e0d00 seq_query_banc_is_loaded_name     # tools/shadercensus/shadermap.py (scene loads): the name of the AI query "QueryBancChangeIsLoaded" (its class vtable 0x84a8e300; the evaluate slot not found yet) # ?
 829e0e10 seq_query_banc_is_stable_name     # tools/shadercensus/shadermap.py (scene loads): the name of the AI query "QueryBancLoadMgrIsStable" (vtable at 0x84a8e450) # ?
-82a3c260 ui_pouch_count_query             # docs/parked-patches.md: QueryGetPouchContentNumByActorName
+82a3c260 ui_pouch_count_query             # QueryGetPouchContentNumByActorName
 82a7b050 math_matrix34_nearly_equal       # two 3x4 matrices within eps
 82bcf340 actor_after_calcs_job_b         # the second (role)
 82bde830 cull_precomputed                 # docs/graphics/pre-actor.md "Recipe: precomputed culling": the manager [g_84ca0980]'s per-frame update: base positions (camera eye first), the boxes that contain them, loads PreComputedCulling/RuntimeId/<id>.bcul, marks the active entries and sets G+0xfc bit 11 on a change
@@ -2451,7 +2451,7 @@
 82be9d40 vfx_model_renderer_particle_calc # docs/graphics/vfx-sim.md "The model renderer": the model to the particle's world position (set matrix, then the emitter's transform); queued, else written
 82bea1b0 vfx_model_renderer_particle_kill # docs/graphics/vfx-sim.md "The model renderer": the model back to the pool
 82bea440 vfx_renderer_has_variation       # hr/port/vfx/renderer_module.h: renderer slot +0x300: bit v of the word bitmap at r+0x24
-82becaf0 libcxx_bad_optional_access_abort # docs/lifter2-abi-census.md: "bad_optional_access was thrown in -fno-exceptions mode": noreturn, 139 call sites
+82becaf0 libcxx_bad_optional_access_abort # "bad_optional_access was thrown in -fno-exceptions mode": noreturn, 139 call sites
 82bed230 vfx_blur_module_dtor             # libs/include/gsys/gsys_VfxBlurModule.h: the blur module's destructor: releases its link
 82beda40 vfx_model_matrix_queue_push      # docs/graphics/vfx-sim.md "The model renderer": (queue, model, 3x4, scale) one of 64 entries of 0x48 from +8, count +0x1208; false when full
 82bedab0 vfx_blur_key_matrix              # libs/src/gsys/gsys_VfxBlurModule.cpp: SampleKey: a track key as a matrix (packed or not)
@@ -2670,7 +2670,7 @@
 83463160 volume_fog_param_visit            # slice 57 (implementer): the VolumeFogParam field visitor
 8346daf0 volume_fog_world_param_visit      # slice 57 (implementer): the WorldParam field visitor
 83470d00 sky_static_param_from_wm         # docs/graphics/sky.md "WmGlobalParam writes the static fields": env 0x3f..0x42 (WmGlobalParam Rayleigh_baseHeigh, Mie_baseHeight, Mie_scatteringCoeff, Mie_symmetricalPropert) into [scene+0xc98] and [scene+0xca0] +0x5d0/+0x618/+0x638/+0x658; the cube also gets the main sky's +0x5f0..+0x5f8
-834722d0 world_set_time                   # docs/parked-patches.md: ExecuteWmSetTime: seconds since midnight
+834722d0 world_set_time                   # games/oot/patches/oot_scenario.c: ExecuteWmSetTime: seconds since midnight
 83485280 exposure_compute                 # work/assets/native/readback2.md: the exposure / adaptation # ? 4 instructions, no callers; exposure_light_readback calls math_vec4_scale (0x834a5280) instead
 83488c40 heap_operator_new_size_nothrow   # tools/re/image.py exports (main): operator new
 83488c60 heap_operator_new_array_size_nothrow # tools/re/image.py exports (main): operator new[]
@@ -3345,7 +3345,7 @@
 83bf3ad0 vfx_elink_preactor_add           # libs game::PreActorSlotObserver::Add (GUEST_CALL): (effect link manager +0x160, slot) under +0x30 an effect link instance (elink_instance_build) for a collected placement
 83bf4030 vfx_elink_preactor_update        # libs game::PreActorSlotObserver::Update (GUEST_CALL): (effect link manager +0x160) under +0x30, after the frame's placements
 83bf9db0 config_address_table_load        # region language, System/AddressTable
-83c61df0 libcxx_verbose_abort             # docs/lifter2-abi-census.md: called with the message by both aborts above (role)
+83c61df0 libcxx_verbose_abort             # called with the message by both aborts above (role)
 83c62a10 sys_nv_set_graphics_allocator    # libs/include/nn/nv/nv_Graphics.h (GUEST_CALL): nv::SetGraphicsAllocator's import stub, which sead_framework_graphics_init calls
 83c62a20 sys_nv_initialize_graphics       # libs/include/nn/nv/nv_Graphics.h (GUEST_CALL): nv::InitializeGraphics(void*, size_t)'s import stub, which sead_framework_graphics_init calls
 83c62a30 sys_mem_standard_allocator_construct # libs/include/nn/mem/mem_StandardAllocator.h (GUEST_CALL): nn::mem::StandardAllocator::StandardAllocator(void*, size_t)'s import stub, which sead_framework_graphics_init calls
@@ -3423,18 +3423,18 @@
 85106220 os_sleep_thread                  # the lift's a64_hooks (HLE import stub): nn::os::SleepThread
 85106380 os_get_system_tick_ordered       # tools/re/image.py exports (sdk): nn::os::GetSystemTickOrdered
 851063b0 os_convert_to_time_span          # the lift's a64_hooks (HLE import stub): nn::os::ConvertToTimeSpan
-85109240 os_fiber_start_impl              # docs/lifter2-abi-census.md: the one caller of os_fiber_call_function (role)
-851092f0 os_fiber_switch_impl             # docs/lifter2-abi-census.md: the one caller of os_fiber_dispatch_context (role)
+85109240 os_fiber_start_impl              # the one caller of os_fiber_call_function (role)
+851092f0 os_fiber_switch_impl             # the one caller of os_fiber_dispatch_context (role)
 851095f0 os_get_tls_value                 # the lift's a64_hooks (HLE import stub): nn::os::GetTlsValue
 8510cd80 os_wait_for_address              # tools/re/image.py exports (sdk): nn::os::WaitForAddress
 8510cdd0 os_signal_to_address             # tools/re/image.py exports (sdk): nn::os::SignalToAddress
 8510ce10 os_broadcast_to_address          # tools/re/image.py exports (sdk): nn::os::BroadcastToAddress
 8510d0d0 os_fiber_impl_initialize         # agent/addr-taken's analysis: nn::os::detail::FiberImplByHorizon::Initialize (sdk export): os_fiber_start_impl's address | 1, PAC-signed, into the fiber's first context (unreached: nn::os::InitializeFiber is HLE)
-8510d214 os_fiber_dispatch_context        # docs/lifter2-abi-census.md: nn::os::detail::DispatchFiberContext: saves x19-x30, SP, d8-d15 to one context, loads another's
-8510d430 os_fiber_call_function           # docs/lifter2-abi-census.md: nn::os::detail::CallFiberFunction: a fiber's first frame
-851109b8 os_user_exception_handler        # docs/lifter2-abi-census.md: nn::os::detail::UserExceptionHandler: d8-d15 to a context, FPCR/FPSR
-85110e58 os_user_exception_context_save   # docs/lifter2-abi-census.md: d8-d15, FPCR and FPSR to a context (beside os_user_exception_handler) # ?
-851187fc module_ro_bind_entry             # docs/lifter2-abi-census.md: nn::ro::BindEntry: the same for nn::ro modules
+8510d214 os_fiber_dispatch_context        # nn::os::detail::DispatchFiberContext: saves x19-x30, SP, d8-d15 to one context, loads another's
+8510d430 os_fiber_call_function           # nn::os::detail::CallFiberFunction: a fiber's first frame
+851109b8 os_user_exception_handler        # nn::os::detail::UserExceptionHandler: d8-d15 to a context, FPCR/FPSR
+85110e58 os_user_exception_context_save   # d8-d15, FPCR and FPSR to a context (beside os_user_exception_handler) # ?
+851187fc module_ro_bind_entry             # nn::ro::BindEntry: the same for nn::ro modules
 85269210 audio_codec_decode_adpcm         # tools/re/image.py exports (sdk): nn::codec::DecodeAdpcm
 852c7700 audio_codec_opus_initialize_opus_decoder_impl # tools/re/image.py exports (sdk): nn::codec::opus::InitializeOpusDecoderImpl
 852c77a0 audio_codec_opus_decode_opus_interleaved_impl # tools/re/image.py exports (sdk): nn::codec::opus::DecodeOpusInterleavedImpl
@@ -3554,8 +3554,8 @@
 857ec268 std_cxa_guard_acquire            # the heavy-functions analysis (agent/heavy-funcs): the PLT f_83c61ca0's target, called after an LDAPRB of a guard byte; its non-zero result runs the static's init (role)
 857ec2f0 std_cxa_guard_release            # the heavy-functions analysis (agent/heavy-funcs): the PLT f_83c61cb0's target, called after that init (role)
 857ecdf0 std_cxa_pure_virtual             # the lift's vtable slot check (ounce/lift session.rs): libc++abi's __cxa_pure_virtual, an abstract class's slot ("Pure virtual function called!", then udf)
-857f1880 libc_unwind_jumpto_owner         # docs/lifter2-abi-census.md: libunwind code ending in the register-restoring jump (SP and x30 loaded from the context) # ?
-857f49c0 libc_unw_getcontext              # docs/lifter2-abi-census.md: libunwind's unw_getcontext: every register to the argument
+857f1880 libc_unwind_jumpto_owner         # libunwind code ending in the register-restoring jump (SP and x30 loaded from the context) # ?
+857f49c0 libc_unw_getcontext              # libunwind's unw_getcontext: every register to the argument
 80c4bd70 agl_memory_pool_construct        # libs/include/agl/agl_TextureData.h ConstructPoolContext: agl memory pool constructor (TextureDataMgr ctor, its +0x170)
 80b5b7a0 agl_memory_pool_destruct         # libs/include/agl/agl_GPUMemBlock.h (agl::GPUMemBlockBase::Destruct): agl::GPUMemBlockBase's destructor (vtable 0x84c1aa90 stored): gfx_memory_pool_finalize_b's test and gpu_mem_block_free, then its own pool given back (flag 2: the pool finalized and deleted, +0x10 cleared); the TextureDataMgr's +0x170 among its users
 80f6cf10 agl_memory_pool_bind_context     # libs/include/agl/agl_TextureData.h InitializePoolContext: after agl_memory_pool_create, (agl pool, gfx pool) # ? role from the call only

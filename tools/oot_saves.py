@@ -37,7 +37,7 @@ Program = collections.namedtuple("Program", "name display folders processes alia
 # Everything that runs the game and where it keeps its data, one entry each. folders: per OS, where to look, in order
 # ({data} = $XDG_DATA_HOME or ~/.local/share, {appdata} = %APPDATA%, {localappdata} = %LOCALAPPDATA%, {home} = the
 # home folder); the saves are then found under it by LAYOUTS. processes: lower case, without .exe, for the
-# running-game check. The sources are in docs/saves.md.
+# running-game check.
 EDEN = {"linux": ["{data}/eden"], "windows": ["{appdata}/eden"]}
 EMULATORS = [
     Program("lichii", "Lichii", EDEN, ["lichii"], []),

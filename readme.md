@@ -29,17 +29,8 @@ ounce build oot                                         # the renderer (Meson), 
 ounce run oot                                           # a window, sound and your own saves
 ```
 
-The build writes the game folder `work/oot/game`: the game's executable (game.toml's `exe`, `Ocarina of Time`),
-with the renderer and the rebuilt engine code (`libs/`, `hrhost/`) linked in, and `image.bin`. `ounce run` starts it with the dump's RomFS and a folder for the saves; started by
-hand it takes these arguments:
-
-| Argument | What it does |
-|---|---|
-| `image.bin` | The game image to run |
-| `--romfs <folder>` | The extracted RomFS folder |
-| `--user <folder>` | Where the game keeps saves, caches and temporary files |
-| `--options <file>` | The options file (default: `ounce_options.ini` beside the game) |
-| `--set <key>=<value>` | A setting for this run ([Settings](docs/switches.md)); `--list-settings` lists them |
+The build writes the game folder `work/oot/game`. `--set <key>=<value>` gives a setting for one run ([Settings](docs/switches.md)). A save
+from an emulator can be copied over ([saves](docs/saves.md)).
 
 The [development guide](docs/development.md) has the build and run loop and the test tools, and the
 [documentation index](docs/README.md) lists every page. The [design page](docs/design.md) has the rules every change keeps.
@@ -48,9 +39,9 @@ The [development guide](docs/development.md) has the build and run loop and the 
 
 1. `ounce` (`ounce/`) translates the game's AArch64 code to LLVM IR and compiles it to native code
    ([the lifter](docs/lifter.md)).
-2. `runtime/` plays the part of the console's system software and is linked with the lifted code and the game's
-   patches (`games/oot/patches`).
-3. `runtime/nvn_native.c` records the game's NVN2 graphics calls, and `renderer` replays them on Vulkan.
+2. `runtime/` and the game's patches (`games/oot/patches`) connect the translated code to the PC.
+3. `libs/` is the game's engine and the console's SDK rebuilt as typed C++, in place of the translated code; its renderer
+   (`libs/src/vk`) draws with Vulkan.
 4. A fork of Eden's shader recompiler (`third_party/eden`) translates the Switch 2 shaders to SPIR-V.
 
 The [design page](docs/design.md) shows how the parts fit.

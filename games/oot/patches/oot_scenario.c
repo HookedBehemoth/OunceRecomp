@@ -19,8 +19,8 @@
                                   data. The name is looked up in every loaded resource by vfx_eset_find_by_name; the
                                   create and the matrix are libs' (hr_host_spine_vfx_*, the PATCH_FUNCs of frame_spine.c)
      warp <banc> [<start>]        a map change as the entrance actors make it: the event Dm_SY_BancChangeGo requested with
-                                  NextBanc, NextStartPos, BootEventName Dm_SY_BancChangeArrive and IsCheckAir false
-                                  (docs/parked-patches.md "teleport and age"). Refused while a map loads or an event plays;
+                                  NextBanc, NextStartPos, BootEventName Dm_SY_BancChangeArrive and IsCheckAir false.
+                                  Refused while a map loads or an event plays;
                                   answered once the request is made (wait_until in_play waits for the new map)
      terrain_free <share>         (test-only) the share of the terrain stream's memory under which the game frees released
                                   tiles (its stream manager's +0x7ebc, 0.1): near 1, each release leaves a hole, and the

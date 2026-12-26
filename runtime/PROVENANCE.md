@@ -16,13 +16,13 @@ mkw-recomp's changes, kept here:
 - **The guest window** is 64-bit, 512 GB, reserved whole, with the image at Eden's `0x80000000`, the heap from 64 GB,
   and address regions from 512 GB down (`hos.h`). Memory is committed as it is handed out, and anything else on first
   touch (`libs/src/guest/guest_Memory.cpp`). TOTK committed its whole 4 GB window up front.
-- The boot takes the image base from the lift's generated `gen/hos_image.c`; `guest_SupervisorCalls.cpp` reports the program ID
+- The boot takes the image base from the lift's generated `gen/hos_image.ll`; `guest_SupervisorCalls.cpp` reports the program ID
   from it.
 - `guest_Memory.cpp` gives the game a Switch 2 application's 9809 MB by default.
 - `nvn_native.c` is TOTKPort's native NVN layer extended to NVN2: the Switch 2 driver's device limits, GPU addresses
   over the 64-bit window, program builders, native images and sparse tile layouts.
 
-OunceRecomp's changes since: the direct back end is the only renderer (`rx_backend.c` loads it); every guest thread runs
+OunceRecomp's changes since: the direct back end is the only renderer; every guest thread runs
 on its own host thread with no scheduler; patches are declarations (`patch.h`); a call of an import or NVN proc the
 host lacks stops the game. Files bound to TOTK or its Maxwell GPU were left out. `libs/src/ounce/ounce_Mods.cpp` is the RomFS part of
 Skybound's mod loader (`NotRexed/SkyboundTotk`, MIT).
