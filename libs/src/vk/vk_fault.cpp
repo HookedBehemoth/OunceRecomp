@@ -225,18 +225,6 @@ void fault_report(const char* why) {
     write_ring();
 }
 
-void fault_note(uint32_t object_type, uint64_t handle, uint64_t base, uint64_t size, bool bind) {
-    if (!on || !ring) return;
-    const uint64_t s = next.fetch_add(1, std::memory_order_relaxed);
-    Event& e = ring[s % kRing];
-    e.seq.store(0, std::memory_order_relaxed);
-    e.ns = (uint64_t)std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now() - t0).count();
-    e.present = present_count();
-    e.handle = handle, e.object_type = object_type, e.base = base, e.size = size;
-    e.binding = bind ? VK_DEVICE_ADDRESS_BINDING_TYPE_BIND_EXT : VK_DEVICE_ADDRESS_BINDING_TYPE_UNBIND_EXT, e.flags = 0x80000000u;
-    e.seq.store(s + 1, std::memory_order_release);
-}
-
 void fault_present_note(uint64_t number, uint64_t image, uint32_t w, uint32_t h, uint64_t dst) {
     if (!on) return;
     const uint64_t s = blit_next.fetch_add(1, std::memory_order_relaxed);

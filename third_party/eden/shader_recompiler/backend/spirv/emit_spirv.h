@@ -66,11 +66,11 @@ constexpr u32 MESH_FALLBACK_PAYLOAD_PUSH_OFFSET = MESH_FALLBACK_PUSH_OFFSET;
 constexpr u32 MESH_FALLBACK_RECORDS_PUSH_OFFSET = MESH_FALLBACK_PUSH_OFFSET + 8;
 constexpr u32 MESH_FALLBACK_INDIRECT_INPUT_PUSH_OFFSET = MESH_FALLBACK_PUSH_OFFSET + 16;
 constexpr u32 MESH_FALLBACK_PUSH_END = MESH_FALLBACK_PUSH_OFFSET + 24;
-// (fork, RX_VK_DESC_HEAP_BDA) the address table's device address (bda_emit.h), a
+// (fork, RX_VK_DESC_HEAP_BDA) the null window's device address (bda_emit.h), a
 // u64, for the stages whose storage buffers are read through device addresses (Info::ssbo_bda). Pushed to every program; the
 // end of the push constants
-constexpr u32 WINDOW_TABLE_PUSH_OFFSET = MESH_FALLBACK_PUSH_END;
-constexpr u32 PUSH_CONSTANTS_END = WINDOW_TABLE_PUSH_OFFSET + 8;
+constexpr u32 NULL_WINDOW_PUSH_OFFSET = MESH_FALLBACK_PUSH_END;
+constexpr u32 PUSH_CONSTANTS_END = NULL_WINDOW_PUSH_OFFSET + 8;
 // (direct back end, Profile::pool_handles) a stage's uniform buffers by device address: constant buffer descriptor i (in
 // Info::constant_buffer_descriptors order) is at the address in entry i of a table of u64 addresses, whose own address is
 // pushed at UNIFORM_TABLE_PUSH_OFFSET + 8 * UniformTableSlot(stage). Stages drawn together have a slot each (a task stage's
@@ -135,9 +135,6 @@ constexpr u32 TASK_HEADER_TASKS = 9;      // (the task workgroups the payload ar
 constexpr u32 TASK_HEADER_DISPATCH = 10;  // (words 10-12: the task dispatch {tasks, 1, 1} of an indirect draw)
 constexpr u32 TASK_HEADER_PAYLOAD_WORDS = 13;   // (the task's payload words: the stride of the payload area)
 constexpr u32 TASK_HEADER_WORDS = 16;
-
-/// (fork, RX_VK_BDA_CHECK) the id the checked storage accesses of the program being translated record, this thread's
-extern thread_local u32 bda_check_id;
 
 [[nodiscard]] std::vector<u32> EmitSPIRV(const Profile& profile, const RuntimeInfo& runtime_info, IR::Program& program, Bindings& bindings);
 [[nodiscard]] inline std::vector<u32> EmitSPIRV(const Profile& profile, IR::Program& program) {

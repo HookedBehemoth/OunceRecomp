@@ -49,9 +49,6 @@ Each item is open at the time of writing. Remove an item when you close it.
 - **Eviction destroys textures still drawn.** The VRAM eviction (`agl::GetTextureEvictionThreshold`, a 1.5 GB margin) can
   destroy a texture that the game released in the same present while recorded draws still sample it ("texture with no
   image sampled"). Fix the patch so it does not, or lower the margin.
-- **The SMAA edge list.** libs' SMAA pass (`SmaaRenderer::DrawCompute`, `libs/src/gsys/gsys_Smaa.cpp`) allocates
-  `ndsr::smaa_edge_list` as a transient texture and uses its storage address as a buffer, as the game does. Give it a
-  buffer of its own.
 
 ### Stability
 

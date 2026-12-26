@@ -31,7 +31,7 @@ What a translated program may rely on, and what decides a translation. The defin
 | c1 (the program's constants) | a buffer made with the program |
 | c3 and up | the game's memory, by address |
 | bank 24 (graphics push constants) | the bytes the game pushed; for a stage it pushed nothing for, the console's blit block of the render area |
-| storage buffers | an address in the bank, translated through the guest-window table |
+| storage buffers | the device address in the bank; that of an unbound slot leads to the null window, where reads give 0 |
 | textures, samplers | the handle's id is the index in the one descriptor set; it is clamped to the pool, whose last entry is null |
 
 Compute reads its texture handles from c0, not from c2.

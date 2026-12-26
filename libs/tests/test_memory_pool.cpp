@@ -36,7 +36,8 @@ std::vector<Range> s_Uploads;
 s32 s_Live = 0;
 u8* s_pMapping = nullptr;   // the one mapped pool's
 u8* s_pMappedStorage = nullptr;
-void (*s_pWhileMade)() = nullptr;   // called once the renderer has a new pool
+u64 s_MappedAddress = 0, s_MappedSize = 0;
+void (*s_pWhileMade)() = nullptr;   // called as the storage's bytes go to a new pool
 u64 s_WhileMadeAddress = 0;
 
 u8* AllocatePages(u64 size) {
@@ -49,16 +50,23 @@ u8* AllocatePages(u64 size) {
 
 namespace vk {
 
-uint8_t* memory_pool_create(uint64_t, uint8_t* storage, uint64_t size, NvnMemoryPoolFlags flags, const nn::gfx::PoolMaker& maker, PoolClass& cls) {
+PoolMemory memory_pool_create(uint8_t* storage, uint64_t size, NvnMemoryPoolFlags flags, const nn::gfx::PoolMaker& maker) {
+    static uint64_t s_Next = 0x800000000000;
     ++s_Live;
-    cls = vk::ClassifyPool(flags, maker.role).poolClass;
-    if (s_pWhileMade != nullptr) s_pWhileMade();
-    if (cls == PoolClass::Vram) return nullptr;
-    if (!vk::IsOneCopy(cls)) return storage;
+    PoolMemory memory{s_Next, vk::ClassifyPool(flags, maker.role).poolClass, storage};
+    s_Next += (size + 0xffff) / 0x10000 * 0x10000;
+    if (memory.cls == PoolClass::Vram) memory.cpu = nullptr;
+    if (!vk::IsOneCopy(memory.cls)) return memory;
     s_pMapping = AllocatePages(size);
     s_pMappedStorage = storage;
-    std::memcpy(s_pMapping, storage, size);
-    return s_pMapping;
+    s_MappedAddress = memory.address;
+    s_MappedSize = size;
+    memory.cpu = s_pMapping;
+    return memory;
+}
+void memory_pool_fill(uint64_t gpu) {
+    if (s_pWhileMade != nullptr) s_pWhileMade();
+    if (s_pMapping != nullptr && gpu == s_MappedAddress) std::memcpy(s_pMapping, s_pMappedStorage, s_MappedSize);
 }
 void memory_pool_destroy(uint64_t, uint64_t size) {
     --s_Live;
@@ -284,7 +292,7 @@ void TestOthers() {
     NN_TEST_CHECK(pool.GetCpuAddress() == nullptr);
     pool.Finalize();
     pool.InitializeVirtual(0x100000, NvnMemoryPoolFlags::CpuNoAccess, {PoolRole::Images, "test"});
-    NN_TEST_CHECK(pool.IsVirtual() && pool.GetGpuAddress() >= vk::kVirtualBase && pool.GetSize() == 0x100000 && s_Live == 0);
+    NN_TEST_CHECK(pool.IsVirtual() && pool.GetGpuAddress() >= vk::kStorageNumbers && pool.GetSize() == 0x100000 && s_Live == 0);
     NN_TEST_CHECK(NN_UTIL_HAS_ANY(pool.GetFlags(), NvnMemoryPoolFlags::Virtual));
     pool.Finalize();
     NN_TEST_CHECK(!pool.IsVirtual() && s_Live == 0);

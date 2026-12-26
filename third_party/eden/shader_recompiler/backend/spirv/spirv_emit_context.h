@@ -25,10 +25,6 @@ static std::bitset<8> clip_distance_written;
 
 using Sirit::Id;
 
-/// (fork, RX_VK_BDA_CHECK) the id the checked accesses of the program being translated record (vk_shader.cpp: the low word
-/// of its key), this thread's
-extern thread_local u32 bda_check_id;
-
 class VectorTypes {
 public:
     void Define(Sirit::Module& sirit_ctx, Id base_type, std::string_view name);
@@ -358,22 +354,18 @@ public:
 
     // (fork, RX_VK_DESC_HEAP_BDA: Info::ssbo_bda) the storage buffers through device addresses (bda_emit.h)
     bool ssbo_bda{};
-    bool ssbo_bda_check{};
     bool bda_render_area{};           // (RX_VK_DESC_HEAP_BDA=2: a render-area stage, its area in ResolutionInfo at offset 0)
-    u32 window_table_member_index{};  // (WINDOW_TABLE_PUSH_OFFSET's member)
-    Id bda_table{};                   // (the window table's address, loaded in the entry block)
+    u32 null_window_member_index{};  // (NULL_WINDOW_PUSH_OFFSET's member)
     std::vector<Id> bda_base;         // (each storage buffer's device address, in the entry block)
-    std::vector<Id> bda_bound;        // (RX_VK_BDA_CHECK: and its bound in bytes)
-    Id bda_flag{};                    // (RX_VK_BDA_CHECK: bda_flag)
     Bda::PtrCache bda_ptrs;
     std::vector<StorageBufferDescriptor> bda_descs;
     /// The entry block's part, which Traverse emits first: the uniform buffers' addresses, then the storage buffers'
     void EmitEntryPrologue();
     bool entry_prologue{};
-    /// The window table's address, each storage buffer's base (and bound)
+    /// Each storage buffer's base
     void EmitBdaPrologue();
-    /// The window table's address, loaded here (in the function being emitted)
-    Id BdaTable();
+    /// The null window's address, loaded here (in the function being emitted)
+    Id BdaNullWindow();
     /// A storage access of `type_def`'s element (`size` bytes) at `offset` of `binding`, as Eden indexes it
     Bda::Access BdaAccess(const IR::Value& binding, const IR::Value& offset, const StorageTypeDefinition& type_def, u32 size,
                           u32 index_offset = 0);

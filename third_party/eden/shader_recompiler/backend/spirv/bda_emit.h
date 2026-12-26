@@ -1,21 +1,12 @@
 // SPDX-FileCopyrightText: Copyright 2026 OunceRecomp contributors
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
-// (fork, native-vk) Storage buffers read through device addresses. The back end shows the game's GPU-read pools to the GPU
-// as regions, one buffer per pool (libs/src/vk/vk_memory.cpp), so guest address g is at table[g >> 16] + g whatever pool it is
-// in: an entry per 64 KB granule of the 512 GB guest window, the distance from its guest addresses to their device
-// addresses, which run on contiguously through the granule's region. A granule that regions share (pools a page apart) is
-// split: its entry is (i << 1) | 1, and table[i + (g >> 12 & 15)] holds the distance for g's 4 KB page. A stage's storage
-// buffer is then its guest address, read
-// from the constant buffer word Eden's storage buffer pass found for it, translated through the table of the regions' device
-// addresses (gpu/vk/vk_bda.cpp; its address pushed at WINDOW_TABLE_PUSH_OFFSET), plus the offset the pass computed, which
-// is relative to the address rounded down to min_ssbo_alignment (StorageOffset). Granules no region holds, and addresses from
-// 1 TB on (entry kNullEntry), read the null window: a sparse buffer with nothing bound, where loads read 0 and stores and
-// atomics are dropped (residencyNonResidentStrict; work/proto/bda/bda_poc.c). No descriptor, no binding, no CPU lookup.
-//
-// With RX_VK_BDA_CHECK=1 each access is also checked against its buffer's size (the constant buffer's size word, as the
-// classic binding's length: vk_draw.cpp build_descriptors): out of range it goes to scratch words (a load reads 0, a store
-// or an atomic is lost) and bda_flag records it in the check words after the table, which the renderer reads every present.
+// (fork, native-vk) Storage buffers read through device addresses. The addresses that the game keeps for its GPU memory are the
+// device addresses of the pools' buffers (libs/src/vk/vk_memory.cpp). A stage's storage buffer is the address in the constant
+// buffer word that Eden's storage buffer pass found for it, plus the offset the pass computed, which is relative to the
+// address rounded down to min_ssbo_alignment (StorageOffset). A slot with nothing bound has address 0, and a read there gives 0
+// as on the console: addresses below kNullEnd go to the null window, a sparse buffer with nothing bound, where loads read 0 and
+// stores and atomics are dropped (residencyNonResidentStrict). Its address is pushed at NULL_WINDOW_PUSH_OFFSET.
 //
 // Kept apart from EmitContext so that tests/test_bda_emit.py can build these on a bare Sirit::Module and run spirv-val.
 #include <cstdint>
@@ -26,25 +17,13 @@ namespace Shader::Backend::SPIRV::Bda {
 
 using Sirit::Id;
 
-constexpr std::uint32_t kTableShift = 16;               // (an entry per 64 KB granule of guest space)
-constexpr std::uint32_t kEntries = 1u << (39 - kTableShift);   // (the table's granule entries: the 512 GB guest window)
-constexpr std::uint32_t kNullEntry = kEntries;          // (the null window, for addresses from 512 GB on)
-constexpr std::uint32_t kSplitFirst = kEntries + 8;     // (the split granules' page entries, 16 each, from here)
-constexpr std::uint32_t kSplits = 1u << 16;             // (at most this many split granules)
-constexpr std::uint32_t kCheckOffset = 8 * (kSplitFirst + 16 * kSplits);   // (bytes: the check words, after the table)
-constexpr std::uint32_t kCheckCount = 0;                // (u32 words there: out-of-range accesses,
-constexpr std::uint32_t kCheckFirst = 1;                //  the first program's id (compare-exchange from 0),
-constexpr std::uint32_t kCheckLast = 2;                 //  the last one's,
-constexpr std::uint32_t kCheckLastOffset = 3;           //  its byte offset
-constexpr std::uint32_t kCheckLastBound = 4;            //  and its buffer's bound)
-constexpr std::uint32_t kScratchOffset = kCheckOffset + 64;   // (64 bytes the clamped accesses go to)
-constexpr std::uint32_t kTableBytes = kScratchOffset + 64;
+constexpr std::uint64_t kNullEnd = 1ULL << 30;   // (no buffer lies below: address 0 and what a program adds to it)
 
 /// Why a stage's storage buffers stay on descriptors (Info::bda_why, BdaStage in spirv_emit_context.cpp): one bit for each
 /// condition the stage meets, so that a log names all of them. kWideAllowed: the ones RX_VK_DESC_HEAP_BDA=2 translates
 enum Why : std::uint32_t {
     kWhyMeshFallback = 1u << 0,    // (the compute fallback's task and mesh stages, and its generated vertex stage)
-    kWhyRenderArea = 1u << 1,      // (the render area's push block; =2: the window table's words in that block)
+    kWhyRenderArea = 1u << 1,      // (the render area's push block; =2: the null window's address in that block)
     kWhyRenderAreaScale = 1u << 2, // (and the rescaling words, which share its offsets)
     kWhyGlobalOff = 1u << 3,       // (global memory with RX_VK_BDA_GLOBAL=0)
     kWhyNativeBounds = 1u << 4,    // (Info::native_global_bounds: the candidates' search; =2: the accesses translated instead)
@@ -59,7 +38,7 @@ enum Why : std::uint32_t {
 };
 constexpr std::uint32_t kWhyBits = 13;
 // (fork, E6 fallbacks.md 3: the compute fallback's task and mesh stages too: their push block holds the fallback's addresses
-// below the window table's words (MESH_FALLBACK_PUSH_END = WINDOW_TABLE_PUSH_OFFSET), so a job thread can make their descriptors
+// below the null window's address (MESH_FALLBACK_PUSH_END = NULL_WINDOW_PUSH_OFFSET), so a job thread can make their descriptors
 // as a heap program's; the generated vertex stage has no storage buffers)
 constexpr std::uint32_t kWideAllowed = kWhyRenderArea | kWhyNativeBounds | kWhyCasLoop | kWhyNoU32View | kWhyTable | kWhyMeshFallback;
 inline const char* WhyName(std::uint32_t bit) {
@@ -107,127 +86,32 @@ inline Id PointerAt(Sirit::Module& m, const Types& t, PtrTypes p, Id address) {
     return m.OpAccessChain(p.member, m.OpConvertUToPtr(p.block, address), m.Constant(t.u32, 0U));
 }
 
-/// Guest address `guest` (u64) as a device address: its granule's (or split granule's page's) distance plus the address,
-/// rounded down to `alignment` (Eden's storage offsets are from the address so rounded: StorageOffset); from 512 GB on the
-/// null window (its entry is the null window's address, and the offset the address's in a granule). table: the address table's
-/// address, as a draw pushes it (WINDOW_TABLE_PUSH_OFFSET)
-inline Id Translate(Sirit::Module& m, const Types& t, PtrCache& ptrs, Id table, Id guest, std::uint64_t alignment) {
-    const Id k{m.OpShiftRightLogical(t.u64, guest, m.Constant(t.u32, kTableShift))};
-    const Id in_table{m.OpULessThan(t.u1, k, m.Constant(t.u64, std::uint64_t{kEntries}))};
-    const Id entry_index{m.OpSelect(t.u64, in_table, k, m.Constant(t.u64, std::uint64_t{kNullEntry}))};
-    const auto entry_at = [&](Id index) {
-        const Id slot{m.OpIAdd(t.u64, table, m.OpShiftLeftLogical(t.u64, index, m.Constant(t.u32, 3U)))};
-        return m.OpLoad(t.u64, PointerAt(m, t, ptrs.Get(m, t.u64), slot), spv::MemoryAccessMask::Aligned, 8U);
-    };
-    const Id first{entry_at(entry_index)};
-    // (a split granule: the page's entry; else the same entry again, from the same cache line)
-    const Id split{m.OpINotEqual(t.u1, m.OpBitwiseAnd(t.u64, first, m.Constant(t.u64, std::uint64_t{1})), m.Constant(t.u64, std::uint64_t{0}))};
-    const Id page{m.OpBitwiseAnd(t.u64, m.OpShiftRightLogical(t.u64, guest, m.Constant(t.u32, 12U)), m.Constant(t.u64, std::uint64_t{15}))};
-    const Id page_index{m.OpIAdd(t.u64, m.OpShiftRightLogical(t.u64, first, m.Constant(t.u32, 1U)), page)};
-    const Id distance{entry_at(m.OpSelect(t.u64, split, page_index, entry_index))};
-    const Id offset{m.OpSelect(t.u64, in_table, m.OpBitwiseAnd(t.u64, guest, m.Constant(t.u64, ~(alignment - 1))),
-                               m.OpBitwiseAnd(t.u64, guest, m.Constant(t.u64, ((1ULL << kTableShift) - 1) & ~(alignment - 1))))};
-    return m.OpIAdd(t.u64, distance, offset);
+/// Where an access at `address` (u64) goes: there, rounded down to `alignment` (Eden's storage offsets are from the address so
+/// rounded: StorageOffset), or for an address of nothing bound the null window, which begins at null_window
+inline Id Resolve(Sirit::Module& m, const Types& t, Id null_window, Id address, std::uint64_t alignment) {
+    const Id is_null{m.OpULessThan(t.u1, address, m.Constant(t.u64, kNullEnd))};
+    const Id at{m.OpSelect(t.u64, is_null, m.OpIAdd(t.u64, null_window, address), address)};
+    return alignment == 1 ? at : m.OpBitwiseAnd(t.u64, at, m.Constant(t.u64, ~(alignment - 1)));
 }
 
-/// A storage buffer's device address from its guest address (as Translate, rounded down to min_ssbo_alignment)
-inline Id Base(Sirit::Module& m, const Types& t, PtrCache& ptrs, Id table, Id guest, std::uint64_t alignment) {
-    return Translate(m, t, ptrs, table, guest, alignment);
-}
-
-/// (RX_VK_BDA_CHECK) a buffer's bound in bytes from its aligned base, as the classic binding's length: its size word plus
-/// the address's distance from the aligned base, rounded up to 4, at least 16
-inline Id Bound(Sirit::Module& m, const Types& t, Id size_word, Id guest, std::uint64_t alignment) {
-    const Id misalign{m.OpBitwiseAnd(t.u32, m.OpUConvert(t.u32, guest), m.Constant(t.u32, std::uint32_t(alignment - 1)))};
-    const Id n{m.OpBitwiseAnd(t.u32, m.OpIAdd(t.u32, m.OpIAdd(t.u32, size_word, misalign), m.Constant(t.u32, 3U)),
-                              m.Constant(t.u32, ~3U))};
-    return m.OpSelect(t.u32, m.OpULessThan(t.u1, n, m.Constant(t.u32, 16U)), m.Constant(t.u32, 16U), n);
-}
-
-/// (RX_VK_BDA_CHECK) whether an access of `size` bytes at byte offset `offset` (u32) lies within `bound`
-inline Id Inside(Sirit::Module& m, const Types& t, Id offset, std::uint32_t size, Id bound) {
-    const Id sz{m.Constant(t.u32, size)};
-    return m.OpLogicalAnd(t.u1, m.OpUGreaterThanEqual(t.u1, bound, sz),
-                          m.OpULessThanEqual(t.u1, offset, m.OpISub(t.u32, bound, sz)));
-}
-
-/// (RX_VK_BDA_CHECK) void bda_flag(bool out, u64 table, u32 offset, u32 bound): an out-of-range access recorded in the check
-/// words (count, first and last program id, the last one's offset and bound). A function of its own, so that the branch
-/// does not split the caller's block (Eden's phis name the IR blocks' labels as their predecessors). Defined before main
-inline Id DefineFlag(Sirit::Module& m, const Types& t, PtrCache& ptrs, std::uint32_t id) {
-    const Id fn_type{m.TypeFunction(t.void_t, t.u1, t.u64, t.u32, t.u32)};
-    const Id fn{m.OpFunction(t.void_t, spv::FunctionControlMask::DontInline, fn_type)};
-    const Id out{m.OpFunctionParameter(t.u1)};
-    const Id table{m.OpFunctionParameter(t.u64)};
-    const Id offset{m.OpFunctionParameter(t.u32)};
-    const Id bound{m.OpFunctionParameter(t.u32)};
-    m.AddLabel();
-    const Id then_label{m.OpLabel()};
-    const Id end_label{m.OpLabel()};
-    m.OpSelectionMerge(end_label, spv::SelectionControlMask::MaskNone);
-    m.OpBranchConditional(out, then_label, end_label);
-    m.AddLabel(then_label);
-    const PtrTypes p{ptrs.Get(m, t.u32)};
-    const auto word{[&](std::uint32_t w) {
-        return PointerAt(m, t, p, m.OpIAdd(t.u64, table, m.Constant(t.u64, std::uint64_t{kCheckOffset + 4 * w})));
-    }};
-    const Id scope{m.Constant(t.u32, static_cast<std::uint32_t>(spv::Scope::Device))};
-    const Id relaxed{m.Constant(t.u32, 0U)};
-    const Id id_value{m.Constant(t.u32, id)};
-    m.OpAtomicIAdd(t.u32, word(kCheckCount), scope, relaxed, m.Constant(t.u32, 1U));
-    m.OpAtomicCompareExchange(t.u32, word(kCheckFirst), scope, relaxed, relaxed, id_value, m.Constant(t.u32, 0U));
-    m.OpAtomicExchange(t.u32, word(kCheckLast), scope, relaxed, id_value);
-    m.OpStore(word(kCheckLastOffset), offset, spv::MemoryAccessMask::Aligned, 4U);
-    m.OpStore(word(kCheckLastBound), bound, spv::MemoryAccessMask::Aligned, 4U);
-    m.OpBranch(end_label);
-    m.AddLabel(end_label);
-    m.OpReturn();
-    m.OpFunctionEnd();
-    return fn;
-}
-
-/// One access: its pointer, and in check mode whether it was in range (else Id{}) and the alignment its loads and stores
-/// state (PhysicalStorageBuffer accesses must)
+/// One access: its pointer, and the alignment its loads and stores state (PhysicalStorageBuffer accesses must)
 struct Access {
     Id pointer{};
-    Id inside{};
     std::uint32_t align{};
     Id address{};   // (the u64 the pointer was made of: the CAS loops take it, DefineCasLoop)
 };
 
-/// The access of a `type` value of `size` bytes at byte `offset` (u32) of the buffer whose device address is `base`.
-/// Check mode (bound valid): out of range, the scratch words instead, and bda_flag called
-inline Access Make(Sirit::Module& m, const Types& t, PtrCache& ptrs, Id type, std::uint32_t size, std::uint32_t align, Id base,
-                   Id offset, Id table = {}, Id bound = {}, Id flag = {}) {
-    const PtrTypes p{ptrs.Get(m, type)};
-    Id address{m.OpIAdd(t.u64, base, m.OpUConvert(t.u64, offset))};
-    Access a{};
-    a.align = align;
-    if (Sirit::ValidId(bound)) {
-        a.inside = Inside(m, t, offset, size, bound);
-        const Id scratch{m.OpIAdd(t.u64, table, m.Constant(t.u64, std::uint64_t{kScratchOffset}))};
-        address = m.OpSelect(t.u64, a.inside, address, scratch);
-        m.OpFunctionCall(t.void_t, flag, m.OpLogicalNot(t.u1, a.inside), table, offset, bound);
-    }
-    a.pointer = PointerAt(m, t, p, address);
-    a.address = address;
-    return a;
+/// The access of a `type` value at byte `offset` (u32) of the buffer whose device address is `base`
+inline Access Make(Sirit::Module& m, const Types& t, PtrCache& ptrs, Id type, std::uint32_t align, Id base, Id offset) {
+    const Id address{m.OpIAdd(t.u64, base, m.OpUConvert(t.u64, offset))};
+    return {PointerAt(m, t, ptrs.Get(m, type), address), align, address};
 }
 
-/// A load through an access (0 when it was out of range)
 inline Id Load(Sirit::Module& m, const Access& a, Id type) {
-    const Id v{m.OpLoad(type, a.pointer, spv::MemoryAccessMask::Aligned, a.align)};
-    return Sirit::ValidId(a.inside) ? m.OpSelect(type, a.inside, v, m.ConstantNull(type)) : v;
+    return m.OpLoad(type, a.pointer, spv::MemoryAccessMask::Aligned, a.align);
 }
-
-/// A store through an access (to the scratch words when it was out of range)
 inline void Store(Sirit::Module& m, const Access& a, Id value) {
     m.OpStore(a.pointer, value, spv::MemoryAccessMask::Aligned, a.align);
-}
-
-/// An atomic's or another read's result through an access: 0 when it was out of range
-inline Id Result(Sirit::Module& m, const Access& a, Id type, Id value) {
-    return Sirit::ValidId(a.inside) ? m.OpSelect(type, a.inside, value, m.ConstantNull(type)) : value;
 }
 
 /// (RX_VK_DESC_HEAP_BDA=2) value_type f(u64 address, value_type b): Eden's storage CAS loop (spirv_emit_context.cpp CasLoop) on

@@ -12,12 +12,9 @@
 namespace vk {
 namespace {
 
-constexpr uint64_t kBase = 0x40000000;
 constexpr uint64_t kAlignment = 0x10000;
 /// No CPU memory lies below
 constexpr uint64_t kLowestCpu = 0x10000;
-
-constexpr uint64_t AlignUp(uint64_t value) { return (value + kAlignment - 1) & ~(kAlignment - 1); }
 
 host::ReaderWriterLock s_Lock;
 // (never destroyed: threads look addresses up until the process ends)
@@ -25,10 +22,9 @@ std::vector<AddressRange>& s_ByGpu = *new std::vector<AddressRange>;
 std::vector<AddressRange>& s_ByCpu = *new std::vector<AddressRange>;
 /// For each of s_ByCpu, where the ranges up to it end at most: pools lie in other pools' memory
 std::vector<uint64_t>& s_Reach = *new std::vector<uint64_t>;
-uint64_t s_Next = kBase;
 /// Another number after each change: the threads' caches are of one
 std::atomic<uint32_t> s_Generation{1};
-std::atomic<uint64_t> s_NextVirtual{kVirtualBase};
+std::atomic<uint64_t> s_NextNumber{kStorageNumbers};
 
 /// The last ranges a thread found
 struct Cache {
@@ -63,16 +59,6 @@ void UpdateReach(Iterator from) {
 void InsertByCpu(const AddressRange& range) { UpdateReach(s_ByCpu.insert(FirstByCpu(range.cpu), range)); }
 void EraseByCpu(const AddressRange& range) { UpdateReach(s_ByCpu.erase(EntryByCpu(range))); }
 
-/// The first gap of the span between the ranges, once the addresses were all given (0: none)
-uint64_t FindGap(uint64_t span) {
-    uint64_t at = kBase;
-    for (const AddressRange& range : s_ByGpu) {
-        if (range.gpu > at && range.gpu - at >= span) return at;
-        at = std::max(at, AlignUp(range.gpu + range.size));
-    }
-    return at < kAddressLimit && kAddressLimit - at >= span ? at : 0;
-}
-
 /// The range that holds a GPU address, if the thread found it since the last change
 bool FindInCache(uint64_t gpu, AddressRange& out) {
     const Cache& cache = t_Cache;
@@ -87,7 +73,6 @@ bool FindInCache(uint64_t gpu, AddressRange& out) {
 
 /// The range that holds a GPU address (s_Lock held)
 bool FindByGpuLocked(uint64_t gpu, AddressRange& out) {
-    if (gpu < kBase || gpu >= kVirtualBase) return false;
     if (FindInCache(gpu, out)) return true;
     Cache& cache = t_Cache;
     const uint32_t generation = s_Generation.load(std::memory_order_acquire);
@@ -169,26 +154,12 @@ bool ForParts(uint64_t gpu, uint64_t size, Copy copy) {
 
 }  // namespace
 
-uint64_t ReserveAddresses(uint64_t cpu, uint64_t size) {
-    const uint64_t span = std::max(AlignUp(size), kAlignment);
-    uint64_t gpu = 0;
-    {
-        host::ScopedWriteLock lock(s_Lock);
-        if (s_Next <= kAddressLimit && span <= kAddressLimit - s_Next) {
-            gpu = s_Next;
-            s_Next += span;
-        } else {
-            gpu = FindGap(span);
-        }
-        if (gpu != 0) {
-            const AddressRange range{gpu, cpu, size, false};
-            s_ByGpu.insert(FirstByGpu(gpu), range);
-            if (cpu != 0) InsertByCpu(range);
-            s_Generation.fetch_add(1, std::memory_order_release);
-        }
-    }
-    if (gpu == 0) host::Fatal("out of 39-bit GPU addresses for %#llx bytes", static_cast<unsigned long long>(size));
-    return gpu;
+void AddAddresses(uint64_t gpu, uint64_t cpu, uint64_t size) {
+    host::ScopedWriteLock lock(s_Lock);
+    const AddressRange range{gpu, cpu, size, false};
+    s_ByGpu.insert(FirstByGpu(gpu), range);
+    if (cpu != 0) InsertByCpu(range);
+    s_Generation.fetch_add(1, std::memory_order_release);
 }
 
 void ForgetCpuMemory(uint64_t gpu) {
@@ -205,7 +176,7 @@ void ForgetCpuMemory(uint64_t gpu) {
 }
 
 void ReleaseAddresses(uint64_t gpu) {
-    ForgetCpuMemory(gpu);   // (the addresses are another pool's only once no copy names them)
+    ForgetCpuMemory(gpu);
     host::ScopedWriteLock lock(s_Lock);
     const Iterator range = FirstByGpu(gpu);
     if (range == s_ByGpu.end() || range->gpu != gpu) return;
@@ -228,10 +199,12 @@ void RetargetAddresses(uint64_t gpu, uint64_t cpu) {
         }
     }
     if (isFound) return WaitForCopies(gpu);   // (the storage may go now)
-    host::Fatal("retarget of GPU address %#llx, which no reservation starts at", static_cast<unsigned long long>(gpu));
+    host::Fatal("retarget of GPU address %#llx, which no pool begins at", static_cast<unsigned long long>(gpu));
 }
 
-uint64_t ReserveVirtualAddresses(uint64_t size) { return s_NextVirtual.fetch_add(size + kVirtualTail, std::memory_order_relaxed); }
+uint64_t TakeStorageNumbers(uint64_t size) {
+    return s_NextNumber.fetch_add((size + kAlignment - 1) / kAlignment * kAlignment, std::memory_order_relaxed);
+}
 
 bool FindAddressRange(uint64_t cpu, AddressRange* pOut) {
     if (cpu < kLowestCpu) return false;
@@ -281,7 +254,6 @@ size_t ListAddressRanges(std::span<AddressRange> out) {
     host::ScopedReadLock lock(s_Lock);
     size_t count = 0;
     for (const AddressRange& range : s_ByGpu) {
-        if (range.cpu == 0) continue;
         if (count < out.size()) out[count] = range;
         ++count;
     }

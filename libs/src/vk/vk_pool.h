@@ -53,7 +53,7 @@ struct DrawCaps {
 extern DrawCaps caps;
 constexpr uint32_t kMaxPush = 256;   // (bytes of push constants)
 
-/// (after vkCreateDevice) the functions, the pools' set, the window table
+/// (after vkCreateDevice) the functions, the pools' set, the null window
 void draw_device_created();
 
 // ---- the pools' set ----

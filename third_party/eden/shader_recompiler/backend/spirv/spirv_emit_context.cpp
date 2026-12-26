@@ -667,7 +667,6 @@ EmitContext::EmitContext(const Profile& profile_, const RuntimeInfo& runtime_inf
         program.info.bda_why = 0;
         bda_render_area = program.info.uses_render_area;
         ssbo_bda = true;
-        ssbo_bda_check = profile.ssbo_bda_check;
         program.info.ssbo_bda = true;
         bda_descs.assign(program.info.storage_buffers_descriptors.begin(), program.info.storage_buffers_descriptors.end());
         if (!Sirit::ValidId(U64)) {
@@ -678,7 +677,7 @@ EmitContext::EmitContext(const Profile& profile_, const RuntimeInfo& runtime_inf
         AddExtension("SPV_KHR_physical_storage_buffer");
         SetMemoryModel(spv::AddressingModel::PhysicalStorageBuffer64, spv::MemoryModel::GLSL450);
         if (global_only) {
-            DefineRescalingInputPushConstant();   // (the window table's address is in it; DefineStorageBuffers makes none here)
+            DefineRescalingInputPushConstant();   // (the null window's address is in it; DefineStorageBuffers makes none here)
         }
     } else {
         program.info.bda_why = why;
@@ -782,7 +781,6 @@ EmitContext::EmitContext(const Profile& profile_, const RuntimeInfo& runtime_inf
 
 EmitContext::~EmitContext() = default;
 
-thread_local u32 bda_check_id{};
 
 void EmitContext::EmitEntryPrologue() {
     entry_prologue = true;
@@ -812,7 +810,7 @@ void EmitContext::EmitBdaPrologue() {
         return;
     }
     const Bda::Types t{U1, U32[1], U64, void_id};
-    bda_table = BdaTable();
+    const Id null_window{BdaNullWindow()};
     const u64 alignment{std::max<u64>(profile.min_ssbo_alignment, 1)};
     const auto word{[&](u32 cbuf, u32 offset) {
         return CbufLoad(U32[1], cbuf, &UniformDefinitions::U32, 4, Const(offset / 4));
@@ -820,23 +818,17 @@ void EmitContext::EmitBdaPrologue() {
     for (const StorageBufferDescriptor& d : bda_descs) {
         if (d.count != 1) {   // (RX_VK_DESC_HEAP_BDA=2: a table, which only the global memory functions read, and they translate)
             bda_base.push_back(Id{});
-            if (ssbo_bda_check) {
-                bda_bound.push_back(Id{});
-            }
             continue;
         }
-        const Id guest{OpBitcast(U64, OpCompositeConstruct(U32[2], word(d.cbuf_index, d.cbuf_offset),
+        const Id address{OpBitcast(U64, OpCompositeConstruct(U32[2], word(d.cbuf_index, d.cbuf_offset),
                                                            word(d.cbuf_index, d.cbuf_offset + 4)))};
-        bda_base.push_back(Bda::Base(*this, t, bda_ptrs, bda_table, guest, alignment));
-        if (ssbo_bda_check) {
-            bda_bound.push_back(Bda::Bound(*this, t, word(d.cbuf_index, d.cbuf_offset + 8), guest, alignment));
-        }
+        bda_base.push_back(Bda::Resolve(*this, t, null_window, address, alignment));
     }
 }
 
-Id EmitContext::BdaTable() {
+Id EmitContext::BdaNullWindow() {
     return OpLoad(U64, OpAccessChain(TypePointer(spv::StorageClass::PushConstant, U64), rescaling_push_constants,
-                                     Const(window_table_member_index)));
+                                     Const(null_window_member_index)));
 }
 
 Bda::Access EmitContext::BdaAccess(const IR::Value& binding, const IR::Value& offset, const StorageTypeDefinition& type_def,
@@ -863,11 +855,7 @@ Bda::Access EmitContext::BdaAccess(const IR::Value& binding, const IR::Value& of
     }
     const u32 align{static_cast<u32>(std::min<u64>(size, std::max<u64>(profile.min_ssbo_alignment, 1)))};
     const Bda::Types t{U1, U32[1], U64, void_id};
-    if (ssbo_bda_check) {
-        return Bda::Make(*this, t, bda_ptrs, type_def.value, size, align, bda_base[index], byte_offset, bda_table,
-                         bda_bound[index], bda_flag);
-    }
-    return Bda::Make(*this, t, bda_ptrs, type_def.value, size, align, bda_base[index], byte_offset);
+    return Bda::Make(*this, t, bda_ptrs, type_def.value, align, bda_base[index], byte_offset);
 }
 
 Id EmitContext::Def(const IR::Value& value) {
@@ -1372,7 +1360,7 @@ void EmitContext::DefineGlobalMemoryFunctions(const Info& info) {
     Id ptr_u64{};
     if (follow_pointers) {
         wants_guest_pages = true;
-        if (profile.unified_descriptor_binding && rescaling_push_constants.value == 0) DefineRescalingInputPushConstant();   // (the table's address is in it)
+        if (profile.unified_descriptor_binding && rescaling_push_constants.value == 0) DefineRescalingInputPushConstant();   // (the null window's address is in it)
         AddCapability(spv::Capability::PhysicalStorageBufferAddresses);
         AddExtension("SPV_KHR_physical_storage_buffer");
         SetMemoryModel(spv::AddressingModel::PhysicalStorageBuffer64, spv::MemoryModel::GLSL450);
@@ -1491,14 +1479,13 @@ void EmitContext::DefineGlobalMemoryFunctions(const Info& info) {
                                auto&& callback, bool add_label = true) {
         if (add_label) AddLabel();
         if (ssbo_bda) {
-            // (fork, RX_VK_DESC_HEAP_BDA) no search: the address translated as the storage buffers' are, which reaches
-            // whatever is bound there (0 where nothing is, as the page table's misses). A block after it for what follows
+            // (fork, RX_VK_DESC_HEAP_BDA) no search: the address taken as the storage buffers' are. A block after it for what follows
             // (the callback returned)
             const Id type{ssbo_member == &StorageDefinitions::U32x4   ? U32[4]
                           : ssbo_member == &StorageDefinitions::U32x2 ? U32[2]
                                                                       : U32[1]};
             const Bda::Types t{U1, U32[1], U64, void_id};
-            const Id at{Bda::Translate(*this, t, bda_ptrs, BdaTable(), addr, 1)};
+            const Id at{Bda::Resolve(*this, t, BdaNullWindow(), addr, 1)};
             callback(Bda::PointerAt(*this, t, bda_ptrs.Get(*this, type), at));
             AddLabel();
             return;
@@ -2019,9 +2006,9 @@ void EmitContext::DefineRescalingInputPushConstant() {
             mesh_fallback_indirect_input_member_index = member_index++;
         }
     }
-    if (ssbo_bda) {   // (fork, RX_VK_DESC_HEAP_BDA: the window table, after the others: offsets ascend)
+    if (ssbo_bda) {   // (fork, RX_VK_DESC_HEAP_BDA: the null window, after the others: offsets ascend)
         members.push_back(U64);
-        window_table_member_index = member_index++;
+        null_window_member_index = member_index++;
     }
     if (profile.pool_handles) {   // (the uniform buffers' table, after them: UNIFORM_TABLE_PUSH_OFFSET)
         if (!Sirit::ValidId(U64)) {
@@ -2084,8 +2071,8 @@ void EmitContext::DefineRescalingInputPushConstant() {
         }
     }
     if (ssbo_bda) {
-        MemberDecorate(push_constant_struct, window_table_member_index, spv::Decoration::Offset, WINDOW_TABLE_PUSH_OFFSET);
-        MemberName(push_constant_struct, window_table_member_index, "window_table");
+        MemberDecorate(push_constant_struct, null_window_member_index, spv::Decoration::Offset, NULL_WINDOW_PUSH_OFFSET);
+        MemberName(push_constant_struct, null_window_member_index, "null_window");
     }
     if (profile.pool_handles) {
         MemberDecorate(push_constant_struct, uniform_table_member_index, spv::Decoration::Offset,
@@ -2328,10 +2315,7 @@ void EmitContext::DefineStorageBuffers(const Info& info, u32& binding) {
         for (const StorageBufferDescriptor& desc : info.storage_buffers_descriptors) {
             binding += desc.count > 1 ? 1 : desc.count;   // (a table: one binding, as the classic path and the back end lay it out)
         }
-        DefineRescalingInputPushConstant();   // (the table's address is in it)
-        if (ssbo_bda_check) {
-            bda_flag = Bda::DefineFlag(*this, {U1, U32[1], U64, void_id}, bda_ptrs, bda_check_id);
-        }
+        DefineRescalingInputPushConstant();   // (the null window's address is in it)
         // (RX_VK_DESC_HEAP_BDA=2) the CAS-loop atomics on the word's device address: f(u64 address, value), emit_spirv_atomic.cpp
         // BdaCas. The f16x2 ones need F16, which a stage that uses them has
         const auto cas{[&](Id& fn, Operation op, Id value_type) {

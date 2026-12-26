@@ -14,10 +14,19 @@
 
 namespace {
 
+/// A pool of size bytes at the next device address, as a driver may give it
+uint64_t Add(uint64_t cpu, uint64_t size) {
+    static uint64_t s_Next = 0x800000000000;
+    const uint64_t gpu = s_Next;
+    s_Next += (size + 0xffff) / 0x10000 * 0x10000;
+    vk::AddAddresses(gpu, cpu, size);
+    return gpu;
+}
+
 /// Reads and writes that go through a range's memory, across its end, and after another memory took its place
 void TestMemory() {
     static uint8_t s_Storage[0x20000], s_Mapping[0x20000];
-    const uint64_t gpu = vk::ReserveAddresses(reinterpret_cast<uint64_t>(s_Storage), sizeof(s_Storage));
+    const uint64_t gpu = Add(reinterpret_cast<uint64_t>(s_Storage), sizeof(s_Storage));
     const uint32_t value = 0x12345678;
     uint32_t read = 0;
     NN_TEST_CHECK(vk::WriteMemory(gpu + 0x100, &value, 4) && std::memcmp(s_Storage + 0x100, &value, 4) == 0);
@@ -26,7 +35,7 @@ void TestMemory() {
     NN_TEST_CHECK(vk::GetContiguousSize(gpu + 0x1fff0, 0x100) == 0x10);
     // (the next pool's addresses follow without a gap: a copy goes on in it)
     static uint8_t s_Next[0x10000];
-    const uint64_t next = vk::ReserveAddresses(reinterpret_cast<uint64_t>(s_Next), sizeof(s_Next));
+    const uint64_t next = Add(reinterpret_cast<uint64_t>(s_Next), sizeof(s_Next));
     NN_TEST_CHECK(next == gpu + sizeof(s_Storage));
     uint8_t across[8];
     s_Storage[0x1ffff] = 7, s_Next[0] = 9;
@@ -42,7 +51,7 @@ void TestMemory() {
 
     vk::ForgetCpuMemory(gpu);
     NN_TEST_CHECK(vk::GetCpuPointer(gpu + 5) == nullptr && vk::GetGpuAddress(reinterpret_cast<uint64_t>(s_Mapping) + 9) == 0);
-    NN_TEST_CHECK(vk::ListMappedRanges({}) == 0 && vk::ListAddressRanges({}) == 1);
+    NN_TEST_CHECK(vk::ListMappedRanges({}) == 0 && vk::ListAddressRanges({}) == 2);   // (its addresses stay until their release)
     vk::ReleaseAddresses(gpu);
     NN_TEST_CHECK(vk::GetCpuPointer(gpu + 5) == nullptr && !vk::ReadMemory(gpu, &read, 4));
     NN_TEST_CHECK(!vk::ReadMemory(next + sizeof(s_Next) - 2, &read, 4));   // (past the last pool)
@@ -50,17 +59,17 @@ void TestMemory() {
     NN_TEST_CHECK(vk::ListAddressRanges({}) == 0);
 
     // (video memory: addresses with no CPU memory behind them)
-    const uint64_t video = vk::ReserveAddresses(0, 0x10000);
+    const uint64_t video = Add(0, 0x10000);
     vk::AddressRange found;
-    NN_TEST_CHECK(video != 0 && vk::GetCpuPointer(video) == nullptr && !vk::ReadMemory(video, &read, 4) && !vk::FindAddressRange(0x10000, &found));
+    NN_TEST_CHECK(video != 0 && vk::GetCpuPointer(video) == nullptr && !vk::ReadMemory(video, &read, 4) && !vk::FindAddressRange(0x10000, &found) && vk::ListAddressRanges({}) == 1);
     vk::ReleaseAddresses(video);
     NN_TEST_CHECK(vk::ListAddressRanges({}) == 0);
 }
 
-void TestVirtual() {
-    const uint64_t first = vk::ReserveVirtualAddresses(0x10000000);
-    NN_TEST_CHECK(first == vk::kVirtualBase && vk::ReserveVirtualAddresses(1) == first + 0x10000000 + vk::kVirtualTail);
-    NN_TEST_CHECK(vk::GetCpuPointer(first) == nullptr);
+void TestStorageNumbers() {
+    const uint64_t first = vk::TakeStorageNumbers(0x10000000);
+    NN_TEST_CHECK(first == vk::kStorageNumbers && vk::TakeStorageNumbers(1) == first + 0x10000000);
+    NN_TEST_CHECK(vk::TakeStorageNumbers(1) == first + 0x10010000 && vk::GetCpuPointer(first) == nullptr);
 }
 
 /// Pools made, moved to a mapping and ended in any order: every look-up as a walk of the list gives it
@@ -72,9 +81,7 @@ void TestAgainstList() {
         const uint64_t what = random() % 8;
         if (what < 3 || list.empty()) {
             const uint64_t size = 1 + random() % 0x30000;
-            const uint64_t gpu = vk::ReserveAddresses(cpu, size);
-            NN_TEST_CHECK(gpu % 0x10000 == 0);
-            for (const vk::AddressRange& r : list) NN_TEST_CHECK(gpu + size <= r.gpu || r.gpu + r.size <= gpu);
+            const uint64_t gpu = Add(cpu, size);
             list.push_back({gpu, cpu, size, false});
             cpu += size + random() % 0x1000;
         } else if (what < 5) {
@@ -106,9 +113,9 @@ void TestAgainstList() {
 /// Pools in the memory of a larger one (files used in place): the innermost holds its bytes, the larger one all others
 void TestNested() {
     constexpr uint64_t kCpu = 0x40000000;
-    const uint64_t whole = vk::ReserveAddresses(kCpu, 0x1000000);
+    const uint64_t whole = Add(kCpu, 0x1000000);
     uint64_t parts[40];
-    for (uint64_t i = 0; i < 40; ++i) parts[i] = vk::ReserveAddresses(kCpu + 0x1000 * (i + 1), 0x800);
+    for (uint64_t i = 0; i < 40; ++i) parts[i] = Add(kCpu + 0x1000 * (i + 1), 0x800);
     for (uint64_t i = 0; i < 40; ++i) {
         NN_TEST_CHECK(vk::GetGpuAddress(kCpu + 0x1000 * (i + 1) + 0x7ff) == parts[i] + 0x7ff);
         NN_TEST_CHECK(vk::GetGpuAddress(kCpu + 0x1000 * (i + 1) + 0x800) == whole + 0x1000 * (i + 1) + 0x800);
@@ -123,7 +130,7 @@ void TestNested() {
 void TestEndWhileRead() {
     constexpr uint64_t kSize = 0x100000;
     static uint8_t s_Kept[0x10000];
-    const uint64_t kept = vk::ReserveAddresses(reinterpret_cast<uint64_t>(s_Kept), sizeof(s_Kept));
+    const uint64_t kept = Add(reinterpret_cast<uint64_t>(s_Kept), sizeof(s_Kept));
     std::atomic<uint64_t> current{0};
     std::atomic<bool> isDone{false};
     std::atomic<int> reads{0}, wrong{0};
@@ -140,7 +147,7 @@ void TestEndWhileRead() {
     for (int i = 0; i < 300; ++i) {
         auto* pMemory = static_cast<uint8_t*>(std::malloc(kSize));
         std::memset(pMemory, 0x5a, kSize);
-        const uint64_t gpu = vk::ReserveAddresses(reinterpret_cast<uint64_t>(pMemory), kSize);
+        const uint64_t gpu = Add(reinterpret_cast<uint64_t>(pMemory), kSize);
         const int before = reads.load();
         current.store(gpu);
         while (reads.load() == before) std::this_thread::yield();
@@ -160,7 +167,7 @@ void TestEndWhileRead() {
 int main() {
     TestEndWhileRead();
     TestMemory();
-    TestVirtual();
+    TestStorageNumbers();
     TestAgainstList();
     TestNested();
     return nn::test::g_Failures == 0 ? 0 : 1;

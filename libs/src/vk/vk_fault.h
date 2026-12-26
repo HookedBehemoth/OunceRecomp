@@ -23,9 +23,6 @@ void fault_device_made();
 /// At a lost device: the driver's fault info, the ring's ranges at each address, the presents' last blits, and the ring
 /// to the run folder
 void fault_report(const char* why);
-/// (when on) A bind or unbind the driver does not report, into the ring with flags bit 31 ("ours"): the transient pool's
-/// sparse page binds (the driver reports only the sparse buffer's virtual range at its creation)
-void fault_note(uint32_t object_type, uint64_t handle, uint64_t base, uint64_t size, bool bind);
 /// (when on) What a present's command buffer reads: the blit's source image (0: none) and its size; the last 32 are kept and
 /// logged at a lost device with the ring's newest bind and unbind of that image
 void fault_present_note(uint64_t number, uint64_t image, uint32_t w, uint32_t h, uint64_t dst);

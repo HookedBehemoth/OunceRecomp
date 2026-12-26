@@ -55,7 +55,7 @@ Id StoragePointer(EmitContext& ctx, const StorageTypeDefinition& type_def,
 // address; checked: 0 out of range (the loop ran on the scratch words)
 Id BdaCas(EmitContext& ctx, const IR::Value& binding, const IR::Value& offset, Id fn, Id result_type, Id value) {
     const Bda::Access a{ctx.BdaAccess(binding, offset, ctx.storage_types.U32, sizeof(u32))};
-    return Bda::Result(ctx, a, result_type, ctx.OpFunctionCall(result_type, fn, a.address, value));
+    return ctx.OpFunctionCall(result_type, fn, a.address, value);
 }
 
 std::pair<Id, Id> AtomicArgs(EmitContext& ctx) {
@@ -76,7 +76,7 @@ Id StorageAtomicU32(EmitContext& ctx, const IR::Value& binding, const IR::Value&
     if (ctx.ssbo_bda) {   // (fork, RX_VK_DESC_HEAP_BDA: through the buffer's device address; checked: 0 out of range)
         const Bda::Access a{ctx.BdaAccess(binding, offset, ctx.storage_types.U32, sizeof(u32))};
         const auto [scope, semantics]{AtomicArgs(ctx)};
-        return Bda::Result(ctx, a, ctx.U32[1], (ctx.*atomic_func)(ctx.U32[1], a.pointer, scope, semantics, value));
+        return (ctx.*atomic_func)(ctx.U32[1], a.pointer, scope, semantics, value);
     }
     const Id pointer{StoragePointer(ctx, ctx.storage_types.U32, &StorageDefinitions::U32, binding,
                                     offset, sizeof(u32))};
@@ -95,7 +95,7 @@ Id StorageAtomicU64(EmitContext& ctx, const IR::Value& binding, const IR::Value&
     if (ctx.profile.support_int64_atomics && ctx.ssbo_bda) {   // (fork, RX_VK_DESC_HEAP_BDA)
         const Bda::Access a{ctx.BdaAccess(binding, offset, ctx.storage_types.U64, sizeof(u64))};
         const auto [scope, semantics]{AtomicArgs(ctx)};
-        return Bda::Result(ctx, a, ctx.U64, (ctx.*atomic_func)(ctx.U64, a.pointer, scope, semantics, value));
+        return (ctx.*atomic_func)(ctx.U64, a.pointer, scope, semantics, value);
     }
     if (ctx.profile.support_int64_atomics) {
         const Id pointer{StoragePointer(ctx, ctx.storage_types.U64, &StorageDefinitions::U64,
@@ -291,8 +291,7 @@ Id EmitStorageAtomicCompareExchange32(EmitContext& ctx, const IR::Value& binding
     if (ctx.ssbo_bda) {   // (fork, RX_VK_DESC_HEAP_BDA)
         const Bda::Access a{ctx.BdaAccess(binding, offset, ctx.storage_types.U32, sizeof(u32))};
         const auto [scope, semantics]{AtomicArgs(ctx)};
-        return Bda::Result(ctx, a, ctx.U32[1],
-                           ctx.OpAtomicCompareExchange(ctx.U32[1], a.pointer, scope, semantics, semantics, value, comparator));
+        return ctx.OpAtomicCompareExchange(ctx.U32[1], a.pointer, scope, semantics, semantics, value, comparator);
     }
     const Id pointer{StoragePointer(ctx, ctx.storage_types.U32, &StorageDefinitions::U32, binding,
                                     offset, sizeof(u32))};
@@ -353,7 +352,7 @@ Id EmitStorageAtomicExchange64(EmitContext& ctx, const IR::Value& binding, const
     if (ctx.profile.support_int64_atomics && ctx.ssbo_bda) {   // (fork, RX_VK_DESC_HEAP_BDA)
         const Bda::Access a{ctx.BdaAccess(binding, offset, ctx.storage_types.U64, sizeof(u64))};
         const auto [scope, semantics]{AtomicArgs(ctx)};
-        return Bda::Result(ctx, a, ctx.U64, ctx.OpAtomicExchange(ctx.U64, a.pointer, scope, semantics, value));
+        return ctx.OpAtomicExchange(ctx.U64, a.pointer, scope, semantics, value);
     }
     if (ctx.profile.support_int64_atomics) {
         const Id pointer{StoragePointer(ctx, ctx.storage_types.U64, &StorageDefinitions::U64,

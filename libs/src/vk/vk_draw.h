@@ -53,9 +53,6 @@ void draw_push_invalidate(List* l);
 void draw_list_free(List* l);
 /// (vk::Submit) the deferred binds' bank words of l and its callees copied from the game's arrays now
 void draw_list_submitted(const List* l);
-/// The address table's entries for a region's guest range
-void draw_table_set(uint32_t index, uint64_t value);   // (a granule's entry, or a split granule's page entry: bda_emit.h)
-uint64_t draw_table_null(uint64_t guest);   // (the distance that puts guest's granule in the null window)
 
 /// The frame arena of a command slot (vk_cmd.h): bump allocations in mapped device memory, reset with the slot
 struct Arena;
@@ -66,12 +63,12 @@ void arena_reset(Arena* a);
 int64_t draws_recorded();
 /// Draws not recorded: no targets, rendering disabled, or an empty task draw. Not the "of the drawn" splits
 int64_t draws_skipped();
-/// (vk_compute.cpp) bytes of the slot's frame arena; the BDA window table's address; 64 KB of zeros
+/// (vk_compute.cpp) bytes of the slot's frame arena; the null window's address; 64 KB of zeros
 struct CmdSlot;
 void draw_arena(CmdSlot* slot, uint32_t bytes, uint8_t*& map, VkDeviceAddress& addr);
 /// the same, with the arena chunk's buffer and the offset in it (an indirect draw's arguments)
 void draw_arena_buffer(CmdSlot* slot, uint32_t bytes, uint8_t*& map, VkDeviceAddress& addr, VkBuffer& buf, VkDeviceSize& off);
-VkDeviceAddress draw_window_table();
+VkDeviceAddress draw_null_window();
 VkDeviceAddress draw_zero_address();
 
 }  // namespace vk

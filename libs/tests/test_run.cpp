@@ -53,6 +53,7 @@ size_t vk::ListMappedRanges(std::span<AddressRange> out) {
     if (!out.empty()) out[0] = {0x5000000000, reinterpret_cast<uint64_t>(g_Pool), sizeof(g_Pool), true};
     return 1;
 }
+size_t vk::ListAddressRanges(std::span<AddressRange> out) { return ListMappedRanges(out); }
 
 namespace {
 
@@ -395,6 +396,7 @@ void TestStateCompare() {
         return text.find(part) != std::string::npos;
     };
     NN_TEST_CHECK(end.HasExited(0) && text.starts_with("call 2 0x80000300 0 0x80000100\n") && has("end\ncall 1 0x80000200 0 0x80000100\n") && text.find("call 3") == text.npos && text.ends_with("end\n"));
+    NN_TEST_CHECK(has("range address 0x5000000000 0x20\n"));
     NN_TEST_CHECK(has("range gpu " + hex(reinterpret_cast<uint64_t>(g_Pool)) + " 0x20\n") && has("range image " + hex(reinterpret_cast<uint64_t>(hos_image_mem)) + " 0x1000\n"));
     NN_TEST_CHECK(has("arg 0 " + hex(address) + "\narg 1 0\n") && has("ret 0x5\n") && has("ret " + hex(reinterpret_cast<uint64_t>(hos_image_mem)) + "\n"));
     NN_TEST_CHECK(has("obj x0,0x10 " + hex(address + 0x40) + " 0x18 ab00000000000000") && has("obj x0,0x10+0x8-> " + hex(address + 0x80) + " 0x10 "));

@@ -1041,9 +1041,9 @@ void dispatch_impl(List* l, bool indirect, int gx, int gy, int gz, uint64_t args
     uint8_t push[kTablePush + 8]{};
     {
         const float one = 1.0f;
-        const VkDeviceAddress wt = draw_window_table();
+        const VkDeviceAddress null_window = draw_null_window();
         std::memcpy(push + 24, &one, 4);
-        std::memcpy(push + 88, &wt, 8);
+        std::memcpy(push + 88, &null_window, 8);
         std::memcpy(push + kTablePush, &table_addr, 8);
     }
     // (recorded)

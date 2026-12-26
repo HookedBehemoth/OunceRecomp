@@ -15,8 +15,9 @@ How the game's GPU memory is backed on a PC, and why that is safe. The classes, 
   buffer used after the end of its pool.
 - **Resizable BAR is required** (graphics memory the CPU can write directly). Without it the first pool stops the game, and
   `ounce probe` fails `rebar`. There is no copy path.
-- NVN addresses are separate from CPU pointers. Bad CPU pointers fault; nothing checks them in software.
-- A pool's memory is freed once no recorded list holds it and the GPU has finished the last work sent by then.
+- GPU addresses are Vulkan device addresses, other numbers in every run, and separate from CPU pointers. Bad CPU pointers fault; nothing checks them in software.
+- A pool's memory is freed once no recorded list holds it and the GPU has finished the last work sent by then. Until then no
+  other pool gets its address.
 
 ## Why direct-mapped uniform memory needs no tracking
 

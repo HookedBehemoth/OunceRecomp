@@ -81,9 +81,6 @@ fn dump_line(root: &Path, spec: &str) -> Result<String, String> {
     Ok(format!("{line} {size:#x}"))
 }
 
-/// The renderer's GPU addresses (libs/src/vk/vk_address_map.cpp: NVN_GPU_BASE, VBASE and the virtual pools' terabyte)
-const GPU_VA: (u64, u64) = (0x4000_0000, 0x200_0000_0000);
-
 /// One call's dump (libs/src/ounce/ounce_StateCompare.cpp)
 #[derive(Default)]
 struct Call {
@@ -137,7 +134,7 @@ fn read_calls(path: &Path) -> Result<BTreeMap<u64, Call>, String> {
 }
 
 /// A word as two builds can compare it: a pointer into an object of the call (@<path>+<off>), a code pointer (code
-/// <guest address>), a pointer into a region (<kind>+<off>), else its value
+/// <guest address>), a pointer into a region or a pool's GPU address (<kind>+<off>), else its value
 fn word(c: &Call, v: u64) -> String {
     if let Some(g) = c.codes.get(&v) {
         return format!("code {g:#x}");
@@ -406,16 +403,6 @@ fn compare(o: &Opts, r1: &BTreeMap<u64, Call>, r2: &BTreeMap<u64, Call>, this: &
         let noise: BTreeSet<(String, u64)> = r2.get(n).map(|c| differ(&wa, &words(c, o.ret)).into_iter().collect()).unwrap_or_default();
         let all = differ(&wa, &wb);
         let (quiet, loud): (Vec<_>, Vec<_>) = all.into_iter().partition(|k| noise.contains(k));
-        // (GPU addresses that all lie the same distance from the reference's: an earlier GPU allocation's size
-        // differs, not this call's; a GPU address is no CPU pointer, so word() leaves it as it is)
-        let gpu = |w: &BTreeMap<(String, u64), String>, k: &(String, u64)| {
-            w.get(k).and_then(|s| u64::from_str_radix(s.strip_prefix("0x")?, 16).ok()).filter(|v| (GPU_VA.0..GPU_VA.1).contains(v))
-        };
-        let shifts: BTreeSet<i64> = loud.iter().filter_map(|k| Some(gpu(&wb, k)? as i64 - gpu(&wa, k)? as i64)).collect();
-        let (moved, loud): (Vec<_>, Vec<_>) = match shifts.iter().next() {
-            Some(&d) if shifts.len() == 1 => loud.into_iter().partition(|k| gpu(&wa, k).zip(gpu(&wb, k)).is_some_and(|(x, y)| y as i64 - x as i64 == d)),
-            _ => (Vec::new(), loud),
-        };
         // (an object asked for whose address lies in no range the game's memory has is not dumped: nothing was compared)
         if wa.is_empty() && wb.is_empty() {
             empty += 1;
@@ -439,9 +426,6 @@ fn compare(o: &Opts, r1: &BTreeMap<u64, Call>, r2: &BTreeMap<u64, Call>, this: &
             if loud.len() > 8 {
                 let _ = write!(s, "\n    ... {} more", loud.len() - 8);
             }
-        }
-        if let (Some(k), Some(d)) = (moved.first(), shifts.iter().next()) {
-            let _ = write!(s, "\n    {} words hold GPU addresses {}{:#x} from the reference's, all alike (an earlier GPU allocation differs; not counted): {}+{:#x}...", moved.len(), if *d < 0 { "-" } else { "+" }, d.unsigned_abs(), k.0, k.1);
         }
         if !quiet.is_empty() {
             let at: Vec<String> = quiet.iter().take(6).map(|k| format!("{}+{:#x}", k.0, k.1)).collect();

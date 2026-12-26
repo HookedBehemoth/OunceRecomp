@@ -130,11 +130,15 @@ public:
         std::vector<guest::MemoryRange> guests(static_cast<size_t>(memory.CopyRanges(nullptr, 0)) + kSpare);
         const auto guestCount = static_cast<size_t>(memory.CopyRanges(guests.data(), static_cast<int>(guests.size())));
         size_t poolCount;
-        while ((poolCount = vk::ListMappedRanges(m_Pools)) > m_Pools.size()) m_Pools.resize(poolCount + kSpare);
+        while ((poolCount = vk::ListAddressRanges(m_Pools)) > m_Pools.size()) m_Pools.resize(poolCount + kSpare);
         // (one that is left out would leave its objects out of the comparison, unseen)
         if (guestCount > guests.size()) host::Fatal("statecmp: the guest made %zu memory ranges meanwhile", guestCount - guests.size() + kSpare);
         m_Ranges.clear();
-        for (size_t i = 0; i < poolCount; ++i) m_Ranges.push_back({m_Pools[i].cpu, m_Pools[i].size, "gpu"});   // (first: one may lie in a region)
+        m_Addresses.clear();
+        for (size_t i = 0; i < poolCount; ++i) {   // (first: one may lie in a region)
+            if (m_Pools[i].isMapped) m_Ranges.push_back({m_Pools[i].cpu, m_Pools[i].size, "gpu"});
+        }
+        for (size_t i = 0; i < poolCount; ++i) m_Addresses.push_back({m_Pools[i].gpu, m_Pools[i].size, "address"});
         for (size_t i = 0; i < guestCount; ++i) m_Ranges.push_back({guests[i].base, guests[i].size, GetName(guests[i].kind)});
     }
     struct Range {
@@ -151,6 +155,8 @@ public:
         return found != m_Ranges.end() ? &*found : nullptr;
     }
     const std::vector<Range>& GetAll() const { return m_Ranges; }
+    /// The GPU addresses of the pools, which are no memory of the CPU's
+    const std::vector<Range>& GetAddresses() const { return m_Addresses; }
 
 private:
     static constexpr int kSpare = 64;
@@ -167,6 +173,7 @@ private:
     }
     std::vector<vk::AddressRange> m_Pools;
     std::vector<Range> m_Ranges;
+    std::vector<Range> m_Addresses;
 };
 
 struct Call {
@@ -191,7 +198,11 @@ public:
         const guest::Thread* pSelf = guest::Thread::Current();
         std::fprintf(pFile, "call %llu %#llx %llu %#llx\n", static_cast<Hex>(call.number), static_cast<Hex>(call.entry), static_cast<Hex>(pSelf ? pSelf->GetId() : 0),
                      static_cast<Hex>(call.caller));
-        for (const Ranges::Range& range : m_Ranges.GetAll()) std::fprintf(pFile, "range %s %#llx %#llx\n", range.pKind, static_cast<Hex>(range.base), static_cast<Hex>(range.size));
+        const auto write = [&](const std::vector<Ranges::Range>& ranges) {
+            for (const Ranges::Range& range : ranges) std::fprintf(pFile, "range %s %#llx %#llx\n", range.pKind, static_cast<Hex>(range.base), static_cast<Hex>(range.size));
+        };
+        write(m_Ranges.GetAll());
+        write(m_Ranges.GetAddresses());
         for (int i = 0; i < kArguments; ++i) std::fprintf(pFile, "arg %d %#llx\n", i, static_cast<Hex>(call.arguments[i]));
         std::fprintf(pFile, "ret %#llx\n", static_cast<Hex>(result));
         for (const Object& object : m_Objects) {

@@ -314,7 +314,6 @@ Shader::Profile make_profile() {
     p.has_broken_spirv_fragment_shuffle = caps.driver_id == VK_DRIVER_ID_AMD_PROPRIETARY;
     p.min_ssbo_alignment = dev.props.limits.minStorageBufferOffsetAlignment;
     p.ssbo_bda = true;
-    p.ssbo_bda_check = false;
     p.ssbo_bda_wide = true;
     p.pool_handles = true;   // (step B: the shader reads every handle and indexes the pools with it)
     return p;

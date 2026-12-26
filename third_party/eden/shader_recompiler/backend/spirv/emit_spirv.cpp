@@ -722,7 +722,7 @@ std::vector<u32> EmitSPIRV(const Profile& profile, const RuntimeInfo& runtime_in
     static const char* const bda_dump{Common::NoEnv("RX_VK_BDA_DUMP")};
     if (bda_dump && program.info.ssbo_bda) {
         static std::atomic<u32> seq{0};
-        const std::string path{fmt::format("{}/{:08x}_{}_{}.spv", bda_dump, bda_check_id, static_cast<int>(program.stage), seq++)};
+        const std::string path{fmt::format("{}/{}_{}.spv", bda_dump, static_cast<int>(program.stage), seq++)};
         if (FILE* f{std::fopen(path.c_str(), "wb")}) {
             std::fwrite(code.data(), 4, code.size(), f);
             std::fclose(f);

@@ -360,12 +360,11 @@ void query_flush(List* l, CmdOf cmd) {
     const VkShaderStageFlagBits stage = VK_SHADER_STAGE_COMPUTE_BIT;
     vkCmdBindShadersEXT(cb, 1, &stage, &resolve);
     struct Push {
-        VkDeviceAddress recs, idx, occ, ts, windows, outs;
+        VkDeviceAddress recs, idx, occ, ts, outs;
         uint64_t dev0;
         double host0, scale;
         uint32_t n, pad;
     } push{};
-    push.windows = draw_window_table();
     push.dev0 = cal_dev.load(std::memory_order_acquire), push.host0 = cal_host.load(std::memory_order_relaxed);
     push.scale = cal_scale.load(std::memory_order_relaxed);
     for (size_t i = 0; i < x.pend.size();) {

@@ -104,5 +104,4 @@ tera::BuildGroundDraws	not settled yet: which function of the game it is and who
 tera::Scene::UpdateView	not settled yet: which function of the game it is and who calls it
 tera::SceneList::Add	not settled yet: which function of the game it is and who calls it
 vk::GetContiguousSize	only a libs test looks at it
-vk::ListAddressRanges	only a libs test looks at it
 vk::ReadTexels	the renderer's: nobody calls it

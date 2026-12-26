@@ -12,9 +12,9 @@
 //     (vk::MemoryPool seals the storage in between).
 //   - MAPPED: the same, in DEVICE_LOCAL | HOST_VISIBLE | HOST_COHERENT memory (resizable BAR: required, memory_init).
 // Nothing is watched: no submission scans or copies what the CPU may have written.
-// A region (the Vulkan buffer of a pool) is entered into the shader address table (bda_emit.h) by 64 KiB granule, or by
-// page where pools share a granule. It is released when its pool is finalized and every list that used it was freed,
-// once the GPU completed the last submission sent by then.
+// A region is the Vulkan buffer of a pool, and its device address the pool's GPU address: what the game keeps in memory is what
+// the shaders use. It is released when its pool is finalized and every list that used it was freed, once the GPU completed the
+// last submission sent by then; until then no other pool has its address.
 
 #include <algorithm>
 #include <atomic>
@@ -28,6 +28,7 @@
 #include <map>
 #include <memory>
 #include <mutex>
+#include <shared_mutex>
 #include <utility>
 #include <vector>
 
@@ -45,11 +46,6 @@
 #include "vk_address_map.h"
 
 namespace vk {
-void draw_table_set(uint32_t index, uint64_t value);   // (vk_draw.cpp)
-uint64_t draw_table_null(uint64_t guest);
-}  // namespace vk
-
-namespace vk {
 namespace {
 
 using nn::gfx::NvnMemoryPoolFlags;
@@ -62,11 +58,7 @@ constexpr uint32_t index_of(PoolClass cls) { return static_cast<uint32_t>(cls); 
 
 using clk = std::chrono::steady_clock;
 
-constexpr uint64_t kGuestLimit = 1ull << 39;   // (the NVN logical address space the address table reaches)
-constexpr uint32_t kGranuleShift = 16, kPageShift = 12;
-constexpr uint32_t kGranulePages = 1u << (kGranuleShift - kPageShift);
-constexpr uint32_t kSplitFirst = (1u << (39 - kGranuleShift)) + 8, kSplits = 1u << 16;
-constexpr uint64_t kPage = 1ull << kPageShift;
+constexpr uint64_t kPage = 4096;
 constexpr uint64_t kStagingChunk = 16ull << 20;   // (a submission's copies go through 16 MiB staging chunks)
 
 constexpr VkBufferUsageFlags kRegionUsage =
@@ -170,10 +162,9 @@ struct Arena {
     }
 };
 
-// ---- Pools, regions and the address table ----
+// ---- Pools and regions ----
 struct Region {
-    uint64_t lo = 0, hi = 0;   // NVN logical range [lo, hi) (page-aligned)
-    uint64_t gpu = 0;          // the pool's address (lo + gpu_off)
+    uint64_t gpu = 0, end = 0;    // its device addresses [gpu, end), whole pages
     uint8_t* storage = nullptr;   // the game's storage (an uploaded pool's CPU copy)
     uint64_t size = 0;
     uint32_t flags = 0;
@@ -181,12 +172,10 @@ struct Region {
     PoolRole role = PoolRole::None;
     const char* by = nullptr;
     VkBuffer buffer = VK_NULL_HANDLE;
-    VkDeviceAddress address = 0;
     uint8_t* map = nullptr;    // a host-cached pool's mapping: its CPU address for the game
     uint32_t block = UINT32_MAX;
     uint64_t block_off = 0, block_size = 0;
-    uint64_t gpu_off = 0;
-    uint64_t pages = 0;        // its pages in the address table; 0 once its pool is gone
+    bool has_pool = true;      // (mu) until its pool ends
     bool pending = false;      // (mu) its first copy is due at the next submission
     std::atomic<int64_t> refs{0};   // lists holding it (List::mem_refs)
     bool retiring = false;     // (mu) in `retired`
@@ -207,11 +196,6 @@ struct PoolRec {
     Region* region = nullptr;
 };
 
-struct Split {
-    uint32_t index = 0;
-    std::atomic<Region*> page[kGranulePages];
-};
-
 struct Retired {
     Region* r = nullptr;
     uint64_t value = 0;   // the newest timeline value sent when it lost its pool and its last list
@@ -225,15 +209,12 @@ struct Staging {
 };
 
 std::atomic<int> state{-1};
-std::mutex mu;   // guards arenas, pools, pending, uploads, retired and the address table's updates
+std::mutex mu;   // guards arenas, pools, pending, uploads, and retired
 std::condition_variable upload_cv;   // (with mu) a prepare's copies finished reading their regions
-uint64_t guest_bytes = 0;
 
 Arena arena_vram, arena_host_cached, arena_bar;
-std::unique_ptr<std::atomic<uintptr_t>[]> granule_region;
-std::vector<std::unique_ptr<Split>> splits_made;     // never freed (lock-free readers hold Split*)
-std::vector<Split*> splits_free;
-std::vector<std::unique_ptr<Region>> regions_made;   // never freed (lock-free readers hold Region*)
+std::shared_mutex regions_mu;            // (taken with or without mu, never mu within it)
+std::map<uint64_t, Region*> regions;     // (regions_mu) by address: those of living pools
 std::vector<Retired> retired;
 std::map<uint64_t, PoolRec> pools;                   // by gpu base
 
@@ -266,11 +247,13 @@ Arena& arena_of(PoolClass cls) {
 const char* role_name(PoolRole role) { return vk::GetPoolRoleName(role); }
 const char* class_name(PoolClass cls) { return vk::GetPoolClassName(cls); }
 
+/// The region of a living pool that holds an address (null: none)
 Region* region_at(uint64_t g) {
-    if (g >= guest_bytes) return nullptr;
-    const uintptr_t v = granule_region[g >> kGranuleShift].load(std::memory_order_acquire);
-    if (!(v & 1)) return (Region*)v;
-    return ((Split*)(v & ~(uintptr_t)1))->page[g >> kPageShift & (kGranulePages - 1)].load(std::memory_order_acquire);
+    std::shared_lock lk(regions_mu);
+    auto it = regions.upper_bound(g);
+    if (it == regions.begin()) return nullptr;
+    --it;
+    return g < it->second->end ? it->second : nullptr;
 }
 
 PoolRec* pool_holding(uint64_t g) {   // (mu held)
@@ -302,102 +285,35 @@ void retired_sweep() {   // (mu held)
             i++;
             continue;
         }
-        if (r->buffer) vkDestroyBuffer(dev.device, r->buffer, nullptr), r->buffer = VK_NULL_HANDLE;
+        vkDestroyBuffer(dev.device, r->buffer, nullptr);
         give_back(r);
-        r->map = nullptr;
+        delete r;
         st_regions_freed.fetch_add(1, std::memory_order_relaxed);
         retired[i] = retired.back();
         retired.pop_back();
     }
 }
 
-/// A region with no pages left and no list holding it retires: its memory goes once the GPU completed every submission
+/// A region whose pool is gone and with no list holding it retires: its memory goes once the GPU completed every submission
 /// sent until now (a list is freed only after its last submission was sent)
 void retire_if_unused(Region* r) {   // (mu held)
-    if (r->pages || r->retiring || r->refs.load(std::memory_order_acquire)) return;
+    if (r->has_pool || r->retiring || r->refs.load(std::memory_order_acquire)) return;
     r->retiring = true;
     retired.push_back({r, sync_pushed()});
 }
 
-void region_lose(Region* from, uint64_t pages) {   // (mu held)
-    if (!from || !from->pages) return;
-    // (HOOKSHOT_GPU_FAULT: pages taken from a region a list still holds: that list's work, perhaps pending, reads the
-    // address table's new entries for them. Counted, the first 8 logged)
-    if (fault_on() && from->refs.load(std::memory_order_relaxed) > 0) {
-        static std::atomic<int64_t> n{0};
-        if (n.fetch_add(1, std::memory_order_relaxed) < 8)
-            logf("direct: memory: %llu pages of region %#llx..%#llx (%s) rewritten while %lld lists hold it, at present %llu (timeline %llu "
-                 "sent, %llu done)", (unsigned long long)pages, (unsigned long long)from->lo, (unsigned long long)from->hi,
-                 role_name(from->role), (long long)from->refs.load(), (unsigned long long)present_count(), (unsigned long long)sync_pushed(),
-                 (unsigned long long)sync_completed());
+void region_end(Region* r) {   // (mu held) its pool is gone
+    {
+        std::lock_guard rlk(regions_mu);
+        regions.erase(r->gpu);
     }
-    from->pages -= std::min(from->pages, pages);
-    retire_if_unused(from);
-}
-
-Split* split_take() {   // (mu held)
-    if (!splits_free.empty()) {
-        Split* const s = splits_free.back();
-        splits_free.pop_back();
-        return s;
-    }
-    if (splits_made.size() == kSplits) fatal_mem("%u granules of the address table are split at once", kSplits);
-    splits_made.push_back(std::make_unique<Split>());
-    splits_made.back()->index = kSplitFirst + 16 * (uint32_t)(splits_made.size() - 1);
-    return splits_made.back().get();
-}
-
-void region_assign(Region* r, uint64_t lo, uint64_t hi) {   // (mu held)
     assign_gen.fetch_add(1, std::memory_order_acq_rel);
-    const uint64_t gsize = 1ull << kGranuleShift;
-    for (uint64_t k = lo >> kGranuleShift; k <= (hi - 1) >> kGranuleShift; k++) {
-        const uint64_t g0 = k << kGranuleShift, a = std::max(lo, g0), b = std::min(hi, g0 + gsize);
-        const uint64_t distance = r ? r->address - r->lo : draw_table_null(g0);
-        const uintptr_t v = granule_region[k].load(std::memory_order_relaxed);
-        if (a == g0 && b == g0 + gsize) {
-            if (v & 1) {
-                Split* s = (Split*)(v & ~(uintptr_t)1);
-                for (auto& p : s->page)
-                    if (Region* o = p.load(std::memory_order_relaxed); o != r) region_lose(o, 1);
-                splits_free.push_back(s);
-            } else if ((Region*)v != r) {
-                region_lose((Region*)v, kGranulePages);
-            }
-            draw_table_set((uint32_t)k, distance);
-            granule_region[k].store((uintptr_t)r, std::memory_order_release);
-            continue;
-        }
-        Split* const s = v & 1 ? (Split*)(v & ~(uintptr_t)1) : split_take();
-        if (!(v & 1)) {
-            Region* w = (Region*)v;
-            for (uint32_t i = 0; i < kGranulePages; i++) {
-                s->page[i].store(w, std::memory_order_relaxed);
-                draw_table_set(s->index + i, w ? w->address - w->lo : draw_table_null(g0));
-            }
-        }
-        for (uint64_t q = a; q < b; q += kPage) {
-            const uint32_t i = (uint32_t)(q >> kPageShift & (kGranulePages - 1));
-            Region* old = s->page[i].load(std::memory_order_relaxed);
-            if (old != r) region_lose(old, 1);
-            draw_table_set(s->index + i, distance);
-            s->page[i].store(r, std::memory_order_release);
-        }
-        if (!r && std::all_of(std::begin(s->page), std::end(s->page), [](const auto& p) { return !p.load(std::memory_order_relaxed); })) {
-            // (the pool's end: no other one is in its last granule)
-            draw_table_set((uint32_t)k, distance);
-            granule_region[k].store(0, std::memory_order_release);
-            splits_free.push_back(s);
-            continue;
-        }
-        draw_table_set((uint32_t)k, (uint64_t)s->index << 1 | 1);
-        granule_region[k].store((uintptr_t)s | 1, std::memory_order_release);
-    }
+    r->has_pool = false;
+    retire_if_unused(r);
 }
 
 Region* alloc_region(const PoolRec& p) {   // (mu held)
-    const uint64_t lo = p.gpu & ~(kPage - 1);
-    const uint64_t hi = (p.gpu + p.size + kPage - 1) & ~(kPage - 1);
-    const uint64_t span = hi - lo;
+    const uint64_t span = (p.size + kPage - 1) & ~(kPage - 1);
     const VkBuffer buf = make_region_buffer(span);
     if (!buf) return nullptr;
     VkMemoryRequirements req{};
@@ -423,14 +339,16 @@ Region* alloc_region(const PoolRec& p) {   // (mu held)
         vkDestroyBuffer(dev.device, buf, nullptr);
         return nullptr;
     }
-    regions_made.push_back(std::make_unique<Region>());
-    Region* r = regions_made.back().get();
-    r->lo = lo, r->hi = hi, r->gpu = p.gpu, r->storage = p.storage, r->size = p.size, r->flags = p.flags, r->cls = p.cls;
-    r->role = p.role, r->by = p.by, r->gpu_off = p.gpu - lo;
-    r->buffer = buf, r->address = addr, r->map = map;
+    Region* r = new Region;
+    r->gpu = addr, r->end = addr + span, r->storage = p.storage, r->size = p.size, r->flags = p.flags, r->cls = p.cls;
+    r->role = p.role, r->by = p.by;
+    r->buffer = buf, r->map = map;
     r->block = bi, r->block_off = off, r->block_size = req.size;
-    r->pages = span >> kPageShift;
-    region_assign(r, lo, hi);
+    {
+        std::lock_guard rlk(regions_mu);
+        regions.emplace(addr, r);
+    }
+    assign_gen.fetch_add(1, std::memory_order_acq_rel);
     st_class_made[index_of(p.cls)].fetch_add(1, std::memory_order_relaxed);
     return r;
 }
@@ -438,21 +356,6 @@ Region* alloc_region(const PoolRec& p) {   // (mu held)
 void pending_remove(Region* r) {   // (mu held) a region whose pool is gone: no copy into it any more
     if (r->pending) pending.erase(std::find(pending.begin(), pending.end(), r)), r->pending = false;
     uploads.erase(std::remove_if(uploads.begin(), uploads.end(), [r](const Upload& u) { return u.r == r; }), uploads.end());
-}
-
-Region* materialize_locked(PoolRec& p) {   // (mu held)
-    if (p.region) return p.region;
-    Region* r = alloc_region(p);
-    if (!r)
-        fatal_mem("out of %s memory for pool %#llx+%#llx (flags %#x, role %s by %s)", class_name(p.cls),
-                  (unsigned long long)p.gpu, (unsigned long long)p.size, p.flags, role_name(p.role), p.by ? p.by : "?");
-    if (p.cls == PoolClass::Uploaded) {   // (its storage is read-only from now on: vk_UploadGuard.cpp)
-        r->pending = true;
-        pending.push_back(r);
-        copies_due.store(true, std::memory_order_release);
-    }
-    p.region = r;
-    return r;
 }
 
 [[noreturn]] void fatal_use(const char* what, const PoolRec* p, List* l, MemUse use, uint64_t gpu, uint64_t size) {
@@ -464,42 +367,39 @@ Region* materialize_locked(PoolRec& p) {   // (mu held)
               (unsigned long long)p->size, p->flags, role_name(p->role), p->by ? p->by : "?", class_name(p->cls));
 }
 
+/// The regions a thread used last, until a pool begins or ends
 struct SpanCache {
-    uint64_t gen = 0, lo = 0, hi = 0;
-    Region* r = nullptr;
+    struct Span {
+        uint64_t lo = 0, hi = 0;
+        Region* r = nullptr;
+    };
+    uint64_t gen = 0;
+    uint32_t next = 0;
+    Span spans[8];
 };
 thread_local SpanCache span_cache;
 
 Region* region_over(uint64_t gpu, uint64_t hi) {
     SpanCache& c = span_cache;
     const uint64_t gen = assign_gen.load(std::memory_order_acquire);
-    if (c.gen == gen && gpu >= c.lo && hi <= c.hi) return c.r;
+    if (c.gen != gen) c = SpanCache{gen};
+    for (const SpanCache::Span& s : c.spans)
+        if (gpu >= s.lo && hi <= s.hi) return s.r;
     Region* r = region_at(gpu);
-    if (!r || hi > r->hi || ((hi - 1) >> kPageShift != gpu >> kPageShift && region_at(hi - 1) != r)) return nullptr;
-    if (!(granule_region[gpu >> kGranuleShift].load(std::memory_order_acquire) & 1)) {
-        const uint64_t g0 = gpu >> kGranuleShift << kGranuleShift;
-        c.gen = gen, c.lo = std::max<uint64_t>(g0, r->lo), c.hi = std::min<uint64_t>(g0 + (1ull << kGranuleShift), r->hi), c.r = r;
-    }
+    if (!r || hi > r->end) return nullptr;
+    c.spans[c.next++ % std::size(c.spans)] = {r->gpu, r->end, r};
     return r;
 }
 
 /// The region of a use
 Region* resolve_use(List* l, MemUse use, uint64_t gpu, uint64_t size) {
     if (!size) fatal_use("an empty GPU use", nullptr, l, use, gpu, size);
-    if (gpu >= guest_bytes || size > guest_bytes - gpu) {
-        // (a use of a virtual pool's range: render-target storage, which the host's images have)
-        fatal_use("a buffer use of render-target storage", nullptr, l, use, gpu, size);
-    }
-    const uint64_t hi = gpu + size;
-    Region* r = region_over(gpu, hi);
+    Region* const r = region_over(gpu, gpu + size);
     if (!r) {
         std::lock_guard lk(mu);
-        PoolRec* p = pool_holding(gpu);
-        if (!p) fatal_use("a GPU use of memory no pool holds", nullptr, l, use, gpu, size);
-        if (hi > p->gpu + p->size) fatal_use("a GPU use past its pool's end", p, l, use, gpu, size);
-        if (p->cls == PoolClass::HostOnly) fatal_use("a GPU use of a host-only pool", p, l, use, gpu, size);
-        r = materialize_locked(*p);
-        if (gpu < r->lo || hi > r->hi) fatal_use("a GPU use past its pool's region", p, l, use, gpu, size);
+        const PoolRec* p = pool_holding(gpu);
+        if (!p) fatal_use(gpu >= kStorageNumbers ? "a buffer use of render-target storage" : "a GPU use of memory no pool holds", nullptr, l, use, gpu, size);
+        fatal_use(p->cls == PoolClass::HostOnly ? "a GPU use of a host-only pool" : "a GPU use past its pool's end", p, l, use, gpu, size);
     }
     if (r->cls == PoolClass::Uploaded && ((1u << use) & kGpuWriteUses)) {
         PoolRec p{r->gpu, r->storage, r->size, r->flags, r->cls, r->role, r->by, r};
@@ -598,9 +498,6 @@ bool memory_init() {
     static std::mutex once;
     std::lock_guard lk(once);
     if (state.load(std::memory_order_relaxed) >= 0) return state.load(std::memory_order_relaxed) != 0;
-    guest_bytes = std::min<uint64_t>(vk::kAddressLimit, kGuestLimit);
-    if (!guest_bytes) fatal_mem("the host's nvn_address_limit is 0");
-
     VkMemoryRequirements req{};
     if (const VkBuffer b = make_region_buffer(64 << 10)) {
         vkGetBufferMemoryRequirements(dev.device, b, &req);
@@ -647,8 +544,6 @@ bool memory_init() {
         fatal_mem("no Vulkan memory type for the pools (DEVICE_LOCAL %d, HOST_VISIBLE | HOST_COHERENT | HOST_CACHED %d)",
                   (int)arena_vram.mem_type, (int)arena_host_cached.mem_type);
 
-    granule_region.reset(new std::atomic<uintptr_t>[(guest_bytes >> kGranuleShift) + 1]);
-    for (uint64_t j = 0; j <= guest_bytes >> kGranuleShift; j++) granule_region[j].store(0, std::memory_order_relaxed);
     logf("direct: memory: pools by class: DEVICE_LOCAL type %u, HOST_CACHED type %u, mapped (BAR) type %u (flags %#x, heap %llu MB)",
          arena_vram.mem_type, arena_host_cached.mem_type, arena_bar.mem_type, dev.memory.memoryTypes[arena_bar.mem_type].propertyFlags,
          (unsigned long long)(dev.memory.memoryHeaps[dev.memory.memoryTypes[arena_bar.mem_type].heapIndex].size >> 20));
@@ -656,42 +551,48 @@ bool memory_init() {
     return true;
 }
 
-uint8_t* memory_pool_create(uint64_t gpu, uint8_t* storage, uint64_t size, NvnMemoryPoolFlags pool_flags, const nn::gfx::PoolMaker& maker, PoolClass& cls_out) {
+PoolMemory memory_pool_create(uint8_t* storage, uint64_t size, NvnMemoryPoolFlags pool_flags, const nn::gfx::PoolMaker& maker) {
     const uint32_t flags = nn::util::ToUnderlying(pool_flags);
     const PoolRole role = maker.role;
     const char* const by = maker.pName;
-    if (!memory_init()) fatal_mem("a memory pool made before the device (pool %#llx+%#llx flags %#x)", (unsigned long long)gpu,
-                                  (unsigned long long)size, flags);
+    if (!memory_init()) fatal_mem("a memory pool made before the device (%#llx bytes, flags %#x)", (unsigned long long)size, flags);
     const auto [cls, why] = vk::ClassifyPool(pool_flags, role);
     if (cls == PoolClass::Invalid)
-        fatal_mem("no class for pool %#llx+%#llx (storage %p, flags %#x, role %s by %s): %s", (unsigned long long)gpu,
-                  (unsigned long long)size, (void*)storage, flags, role_name(role), by ? by : "?", why);
-    if (!size || gpu >= guest_bytes || size > guest_bytes - gpu)
-        fatal_mem("pool %#llx+%#llx outside the NVN address space (%#llx)", (unsigned long long)gpu, (unsigned long long)size,
-                  (unsigned long long)guest_bytes);
-    if ((cls == PoolClass::Uploaded || IsOneCopy(cls)) &&
-        (!storage || ((uintptr_t)storage | size) & (kPage - 1)))
-        fatal_mem("pool %#llx (storage %p, %#llx bytes, flags %#x, role %s by %s): a %s pool needs page-aligned storage",
-                  (unsigned long long)gpu, (void*)storage, (unsigned long long)size, flags, role_name(role), by ? by : "?",
-                  class_name(cls));
+        fatal_mem("no class for a pool of %#llx bytes (storage %p, flags %#x, role %s by %s): %s", (unsigned long long)size, (void*)storage,
+                  flags, role_name(role), by ? by : "?", why);
+    if (!size) fatal_mem("a pool of no bytes (flags %#x, role %s by %s)", flags, role_name(role), by ? by : "?");
+    if ((cls == PoolClass::Uploaded || IsOneCopy(cls)) && (!storage || ((uintptr_t)storage | size) & (kPage - 1)))
+        fatal_mem("a pool (storage %p, %#llx bytes, flags %#x, role %s by %s): a %s pool needs page-aligned storage", (void*)storage,
+                  (unsigned long long)size, flags, role_name(role), by ? by : "?", class_name(cls));
     std::lock_guard lk(mu);
     retired_sweep();
-    if (pools.count(gpu)) fatal_mem("pool %#llx made twice", (unsigned long long)gpu);
-    PoolRec& p = pools[gpu];
-    p = PoolRec{gpu, storage, size, flags, cls, role, by, nullptr};
+    PoolRec p{0, storage, size, flags, cls, role, by, nullptr};
+    if (cls == PoolClass::HostOnly) {
+        p.gpu = TakeStorageNumbers(size);
+    } else {
+        p.region = alloc_region(p);
+        if (!p.region)
+            fatal_mem("out of %s memory for a pool of %#llx bytes (flags %#x, role %s by %s)", class_name(cls), (unsigned long long)size,
+                      flags, role_name(role), by ? by : "?");
+        p.gpu = p.region->gpu;
+    }
+    pools.emplace(p.gpu, p);
     st_pools_created.fetch_add(1, std::memory_order_relaxed);
     st_class_bytes[index_of(cls)].fetch_add((int64_t)size, std::memory_order_relaxed);
-    cls_out = cls;
-    switch (cls) {
-    case PoolClass::HostOnly: return storage;
-    case PoolClass::Vram: materialize_locked(p); return nullptr;   // (shaders may reach it by a stored address only)
-    case PoolClass::Uploaded: materialize_locked(p); return storage;
-    default: {
-        Region* r = materialize_locked(p);
-        std::memcpy(r->map + r->gpu_off, storage, (size_t)size);   // (the CPU's bytes until now: the storage is retired next)
-        return r->map + r->gpu_off;
+    return {p.gpu, cls, IsOneCopy(cls) ? p.region->map : cls == PoolClass::Vram ? nullptr : storage};
+}
+
+void memory_pool_fill(uint64_t gpu) {
+    std::lock_guard lk(mu);
+    Region* const r = pools.at(gpu).region;
+    if (!r || r->cls == PoolClass::Vram) return;
+    if (IsOneCopy(r->cls)) {
+        std::memcpy(r->map, r->storage, (size_t)r->size);
+        return;
     }
-    }
+    r->pending = true;   // (its storage is read-only: vk_UploadGuard.cpp)
+    pending.push_back(r);
+    copies_due.store(true, std::memory_order_release);
 }
 
 void memory_pool_destroy(uint64_t gpu, uint64_t size) {
@@ -702,38 +603,31 @@ void memory_pool_destroy(uint64_t gpu, uint64_t size) {
     if (it == pools.end()) fatal_mem("finalize of pool %#llx+%#llx, which is not registered", (unsigned long long)gpu, (unsigned long long)size);
     Region* const r = it->second.region;
     st_class_bytes[index_of(it->second.cls)].fetch_sub((int64_t)it->second.size, std::memory_order_relaxed);
-    if (r) {
-        if (IsOneCopy(r->cls)) std::memcpy(r->storage, r->map + r->gpu_off, (size_t)r->size);
-        pending_remove(r);
-        region_assign(nullptr, r->lo, r->hi);
-    }
     pools.erase(it);
     st_pools_destroyed.fetch_add(1, std::memory_order_relaxed);
+    if (!r) return;
+    if (IsOneCopy(r->cls)) std::memcpy(r->storage, r->map, (size_t)r->size);
+    pending_remove(r);
     // (an in-flight prepare may still be copying from the storage, which the game frees once this returns)
-    if (r) upload_cv.wait(lk, [r] { return r->uploading == 0; });
+    upload_cv.wait(lk, [r] { return r->uploading == 0; });
+    region_end(r);
 }
 
 bool memory_in_region(uint64_t gpu) { return state.load(std::memory_order_acquire) == 1 && region_at(gpu) != nullptr; }
 
 bool memory_holds(uint64_t gpu, uint64_t size) {
-    if (!size || state.load(std::memory_order_acquire) != 1 || gpu >= guest_bytes || size > guest_bytes - gpu) return false;
-    const uint64_t hi = gpu + size;
-    if (Region* r = region_at(gpu); r && hi <= r->hi && region_at(hi - 1) == r) return true;
-    std::lock_guard lk(mu);
-    PoolRec* p = pool_holding(gpu);
-    if (!p || hi > p->gpu + p->size || p->cls == PoolClass::HostOnly) return false;
-    materialize_locked(*p);
-    return true;
+    if (!size || state.load(std::memory_order_acquire) != 1) return false;
+    return region_over(gpu, gpu + size) != nullptr;
 }
 
 void memory_span(List* l, MemUse use, uint64_t gpu, uint64_t size, VkBuffer& buffer, VkDeviceSize& offset) {
     const Region* r = resolve_use(l, use, gpu, size);
-    buffer = r->buffer, offset = gpu - r->lo;
+    buffer = r->buffer, offset = gpu - r->gpu;
 }
 
 VkDeviceAddress memory_address(List* l, MemUse use, uint64_t gpu, uint64_t size) {
-    const Region* r = resolve_use(l, use, gpu, size);
-    return r->address + (gpu - r->lo);
+    resolve_use(l, use, gpu, size);
+    return gpu;
 }
 
 void memory_storage(List* l, bool written, uint64_t gpu, uint64_t size) { resolve_use(l, written ? MU_STORAGE_WRITTEN : MU_STORAGE, gpu, size); }
@@ -875,7 +769,7 @@ VkCommandBuffer memory_prepare_submit(uint64_t timeline_value) {
             dst = staging[cur_chunk].map + cur_used;
         }
         std::memcpy(dst, c.r->storage + c.off, (size_t)c.len);
-        batch.push_back({cur_used, c.r->gpu_off + c.off, c.len});
+        batch.push_back({cur_used, c.off, c.len});
         cur_used += c.len;
         total += c.len;
     }

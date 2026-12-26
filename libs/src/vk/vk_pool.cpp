@@ -29,7 +29,7 @@ GPU_VK_M2B(GPU_VK_DEFINE)
 namespace vk {
 
 DrawCaps caps;
-void draw_window_table_init();   // (vk_draw.cpp)
+void draw_null_window_init();   // (vk_draw.cpp)
 
 namespace {
 
@@ -462,7 +462,7 @@ void draw_device_created() {
     slot_tex.reset(new SlotTex[kSlots]());
     answers.reset(new std::atomic<uint8_t>[kSlots]);
     for (uint32_t i = 0; i < kSlots; i++) answers[i].store(0xFF, std::memory_order_relaxed);
-    draw_window_table_init();
+    draw_null_window_init();
     logf("direct: draws on: shader objects, the pools' set (%u ids x %u view types, sampled and storage; %u samplers x 2; update "
          "after bind), push constants %u B, subgroups %u (up to %u, 32 on stages %#x)", kSlots, kViewTypes, kSamplers, kMaxPush,
          caps.subgroup_size, caps.subgroup_max, (unsigned)caps.sg32_stages);

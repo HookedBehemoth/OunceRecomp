@@ -53,14 +53,14 @@ enum MemUse : uint8_t {
 using List = nn::gfx::NativeCommandList;
 bool memory_init();
 bool memory_in_region(uint64_t gpu);   // (diagnosis: a region holds gpu now)
-/// [gpu, gpu + size) is in one pool the GPU can use (made now if it was not yet): for candidates a program picks among at
+/// [gpu, gpu + size) is in one pool the GPU can use: for candidates a program picks among at
 /// run time (descriptor tables, report addresses), which may name memory no GPU work uses. No error when not
 bool memory_holds(uint64_t gpu, uint64_t size);
 /// [gpu, gpu + size) as its region's buffer and offset (or device address), held by list l until it is freed. Fatal when
 /// no pool the GPU can use holds it, or for a write use of an uploaded pool
 void memory_span(List* l, MemUse use, uint64_t gpu, uint64_t size, VkBuffer& buffer, VkDeviceSize& offset);
 VkDeviceAddress memory_address(List* l, MemUse use, uint64_t gpu, uint64_t size);
-/// The same for a storage buffer, which its program reaches through the window table: held only. One in the transient pool's range
+/// The same for a storage buffer, which its program reaches by its address: held only. One in the transient pool's range
 /// is reached through the pool's own buffer
 void memory_storage(List* l, bool written, uint64_t gpu, uint64_t size);
 void memory_list_free(List* l);   // (vk_lists.cpp: the list's holds on regions end)

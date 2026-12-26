@@ -39,13 +39,16 @@ void MemoryPool::Initialize(u8* pStorage, u64 size, NvnMemoryPoolFlags flags, co
     m_Flags = flagBits;
     m_pStorage = pStorage;
     m_Size = size;
-    m_GpuAddress = ReserveAddresses(reinterpret_cast<u64>(pStorage), size);
-    const PoolClass poolClass = ClassifyPool(flags, maker.role).poolClass;
-    // (before the renderer has the pool: the bytes of a file read that ends from here on are in its first copy or named to it)
+    const PoolMemory memory = memory_pool_create(pStorage, size, flags, maker);
+    m_GpuAddress = memory.address;
+    m_Class = memory.cls;
+    m_pCpuAddress = memory.cpu;
+    AddAddresses(m_GpuAddress, reinterpret_cast<u64>(pStorage), size);
+    // (before the first copy: the bytes of a file read that ends from here on are in it or named to the pool)
     const PoolStorage storage{pStorage, size, m_GpuAddress, flagBits, GetPoolRoleName(maker.role), pName};
-    if (poolClass == PoolClass::Uploaded) GuardStorage(storage);
-    if (IsOneCopy(poolClass)) SealStorage(storage);
-    m_pCpuAddress = vk::memory_pool_create(m_GpuAddress, pStorage, size, flags, maker, m_Class);
+    if (m_Class == PoolClass::Uploaded) GuardStorage(storage);
+    if (IsOneCopy(m_Class)) SealStorage(storage);
+    memory_pool_fill(m_GpuAddress);
     if (IsOneCopy(m_Class)) {
         // (the mapping has the storage's bytes: every reader by GPU address goes to it, then the storage goes)
         RetargetAddresses(m_GpuAddress, reinterpret_cast<u64>(m_pCpuAddress));
@@ -59,13 +62,13 @@ void MemoryPool::Initialize(u8* pStorage, u64 size, NvnMemoryPoolFlags flags, co
 void MemoryPool::InitializeVirtual(u64 size, NvnMemoryPoolFlags flags, const nn::gfx::PoolMaker& maker) {
     if (!IsAllowed()) return;
     if (maker.role != PoolRole::Images) host::Fatal("a virtual pool (size %#llx) of %s, not made as images' storage", static_cast<Hex>(size), GetName(maker));
-    if (size == 0 || size % kVirtualPage != 0 || size >= kVirtualBase) host::Fatal("a virtual pool of %#llx bytes, made by %s", static_cast<Hex>(size), GetName(maker));
+    if (size == 0 || size % kVirtualPage != 0) host::Fatal("a virtual pool of %#llx bytes, made by %s", static_cast<Hex>(size), GetName(maker));
     *this = {};
     m_Magic = kMagic;
     m_Flags = nn::util::ToUnderlying(flags | NvnMemoryPoolFlags::Virtual);
     m_Size = size;
-    m_GpuAddress = ReserveVirtualAddresses(size);
-    host::Log("nvn: virtual pool %#llx bytes at GPU %#llx: render-target storage (%s)", static_cast<Hex>(size), static_cast<Hex>(m_GpuAddress), GetName(maker));
+    m_GpuAddress = TakeStorageNumbers(size + kVirtualTail);
+    host::Log("vk: a virtual pool of %#llx bytes at %#llx: render-target storage (%s)", static_cast<Hex>(size), static_cast<Hex>(m_GpuAddress), GetName(maker));
 }
 
 void MemoryPool::InitializeGpuOnly(u64 size, const nn::gfx::PoolMaker& maker) {
@@ -76,25 +79,24 @@ void MemoryPool::InitializeGpuOnly(u64 size, const nn::gfx::PoolMaker& maker) {
     m_Magic = kMagic;
     m_Flags = nn::util::ToUnderlying(kFlags);
     m_Size = size;
-    m_GpuAddress = ReserveAddresses(0, size);
-    vk::memory_pool_create(m_GpuAddress, nullptr, size, kFlags, maker, m_Class);
+    const PoolMemory memory = memory_pool_create(nullptr, size, kFlags, maker);
+    m_GpuAddress = memory.address;
+    m_Class = memory.cls;
+    AddAddresses(m_GpuAddress, 0, size);
 }
 
 void MemoryPool::Finalize() {
     if (!IsAllowed()) return;
-    if (IsInitialized() && !IsVirtual()) {   // (a virtual pool's addresses are not given again)
+    if (IsInitialized() && !IsVirtual()) {   // (a virtual pool has only numbers)
         if (m_Class == PoolClass::Uploaded) ReleaseStorage(m_GpuAddress);
         if (IsOneCopy(m_Class) && host::ProtectPages(m_pStorage, m_Size, host::Protection::ReadWrite) != host::Error::None) {
             host::Fatal("pool %#llx: its storage %p could not be unsealed", static_cast<Hex>(m_GpuAddress), static_cast<void*>(m_pStorage));
         }
-        // (the CPU's memory is another pool's as soon as it is given back, the GPU addresses only after the renderer's record)
-        ForgetCpuMemory(m_GpuAddress);
-        vk::memory_pool_destroy(m_GpuAddress, m_Size);   // (a one-copy pool's bytes back into its storage)
-        if (IsOneCopy(m_Class)) {
-            UnsealStorage(m_GpuAddress);
-            EndStorageWrite(m_pStorage, m_Size);   // (it may lie in an uploaded pool's)
-        }
+        // (all that knows the pool by its address forgets it first: another pool may have it once the renderer's record is gone)
         ReleaseAddresses(m_GpuAddress);
+        if (IsOneCopy(m_Class)) UnsealStorage(m_GpuAddress);
+        memory_pool_destroy(m_GpuAddress, m_Size);   // (a one-copy pool's bytes back into its storage)
+        if (IsOneCopy(m_Class)) EndStorageWrite(m_pStorage, m_Size);   // (it may lie in an uploaded pool's)
     }
     *this = {};
 }

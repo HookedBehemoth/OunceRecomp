@@ -11,8 +11,7 @@ use std::sync::OnceLock;
 
 // ---- the memory pools' regions (libs/src/vk/vk_memory.cpp)
 
-/// vk_memory.cpp reads no environment; writes a region's table entries before it publishes the region as a granule's owner
-/// (a reader that finds the owner finds its entries); sub-allocates regions from its arenas (one device allocation per
+/// vk_memory.cpp reads no environment; sub-allocates regions from its arenas (one device allocation per
 /// pool would pass the allocation limit and lengthen every submission) and gives a wholly free block back; watches
 /// nothing (a submission copies only an uploaded pool's first copy and the ranges named to memory_upload, and takes no
 /// lock when none is due); needs resizable BAR (fatal without, with a message); stops the game on a GPU write of an
@@ -26,8 +25,6 @@ fn memory_regions() {
     for gone in ["shadow", "diff_and_enqueue", "kDirectMapMaxBytes", "DirectBar", "seconds(1)"] {
         assert!(!c.contains(gone), "vk_memory.cpp still has {gone}");
     }
-    let assign = block(&c, "void region_assign(");
-    assert!(find(assign, "draw_table_set((uint32_t)k, distance)") < find(assign, "granule_region[k].store((uintptr_t)r"));
     let alloc = block(&c, "Region* alloc_region(");
     assert!(alloc.contains("ar.take(") && !alloc.contains("vkAllocateMemory"), "a region is a piece of an arena");
     assert!(block(&c, "void give(").contains("vkFreeMemory"), "a wholly free arena block goes back to Vulkan");
@@ -45,13 +42,13 @@ fn memory_regions() {
     for why in ["a GPU write of an uploaded pool", "a GPU use of memory no pool holds", "a GPU use of a host-only pool"] {
         assert!(resolve.contains(why), "resolve_use: {why}");
     }
-    let create = block(&c, "uint8_t* memory_pool_create(");
+    let create = block(&c, "PoolMemory memory_pool_create(");
     assert!(create.contains("ClassifyPool(") && create.contains("PoolClass::Invalid"));
-    assert!(create.contains("return r->map + r->gpu_off"), "a host-cached pool's mapping is what the game gets");
+    assert!(create.contains("IsOneCopy(cls) ? p.region->map"), "a host-cached pool's mapping is what the game gets");
     assert!(find(create, "if (!memory_init())") < find(create, "ClassifyPool("), "a pool made before the device is fatal, not dropped");
-    assert!(block(&c, "void memory_pool_destroy(").contains("std::memcpy(r->storage, r->map + r->gpu_off"));
+    assert!(block(&c, "void memory_pool_destroy(").contains("std::memcpy(r->storage, r->map"));
     let retire = block(&c, "void retire_if_unused(");
-    assert!(retire.contains("r->pages") && retire.contains("r->refs") && retire.contains("sync_pushed()"));
+    assert!(retire.contains("r->has_pool") && retire.contains("r->refs") && retire.contains("sync_pushed()"));
     assert!(block(&c, "void memory_list_free(").contains("retire_if_unused("));
     assert!(block(&read("libs/src/vk/vk_lists.cpp"), "void list_unref(").contains("memory_list_free(x)"));
 }

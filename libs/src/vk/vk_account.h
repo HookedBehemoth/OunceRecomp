@@ -17,7 +17,7 @@ enum MemOwner : int {
     MO_TASK,
     MO_QUERY,       // (the report buffers; the query pools are the driver's)
     MO_CONST,       // (the programs' constants)
-    MO_TABLES,      // (the window table, the zero buffer)
+    MO_TABLES,      // (the zero buffer)
     MO_UPLOAD,
     MO_TRANSIENT,
     MO_POOL_MEM,

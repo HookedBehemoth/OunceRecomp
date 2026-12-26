@@ -94,15 +94,9 @@ void arena_alloc(CmdSlot* slot, uint32_t bytes, uint8_t*& map, VkDeviceAddress& 
 constexpr VkShaderStageFlagBits kBoundStages[4] = {VK_SHADER_STAGE_VERTEX_BIT, VK_SHADER_STAGE_FRAGMENT_BIT, VK_SHADER_STAGE_GEOMETRY_BIT,
                                               VK_SHADER_STAGE_MESH_BIT_EXT};
 
-// ---- what a draw reads besides the arena: the window table (BDA), the zero buffer ----
-uint64_t* window_table = nullptr;
-VkDeviceAddress window_table_address = 0, null_window = 0, zero_address = 0;
+// ---- what a draw reads besides the arena: the null window (bda_emit.h), the zero buffer ----
+VkDeviceAddress null_window = 0, zero_address = 0;
 VkBuffer zero_buffer = VK_NULL_HANDLE;
-// (the table's shape is the translator's, bda_emit.h: an entry per 64 KB granule of the guest's 512 GB window, each the
-// distance from its guest addresses to their device addresses; the null window's entry; the split granules' page entries;
-// the check words)
-constexpr uint32_t kTableShift = 16, kEntries = 1u << (39 - kTableShift), kSplitFirst = kEntries + 8, kSplits = 1u << 16;
-constexpr uint32_t kTableBytes = 8 * (kSplitFirst + 16 * kSplits) + 128;
 
 // ---- what becomes of a draw ----
 /// Drawn, or not recorded as the game asks or as its list stands. A draw that cannot be made for any other cause ends the run
@@ -1209,10 +1203,10 @@ void draw_emit(List* l, const DrawCmd& dc, bool recording) {
     std::memset(push, 0, prog->push_bytes);
     if (p.w != x.area_w || p.h != x.area_h) x.area_w = p.w, x.area_h = p.h, x.area_gen++;
     bind_data(l, x, *prog, push);
-    {   // (Eden's block: the render area, the down factor, the window table; a mesh draw's first workgroup)
+    {   // (Eden's block: the render area, the down factor, the null window; a mesh draw's first workgroup)
         const float one = 1.0f;
         std::memcpy(push + 24, &one, 4);
-        std::memcpy(push + 88, &window_table_address, 8);
+        std::memcpy(push + 88, &null_window, 8);
         if (prog->uses_render_area) {
             const float ra[4] = {(float)p.w, (float)p.h, 0.0f, 0.0f};
             std::memcpy(push, ra, sizeof ra);
@@ -1515,19 +1509,10 @@ void draw_list_submitted(const List* l) {
     }
 }
 
-void draw_table_set(uint32_t index, uint64_t value) {
-    if (window_table && index < kSplitFirst + 16 * kSplits) __atomic_store_n(&window_table[index], value, __ATOMIC_RELEASE);
-}
-uint64_t draw_table_null(uint64_t guest) { return null_window - (guest >> kTableShift << kTableShift); }
-
-/// (vk_pool.cpp draw_device_created) the address table: every entry the null window until a region takes it; the zero buffer
+/// (vk_pool.cpp draw_device_created) the null window and the zero buffer
 double seconds_since_device() { return (host::NowNs() - t_device) / 1e9; }
-void draw_window_table_init() {
+void draw_null_window_init() {
     t_device = host::NowNs();
-    VkBuffer b;
-    VkDeviceMemory m;
-    uint8_t* map;
-    if (!mapped_buffer(kTableBytes, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, b, m, map, window_table_address, MO_TABLES)) device_fatal("out of video memory: no window table");
     {   // (the null window: a 4 GB sparse buffer with nothing bound, which reads zeros)
         VkBufferCreateInfo bi{VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO};
         bi.flags = VK_BUFFER_CREATE_SPARSE_BINDING_BIT | VK_BUFFER_CREATE_SPARSE_RESIDENCY_BIT;
@@ -1540,11 +1525,6 @@ void draw_window_table_init() {
         null_window = vkGetBufferDeviceAddress(dev.device, &da);
         object_made(1, "the null window");
     }
-    std::memset(map, 0, kTableBytes);
-    uint64_t* t = (uint64_t*)map;
-    for (uint32_t k = 0; k < kEntries; k++) t[k] = null_window - ((uint64_t)k << kTableShift);   // (a distance: g + it is in the null window)
-    t[kEntries] = null_window;
-    window_table = t;
     {   // (attributes no stream supplies, uniform buffers not bound: 64 KB of zeros)
         VkDeviceMemory zm;
         uint8_t* zmap;
@@ -1575,6 +1555,6 @@ void draw_arena(CmdSlot* slot, uint32_t bytes, uint8_t*& map, VkDeviceAddress& a
 void draw_arena_buffer(CmdSlot* slot, uint32_t bytes, uint8_t*& map, VkDeviceAddress& addr, VkBuffer& buf, VkDeviceSize& off) {
     arena_alloc(slot, bytes, map, addr, &buf, &off);
 }
-VkDeviceAddress draw_window_table() { return window_table_address; }
+VkDeviceAddress draw_null_window() { return null_window; }
 VkDeviceAddress draw_zero_address() { return zero_address; }
 }  // namespace vk

@@ -35,7 +35,9 @@ Who begins a list says its kind (`nn::gfx::CommandListKind`).
 
 ## Guest memory on the GPU
 
-A pool the GPU uses is a buffer over its NVN address range, in an arena of its memory type. Its class comes from its flags
+A pool the GPU uses is a buffer in an arena of its memory type, and its GPU address is the buffer's device address: shaders use
+the addresses that the game keeps in memory as they are. An address below 1 GB is that of nothing bound; a shader's read there
+gives 0. Storage with no GPU memory of its own has a number from 2^56 on, which no shader can reach. A pool's class comes from its flags
 and its maker's role: [memory](../graphics/memory.md). A use outside every pool stops the game.
 
 ## Textures
