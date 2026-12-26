@@ -23,7 +23,6 @@ IMAGE_ALIAS(0x83f0ffb0, tera::s_BakeZeros);     /* (0, 0, 0, 0): tera::DrawResou
 IMAGE_ALIAS(0x83f28e30, tera::s_BakeOnes);      /* (1, 1, 1, 1): its second layer's */
 IMAGE_FN(0x81502390, f_ndsr_texture_register_cb);   /* an NDSR network's texture callbacks, held in its programs (gsys_SmaaSetup.cpp) */
 IMAGE_FN(0x815023b0, f_ndsr_texture_release_cb);
-IMAGE_DATA(0x83e7fcd8, const uint32_t[3], g_ndsr_kinds);           /* a network's kind by its byte +0x997 >> 4 (ndsr.c) */
 IMAGE_ALIAS(0x83dc7779, game::s_TitlePaneName);   /* "T_Option_00" */
 IMAGE_ALIAS(0x83de2306, game::s_ChoicePaneName);   /* "T_Text_00" */
 IMAGE_ALIAS(0x83e3e351, game::s_CaptionPaneName);   /* "T_Caption_00" */
@@ -409,6 +408,7 @@ IMAGE_ALIAS(0x84ea2cc8, gsys::s_pQueryPool);            /* the occlusion queries
 IMAGE_ALIAS(0x84c229a8, engine::pGpuTimestampSetVirtuals); /* gsys::GpuTimestampSet::Destruct's table */
 IMAGE_ALIAS(0x84c1af40, engine::pGpuTimestampMemoryVirtuals); /* its memory block's (0x84c1af30 + 0x10) */
 IMAGE_ALIAS(0x84c1aa90, engine::pGPUMemBlockVirtuals);   /* agl::GPUMemBlockBase's, which agl::GPUMemBlockBase::Destruct stores */
+IMAGE_ALIAS(0x84c1f558, engine::pSmaaDescriptorsVirtuals);   /* vt_smaa_descriptors (gsys::SmaaRenderer::Table::Load) */
 IMAGE_ALIAS(0x84c22640, engine::pTextureArenaVirtuals);  /* agl::DynamicTextureArena's (0x84c22630 + 0x10) */
 IMAGE_ALIAS(0x83e0330b, engine::pUnusedBlockName);       /* "unused" (agl::DynamicTextureArena::Initialize) */
 IMAGE_ALIAS(0x84c1ab20, engine::pPoolHeapVirtuals);        /* vt_gpu_pool_heap, which agl::detail::MemoryPoolHeapGroup::CreateBlock stores */

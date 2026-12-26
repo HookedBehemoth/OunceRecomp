@@ -355,7 +355,8 @@ struct RenderPassConfigEntry {
     agl::DynamicTexture* pAntiAliasingTexture = nullptr;   // +0x5260
     u8 reserved5268[0x5328 - 0x5268] = {};
     f32 renderScale[2] = {};                      // +0x5328: the 3D's size over the target's
-    u8 reserved5330[8] = {};
+    u32 renderSizeUnit = 0;                       // +0x5330: a 3D size is a multiple of it
+    u8 reserved5334[4] = {};
     RenderTargetFormat* pFormat = nullptr;        // +0x5338
     agl::UniformBlock halfColorBlock;             // +0x5340
     f32 nearZ = 0.0f;                             // +0x53c8: the camera's
@@ -391,6 +392,7 @@ static_assert(NN_OFFSETOF(RenderPassConfigEntry, reducedBuffer) == 0x47e0);
 static_assert(NN_OFFSETOF(RenderPassConfigEntry, reducedTexture) == 0x4958);
 static_assert(NN_OFFSETOF(RenderPassConfigEntry, pAntiAliasingTexture) == 0x5260);
 static_assert(NN_OFFSETOF(RenderPassConfigEntry, renderScale) == 0x5328);
+static_assert(NN_OFFSETOF(RenderPassConfigEntry, renderSizeUnit) == 0x5330);
 static_assert(NN_OFFSETOF(RenderPassConfigEntry, halfColorBlock) == 0x5340);
 static_assert(NN_OFFSETOF(RenderPassConfigEntry, pFormat) == 0x5338);
 static_assert(NN_OFFSETOF(RenderPassConfigEntry, preToneViewport) == 0x18);
@@ -1298,10 +1300,13 @@ void UpdateObject3108(void* pObject);
 
 /// A frame override's entry (0x588 bytes)
 struct FrameOverrideEntry {
-    u8 reserved000[0x48] = {};
+    u8 reserved000[0x28] = {};
+    f32 renderScale = 0.0f;                       // +0x028: times the view's own
+    u8 reserved02c[0x48 - 0x2c] = {};
     f32 toneGateValue = 0.0f;                     // +0x048
     u8 reserved04c[0x588 - 0x4c] = {};
 };
+static_assert(NN_OFFSETOF(FrameOverrideEntry, renderScale) == 0x28);
 static_assert(NN_OFFSETOF(FrameOverrideEntry, toneGateValue) == 0x48);
 static_assert(sizeof(FrameOverrideEntry) == 0x588);
 
@@ -2166,6 +2171,11 @@ struct RenderPipelineDeferred {
     const DeferredOptions* pDeferredOptions;   // +0x08
     u8 reserved10[8];
     RenderPassConfig* pPassConfig;             // +0x18
+
+    /// The size that a view's 3D is rendered at, from its scale or by the upscaler, and what the viewport's size in the target is over it. isLeast: the
+    /// smallest there is
+    GUEST_REPLACE() void CalcRenderSize(nn::util::Float2* pSize, nn::util::Float2* pTargetScale, u32 viewSlot, const agl::RenderBuffer& target,
+                                        const agl::Viewport& viewport, bool isLeast, const FrameOverride* pOverride);
 };
 static_assert(NN_OFFSETOF(RenderPipelineDeferred, pPassConfig) - NN_OFFSETOF(RenderPipelineDeferred, pDeferredOptions) ==
               NN_OFFSETOF(RenderPipeline, pPassConfig) - NN_OFFSETOF(RenderPipeline, pDeferredOptions));

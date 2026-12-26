@@ -20,7 +20,7 @@ spine = true
 # the game's patch files (C and C++, beside this file): built with the runtime's (runtime/sources.txt) and read by the patch scan.
 # Rows at one instruction run in this order
 patches = [
-    "patches/scene_jobs.cpp", "patches/ndsr.c", "patches/frame_time.cpp",
+    "patches/scene_jobs.cpp", "patches/frame_time.cpp",
     "patches/hooks.cpp", "patches/player.cpp", "patches/scenario.cpp",
 ]
 # the header of the image's names (IMAGE_DATA, IMAGE_FN: runtime/patch.h), beside this file: the lift
@@ -43,7 +43,7 @@ zstd_dictionaries = "Pack/ZsDic.pack.zs"
 texture_skip_dirs = ["Sound", "Voice", "TerrainArc"]
 # the kinds of shader archive and the files the patches make unreachable, left out of the shader pack: NDVE, the movies'
 # enhancement network (game::PlayMovie plays every movie without it; its 22 compute programs took RADV minutes in the
-# precompile), and agl's NDSR networks but vr_light (patches/ndsr.c builds only the one the game's stage runs; agl_ndsr_vr's
+# precompile), and agl's NDSR networks but vr_light (gsys::SmaaRenderer::Table::Load builds only the one the game's stage runs; agl_ndsr_vr's
 # four slowest codes took 150-210 s each)
 shaders_left_out = [
     "NDVE",

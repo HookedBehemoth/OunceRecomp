@@ -32,8 +32,9 @@ The RGBA8 scene-sized target is a screen-space mask, not normals: the frame is f
 
 ## Upscaling
 
-Why the patch keeps one of agl's three networks, and what runs at which scale, is at the head of
-`games/oot/patches/ndsr.c`; the choices are in `ounce_Upscale.h`. The game's network cannot take a frame down, so above
+libs keeps one of agl's three networks, the one of variable ratio that every scene asks for
+(`gsys::SmaaRenderer::Table::Load`), and `gsys::SmaaRenderer::UpdateScale` gives the 3D its size; the choices are in
+`ounce_Upscale.h`. The game's network cannot take a frame down, so above
 100% only the host's filters run.
 
 A temporal upscaler (FSR3, XeSS, DLSS) is not there. The game provides depth at the render size (`RawDepth(Full)`, D32F, 0 at

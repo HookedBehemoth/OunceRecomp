@@ -1046,8 +1046,8 @@
 806731c0 layer_display_update  # rebuilds each display's layer array from the enabled layers
 806749d0 agl::lyr::LayerDisplay::SetSize
 80674ca0 view_render_size_update
-80674e70 ndsr_view_render_size  # from its 3D scale, or ndsr_stage_ratio_update with the upscaler on
-80675040 ndsr_stage_ratio_update  # the current entry's ratio, scale and whether the network runs
+80674e70 gsys::RenderPipelineDeferred::CalcRenderSize
+80675040 gsys::SmaaRenderer::UpdateScale
 80675290 ndsr_network_kind  # 0..3; OoT's are 1, 2, 3
 806752c0 ndsr_network_out_size  # (network, size, ratio) kind 3 only
 80675cf0 gsys::RenderTargetFormat::WriteMergeBlock
@@ -1980,7 +1980,8 @@
 80f6ecf0 thread_navmesh_worker_a  # NavMeshCAStepDepWorker / NavMeshDepWorker
 80f700d0 zstd_decompress_wrapper  # (src, size, dst, capacity, workspace, dictionary)
 80f70240 config_heapdef_load  # System/HeapSize's HeapDef
-80f71360 ndsr_networks_load  # the .pck files in agl's archive, each into the next free slot
+80f71360 gsys::SmaaRenderer::Table::Load
+80f71640 agl::ReserveTexture
 80f718a0 ndsr_network_build
 80f719c0 ndsr_config_ratio  # a layer config's (in, out) terms
 80f71a00 gsys::SmaaNetwork::Setup

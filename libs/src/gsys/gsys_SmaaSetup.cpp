@@ -2,8 +2,14 @@
 
 #include <cstring>
 
+#include "agl/agl_TextureRegistry.h"
+#include "engine/engine_Calls.h"
+#include "engine/engine_Deviation.h"
+#include "engine/engine_Resource.h"
 #include "engine/engine_System.h"
 #include "nn/gfx/gfx_Device.h"
+#include "sead/sead_Heap.h"
+#include "sead/sead_SafeString.h"
 
 // the game's two texture callbacks (the image's code: the networks' textures hold their pointers)
 extern "C" void f_ndsr_texture_register_cb(struct GuestContext*);
@@ -189,7 +195,7 @@ SmaaNetwork* SmaaNetwork::Setup(void* pMemory, u64 unused, const SmaaNetworkSour
             for (u32 j = 0; j < SmaaNetworkLayer::PartCount; j++) {
                 const s32 at = next + 4 * static_cast<s32>(j);
                 SmaaNetworkLayer::PartSource& part = parts[i * SmaaNetworkLayer::PartCount + j];
-                part.pParameter = reinterpret_cast<const u32*>(header.At(at));
+                part.pParameter = reinterpret_cast<const SmaaNetworkLayer::Part::Parameter*>(header.At(at));
                 part.weights = address(at + 1);
                 part.weightSize = header.GetSection(at + 1).GetSize();
                 part.pControl = header.At(at + 2);
@@ -203,6 +209,42 @@ SmaaNetwork* SmaaNetwork::Setup(void* pMemory, u64 unused, const SmaaNetworkSour
     network.pDescriptors = source.pDescriptors;
     network.pDevice = source.pNvnDevice;
     return &network;
+}
+
+void SmaaRenderer::Table::Load(const Source& source) {
+    constexpr char kTextureName[] = "ndsr_tmp";
+    constexpr s32 kAlignment = 8;
+    struct FileInfo {
+        u32 offset;   // in the archive's data
+        u32 size;
+    };
+    pShared = static_cast<SmaaShared*>(engine::heap_alloc(sizeof(SmaaShared), source.pHeap, kAlignment));
+    for (UpscaleRatios& ratios : pShared->ratios) ratios = {};
+    pShared->pHeap = source.pHeap;
+    pShared->descriptors.pVtable = engine::pSmaaDescriptorsVirtuals;
+    for (s32& id : pShared->ids) id = -1;
+    pShared->next = 0;
+
+    // DEVIATION(upscale-networks-left-out)
+    OUNCE_DEVIATION(upscale-networks-left-out);
+    FileInfo file{};
+    void* const pPack = source.pArchive->FindFile(sead::SafeString("agl_ndsr_vr_light.pck"), &file);
+    SmaaNetworkSource networkSource;
+    networkSource.pNvnDevice = agl::GetGraphicsDevice().pNvnDevice;
+    networkSource.pDescriptors = &pShared->descriptors;
+    networkSource.pMemory = pPack;
+    networkSource.size = file.size;
+    pNetworks[0] = SmaaNetwork::Setup(source.pHeap->TryAlloc(sizeof(SmaaNetwork), kAlignment), sizeof(SmaaNetwork), networkSource);
+    const SmaaNetwork& network = *pNetworks[0];
+
+    UpscaleRatios& ratios = pShared->ratios[0];
+    ratios.count = static_cast<u32>(network.layerCount);
+    for (u32 i = 0; i < ratios.count; ++i) {
+        const SmaaNetworkLayer::Part::Parameter& parameter = network.layers[i].parts[0].parameter;
+        ratios.ratios[i] = static_cast<f32>(parameter.GetOutputTerm()) / static_cast<f32>(parameter.GetInputTerm());
+    }
+
+    for (s32& id : pShared->ids) id = agl::ReserveTexture(agl::GetRenderManager(), kTextureName);
 }
 
 }  // namespace gsys

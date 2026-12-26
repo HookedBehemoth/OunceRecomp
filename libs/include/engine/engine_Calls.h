@@ -148,6 +148,7 @@ extern const char pOcclusionQueryName[];              // "agl::cull::OcclusionQu
 extern const unsigned char pGpuTimestampSetVirtuals[];      // agl::perf's report set's (0xc0 bytes)
 extern const unsigned char pGpuTimestampMemoryVirtuals[];   // its GPU memory block's (+0x50)
 extern const unsigned char pGPUMemBlockVirtuals[];   // agl::GPUMemBlockBase's (its destructor's)
+extern const unsigned char pSmaaDescriptorsVirtuals[]; // gsys::SmaaDescriptors'
 extern const unsigned char pTextureArenaVirtuals[];    // agl::DynamicTextureArena's
 extern const char pUnusedBlockName[];                  // "unused": an arena's block that is no texture's
 extern const unsigned char pPoolHeapVirtuals[];        // vt_gpu_pool_heap: a heap pool of one block

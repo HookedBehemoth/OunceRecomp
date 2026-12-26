@@ -410,7 +410,7 @@ TextureHandle* TakeTextureHandle(RenderManager& manager, const s32& id) {
     return pHandle;
 }
 
-s32 RegisterTexture(RenderManager& manager, const vk::Texture* pNvnTexture, const vk::TextureView* pView, const char* pName) {
+s32 ReserveTexture(RenderManager& manager, const char* pName) {
     struct Result {
         s64 index;
         bool isFound;
@@ -429,8 +429,13 @@ s32 RegisterTexture(RenderManager& manager, const vk::Texture* pNvnTexture, cons
     const u32 frame = s_pFrameCounter->frame;
     if (frame == texture.lastFrame) LogTextureObjects(manager, false);
     texture.lastFrame = frame;
-    const s32 id = static_cast<s32>(index) + manager.firstTextureId;
+    return static_cast<s32>(index) + manager.firstTextureId;
+}
 
+s32 RegisterTexture(RenderManager& manager, const vk::Texture* pNvnTexture, const vk::TextureView* pView, const char* pName) {
+    const s32 id = ReserveTexture(manager, pName);
+    if (id == kNoTexture) return kNoTexture;
+    RegisteredTexture& texture = manager.pTextures[id - manager.firstTextureId];
     GraphicsDevice& device = GetGraphicsDevice();
     {
         const Lock lock(device.texturePoolMutex);

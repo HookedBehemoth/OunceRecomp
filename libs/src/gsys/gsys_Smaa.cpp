@@ -2,6 +2,7 @@
 #include "nn/util/util_MinMax.h"
 
 #include "agl/agl_LocalTargets.h"
+#include "engine/engine_Deviation.h"
 #include "agl/agl_RecordSampler.h"
 #include "agl/agl_RecordTexture.h"
 #include "engine/engine_Calls.h"
@@ -318,6 +319,41 @@ UpscaleNetwork::Kind UpscaleNetwork::GetKind() const {
     return kKinds[index < KindCount ? index : 0u];
 }
 
+SmaaSize SmaaNetwork::GetPictureSize(SmaaSize output, f32 ratio) const {
+    /// A layer's blocks along a side: the output lines made of each at the layer's own ratio, and how many less a step makes
+    struct Blocks {
+        u32 size, full, step;
+
+        Blocks(u32 blockSize, const SmaaNetworkLayer::Part::Parameter& parameter)
+            : size(blockSize), full(size / parameter.GetInputTerm() * parameter.GetOutputTerm()), step(size / parameter.GetInputTerm() >> 2) {}
+        u32 GetPictureLines(u32 lines, u32 steps) const {
+            const u32 made = full - steps * step;
+            return (size * lines - 1 + made) / made;
+        }
+    };
+    const auto width = static_cast<u32>(output.width), height = static_cast<u32>(output.height);
+    const auto blocksOf = [&](u64 layer) {
+        const SmaaNetworkLayer::Part::Parameter& parameter = layers[layer].parts[0].parameter;
+        return Blocks(parameter.blockHeight, parameter);
+    };
+    const u32 wanted = nn::util::Min(static_cast<u32>(nn::util::math::nearbyint(static_cast<f32>(static_cast<s32>(height)) / ratio)), height);
+
+    // From the largest ratio on: the first layer that reaches the height before the next one's own ratio does
+    u64 layer = layerCount - 1;
+    u32 step = 0;
+    for (;; --layer) {
+        const Blocks blocks = blocksOf(layer);
+        const u32 limit = layer != 0 ? blocksOf(layer - 1).GetPictureLines(height, 0) : ~0u;
+        u32 lines;
+        step = 0;
+        while ((lines = blocks.GetPictureLines(height, step)) < limit && lines < wanted) ++step;
+        if (lines < limit) break;
+    }
+    const SmaaNetworkLayer::Part::Parameter& parameter = layers[layer].parts[0].parameter;
+    const Blocks columns(parameter.blockWidth, parameter), rows(parameter.blockHeight, parameter);
+    return {static_cast<s32>(columns.GetPictureLines(width, step)), static_cast<s32>(rows.GetPictureLines(height, step))};
+}
+
 f32 UpscaleRatios::GetNearest(f32 wanted) const {
     const auto get = [&](u32 index) { return ratios[index < MaxCount ? index : 0u]; };
     u32 index = 0;
@@ -344,6 +380,19 @@ void SmaaRenderer::SetRatio(f32 ratio) {
     entry.wantedRatio = ratio;
     // (the game takes the nearest of the nearest, which is itself)
     entry.ratio = ratios.GetNearest(ratio);
+}
+
+SmaaRenderer::Size SmaaRenderer::UpdateScale(Size output, u32, f32 scaleX, f32 scaleY) {
+    Entry& entry = GetEntry();
+    entry.config = -1;
+    entry.scale = 1.0f;
+    entry.isUpscaled = 1;
+    if (scaleX > 1.0f || scaleY > 1.0f) {   // DEVIATION(render-scale-above-output)
+        OUNCE_DEVIATION(render-scale-above-output);
+        const auto scaled = [](s32 size, f32 scale) { return static_cast<s32>(static_cast<f32>(size) * scale + 0.5f); };
+        return {scaled(output.width, scaleX), scaled(output.height, scaleY)};
+    }
+    return GetNetwork().GetPictureSize(output, 1.0f / (scaleY < scaleX ? scaleY : scaleX));
 }
 
 void SmaaRenderer::DrawUpscaled(agl::DrawHolder& holder, agl::DynamicTexture& color, Size size, agl::DynamicTexture& output,
@@ -427,7 +476,7 @@ void Stretch(agl::DrawHolder& holder, agl::DynamicTexture& texture, agl::Dynamic
 
 void SmaaRenderer::DrawTo(agl::DrawHolder& holder, agl::DynamicTexture& color, Size size, agl::DynamicTexture& output,
                           Size outputSize, Size offset) {
-    // (the game's entry says whether the network runs; here the sizes do: games/oot/patches/ndsr.c)
+    // (the game's entry says whether the network runs; here the sizes do)
     const bool isUpscaled = size.width != outputSize.width || size.height != outputSize.height;
     if (isUpscaled) {
         DrawUpscaled(holder, color, size, output, outputSize, offset);

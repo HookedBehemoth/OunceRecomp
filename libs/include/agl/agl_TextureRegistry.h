@@ -18,6 +18,8 @@ GPUMemBlockDesc MakeBlockDesc(const DynamicTextureShape& shape, detail::MemoryAt
 
 /// An unused handle with an object: the one of the id, a new one for -1. Null: none is left
 GUEST_REPLACE() TextureHandle* TakeTextureHandle(RenderManager& manager, const s32& id);
+/// An id that shows no texture yet; -1: none is left
+GUEST_REPLACE() s32 ReserveTexture(RenderManager& manager, const char* pName);
 /// Registers an object's texture: its id, -1: none is left
 GUEST_REPLACE() s32 RegisterTexture(RenderManager& manager, const vk::Texture* pNvnTexture, const vk::TextureView* pView, const char* pName);
 /// A new texture over the memory, seen through the view (null: as it is): its id, -1: none is left

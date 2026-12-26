@@ -3,6 +3,7 @@
 #include "agl/agl_OcclusionDepth.h"
 #include "agl/agl_ViewFrustumCluster.h"
 #include "gsys/gsys_RenderPipeline.h"
+#include "gsys/gsys_Smaa.h"
 #include "nn/util/util_Matrix.h"
 
 namespace gsys {
@@ -118,6 +119,36 @@ void RenderPipeline::BeginView(s32 index) {
     SetViewQueues(view);
     if (pListener != nullptr) pListener->OnViewEvent(RenderPipelineListener::Event_ViewBegin, *this, view);
     shadowModule.BeginView(view, pPassConfig->GetEntry(slot).targetBuffer.GetPhysicalArea());
+}
+
+void RenderPipelineDeferred::CalcRenderSize(nn::util::Float2* pSize, nn::util::Float2* pTargetScale, u32 viewSlot, const agl::RenderBuffer& target,
+                                            const agl::Viewport& viewport, bool isLeast, const FrameOverride* pOverride) {
+    constexpr f32 kLeast = 8.0f, kLargest = 32768.0f;
+    const agl::ViewportBounds& bounds = viewport.bounds;
+    nn::util::Float2 shown = {bounds.x1 - bounds.x0, bounds.y1 - bounds.y0};
+    if (bounds.mode == sead::DeviceRotation::kRot90 || bounds.mode == sead::DeviceRotation::kRot270) shown = {shown.y, shown.x};
+    const RenderPassConfigEntry& entry = pPassConfig->GetEntry(viewSlot);
+    nn::util::Float2 scale = {entry.renderScale[0], entry.renderScale[1]};
+    if (pOverride != nullptr && NN_UTIL_HAS_ANY(pOverride->flags, FrameOverrideFlag::On)) {
+        const f32 factor = pOverride->GetEntry().renderScale;
+        scale = {scale.x * factor, scale.y * factor};
+    }
+    const f32(&area)[4] = target.GetPhysicalArea();
+    const nn::util::Float2 full = {(area[2] - area[0]) * shown.x / target.GetVirtualWidth(), (area[3] - area[1]) * shown.y / target.GetVirtualHeight()};
+
+    SmaaRenderer& renderer = *reinterpret_cast<SmaaLayer&>(GetPipelineOfDeferred(*this).ndsrLayer).pRenderer;
+    if (pDeferredOptions->ndsr == 1 && renderer.isEnabled == 1 && (renderer.viewMask & 1u << (viewSlot & 31)) != 0) {
+        const f32 used = isLeast ? 0.0f : scale.x < scale.y ? scale.x : scale.y;
+        const SmaaSize size = renderer.UpdateScale({static_cast<s32>(full.x), static_cast<s32>(full.y)}, static_cast<u32>(kLeast), used, used);
+        *pSize = {static_cast<f32>(size.width), static_cast<f32>(size.height)};
+    } else if (isLeast) {
+        *pSize = {kLeast, kLeast};
+    } else {
+        const auto unit = static_cast<f32>(entry.renderSizeUnit);
+        const auto calc = [&](f32 size) { return nn::util::math::floor(nn::util::Clamp(size, kLeast, kLargest) / unit) * unit; };
+        *pSize = {calc(full.x * scale.x), calc(full.y * scale.y)};
+    }
+    *pTargetScale = {full.x / pSize->x, full.y / pSize->y};
 }
 
 }  // namespace gsys

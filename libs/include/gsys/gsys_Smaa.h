@@ -14,6 +14,12 @@ struct Viewport;
 struct TextureSamplerData;
 class RenderBuffer;
 }  // namespace agl
+namespace engine::res {
+struct PackResource;
+}  // namespace engine::res
+namespace sead {
+class Heap;
+}  // namespace sead
 
 namespace gsys {
 
@@ -76,6 +82,8 @@ struct GUEST_CLASS(vt_smaa_descriptors) SmaaDescriptors {
     GUEST_VIRTUAL(0x10) s32 RegisterTexture(const vk::Texture* pTexture, const vk::TextureView* pView);
     /// (the game registers a sampler of its own settings, not this one)
     GUEST_VIRTUAL(0x20) s32 RegisterSampler(const nn::gfx::SamplerState* pSampler);
+
+    const void* pVtable;
 };
 
 /// The programs of the compute passes and the memory they share
@@ -129,12 +137,23 @@ struct SmaaNetworkLayer {
         nn::gfx::Program program;
         u64 weights = 0;          // +0xa0: their GPU address
         u32 weightSize = 0;       // +0xa8
-        u32 parameter = 0;        // +0xac: the pack's first word of the part
+        /// The pack's first word of the part. The first part's says how the layer enlarges: in blocks of
+        /// the picture of that size
+        struct Parameter {
+            u8 blockWidth = 0;
+            u8 blockHeight = 0;
+            u8 terms = 0;      // the ratio: the output's term above the picture's, each less 1
+            u8 kindBits = 0;   // UpscaleNetwork::kindBits
+
+            u32 GetInputTerm() const { return (terms & 0xfu) + 1; }
+            u32 GetOutputTerm() const { return (terms >> 4) + 1u; }
+        };
+        Parameter parameter;      // +0xac
     };
     static_assert(sizeof(Part) == 0xb0);
     /// Where a part is in the pack
     struct PartSource {
-        const u32* pParameter = nullptr;
+        const Part::Parameter* pParameter = nullptr;
         u64 weights = 0;
         u64 weightSize = 0;
         const void* pControl = nullptr;
@@ -145,6 +164,11 @@ struct SmaaNetworkLayer {
     Part parts[PartCount];
 };
 static_assert(sizeof(SmaaNetworkLayer) == 0x210);
+
+struct SmaaSize {
+    s32 width;
+    s32 height;
+};
 
 /// What a network is made of (ndsr_network_build's)
 struct SmaaNetworkSource {
@@ -180,10 +204,13 @@ struct SmaaNetwork {
     vk::MemoryPool pool = {};   // +0x2b10: the pool of the pack
     SmaaDescriptors* pDescriptors = nullptr;   // +0x2c10
     const NvnDeviceObject* pDevice = nullptr;   // +0x2c18
+    u64 reserved2c20 = 0;
 
     /// The network of the pack: its pool, samplers, programs, lookup texture and layers. unused:
     /// what the game passes in x1, not read
     GUEST_REPLACE() static SmaaNetwork* Setup(void* pMemory, u64 unused, const SmaaNetworkSource& source);
+    /// Of the light kind: the picture's size for the output's, smaller by the ratio as nearly as its blocks allow (ndsr_network_out_size)
+    SmaaSize GetPictureSize(SmaaSize output, f32 ratio) const;
 };
 static_assert(NN_OFFSETOF(SmaaNetwork, programs) == 0x468);
 static_assert(NN_OFFSETOF(SmaaNetwork, layers) == 0x8e8);
@@ -192,6 +219,7 @@ static_assert(NN_OFFSETOF(SmaaNetwork, samplers) == 0x29f0);
 static_assert(NN_OFFSETOF(SmaaNetwork, pool) == 0x2b10);
 static_assert(NN_OFFSETOF(SmaaNetwork, pDescriptors) == 0x2c10);
 static_assert(NN_OFFSETOF(SmaaNetwork, pDevice) == 0x2c18);
+static_assert(sizeof(SmaaNetwork) == 0x2c28);
 
 /// One of the networks that upscale, seen as what chooses its call (the other views of the same object: SmaaNetwork)
 struct UpscaleNetwork {
@@ -229,12 +257,15 @@ struct SmaaShared {
     static constexpr s32 Count = 12;
 
     UpscaleRatios ratios[UpscaleNetworkCount];   // +0x00
-    u8 reservedcc[0xe0 - 0xcc] = {};
+    u32 reservedcc = 0;
+    sead::Heap* pHeap = nullptr;   // +0xd0
+    SmaaDescriptors descriptors;   // +0xd8
     s32 ids[Count] = {};   // +0xe0
     u32 next = 0;          // +0x110
 
     s32 Take();
 };
+static_assert(NN_OFFSETOF(SmaaShared, descriptors) == 0xd8);
 static_assert(NN_OFFSETOF(SmaaShared, ids) == 0xe0);
 static_assert(NN_OFFSETOF(SmaaShared, next) == 0x110);
 
@@ -252,10 +283,20 @@ struct SmaaRenderer {
     struct Table {
         SmaaNetwork* pNetworks[NetworkCount] = {};
         SmaaShared* pShared = nullptr;   // +0x18
+
+        struct Source {
+            sead::Heap* pHeap;
+            engine::res::PackResource* pArchive;   // agl's resources
+        };
+        /// The network that the game asks for, agl_ndsr_vr_light.pck's (a scene's request is always UpscaleRequest::VariableLight). The archive
+        /// has two more, of fixed ratios and of the full variable kind, which are left out here with their programs (game.toml's
+        /// shaders_left_out)
+        GUEST_REPLACE() void Load(const Source& source);
     };
 
     u8 isEnabled = 0;
-    u8 reserved01[7] = {};
+    u8 reserved01[3] = {};
+    u32 viewMask = 0;                // +0x04: the views it is for, a bit a slot
     /// What is set for a network
     struct Entry {
         f32 ratio = 0.0f;        // +0x00: the output's size to the picture's, one the network has
@@ -272,14 +313,14 @@ struct SmaaRenderer {
     u32 networkIndex = 0;            // +0x10: the network that runs (NoNetwork, as anything past the last: the first)
     Entry entries[NetworkCount] = {};   // +0x14
 
-    struct Size {
-        s32 width;
-        s32 height;
-    };
+    using Size = SmaaSize;
     /// The first network of the requested kind runs, or none (ndsr_stage_pick_network)
     void PickNetwork(UpscaleRequest request);
     /// The ratio wanted of the network that runs, and the nearest it has (ndsr_stage_ratio_refresh, ndsr_stage_ratio_set)
     void SetRatio(f32 ratio);
+    /// The size of a view's 3D for the output's at the scale (the smaller one), and what the network does with it. Above 1 the 3D is larger
+    /// than the output, and the host's upscaler takes it down (ounce_Upscale.h). leastSize: of the kinds that are left out
+    GUEST_REPLACE() Size UpdateScale(Size output, u32 leastSize, f32 scaleX, f32 scaleY);
     Entry& GetEntry() { return entries[networkIndex < NetworkCount ? networkIndex : 0u]; }
 
     /// The anti-aliased picture of the colour texture (pass_smaa_edge).
@@ -303,6 +344,7 @@ private:
     const Entry& GetEntry() const { return entries[networkIndex < NetworkCount ? networkIndex : 0u]; }
     SmaaNetwork& GetNetwork() const { return *pTable->pNetworks[networkIndex < NetworkCount ? networkIndex : 0u]; }
 };
+static_assert(NN_OFFSETOF(SmaaRenderer, viewMask) == 0x4);
 static_assert(NN_OFFSETOF(SmaaRenderer, pTable) == 0x8);
 static_assert(NN_OFFSETOF(SmaaRenderer, networkIndex) == 0x10);
 static_assert(NN_OFFSETOF(SmaaRenderer, entries) == 0x14);

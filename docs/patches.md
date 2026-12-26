@@ -48,7 +48,7 @@ GUEST_FN(0x834722d0, none, world_set_time, as(x0, uint64_t, world), as(w1, uint3
 - **A word patch checks no liveness:** a register or memory word that the removed code wrote and later code reads keeps
   whatever it held. One word patch per address; a `PATCH_AT` there must be `before`.
 - **To change an indirect call,** put an `instead` row on the BLR, pass the target register, assert that it is the proc you
-  expect, and call it through a `GUEST_FN_PTR` stub with `guest(computed)` (`games/oot/patches/ndsr.c`). `guest(computed)` counts as reading
+  expect, and call it through a `GUEST_FN_PTR` stub with `guest(computed)`. `guest(computed)` counts as reading
   every register, so it costs more than named callees.
 - **Host functions take plain values and guest addresses,** never the guest context. Define a struct of the fields you use,
   with a `_Static_assert` for each offset. A frame slot is an operand, `ld(sp, K)`.
