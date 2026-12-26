@@ -67,6 +67,8 @@ A scenario is a text file of what the player does and what must hold afterwards,
   he stands right, but the arrival event does not play, and the game refuses each event after it, the next `warp` too (which
   fails then). Follow it with `wait_until in_play`. A third word names the arrival event when it is not
   `Dm_SY_BancChangeArrive`: the door's `NextEventName`.
+- After a `warp` the camera can stand right over Link, who is then not seen (Death Mountain Trail); a save loaded there shows
+  him. Let him go a few steps before a picture.
 - `freeze` stands the world still while it is drawn, for comparing frames; `freeze early` freezes two runs alike whatever their
   loads took.
 
