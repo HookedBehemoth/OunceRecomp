@@ -10,6 +10,7 @@
 #include "gsys/gsys_RenderJob.h"
 #include "gsys/gsys_RenderPipeline.h"
 #include "nn/gfx/gfx_CommandBuffer.h"
+#include "vk/vk_CommandList.h"
 
 namespace gsys {
 
@@ -34,7 +35,8 @@ void NotifyObserver(RmViewRecord& view, agl::DrawHolder& holder, s32 passKind, P
     engine::Invoke(&view.observer, &event);
 }
 
-void CallJobs(const PassKeyRecord& record, agl::DrawHolder& holder, bool isViewPass) {
+/// False: they were recorded for other targets than the pass has now (the first frame of a new size or format), and none is called
+bool CallJobs(const PassKeyRecord& record, agl::DrawHolder& holder, bool isViewPass) {
     PassKeyJob** ppJobs = record.ppJobs;
     const s32 jobCount = record.jobCount;
     std::stable_sort(ppJobs, ppJobs + jobCount, [](const PassKeyJob* pA, const PassKeyJob* pB) { return pA->order < pB->order; });
@@ -45,25 +47,34 @@ void CallJobs(const PassKeyRecord& record, agl::DrawHolder& holder, bool isViewP
         if (count == kMaxJobs) engine::Fatal("gsys: a pass has more jobs than the engine's array holds");
         commandLists[count++] = ppJobs[i]->commandList.Get();
     }
-    if (count == 0) return;
+    if (count == 0) return true;
     NvnCommandBufferObject* pCmd = holder.GetCommands();
+    const nn::gfx::NativeCommandList* pList = nn::gfx::CommandBuffer(pCmd).GetOpenList();
+    for (s32 i = 0; i < count; ++i) {
+        if (vk::FitsPass(pList, commandLists[i])) continue;
+        agl::JobWork::Drop(&record);
+        return false;
+    }
     if (isViewPass) agl::JobWork::Place(&record, holder);
     nn::gfx::CommandBuffer(pCmd).CallCommands(count, commandLists);
+    return true;
 }
 
 void DrawPass(RmViewRecord& view, agl::DrawHolder& holder, const RenderPassKey& key, RenderQueue& queue, u32* pOut, bool isViewPass) {
     if (queue.recordCount < 1 || (queue.presentMask & key.itemMask) == 0) return;
     if ((view.flags & RmViewRecord::Flag_NoJobs) != 0) return;
 
-    if (const PassKeyRecord* pRecord = FindPassKeyRecord(queue, key)) {
+    const PassKeyRecord* pRecord = FindPassKeyRecord(queue, key);
+    if (pRecord != nullptr) {
         if (pRecord->jobCount < 1) return;
-        CallJobs(*pRecord, holder, isViewPass);
-        if (pOut != nullptr) *pOut = pRecord->outValue;
-        return;
+        if (CallJobs(*pRecord, holder, isViewPass)) {
+            if (pOut != nullptr) *pOut = pRecord->outValue;
+            return;
+        }
     }
 
     NotifyObserver(view, holder, key.passKind, PassDrawEventKind::Begin);
-    engine::InlinePassNote(&key, &holder, isViewPass ? 1 : 0);
+    engine::InlinePassNote(&key, &holder, isViewPass, pRecord != nullptr);
     RecordPassInline(queue, holder, key, reinterpret_cast<JobPass&>(view), {.start = 0, .count = RenderJobRange::ToEnd}, 0, pOut,
                      view.pInlineArg);
     NotifyObserver(view, holder, key.passKind, PassDrawEventKind::End);

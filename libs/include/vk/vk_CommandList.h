@@ -27,10 +27,13 @@ struct ListCounts {
 ListCounts GetListCounts();
 
 /// The render jobs' lists are secondary command buffers, begun with the formats of the pass that calls them. The renderer keeps
-/// them by the pass's key (its address: the pass's identity). A key it does not know: the caller draws the pass into the layer's list instead, and says so once the
-/// targets are set, which gives the key its formats. A layer list's call of a job notes them too
+/// them by the pass's key (its address: the pass's identity). A key it does not know has no jobs: the caller draws the pass
+/// into the layer's list instead, and says so once the targets are set, which gives the key its formats
 bool KnowsPassFormats(u64 passKey);
-void NoteInlinePass(NativeCommandList* pList, u64 passKey);
+/// Whether a job can be called in the pass that the list has set: it was recorded for its formats and its size. When one was not,
+/// none of the pass's jobs is called, and the caller draws the pass itself as above (hasJobs)
+bool FitsPass(const NativeCommandList* pList, const NativeCommandList* pJob);
+void NoteInlinePass(NativeCommandList* pList, u64 passKey, bool hasJobs);
 
 /// The GPU's time by pass over the next presents (libs/src/vk/vk_passtime.h, ounce profile)
 void MeasurePasses(s32 presents);

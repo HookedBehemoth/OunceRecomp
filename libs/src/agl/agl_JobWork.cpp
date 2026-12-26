@@ -30,18 +30,18 @@ struct Work {
 };
 
 struct CurrentJob {
-    const void* pOwner = nullptr;
-    const void* pCommands = nullptr;
+    const gsys::PassKeyRecord* pOwner = nullptr;
+    const NvnCommandBufferObject* pCommands = nullptr;
     bool isDropped = false;
 };
 thread_local CurrentJob t_Job;
 
 std::mutex s_Mutex;
-std::unordered_map<const void*, Work> s_Works;   // by owner; an entry lives until the owner's jobs are called
+std::unordered_map<const gsys::PassKeyRecord*, Work> s_Works;   // by owner; an entry lives until the owner's jobs are called
 
 // DEVIATION(job-work-kept): the game records each on the job's own command buffer
 template <typename F>
-bool Keep(const void* pCommands, F&& add) {
+bool Keep(const NvnCommandBufferObject* pCommands, F&& add) {
     if (t_Job.pOwner == nullptr || t_Job.pCommands != pCommands) return false;
     OUNCE_DEVIATION(job-work-kept);
     if (t_Job.isDropped) return true;
@@ -52,7 +52,7 @@ bool Keep(const void* pCommands, F&& add) {
 
 }  // namespace
 
-Scope::Scope(const void* pOwner, const void* pCommands) {
+Scope::Scope(const gsys::PassKeyRecord* pOwner, const NvnCommandBufferObject* pCommands) {
     t_Job.pOwner = pOwner;
     t_Job.pCommands = pCommands;
 }
@@ -66,19 +66,19 @@ DropScope::DropScope() { t_Job.isDropped = true; }
 
 DropScope::~DropScope() { t_Job.isDropped = false; }
 
-bool KeepWait(const void* pCommands, nn::gfx::Event& event, u32 value) {   // DEVIATION(job-work-kept)
+bool KeepWait(const NvnCommandBufferObject* pCommands, nn::gfx::Event& event, u32 value) {   // DEVIATION(job-work-kept)
     return Keep(pCommands, [&](Work& work) { work.waits.push_back({&event, value}); });
 }
 
-bool KeepBarrier(const void* pCommands, u32 bits) {   // DEVIATION(job-work-kept)
+bool KeepBarrier(const NvnCommandBufferObject* pCommands, u32 bits) {   // DEVIATION(job-work-kept)
     return Keep(pCommands, [&](Work& work) { work.barrierBits |= bits; });
 }
 
-bool KeepGridDispatch(const void* pCommands, DepthBufferDraw& depth, bool isZPrePass, bool readsTable) {   // DEVIATION(job-work-kept)
+bool KeepGridDispatch(const NvnCommandBufferObject* pCommands, DepthBufferDraw& depth, bool isZPrePass, bool readsTable) {   // DEVIATION(job-work-kept)
     return Keep(pCommands, [&](Work& work) { work.dispatches.push_back({&depth, isZPrePass, readsTable}); });
 }
 
-void Place(const void* pOwner, DrawHolder& holder) {
+void Place(const gsys::PassKeyRecord* pOwner, DrawHolder& holder) {
     Work work;
     {
         const std::lock_guard lock(s_Mutex);
@@ -93,6 +93,11 @@ void Place(const void* pOwner, DrawHolder& holder) {
     // Before the job, not after: the dispatch is to see the depth without the job's draws (after them it finds no change
     // and the CPU's culling is given a grid that hides almost nothing)
     for (const GridDispatch& dispatch : work.dispatches) dispatch.pDepth->DispatchNearest(holder, dispatch.isZPrePass, dispatch.readsTable);
+}
+
+void Drop(const gsys::PassKeyRecord* pOwner) {
+    const std::lock_guard lock(s_Mutex);
+    s_Works.erase(pOwner);
 }
 
 }  // namespace agl::JobWork

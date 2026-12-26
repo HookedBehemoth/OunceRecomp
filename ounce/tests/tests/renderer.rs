@@ -192,10 +192,10 @@ fn strict_every_skip_is_an_event() {
     let passes = &s.sources["vk_pass.cpp"];
     assert!(block(passes, "void outside_op(const List* l, const char* what) {").contains("host::Fatal("));
     let jc = block(passes, "void jcount(int k) {");
-    for k in ["J_NO_FORMATS", "J_MISMATCH", "J_NOT_SECONDARY"] {
-        assert!(jc.contains(k), "{k}");
-    }
-    assert!(block(passes, "bool vk::KnowsPassFormats(").contains("strict_event(kJobNames[J_MISSED]"));
+    assert!(jc.contains("J_NO_FORMATS"));
+    // (a job for other targets than the pass has is not called: gsys::DrawPass draws the pass itself)
+    assert!(block(passes, "void pass_call(List* l, const List* callee) {").contains("if (!vk::FitsPass(l, callee)) host::Fatal("));
+    assert!(read("libs/src/gsys/gsys_PassJobs.cpp").contains("if (vk::FitsPass(pList, commandLists[i])) continue;"));
     let qc = block(&s.sources["vk_query.cpp"], "void count(int k, int64_t n = 1) {");
     for k in ["Q_JOB_PENDING_LEFT", "Q_CLOBBERED", "Q_COND_PENDING"] {
         assert!(qc.contains(k), "{k}");

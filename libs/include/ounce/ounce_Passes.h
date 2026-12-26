@@ -9,6 +9,6 @@ struct RenderPassKey;
 namespace ounce {
 
 bool KnowsPass(const gsys::RenderPassKey& key);
-void InlinePassNote(const void* pKey, void* pHolder, u32 isViewPass);
+void InlinePassNote(const void* pKey, void* pHolder, bool isViewPass, bool hasJobs);
 
 }  // namespace ounce

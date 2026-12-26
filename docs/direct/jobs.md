@@ -11,6 +11,8 @@ records before its pass has its targets.
 - **Formats come from a table by that address** (`libs/src/vk/vk_pass.cpp`), written where the layer lists call their jobs.
 - **A miss draws the pass inline** (a key's first frame, a settings change): the recorder returns at entry, and the layer
   list records the pass itself. No job is recorded against a guessed format.
+- **Jobs that do not fit are not called.** In the first frame of a new size or format the jobs were recorded for the last frame's
+  targets. The layer list asks once its targets are set (`vk::FitsPass`), leaves such jobs out and records the pass itself.
 
 The game's own local passes without jobs, about 20 a frame, are no misses.
 

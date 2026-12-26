@@ -69,13 +69,12 @@ uint64_t thread_id() { return os_tid(); }
 
 // ---- jobs: the format table by pass key, the job's secondary, its execution at its call ----
 enum {
-    J_RECORDED, J_NO_FORMATS, J_EXECUTED, J_MISMATCH, J_NOT_SECONDARY, J_SIZE, J_KNOWN,
+    J_RECORDED, J_NO_FORMATS, J_EXECUTED, J_OTHER_TARGETS, J_KNOWN,
     J_MISSED, J_INLINE, J_INLINE_NO_PASS, J_COUNT
 };
 const char* const kJobNames[J_COUNT] = {
     "recorded as secondaries", "recorded with no formats known (no secondary)",
-    "executed", "not executed: formats differ from the pass at the call (key forgotten)", "called with no secondary: its draws are missing",
-    "executed in a pass of another size",
+    "executed", "passes whose targets are not those their jobs were recorded for (drawn inline)",
     "recorder asked: key known", "recorder asked: key not known (the game's early return)", "passes drawn inline",
     "passes drawn inline with no targets set"};
 struct JobStats;
@@ -91,16 +90,14 @@ void strict_job(int k) {
 
 void jcount(int k) {
     st_jobs.add(k);
-    // (a job not recorded, not executed or drawn inline is strict's event)
-    if (strict_on() && (k == J_NO_FORMATS || k == J_MISMATCH || k == J_NOT_SECONDARY || k == J_SIZE || k == J_INLINE_NO_PASS))
-        strict_job(k);
+    if (strict_on() && (k == J_NO_FORMATS || k == J_INLINE_NO_PASS)) strict_job(k);
 }
 
 constexpr uint32_t kKeys = 1024, kSets = 256;
 struct KeySlot {
     std::atomic<uint64_t> key{0};
     std::atomic<uint32_t> set{0};   // (1 + its formats' index in sets; 0: not known)
-    std::atomic<int64_t> inl{0}, inl_all{0}, executed{0}, forgotten{0}, drawn{0};
+    std::atomic<int64_t> inl{0}, inl_all{0}, executed{0}, drawn{0};
     std::atomic<uint64_t> target{0};   // (the pass's first colour target, or its depth: the dump's name for it)
 };
 KeySlot keys[kKeys];
@@ -774,7 +771,6 @@ void pass_copy_texture_to_texture(List* l, const vk::Texture* src, const vk::Tex
 /// reads). Each call of the job runs it (a job called again: counted)
 void task_job_step(List* l, const List* callee) {
     if (!callee->task_cb || callee->task_open || !records(l) || !l->pass.noted || l->secondary || !callee->ended || !callee->sec) return;
-    if (!callee->fmt.same(formats_of(l->pass))) return;   // (it will not be executed)
     if (callee->task_runs.fetch_add(1, std::memory_order_relaxed)) count(S_TASK_JOB_AGAIN);
     if (l->pass.begun) suspend(l), count(S_TASK_JOB_SPLITS);
     VkCommandBuffer cb = cmd(l);
@@ -812,29 +808,11 @@ void pass_call(List* l, const List* callee) {
     if (callee->draws) l->draws = true;
     if ((callee->info.kind == ListKind::Job || callee->draws) && records(l) && l->pass.noted && !l->pass.begun) begin(l);
     if (callee->info.kind == ListKind::Job) {   // (executed inside the caller's rendering; the key's formats noted)
-        const auto not_executed = [l](int k) {   // (debug.dlist: noted at the call's record)
-            jcount(k);
-            if (l->dl) dlist_skip(l, kJobNames[k]);
-        };
         if (!records(l) || !l->pass.noted || l->secondary)
             host::Fatal("a job (pass key %#llx) is called in a list of kind %u with no render targets set", (unsigned long long)callee->pass_key(), l->kind());
         if (!callee->ended) host::Fatal("a job (pass key %#llx) is called before its list is ended", (unsigned long long)callee->pass_key());
-        const PassFormats now = formats_of(l->pass);
-        if (!callee->secondary) {
-            if (callee->draws) not_executed(J_NOT_SECONDARY);
-            return key_put(callee->pass_key(), now);
-        }
+        if (!vk::FitsPass(l, callee)) host::Fatal("a job (pass key %#llx) is called in a pass with other targets than it was recorded for", (unsigned long long)callee->pass_key());
         KeySlot* ks = key_slot(callee->pass_key(), true);
-        if (!callee->fmt.same(now)) {
-            not_executed(J_MISMATCH);
-            if (ks) ks->set.store(0, std::memory_order_release), ks->forgotten.fetch_add(1, std::memory_order_relaxed);
-            static std::atomic<int> told{0};
-            if (told++ < 12)
-                logf("direct: job of pass key %#llx not executed: recorded for %u colour targets (%d) and depth %d, the pass has %u (%d) and %d",
-                     (unsigned long long)callee->pass_key(), callee->fmt.n, (int)callee->fmt.color[0], (int)callee->fmt.depth, now.n,
-                     (int)now.color[0], (int)now.depth);
-            return;
-        }
         if (!l->pass.begun) begin(l);
         query_execute(l, cmd(l), callee);   // (no condition across it; the caller's query inherited, or ended)
         vkCmdExecuteCommands(cmd(l), 1, &callee->sec);
@@ -855,8 +833,6 @@ void pass_call(List* l, const List* callee) {
             const Target& t = l->pass.n && l->pass.color[0].im ? l->pass.color[0] : l->pass.depth;
             if (t.im) ks->target.store(t.im->gpu, std::memory_order_relaxed);
         }
-        if (callee->fmt.w != now.w || callee->fmt.h != now.h) jcount(J_SIZE);
-        key_put(callee->pass_key(), now);
         return;
     }
     if (!callee->has_cmds) return;
@@ -951,8 +927,6 @@ void jobs_stats(char* out, size_t cap, double frames) {
         if (const int64_t e = log_pass ? s.executed.exchange(0) : 0)
             logf("direct: pass key %#llx (target %#llx): a frame %.2f jobs executed, their draws %.1f",
                  (unsigned long long)s.key.load(), (unsigned long long)s.target.load(), e / frames, s.drawn.exchange(0) / frames);
-    for (KeySlot& s : keys)
-        if (const int64_t n = s.forgotten.exchange(0)) k += std::snprintf(out + k, k < (int)cap ? cap - k : 0, "; forgotten %#llx %lld", (unsigned long long)s.key.load(), (long long)n);
 }
 
 void pass_stats(char* out, size_t cap, double frames) {
@@ -971,11 +945,12 @@ bool vk::KnowsPassFormats(u64 key) {
     const KeySlot* ks = key_slot(key, false);
     const bool known = ks && ks->set.load(std::memory_order_acquire);
     jcount(known ? J_KNOWN : J_MISSED);
-    if (!known) strict_event(kJobNames[J_MISSED], "pass key %#llx", (unsigned long long)key);
     return known;
 }
-void vk::NoteInlinePass(NativeCommandList* l, u64 key) {
+bool vk::FitsPass(const NativeCommandList* l, const NativeCommandList* job) { return job->secondary && exact(job->fmt, formats_of(l->pass)); }
+void vk::NoteInlinePass(NativeCommandList* l, u64 key, bool hasJobs) {
     jcount(J_INLINE);
+    if (hasJobs) jcount(J_OTHER_TARGETS);
     if (KeySlot* ks = key_slot(key, true)) ks->inl.fetch_add(1, std::memory_order_relaxed), ks->inl_all.fetch_add(1, std::memory_order_relaxed);
     if (!l || !l->rec || !l->pass.noted || l->secondary) return jcount(J_INLINE_NO_PASS);
     key_put(key, formats_of(l->pass));

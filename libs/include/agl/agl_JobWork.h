@@ -2,6 +2,10 @@
 
 #include "agl/agl_DrawHolder.h"
 
+namespace gsys {
+struct PassKeyRecord;
+}  // namespace gsys
+
 namespace agl {
 
 struct DepthBufferDraw;
@@ -13,7 +17,7 @@ namespace JobWork {
 /// This thread records a job of the owner until the scope's end.
 class Scope {
 public:
-    Scope(const void* pOwner, const void* pCommands);
+    Scope(const gsys::PassKeyRecord* pOwner, const NvnCommandBufferObject* pCommands);
     ~Scope();
     Scope(const Scope&) = delete;
     Scope& operator=(const Scope&) = delete;
@@ -29,12 +33,14 @@ public:
 };
 
 /// Each true when the commands are those of this thread's job: kept, the caller does nothing more
-bool KeepWait(const void* pCommands, nn::gfx::Event& event, u32 value);
-bool KeepBarrier(const void* pCommands, u32 bits);
-bool KeepGridDispatch(const void* pCommands, DepthBufferDraw& depth, bool isZPrePass, bool readsTable);
+bool KeepWait(const NvnCommandBufferObject* pCommands, nn::gfx::Event& event, u32 value);
+bool KeepBarrier(const NvnCommandBufferObject* pCommands, u32 bits);
+bool KeepGridDispatch(const NvnCommandBufferObject* pCommands, DepthBufferDraw& depth, bool isZPrePass, bool readsTable);
 
 /// What the owner's jobs asked for, on the list that is about to call them
-void Place(const void* pOwner, DrawHolder& holder);
+void Place(const gsys::PassKeyRecord* pOwner, DrawHolder& holder);
+/// The owner's jobs are not called: the list draws what they drew, and asks for the work itself
+void Drop(const gsys::PassKeyRecord* pOwner);
 
 }  // namespace JobWork
 

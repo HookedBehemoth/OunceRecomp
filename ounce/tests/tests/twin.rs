@@ -46,9 +46,9 @@ fn a_wrong_port_is_caught() {
     let hw = get("host_field_wrong");
     assert!(hw.starts_with("differs\n") && hw.contains("  x0+0x8: 1 bytes") && !hw.contains("host-side"), "{hw}");
     let gp = get("gpu_port");
-    assert!(gp.starts_with("failed\n") && gp.contains("gpu_port call 1: failed: the port reaches the GPU (nvnDraw): ounce twin compares no function"), "{gp}");
+    assert!(gp.starts_with("failed\n") && gp.contains("gpu_port call 1: failed: the port reaches the GPU or NVN (nvnDraw): ounce twin compares no function"), "{gp}");
     let gg = get("gpu_game");
-    assert!(gg.starts_with("failed\n") && gg.contains("gpu_game call 1: failed: the game's body reaches the GPU (nvnDraw)"), "{gg}");
+    assert!(gg.starts_with("failed\n") && gg.contains("gpu_game call 1: failed: the game's body reaches the GPU or NVN (nvnDraw)"), "{gg}");
     // (the game's body on a stack of its own: an argument below the context's SP is the caller's, not the body's frame)
     let st = get("stale_sp");
     assert!(st.starts_with("same\nstale_sp call 1: same"), "{st}");

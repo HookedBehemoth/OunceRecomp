@@ -82,13 +82,13 @@ int KeyKnown(uint64_t key) {
     return k;
 }
 
-void InlinePass(int nk, const uint64_t* ks, uint64_t drawctx) {
+void InlinePass(int nk, const uint64_t* ks, uint64_t drawctx, bool hasJobs) {
     const uint64_t cmd = hos_guest_range(drawctx + 216, 8)
                              ? *reinterpret_cast<const uint64_t*>(static_cast<uintptr_t>(drawctx + 216))
                              : 0;
     if (!nk) return;
     nn::gfx::NativeCommandList* const pList = nn::gfx::CommandBuffer(reinterpret_cast<NvnCommandBufferObject*>(cmd)).GetOpenList();
-    for (int i = 0; i < nk; ++i) vk::NoteInlinePass(pList, ks[i]);
+    for (int i = 0; i < nk; ++i) vk::NoteInlinePass(pList, ks[i], hasJobs);
 }
 
 }  // namespace
@@ -101,12 +101,12 @@ bool KnowsPass(const gsys::RenderPassKey& passKey) {
     return vk::KnowsPassFormats(key);
 }
 
-void InlinePassNote(const void* pKey, void* pHolder, u32 isViewPass) {
+void InlinePassNote(const void* pKey, void* pHolder, bool isViewPass, bool hasJobs) {
     const uint64_t key = reinterpret_cast<uint64_t>(pKey);
     const uint64_t drawctx = reinterpret_cast<uint64_t>(pHolder);
     uint64_t ks[8];
-    if (isViewPass) InlinePass(KeyKnown(key), &key, drawctx);
-    else InlinePass(KeysByBytes(key, ks, 8), ks, drawctx);
+    if (isViewPass) InlinePass(KeyKnown(key), &key, drawctx, hasJobs);
+    else InlinePass(KeysByBytes(key, ks, 8), ks, drawctx, hasJobs);
 }
 
 }  // namespace ounce

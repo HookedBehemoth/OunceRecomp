@@ -67,7 +67,7 @@ void TargetGiven(const vk::Texture& texture, u64 address) { ounce::TargetGiven(t
 void CountVfx(VfxCount count, s64 amount, const char* pEffect) { ounce::CountVfx(static_cast<s32>(count), amount, pEffect); }
 void DeviationRan(const char* pId) { ounce::DeviationRan(pId); }
 bool KnowsPass(const gsys::RenderPassKey& key) { return ounce::KnowsPass(key); }
-void InlinePassNote(const void* pKey, void* pHolder, u32 isViewPass) { ounce::InlinePassNote(pKey, pHolder, isViewPass); }
+void InlinePassNote(const void* pKey, void* pHolder, bool isViewPass, bool hasJobs) { ounce::InlinePassNote(pKey, pHolder, isViewPass, hasJobs); }
 void Fatal(const char* pMessage) { hos_fatal(nullptr, "%s", pMessage); }
 
 void WaitForChange(nn::os::AtomicRef<u64> value, u64& place, u64 seen) {
