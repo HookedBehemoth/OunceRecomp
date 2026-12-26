@@ -5,7 +5,7 @@
 // table, the parsed UI/OptionSetTable bgyml that hangs off the game's UI singleton (+0x500: a count and an array of
 // 0x28-byte entries), cloning a template part of its layout by the entry's ButtonType. Before it builds its rows
 // (AddSettingsRows), the table here is the game's entries followed by a separator and one left/right choice
-// row per setting, in memory of ours; the game then makes, places, focuses and scrolls them itself.
+// row per setting, in the singleton's heap; the game then makes, places, focuses and scrolls them itself.
 //
 // Our rows have OptionType 18 and up (one per setting; the game's run 0..17). The game's lookups by OptionType are
 // bounds-checked (an empty name above 17), its sequence takes the selected type as a number that none of its branches
@@ -23,6 +23,7 @@
 
 #include "engine/engine_Boundary.h"
 #include "nn/types.h"
+#include "sead/sead_Heap.h"
 
 namespace game {
 
@@ -97,10 +98,13 @@ GUEST_WRAP() void SetSettingsCaption(OptionScreen* pScreen, u64 type,
 /// The game's UI
 struct UiSingleton {
     u8 reserved000[0x500];
-    OptionTable* pOptionTable;   // +0x500
+    OptionTable* pOptionTable;   // +0x500: deleted with the singleton, its rows too
     u8 reserved508[0x588 - 0x508];
     u8 giantSwordFlags;          // +0x588: set while the player's giant sword touches something (game::CalcEquipment)
+    u8 reserved589[0x7d8 - 0x589];
+    sead::Heap* pHeap;           // +0x7d8: the one it lies in (its disposer's)
 };
+static_assert(NN_OFFSETOF(UiSingleton, pHeap) == 0x7d8);
 static_assert(NN_OFFSETOF(UiSingleton, pOptionTable) == 0x500);
 static_assert(NN_OFFSETOF(UiSingleton, giantSwordFlags) == 0x588);
 extern UiSingleton* const s_pUiSingleton;

@@ -12,6 +12,7 @@
 #include "ounce/ounce_RendererOptions.h"
 #include "ounce/ounce_Settings.h"
 #include "ounce/ounce_Upscale.h"
+#include "sead/sead_Delegate1.h"
 
 namespace game {
 
@@ -119,7 +120,9 @@ engine::PatchResult AddSettingsRows(OptionScreen*, OptionRowsArg*) {
         }
         if (pSeparator == nullptr || pChoice == nullptr) Fatal("settings: the game's option table has no separator or no choice row");
         const int n = table.count + 1 + N;
-        OptionRow* pRows = new OptionRow[n];   // (kept for as long as the game runs, as the table is)
+        // (the game gives the rows back to their heap when its singleton goes; its own go with the heap)
+        OptionRow* pRows = new (s_pUiSingleton->pHeap, alignof(OptionRow), std::nothrow) OptionRow[static_cast<usize>(n)];
+        if (pRows == nullptr) Fatal("settings: the UI's heap has no room for %d option rows", n);
         std::memcpy(pRows, pGame, table.count * sizeof(OptionRow));
         pRows[table.count] = *pSeparator;
         pRows[table.count].check = 0;
