@@ -25,6 +25,7 @@
 #include "vk_image.h"
 #include "vk_dlist.h"
 #include "vk_dlview.h"
+#include "vk_memlog.h"
 #include "vk_internal.h"
 #include "vk_needs.h"
 #include "vk_Renderer.h"
@@ -434,6 +435,7 @@ void present(vk::NativeQueue* queue, const vk::Texture& t, const int* crop) {   
     last_present = now;
     presents++;
     if (presents % 600 == 0) log_line();
+    memlog::Present(presents);
     const uint64_t n = asked.fetch_add(1, std::memory_order_acq_rel) + 1;
     strict_present(n);   // (arming)
     mem_budget_sample();

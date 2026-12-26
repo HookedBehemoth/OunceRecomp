@@ -96,6 +96,7 @@ extern "C" {
     S(DBG_CRASH, "debug.crash", DEV, "", "<segv|abort|fatal|threads>@<present>: a crash on purpose (the crash report's check)") \
     B(DBG_MARKS, "debug.marks", DEV, 0, "GPU breadcrumbs for a lost device")                                                  \
     B(DBG_FAULT, "debug.fault", DEV, 0, "the GPU addresses bound and unbound, written down at a lost device")                 \
+    B(DBG_MEMLOG, "debug.memlog", DEV, 0, "what the renderer holds, each 300 presents: gpu_memory.tsv in the run folder")     \
     S(DBG_PSTATS, "debug.pstats", DEV, "", "<present>|@<seconds>|bench: every draw's time over one frame (pstats.csv)")       \
     S(DBG_DRAWLOG, "debug.drawlog", DEV, "", "draws logged (a value: their filter)")                                          \
     S(DBG_BLOCKDUMP, "debug.blockdump", DEV, "", "<present>: the bytes of every uniform and storage buffer bound per draw and dispatch") \

@@ -12,6 +12,7 @@
 #include "vk_draw.h"
 #include "vk_pool.h"
 #include "vk_marks.h"
+#include "vk_memlog.h"
 #include "vk_passtime.h"
 #include "vk_pstats.h"
 #include "vk_pass.h"
@@ -43,7 +44,7 @@ enum {
 };
 const char* const kNames[T_COUNT] = {"direct draws' task steps", "indirect draws' task steps (with a prep step)", "of them inline (a rendering ended)",
                                      "of them in a job's task step", "task pools made", "task pools grown", "indirect draws refused by a full pool (no task workgroup)"};
-std::atomic<int64_t> st[T_COUNT], st_task_groups{0}, st_pool_most{0};
+std::atomic<int64_t> st[T_COUNT], st_task_groups{0};
 void count(int k, int64_t n = 1) { st[k].fetch_add(n, std::memory_order_relaxed); }
 
 std::once_flag once;
@@ -103,7 +104,7 @@ void task_pool_reset(TaskPool* p) {
     uint32_t w[3];
     std::memcpy(w, p->map, sizeof w);   // (the GPU is past the slot's last use: its counters, for the line and the size)
     const int64_t used = (int64_t)w[0] * 4;
-    for (int64_t m = st_pool_most.load(std::memory_order_relaxed); used > m && !st_pool_most.compare_exchange_weak(m, used);) {}
+    memlog::NoteUse(memlog::gauges.taskMost, memlog::gauges.taskUsed, used);
     if (w[2]) host::Fatal("%u indirect task+mesh draws have more task workgroups than the %u that a dispatch holds", w[2], max_tasks);
     if (w[1]) {   // (what an indirect draw needs is known only once the GPU has read its record: those draws are missing in that frame)
         if (p->bytes >= kPoolMost)

@@ -43,6 +43,7 @@
 #include "vk_pool_memory.h"
 #include "vk_query.h"
 #include "vk_readback.h"
+#include "vk_staging.h"
 #include "vk_address_map.h"
 
 namespace vk {
@@ -59,7 +60,7 @@ constexpr uint32_t index_of(PoolClass cls) { return static_cast<uint32_t>(cls); 
 using clk = std::chrono::steady_clock;
 
 constexpr uint64_t kPage = 4096;
-constexpr uint64_t kStagingChunk = 16ull << 20;   // (a submission's copies go through 16 MiB staging chunks)
+constexpr uint64_t kStagingChunk = 16ull << 20;   // (the most bytes of one copy)
 
 constexpr VkBufferUsageFlags kRegionUsage =
     VK_BUFFER_USAGE_TRANSFER_SRC_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT | VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT |
@@ -201,13 +202,6 @@ struct Retired {
     uint64_t value = 0;   // the newest timeline value sent when it lost its pool and its last list
 };
 
-struct Staging {
-    VkBuffer buf = VK_NULL_HANDLE;
-    Mem* mem = nullptr;
-    uint8_t* map = nullptr;
-    bool busy = false;
-};
-
 std::atomic<int> state{-1};
 std::mutex mu;   // guards arenas, pools, pending, uploads, and retired
 std::condition_variable upload_cv;   // (with mu) a prepare's copies finished reading their regions
@@ -226,18 +220,17 @@ struct Upload {
 std::vector<Upload> uploads;             // (mu) ranges of uploaded regions due (memory_upload)
 std::atomic<bool> copies_due{false};     // (set with mu held) pending or uploads not empty
 
-// the sender thread's copies: staging and command buffers (stage_mu)
+// the sender thread's copies: their command buffers (stage_mu)
 std::mutex stage_mu;
 PFN_vkCmdCopyBuffer pCopyBuffer = nullptr;
 PFN_vkCmdFillBuffer pFillBuffer = nullptr;
 VkCommandPool upload_pool = VK_NULL_HANDLE;
 std::vector<VkCommandBuffer> upload_cbs_free;
-std::vector<Staging> staging;
 
 std::atomic<int64_t> st_pools_created{0}, st_pools_destroyed{0}, st_class_made[kPoolClassCount]{}, st_class_bytes[kPoolClassCount]{};
 std::atomic<int64_t> st_regions_freed{0}, st_submits_synced{0}, st_submits_copied{0}, st_uploads{0};
 std::atomic<int64_t> st_upload_bytes{0}, st_initial_bytes{0}, st_zero_pages{0};
-std::atomic<int64_t> st_sync_ns{0}, st_chunks{0}, st_chunks_peak{0}, st_lock_ns{0};
+std::atomic<int64_t> st_sync_ns{0}, st_lock_ns{0};
 std::atomic<uint64_t> assign_gen{1};
 
 Arena& arena_of(PoolClass cls) {
@@ -434,29 +427,6 @@ VkCommandBuffer take_upload_cb() {   // (stage_mu held)
     VkCommandBuffer cb = VK_NULL_HANDLE;
     if (vkAllocateCommandBuffers(dev.device, &ai, &cb) != VK_SUCCESS) fatal_mem("failed to allocate a copy command buffer");
     return cb;
-}
-
-int64_t take_staging_chunk() {   // (stage_mu held)
-    int idle = 0;
-    for (size_t i = 0; i < staging.size(); i++)
-        if (staging[i].buf && !staging[i].busy && ++idle > 4) {
-            mem_buffer_free(staging[i].buf, staging[i].mem);
-            staging[i] = Staging{};
-            st_chunks.fetch_sub(1, std::memory_order_relaxed);
-        }
-    for (size_t i = 0; i < staging.size(); i++)
-        if (staging[i].buf && !staging[i].busy) return staging[i].busy = true, (int64_t)i;
-    VkBuffer buf = VK_NULL_HANDLE;
-    Mem* mem = nullptr;
-    void* map = nullptr;
-    if (!mem_buffer(kStagingChunk, VK_BUFFER_USAGE_TRANSFER_SRC_BIT, true, buf, mem, &map, MO_UPLOAD) || !map)
-        fatal_mem("out of staging memory");
-    const int64_t n = st_chunks.fetch_add(1, std::memory_order_relaxed) + 1;
-    for (int64_t p = st_chunks_peak.load(); n > p && !st_chunks_peak.compare_exchange_weak(p, n);) {}
-    for (size_t i = 0; i < staging.size(); i++)
-        if (!staging[i].buf) return staging[i] = {buf, mem, (uint8_t*)map, true}, (int64_t)i;
-    staging.push_back({buf, mem, (uint8_t*)map, true});
-    return (int64_t)staging.size() - 1;
 }
 
 /// One copy: len bytes at pool offset off, from the pool's storage into its buffer
@@ -657,6 +627,19 @@ bool memory_one_copy(uint64_t gpu, uint64_t size) {
     return p && IsOneCopy(p->cls) && gpu - p->gpu + size <= p->size;
 }
 
+BlockUse memory_block_use() {
+    std::lock_guard lk(mu);
+    BlockUse use;
+    for (const Arena* arena : {&arena_vram, &arena_bar}) {
+        use.blockBytes += (int64_t)arena->block_bytes, use.usedBytes += (int64_t)arena->live_bytes;
+        for (const ArenaBlock& b : arena->blocks) {
+            use.blocks += b.mem != VK_NULL_HANDLE, use.gaps += (int64_t)b.free.size();
+            for (const auto& [offset, size] : b.free) use.largestGap = std::max(use.largestGap, (int64_t)size);
+        }
+    }
+    return use;
+}
+
 bool memory_uploads_due() {
     return state.load(std::memory_order_acquire) == 1 && copies_due.load(std::memory_order_acquire);
 }
@@ -717,7 +700,7 @@ VkCommandBuffer memory_prepare_submit(uint64_t timeline_value) {
         for (uint64_t o = 0; o < c.len; o += kStagingChunk) cut.push_back({c.r, c.off + o, std::min(kStagingChunk, c.len - o)});
     copies.swap(cut);
 
-    std::vector<int64_t> held_chunks;
+    std::vector<Staging> pieces;
     VkCommandBuffer cb = VK_NULL_HANDLE;
     {
         std::lock_guard slk(stage_mu);
@@ -742,35 +725,22 @@ VkCommandBuffer memory_prepare_submit(uint64_t timeline_value) {
         record_dep(cb, pre);
     }
 
-    int64_t cur_chunk = -1;
-    uint64_t cur_used = 0, total = 0;
+    uint64_t total = 0;
     std::vector<VkBufferCopy> batch;
     Region* batch_r = nullptr;
+    VkBuffer batch_from = VK_NULL_HANDLE;
     auto flush_batch = [&] {
-        if (batch.empty()) return;
-        std::lock_guard slk(stage_mu);
-        mem_flush(staging[cur_chunk].mem);
-        pCopyBuffer(cb, staging[cur_chunk].buf, batch_r->buffer, (uint32_t)batch.size(), batch.data());
+        if (!batch.empty()) pCopyBuffer(cb, batch_from, batch_r->buffer, (uint32_t)batch.size(), batch.data());
         batch.clear();
     };
     for (const CopySpan& c : copies) {
-        if (cur_chunk < 0 || cur_used + c.len > kStagingChunk) {
-            flush_batch();
-            std::lock_guard slk(stage_mu);
-            cur_chunk = take_staging_chunk();
-            held_chunks.push_back(cur_chunk);
-            cur_used = 0;
-        }
-        if (batch_r && batch_r != c.r) flush_batch();
-        batch_r = c.r;
-        uint8_t* dst = nullptr;
-        {
-            std::lock_guard slk(stage_mu);
-            dst = staging[cur_chunk].map + cur_used;
-        }
-        std::memcpy(dst, c.r->storage + c.off, (size_t)c.len);
-        batch.push_back({cur_used, c.off, c.len});
-        cur_used += c.len;
+        const Staging s = staging_take(c.len);
+        pieces.push_back(s);
+        if (batch_r != c.r || batch_from != s.buffer) flush_batch();
+        batch_r = c.r, batch_from = s.buffer;
+        std::memcpy(s.map, c.r->storage + c.off, (size_t)c.len);
+        staging_written(s);
+        batch.push_back({s.offset, c.off, c.len});
         total += c.len;
     }
     flush_batch();
@@ -791,10 +761,10 @@ VkCommandBuffer memory_prepare_submit(uint64_t timeline_value) {
         for (Region* r : held) r->uploading--, r->last_use = std::max(r->last_use, timeline_value);
     }
     upload_cv.notify_all();
-    readback_then(timeline_value, [cb, chunks = std::move(held_chunks)]() mutable {
+    for (const Staging& s : pieces) staging_sent(s, timeline_value);
+    readback_then(timeline_value, [cb] {
         std::lock_guard slk(stage_mu);
         upload_cbs_free.push_back(cb);
-        for (int64_t c : chunks) staging[c].busy = false;
     });
     return cb;
 }

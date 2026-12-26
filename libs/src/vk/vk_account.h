@@ -49,6 +49,13 @@ bool mem_buffer(uint64_t size, VkBufferUsageFlags usage, bool host_visible, VkBu
                 MemOwner owner = MO_OTHER);
 void mem_buffer_free(VkBuffer buffer, Mem* mem);
 void mem_flush(Mem* mem);
+/// Device-local blocks and what lies in them
+struct BlockUse {
+    int64_t blocks = 0, blockBytes = 0, usedBytes = 0;
+    int64_t gaps = 0, largestGap = 0;
+};
+BlockUse mem_block_use();      // (VMA's: images and the renderer's own buffers. Walks every block)
+BlockUse memory_block_use();   // (vk_memory.cpp: the pools' arenas)
 void mem_invalidate(Mem* mem);
 uint64_t mem_size(Mem* mem);
 void mem_budget_sample();   // (free VRAM once a present)

@@ -25,6 +25,7 @@
 #include "vk_needs.h"
 #include "vk_pstats.h"
 #include "vk_draw.h"
+#include "vk_memlog.h"
 #include "vk_span.h"
 #include "vk_dump.h"
 #include "vk_pool.h"
@@ -56,7 +57,9 @@ struct Arena {
     uint64_t used = 0;
 };
 void arena_reset(Arena* a) {
-    if (a) a->cur = 0, a->used = 0;
+    if (!a) return;
+    if (!a->chunks.empty()) memlog::NoteUse(memlog::gauges.arenaMost, memlog::gauges.arenaUsed, (int64_t)(a->cur * a->chunks[0].size + a->used));
+    a->cur = 0, a->used = 0;
 }
 
 

@@ -1,4 +1,4 @@
-// Per-thread command pools by frame slot, and the per-thread upload ring (vk_cmd.h).
+// Per-thread command pools by frame slot, and the per-thread upload command buffers (vk_cmd.h).
 #include <chrono>
 #include <algorithm>
 #include <cstdio>
@@ -18,10 +18,8 @@ constexpr int kSlots = 3, kUploads = 4;
 
 struct UploadSlot {
     VkCommandBuffer cb = VK_NULL_HANDLE;
-    VkBuffer staging = VK_NULL_HANDLE;
-    Mem* mem = nullptr;
-    uint8_t* map = nullptr;
-    uint64_t cap = 0, value = 0;
+    Staging staging;      // (the open upload's)
+    uint64_t value = 0;
 };
 struct Thread {
     // (its slots, at fixed addresses: kSlots of them in rotation, one more made whenever none can be reset because lists of
@@ -171,6 +169,8 @@ CmdSlot* cmd_slot_take(bool on_compute) {
     return t.cur[qi];
 }
 
+CmdCounts cmd_counts() { return {st_primaries.load(std::memory_order_relaxed), st_secondaries.load(std::memory_order_relaxed)}; }
+
 VkCommandBuffer cmd_buffer(CmdSlot* s) {
     if (s->used == s->bufs.size()) {
         // (a slot's buffers made in batches: 16 at its first use, then as many again. One at a time, a thread's peak (the job
@@ -238,24 +238,14 @@ Upload upload_begin(uint64_t bytes) {
         sync_wait_value(u.value, UINT64_MAX);
     }
     if (!u.cb) u.cb = alloc_buffer(t.upload_pool), st_upload_bufs.fetch_add(1, std::memory_order_relaxed);
-    if (bytes > u.cap) {
-        if (u.staging) mem_buffer_free(u.staging, u.mem), u.staging = VK_NULL_HANDLE, u.map = nullptr, u.cap = 0;
-        const uint64_t cap = std::max<uint64_t>(bytes, 1ull << 20);
-        void* map = nullptr;
-        if (!mem_buffer(cap, VK_BUFFER_USAGE_TRANSFER_SRC_BIT, true, u.staging, u.mem, &map, MO_UPLOAD) || !map) {
-            logf("direct: an upload's staging buffer of %llu bytes not made", (unsigned long long)cap);
-            u.staging = VK_NULL_HANDLE;
-        } else {
-            u.map = (uint8_t*)map, u.cap = cap;
-        }
-    }
+    u.staging = bytes ? staging_take(bytes) : Staging{};
     vkResetCommandBuffer(u.cb, 0);
     VkCommandBufferBeginInfo bi{VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};
     bi.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
     vkBeginCommandBuffer(u.cb, &bi);
     t.open = &u;
     st_upload_bytes.fetch_add((int64_t)bytes, std::memory_order_relaxed);
-    return {u.cb, bytes <= u.cap ? u.staging : VK_NULL_HANDLE, bytes <= u.cap ? u.map : nullptr};
+    return {u.cb, u.staging};
 }
 
 std::atomic<uint64_t> newest_upload{0};
@@ -265,7 +255,6 @@ uint64_t upload_end(Upload& u) {
     UploadSlot* s = self ? self->open : nullptr;
     if (!s || s->cb != u.cb) return 0;
     self->open = nullptr;
-    if (s->mem) mem_flush(s->mem);
     VkMemoryBarrier2 b{VK_STRUCTURE_TYPE_MEMORY_BARRIER_2};
     b.srcStageMask = VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT;
     b.srcAccessMask = VK_ACCESS_2_TRANSFER_WRITE_BIT;
@@ -276,7 +265,9 @@ uint64_t upload_end(Upload& u) {
     d.pMemoryBarriers = &b;
     vkCmdPipelineBarrier2(u.cb, &d);
     vkEndCommandBuffer(u.cb);
+    if (s->staging.block) staging_written(s->staging);
     s->value = sync_send(0, &u.cb, 1);
+    if (s->staging.block) staging_sent(s->staging, s->value);
     st_uploads.fetch_add(1, std::memory_order_relaxed);
     for (uint64_t m = newest_upload.load(std::memory_order_relaxed); s->value > m && !newest_upload.compare_exchange_weak(m, s->value);) {}
     return s->value;

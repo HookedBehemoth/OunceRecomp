@@ -600,14 +600,9 @@ void assets_fill(Image& im, uint32_t rec) {
             break;
         }
         Upload u = upload_begin(b - a);
-        if (!u.map) {
-            upload_end(u);
-            ok = false;
-            break;
-        }
         for (int64_t m = st_staging_max.load(); (int64_t)(b - a) > m && !st_staging_max.compare_exchange_weak(m, (int64_t)(b - a));) {}
         const int64_t z0 = host::NowNs();
-        ok = read_range(r, a, b, u.map, zbytes);
+        ok = read_range(r, a, b, u.staging.map, zbytes);
         zns += host::NowNs() - z0;
         if (first) {   // (a new image: undefined to GENERAL before its first copy)
             VkImageMemoryBarrier2 ib{VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2};
@@ -632,11 +627,11 @@ void assets_fill(Image& im, uint32_t rec) {
                 mip_at(r, m, o, lb);
                 VkBufferImageCopy& x = c[n++];
                 x = VkBufferImageCopy{};
-                x.bufferOffset = o - a;
+                x.bufferOffset = u.staging.offset + (o - a);
                 x.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, m, 0, im.layers};
                 x.imageExtent = {std::max(1u, im.width >> m), std::max(1u, im.height >> m), 1};
                 if (n == 16 || m + 1 == m1) {
-                    vkCmdCopyBufferToImage(u.cb, u.staging, im.image, VK_IMAGE_LAYOUT_GENERAL, n, c);
+                    vkCmdCopyBufferToImage(u.cb, u.staging.buffer, im.image, VK_IMAGE_LAYOUT_GENERAL, n, c);
                     n = 0;
                 }
             }

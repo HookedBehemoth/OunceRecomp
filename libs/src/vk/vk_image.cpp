@@ -859,7 +859,6 @@ void image_upload_region(const vk::Texture* t, unsigned level, unsigned layer0, 
     const uint64_t slices = (uint64_t)s.layers * s.d, packed = wb * hb * slices;
     if (row < wb || img < row * hb) refuse("its rows or slices are shorter than the region's");
     Upload u = upload_begin(packed);
-    if (!u.map) refuse("no memory to stage them");
     {   // (the GPU's earlier reads of the image (the frames sent before) done before the copy writes it: a tile or glyph cell
         // written again)
         VkMemoryBarrier2 b{VK_STRUCTURE_TYPE_MEMORY_BARRIER_2};
@@ -872,14 +871,15 @@ void image_upload_region(const vk::Texture* t, unsigned level, unsigned layer0, 
         vkCmdPipelineBarrier2(u.cb, &d);
     }
     for (uint64_t k = 0; k < slices; k++)   // (packed rows: the staging copy is the region's blocks only)
-        for (uint64_t y = 0; y < hb; y++) std::memcpy(u.map + (k * hb + y) * wb, src + k * img + y * row, wb);
+        for (uint64_t y = 0; y < hb; y++) std::memcpy(u.staging.map + (k * hb + y) * wb, src + k * img + y * row, wb);
     VkBufferImageCopy c{};
+    c.bufferOffset = u.staging.offset;
     c.bufferRowLength = (uint32_t)(wb / s.bpb) * (uint32_t)s.bw;
     c.bufferImageHeight = (uint32_t)hb * (uint32_t)s.bh;
     c.imageSubresource = {s.aspect, s.level, s.layer, s.layers};
     c.imageOffset = {s.x, s.y, s.z};
     c.imageExtent = {s.w, s.h, s.d};
-    vkCmdCopyBufferToImage(u.cb, u.staging, s.im->image, VK_IMAGE_LAYOUT_GENERAL, 1, &c);
+    vkCmdCopyBufferToImage(u.cb, u.staging.buffer, s.im->image, VK_IMAGE_LAYOUT_GENERAL, 1, &c);
     upload_end(u);
     s.im->written.fetch_or(source, std::memory_order_relaxed);
     assets_note_upload(source, packed, host::NowNs() - t0);

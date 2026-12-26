@@ -222,6 +222,20 @@ void mem_budget_sample() {
     vram_free_now.store((int64_t)bp.heapBudget[best] - (int64_t)bp.heapUsage[best], std::memory_order_relaxed);
 }
 
+BlockUse mem_block_use() {
+    VmaTotalStatistics total;
+    vmaCalculateStatistics(vma, &total);
+    BlockUse use;
+    for (uint32_t t = 0; t < dev.memory.memoryTypeCount; t++) {
+        if (!(dev.memory.memoryTypes[t].propertyFlags & VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT)) continue;
+        const VmaDetailedStatistics& s = total.memoryType[t];
+        use.blocks += s.statistics.blockCount, use.blockBytes += (int64_t)s.statistics.blockBytes, use.usedBytes += (int64_t)s.statistics.allocationBytes;
+        use.gaps += s.unusedRangeCount;
+        if (s.unusedRangeCount) use.largestGap = std::max(use.largestGap, (int64_t)s.unusedRangeSizeMax);
+    }
+    return use;
+}
+
 uint64_t mem_size(Mem* mem) {
     VmaAllocationInfo info{};
     if (mem) vmaGetAllocationInfo(vma, (VmaAllocation)mem, &info);

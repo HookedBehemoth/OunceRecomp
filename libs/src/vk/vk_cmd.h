@@ -3,7 +3,7 @@
 // thread first records in a new frame and takes it: one last recorded in three frames ago or more, once the GPU is past
 // the last submission that held one of its buffers and no list holding one is alive. A list alive past that (one kept
 // for more than three frames, as in a pause) sets its slot aside untouched until the list is gone; the thread gets one
-// slot more when it then has none to reset (counted). Each thread also has a small ring of upload buffers for the CPU's
+// slot more when it then has none to reset (counted). Each thread also has a few command buffers in turn for the CPU's
 // texel writes and image initialization, sent at once on the one queue with their own timeline value.
 #pragma once
 
@@ -12,6 +12,7 @@
 #include <vector>
 
 #include "vk_internal.h"
+#include "vk_staging.h"
 
 namespace vk {
 
@@ -45,6 +46,11 @@ struct PassFormats;
 VkCommandBuffer cmd_secondary(CmdSlot* s, const PassFormats& f, VkRenderingFlags flags);
 /// A secondary command buffer of the slot, begun outside any rendering (a job's task step)
 VkCommandBuffer cmd_secondary_plain(CmdSlot* s);
+struct CmdCounts {
+    int64_t primaries, secondaries;
+};
+/// Those of all the slots
+CmdCounts cmd_counts();
 /// A list holding the slot's buffers is gone
 void cmd_slot_drop(CmdSlot* s);
 /// A submission holding the slot's buffers was sent with timeline value v
@@ -52,10 +58,9 @@ void cmd_slot_sent(CmdSlot* s, uint64_t v);
 
 struct Upload {
     VkCommandBuffer cb = VK_NULL_HANDLE;
-    VkBuffer staging = VK_NULL_HANDLE;
-    uint8_t* map = nullptr;
+    Staging staging;   // (none for 0 bytes)
 };
-/// This thread's next upload: a begun command buffer and staging room for bytes (0: none)
+/// This thread's next upload: a begun command buffer and room for bytes (0: none)
 Upload upload_begin(uint64_t bytes);
 /// Ends it with a barrier that makes its writes visible to all later work on the queue, and sends it: its timeline value
 uint64_t upload_end(Upload& u);

@@ -28,6 +28,7 @@
 #include <unordered_set>
 #include <vector>
 
+#include "vk_memlog.h"
 #include "vk_check.h"
 #include "host/host_Log.h"
 #include "os.h"
@@ -1026,6 +1027,7 @@ bool finish(Variant& v) {
             bi.codeType = VK_SHADER_CODE_TYPE_BINARY_EXT, bi.codeSize = bin.size(), bi.pCode = bin.data();
             r = vkCreateShadersEXT(dev.device, 1, &bi, nullptr, &obj);
             from_binary = r == VK_SUCCESS;
+            if (from_binary) memlog::gauges.shaderObjects.fetch_add(1, std::memory_order_relaxed), memlog::gauges.shaderBytes.fetch_add((int64_t)bin.size(), std::memory_order_relaxed);
             if (from_binary) sobin::st_hits.fetch_add(1, std::memory_order_relaxed);
             else obj = VK_NULL_HANDLE, sobin::st_refused.fetch_add(1, std::memory_order_relaxed);
         }

@@ -22,6 +22,7 @@
 #include <vector>
 
 #include "host/host_Log.h"
+#include "vk_memlog.h"
 #include "vk_marks.h"
 #include "os.h"
 #include "vk_passtime.h"
@@ -556,6 +557,7 @@ bool finish(Variant& v, const Layout& lay) {
             bi.codeType = VK_SHADER_CODE_TYPE_BINARY_EXT, bi.codeSize = bin.size(), bi.pCode = bin.data();
             r = vkCreateShadersEXT(dev.device, 1, &bi, nullptr, &v.cs);
             from_binary = r == VK_SUCCESS;
+            if (from_binary) memlog::gauges.shaderObjects.fetch_add(1, std::memory_order_relaxed), memlog::gauges.shaderBytes.fetch_add((int64_t)bin.size(), std::memory_order_relaxed);
             if (!from_binary) v.cs = VK_NULL_HANDLE, st_binary_failed.fetch_add(1, std::memory_order_relaxed);
         }
     }
