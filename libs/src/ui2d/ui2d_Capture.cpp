@@ -1,6 +1,6 @@
 #include "ui2d/ui2d_Capture.h"
 
-#include "agl/agl_GameLayer.h"
+#include "agl/agl_Capture.h"
 #include "agl/agl_LocalTargets.h"
 #include "agl/agl_RecordSampler.h"
 #include "engine/engine_Calls.h"
@@ -9,17 +9,6 @@
 #include "nn/util/util_Math.h"
 
 namespace ui2d {
-
-namespace {
-
-/// A texture that agl has drawn on from the target (a blur of what is behind), and draws into a capture
-struct AglCapture {
-    u8 reserved000[0x5e0] = {};
-    void* pResult = nullptr;   // +0x5e0: a dynamic texture; null: the texture itself
-};
-static_assert(NN_OFFSETOF(AglCapture, pResult) == 0x5e0);
-
-}  // namespace
 
 void CaptureTexture::Free() {
     if (isAllocated == 0) return;
@@ -135,13 +124,13 @@ void CapturePicture::Filter(DrawState& state, agl::DrawHolder& holder, agl::Rend
         return;
     }
     // The filters of agl's capture, then their result into the second texture
-    auto* pCapture = static_cast<AglCapture*>(pane.pCapture);
+    auto* pCapture = static_cast<agl::Capture*>(pane.pCapture);
     if (pane.GetKind() != PaneKind::Capture || pCapture == nullptr) return;
     const bool hasTarget = NN_UTIL_HAS_ANY(holder.savedFlags, agl::HolderSavedFlag::Label | agl::HolderSavedFlag::State);
     if (hasTarget) agl::record::PopTarget(holder);
     constexpr u32 kFragments = agl::record::BarrierStages::Fragments;
     agl::record::Barrier(holder, kFragments);
-    agl::BeginLayerCapture(pCapture, holder, drawn.pDynamicTexture);
+    pCapture->Begin(holder, *drawn.pDynamicTexture);
     agl::DrawState drawState;
     agl::record::Initialize(drawState);
     drawState.depthTest = 0;
@@ -155,11 +144,11 @@ void CapturePicture::Filter(DrawState& state, agl::DrawHolder& holder, agl::Rend
     local.buffer.SetRenderTargetColor(0, &target.Get());
     agl::record::SetViewport(local.viewport, holder, local.buffer);
     agl::record::Sampler shown(true);
-    shown.Set(pCapture->pResult != nullptr ? pCapture->pResult : drawn.pDynamicTexture);
+    shown.Set(pCapture->picture.pResult != nullptr ? pCapture->picture.pResult : drawn.pDynamicTexture);
     agl::record::BeginTargets(local.buffer, holder, 0);
     gsys::DrawFullTexture(holder, shown.Get(), {});
     agl::record::PopTarget(holder);
-    agl::record::FreeTexture(pCapture->pResult);
+    agl::record::FreeTexture(pCapture->picture.pResult);
     if (NN_UTIL_HAS_ANY(holder.savedFlags, agl::HolderSavedFlag::Label | agl::HolderSavedFlag::State)) {
         agl::record::PopTarget(holder);
     }

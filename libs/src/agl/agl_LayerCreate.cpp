@@ -110,7 +110,7 @@ void LayerDisplay::Construct() {
     clearColor[3] = 0.0f;
     clearDepth = 1.0f;
     clearStencil = 0;
-    reserved814[0] = 0;
+    isBlitFlipped = 0;
     pReserved818[0] = pReserved818[1] = nullptr;
     sortedCount = 0;
     sortedCapacity = 0;

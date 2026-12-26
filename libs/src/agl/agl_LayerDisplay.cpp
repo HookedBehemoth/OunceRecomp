@@ -3,6 +3,7 @@
 #include "agl/agl_DrawRecord.h"
 #include "agl/agl_Layer.h"
 #include "agl/agl_ComputeList.h"
+#include "agl/agl_WindowBlit.h"
 #include "engine/engine_Calls.h"
 #include "engine/engine_System.h"
 
@@ -116,6 +117,18 @@ void LayerDisplay::CallLists(DrawHolder& holder, bool sorts) {
     if (NN_UTIL_HAS_ANY(flags, LayerDisplayFlag::FinishLists)) WaitForHolder(&holder);
 }
 
+void LayerDisplay::EndLists() {
+    const RenderTargetColor* pTarget = renderBuffer.GetRenderTargetColor(0);
+    if (pTarget == nullptr) return;
+    auto& blit = reinterpret_cast<WindowBlit&>(windowBlit);
+    blit.isFlipped = isBlitFlipped;
+    blit.virtualSize[0] = renderBuffer.GetVirtualWidth();
+    blit.virtualSize[1] = renderBuffer.GetVirtualHeight();
+    for (s32 i = 0; i < 4; ++i) blit.physicalArea[i] = renderBuffer.GetPhysicalArea()[i];
+    blitSource.Show(pTarget->texture, blitSource.GetMipLevel(), blitSource.GetLayer());
+    flags = flags | LayerDisplayFlag::OwnWindowBlit;
+}
+
 void TargetBegin::Begin() {
     if ((isBegun & 1) != 0) return;
     record::BeginTargets(*pBuffer, *pHolder, 0);
@@ -134,7 +147,7 @@ void LayerRenderer::CallLists(DrawHolder& holder, u32 display) {
     } else {
         DrawLayerDisplay(&GetDisplay(display), holder);
     }
-    EndLayerDisplayLists(&GetDisplay(display));
+    GetDisplay(display).EndLists();
     flags = flags & ~LayerRendererFlag::Unk7;
 }
 

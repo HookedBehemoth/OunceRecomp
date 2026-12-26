@@ -179,3 +179,6 @@
 84b46a68 vt_actor_judge         # the placements' judge (J: [[0x84eb1888]]; +0x48 actor_display_judge, +0x50 actor_judge_slot_opacity): game::ActorJudge
 84c1f558 vt_smaa_descriptors    # the NDSR network table's ids (its +0xd8; +0x10 a texture's id f_80de87b0, +0x18 one given back, +0x20 a sampler's f_80eb3380): gsys::SmaaDescriptors
 84c847f0 vt_render_pipeline_listener # the render pipeline's listener (+0x3b60), the 3D layer's hooks (work/assets/native/engine-layers.md 6.1; +0x10 the build's end lyr_hook_alloc, +0x30 lyr_hook_30_gpu_timing, +0x38 lyr_hook_38, +0x40 a frame event, +0x48 a view event, +0x90 the items changed): gsys::RenderPipelineListener
+84c27948 vt_capture_filter      # a capture's "reduce" filter (+0x58 its draw f_835a09c0); the seven other kinds' follow, 0x90 apart: agl::CaptureFilter
+84b590a8 vt_probe_stream_state  # the probes' streaming's wanted levels (+0x10 probe_stream_wanted_levels): gsys::ProbeStreamState
+84c79c00 vt_probe_ahead_state   # the same of a probe stream's own two states (+0x10 f_83ad56f0): gsys::ProbeStreamState

@@ -1,4 +1,6 @@
 #include "agl/agl_Layer.h"
+
+#include "agl/agl_Capture.h"
 #include "agl/agl_OcclusionDepth.h"
 #include "nn/util/util_MinMax.h"
 
@@ -32,12 +34,6 @@ constexpr s32 kLayer3DStepCount = 11;
 constexpr s32 kLayer3DSkippedStep = 1;
 constexpr s32 kLayer3DProfiledStep = 2;
 constexpr u32 kClearFlagDepthShift = 8;
-
-struct Capture {
-    u8 reserved000[0x878] = {};
-    u8 isOn = 0;      // +0x878
-    u8 isReady = 0;   // +0x879
-};
 
 void EndProfiler() {
     LayerProfiler* pProfiler = s_pLayerProfiler;
@@ -118,6 +114,36 @@ void CopyToArea(DrawHolder& holder, TextureSamplerData& sampler, const Viewport&
 }
 
 }  // namespace
+
+void LayerProfiler::Begin(const char* const* ppName, u32 color) {
+    if (!NN_UTIL_HAS_ANY(flags, LayerProfilerFlag::On) || state == State_Stopped) return;
+    const s32 worker = engine::WorkerIndex();
+    const u8 shade = shades[worker];
+    shades[worker] = static_cast<u8>(1 - shade);
+    LayerProfilerListener* pTold = GetListener();
+    if (pTold == nullptr) return;
+
+    const f32* pColor = s_ProfilerColors[color][shade];
+    f32 shown[4] = {pColor[0], pColor[1], pColor[2], pColor[3]};
+    if (sectionCount < SectionLimit) {
+        const u32 index = nn::os::AtomicRef<u32>(sectionCount).fetch_add(1, nn::os::MemoryOrder_Relaxed);
+        if (index < SectionLimit) {
+            sections.get(static_cast<s32>(index)) = *ppName;
+            if (NN_UTIL_HAS_ANY(flags, LayerProfilerFlag::Focus) && pFocus != nullptr) {
+                const bool isFocus = pFocus == *ppName;
+                if (isFocus) {
+                    shown[0] = 1.0f;
+                    shown[1] = 0.0f;
+                    shown[2] = 0.0f;
+                }
+                shown[3] = isFocus ? 1.0f : 0.0f;
+            }
+        } else {
+            sectionCount = SectionLimit;
+        }
+    }
+    pTold->BeginWorkerSection(worker, ppName, shown);
+}
 
 void LayerItemCall::InvokeMethod(LayerStep& step) {
     if (pObject == nullptr || method.IsNull()) return;
@@ -256,7 +282,7 @@ LayerStep Layer::MakeStep(LayerDisplay& display, DrawHolder& holder, s32 step) {
 void Layer::BeginStep(LayerStep& step) {
     if (IsStepProfiled(step.step) && s_pLayerProfiler != nullptr) {
         const char* pStepName = GetStepName(step.step);
-        BeginProfiler(s_pLayerProfiler, &pStepName, kProfilerColor);
+        s_pLayerProfiler->Begin(&pStepName, kProfilerColor);
     }
     // (the engine then asks whether the step is skipped and for its name, and uses neither)
 }
@@ -376,7 +402,7 @@ void Layer::PreDraw(LayerStep& step) {
     const auto& stepViewport = *step.pViewport;
     if (LayerProfiler* pProfiler = s_pLayerProfiler) {
         pName[nameSize - 1] = 0;
-        BeginProfiler(pProfiler, &pName, kProfilerColor);
+        pProfiler->Begin(&pName, kProfilerColor);
     }
     dynamicTextureCount = CountDynamicTextures();
 
@@ -412,8 +438,8 @@ void Layer::PreDraw(LayerStep& step) {
         record::BeginTargets(target, holder, 0);
         CopyToTarget(step, sampler, area);
     }
-    if (const auto* pCaptured = reinterpret_cast<const Capture*>(pCapture); pCaptured != nullptr && pCaptured->isOn == 1) {
-        BeginLayerCapture(pCapture, holder, &record::GetShown(*pFirstColor));
+    if (auto* pCaptured = reinterpret_cast<Capture*>(pCapture); pCaptured != nullptr && pCaptured->isOn == 1) {
+        pCaptured->Begin(holder, record::GetShown(*pFirstColor));
     }
     targetFlags = targetFlags & ~LayerTargetFlag::PauseOnce;
     if (s_pLayerSystem != nullptr) {

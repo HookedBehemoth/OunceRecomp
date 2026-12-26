@@ -148,6 +148,8 @@ static_assert(sizeof(LayerStepItems) == 0x820);
 
 /// Who the profiler tells of its sections: the profiler itself (LayerProfilerFlag::Own), or the one it holds
 struct GUEST_CLASS(vt_layer_profiler_listener) LayerProfilerListener {
+    /// A worker's section began: its name (a string object's) and its colour
+    GUEST_VIRTUAL(0x0) void BeginWorkerSection(s32 worker, const char* const* ppName, const f32* pColor);
     /// A worker's section ended (+0x8: the layer's step, worker: the thread's worker index)
     GUEST_VIRTUAL(0x8) void EndWorkerSection(s32 worker);
     /// A section began: its name and its colour (+0x10: the main screen's draw)
@@ -159,6 +161,7 @@ struct GUEST_CLASS(vt_layer_profiler_listener) LayerProfilerListener {
 /// LayerProfiler::flags
 enum class LayerProfilerFlag : u8 {
     None = 0,
+    Focus = 1u << 0,   // LayerProfiler::pFocus is shown
     On = 1u << 1,
     Own = 1u << 3,
 };
@@ -168,6 +171,7 @@ NN_UTIL_ENUM_FLAGS(LayerProfilerFlag)
 struct LayerProfiler {
     static constexpr u32 State_Stopped = 1;
     static constexpr s32 LogCount = 8;
+    static constexpr u32 SectionLimit = 0x4000;
 
     /// A thread's sections in the order they end, by name (nothing in the game writes one)
     struct Log {
@@ -194,6 +198,10 @@ struct LayerProfiler {
     LayerProfilerListener* pListener = nullptr;   // +0x88
     LayerProfilerFlag flags = LayerProfilerFlag::None;                        // +0x90: Flag_*
 
+    /// A section of the thread's core: named in the frame's sections, its listener told with the colour's shade, the two
+    /// shades in turn (profiler_begin)
+    GUEST_REPLACE(profiler_begin) void Begin(const char* const* ppName, u32 color);
+
     /// Who is told: the profiler itself (LayerProfilerFlag::Own), else its listener
     LayerProfilerListener* GetListener() {
         return NN_UTIL_HAS_ANY(flags, LayerProfilerFlag::Own) ? reinterpret_cast<LayerProfilerListener*>(this) : pListener;
@@ -205,6 +213,8 @@ static_assert(NN_OFFSETOF(LayerProfiler, state) == 0x80);
 static_assert(NN_OFFSETOF(LayerProfiler, flags) == 0x90);
 /// The engine's (gsys's system task sets it up)
 __attribute__((weak)) extern LayerProfiler* s_pLayerProfiler;
+/// The sections' colours, two shades each
+__attribute__((weak)) extern const f32 s_ProfilerColors[][2][4];
 
 /// A display's flags (LayerDisplay::flags)
 enum class LayerDisplayFlag : u32 {
@@ -271,7 +281,8 @@ struct LayerDisplay {
     f32 clearColor[4] = {};              // +0x7fc
     f32 clearDepth = 0.0f;               // +0x80c
     u32 clearStencil = 0;                // +0x810
-    u8 reserved814[4] = {};
+    u8 isBlitFlipped = 0;                // +0x814: the window blit's
+    u8 reserved815[3] = {};
     void* pReserved818[2] = {};
     s32 sortedCount = 0;                 // +0x828
     s32 sortedCapacity = 0;              // +0x82c
@@ -300,6 +311,10 @@ struct LayerDisplay {
     /// The frame's lists in their order into the main thread's list (layer_lists_call_caller). sorts: they were recorded
     /// since, else last time's are called again
     void CallLists(DrawHolder& holder, bool sorts);
+
+    /// After its lists: the window's blit takes the picture of its render buffer, with a colour target
+    /// (layer_display_lists_end)
+    GUEST_REPLACE(layer_display_lists_end) void EndLists();
 
     /// A list that holds commands belongs to the layer; a sorted layer's is added to the display's
     void AddList(LayerList& list, Layer& layer);

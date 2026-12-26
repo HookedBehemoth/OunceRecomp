@@ -95,7 +95,9 @@ struct WindowBlit {
     /// The mode's conversion
     WindowBlitMode GetConversion() const { return mode & WindowBlitMode::Conversion; }
 
-    u8 reserved00[0x20] = {};
+    u8 reserved00[0x08] = {};
+    f32 virtualSize[2] = {};                // +0x08: the source's
+    f32 physicalArea[4] = {};               // +0x10
     RenderTargetColor* pSource = nullptr;   // +0x20
     u8 reserved28[0x68 - 0x28] = {};
     WindowBlitMode mode = WindowBlitMode::None;   // +0x68
