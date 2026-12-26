@@ -75,7 +75,7 @@ tiles included, and nothing asks any more which texture lives at an address. No 
 | 4 | (done) The object is `vk::Texture` in NVN's 0x80 bytes: made, ended, moved and asked directly; a move keeps the serial, and the maker's name is an argument | `nvnTextureInitialize`, `Finalize`, the getters | `nn::gfx::Texture`, `agl_TextureRegistry`, `agl_TextureData` (rebind, move) | 3; the texture data manager's commits (wt/textures), which touch `agl_TextureData` |
 | 5 | (done) The renderer takes `vk::Texture` and `vk::TextureView`; its shape and storage layout are `vk::TextureShape` and `vk::TextureLayout`, in place of `nvn_tex` and `nvn_texdesc`. | none | `libs/src/vk`, `ounce_NvnTexels`, `ounce_TransientPool` | 2, 4 |
 | 6 | (done) A texture holds a counted reference to its image, beside the image's key (storage address and shape) | none | `vk_image`, `vk_pool`, `vk_pass`, the lists' kept textures | 5 |
-| 7 | (done) An image goes with its last texture, at once. A terrain tile holds what the GPU drew into its memory (`vk::HoldTile`) | none | `vk_image`, `tera_StreamLoad`, `tera_StreamJobs` | 6 |
+| 7 | (done) An image goes with its last texture, at once. A terrain tile holds what the GPU drew into its memory (`vk::TileImage`) | none | `vk_image`, `tera_StreamLoad`, `tera_StreamJobs` | 6 |
 | 8 | (done) SMAA's list of edges, a texture used as a buffer, has a buffer, and the render targets' range is no buffer. A target's image is held by its texture (7), which a slot keeps while it is parked: 185 images made in 33,000 frames, so a slot has no use for images of its own | none | `gsys_Smaa` | 7 |
 
 #### Whose image it is
@@ -120,12 +120,12 @@ Each goes when its object has it. Sizes and offsets stay: the data goes into byt
 |---|---|---|---|
 | 1 | (done) `by_serial`, `links` (`vk_assets.cpp`) | a texture's asset record, and the record for the object's next making | the texture's image; an argument of the making (`vk::TextureContent`) |
 | 2 | (done) `by_key` for a storage address (`vk_image.cpp`) | the image over a storage in a shape | the texture; who makes a second texture over a storage names the first (`agl::TextureData::PlaceOver`). A tile's are found in the tile |
-| 3 | `tile_places` (`vk_image.cpp`), `s_WrittenTiles` (`ounce_NvnTexels.cpp`) | a terrain tile by address; the tiles written | `tera::ResourceData` |
+| 3 | (done) `tile_places` (`vk_image.cpp`), `s_WrittenTiles` (`ounce_NvnTexels.cpp`) | a terrain tile by address; the tiles written | `tera::ResourceData::tile_image`; a bit of its `load_flags` |
 | 4 | (done) `Pool::caps` (`vk_image.cpp`) | the bytes of a render target's slot | nothing: `agl_DynamicTexturePlaces` measures the image before it makes the slot |
 | 5 | `pools` (`vk_memory.cpp`) | a pool by address | `vk::MemoryPool` (212 bytes of it are free) |
 | 6 | `List::mem_refs`, `retired` (`vk_memory.cpp`) | the pools a list uses, and those waiting for the GPU | nothing: the game ends a pool when the GPU is done with it. First a run with the validation layer |
-| 7 | `formats_by_key` (`vk_pass.cpp`), `s_Hashes` (`ounce_Passes.cpp`) | a pass's formats | the pass |
-| 8 | `s_Works` (`agl_JobWork.cpp`) | the waits and dispatches of a pass's jobs | the pass |
+| 7 | `formats_by_key` (`vk_pass.cpp`), `s_Hashes` (`ounce_Passes.cpp`) | a pass's formats | (stays) the keys are built again each frame, so the pass has no object that could keep them |
+| 8 | `s_Works` (`agl_JobWork.cpp`) | the waits and dispatches of a pass's jobs | (stays) neither the pass record nor the command list has room for it; an entry lives for one frame |
 | 9 | (done) `s_States` (`ounce_TextureEvents.cpp`) | whether a texture is live, cached or an alias; how many are cached, for the eviction | `agl::TextureDataUnit::hostState` |
 
 `regions` stays while the game binds buffers by address; where it has a `Buffer`, that names the pool. What stays: what is shared

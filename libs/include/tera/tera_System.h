@@ -248,6 +248,8 @@ struct StreamTexture {
     // (null without an alignment)
     u8* GetData() const;
     void ClearMemory();
+    /// The tile's image goes with its memory
+    void ReleaseImage();
     void NotifyRelease();
 };
 static_assert(NN_OFFSETOF(StreamTexture, told) == 0x16);

@@ -18,6 +18,7 @@
 #include "sead/sead_ObjArray.h"
 #include "sead/sead_OffsetList.h"
 #include "sead/sead_PtrArray.h"
+#include "vk/vk_Assets.h"
 
 namespace agl {
 struct DrawHolder;
@@ -186,6 +187,7 @@ enum class ResourceLoadFlag : u32 {
     FromParent = 1u << 5,   // the polish begins with the parent's texture
     ParentCopied = 1u << 6,   // the polish copied it
     ReadBack = 1u << 7,   // the polish read the texels back
+    TexelsWritten = 1u << 31,   // (ours) the load wrote the file's texels into the tile's memory, and no texture took them yet
 };
 NN_UTIL_ENUM_FLAGS(ResourceLoadFlag)
 
@@ -198,8 +200,10 @@ struct ResourceData {
     agl::TexData texture;                 // +0x008: a description that shares the sampler's descriptor
     struct {
         u16 length;
-        char text[0x106];
+        char text[6];
     } texture_name;                       // +0x0a8: its name (a ResString), empty
+    vk::TileImage tile_image;             // +0x0b0: (ours, in the name's room) from the tile's load until its memory is freed
+    u8 name_room[0x1b0 - 0xb8];
     nn::gfx::TextureObject gfx_texture;         // +0x1b0: its objects, not initialized
     nn::gfx::TextureViewObject gfx_view;  // +0x288
     agl::TextureSampler sampler;          // +0x2d0: the texture, filtered
@@ -213,7 +217,7 @@ struct ResourceData {
 
     const agl::TextureData& GetGpuTexture() const { return sampler; }
 
-    /// Made on memory that holds nothing yet, by a load that has filled the texture's memory
+    /// Made on memory that holds nothing but the tile's image, by a load that has filled the texture's memory
     GUEST_REPLACE()
     static ResourceData* Construct(void* memory, const Descriptor& desc, const agl::GPUMemAddress& gpu_memory, const u8* texels,
                                    u8* extra, ResourceLoadFlag flags);
@@ -222,6 +226,7 @@ struct ResourceData {
     void Setup(const Descriptor& desc, const agl::GPUMemAddress& gpu_memory, const u8* texels, u8* extra);
 };
 static_assert(NN_OFFSETOF(ResourceData, texture_name) == 0xa8);
+static_assert(NN_OFFSETOF(ResourceData, tile_image) == 0xb0);
 static_assert(NN_OFFSETOF(ResourceData, gfx_texture) == 0x1b0);
 static_assert(NN_OFFSETOF(ResourceData, gfx_view) == 0x288);
 static_assert(NN_OFFSETOF(ResourceData, sampler) == 0x2d0);

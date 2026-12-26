@@ -1,6 +1,6 @@
 // One image per NVN texture: made when the texture is initialized, never at a draw. Textures over the same storage in the
 // same shape share it, and it goes with the last of them; a terrain tile keeps what the GPU put into its memory while it
-// has the memory (vk::HoldTile). The transient targets' images are bound in one device allocation at their storage
+// has the memory (vk::TileImage). The transient targets' images are bound in one device allocation at their storage
 // offsets (the transient pool). Every image lives in VK_IMAGE_LAYOUT_GENERAL. An ASTC texture's image is in the texture
 // store's format for it (BC7), loaded or made by the game. A texture with no image this GPU can hold (a format with no
 // Vulkan twin, a size the driver refuses) ends the run; a buffer texture gets none. An image's texels come only from the
@@ -32,7 +32,6 @@ bool has_stencil(VkFormat f);
 const char* format_name(VkFormat f);   // (without VK_FORMAT_: R16G16B16A16_SFLOAT)
 int nvn_block_size(nvn::Format format, int* bw, int* bh);
 
-struct TileMemory;   // (vk_image.cpp)
 /// What textures share an image by: its storage and shape, or the content of a prepared texture
 struct ImageKey {
     uint64_t gpu;
@@ -41,7 +40,7 @@ struct ImageKey {
 };
 struct Image {
     ImageKey key{};
-    TileMemory* tile = nullptr;   // (the terrain tile whose memory it is over; images_mu held)
+    vk::TileImage* tile = nullptr;   // (the terrain tile that holds it; images_mu held)
     std::vector<uint32_t> ids;    // (the texture ids registered with it; vk_pool.cpp's lock held)
     VkImage image = VK_NULL_HANDLE;
     Mem* mem = nullptr;

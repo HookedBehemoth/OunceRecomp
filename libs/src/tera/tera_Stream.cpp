@@ -139,6 +139,10 @@ StreamNotice StreamTexture::MakeNotice(StreamNoticeFlag noticeFlags) const {
     return notice;
 }
 
+void StreamTexture::ReleaseImage() {
+    if (data_size != 0) vk::ReleaseTile(reinterpret_cast<ResourceData*>(GetData())->tile_image);
+}
+
 void StreamTexture::NotifyRelease() {
     if (owner != nullptr) owner->Notify(MakeNotice(StreamNoticeFlag::None), 1);
 }

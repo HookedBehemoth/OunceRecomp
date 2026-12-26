@@ -183,6 +183,13 @@ void TextureData::PlaceOver(const TextureData& owner, bool isForced) {
     RegisterOver(nullptr, isForced, owner);
 }
 
+void TextureData::PlaceInTile(const GPUMemAddress& newMemory, vk::TileImage& tile) {
+    memory = newMemory;
+    textureId = RegisterNewTexture(GetRenderManager(), memory, shape, nullptr, nullptr, "agl::TextureData::PlaceInTile", {.pTile = &tile});
+    registeredMemory = memory;
+    registeredShape = shape;
+}
+
 void TextureData::Move(const GPUMemAddress& newMemory) {
     memory = newMemory;
     RegisterOver(nullptr, true, *this);

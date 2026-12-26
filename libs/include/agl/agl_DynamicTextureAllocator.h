@@ -13,6 +13,10 @@ namespace nn::gfx {
 struct ResTexture;
 }
 
+namespace vk {
+struct TileImage;
+}
+
 namespace agl {
 
 /// DynamicTextureDesc::flags: what is asked of the texture
@@ -373,6 +377,8 @@ struct TextureData {
     GUEST_REPLACE() void Place(const GPUMemAddress& newMemory, u32 placeFlags);
     /// The texture over the other's memory, whose image it shows when their shapes are the same
     void PlaceOver(const TextureData& owner, bool isForced);
+    /// A description's first texture over a terrain tile's memory
+    void PlaceInTile(const GPUMemAddress& newMemory, vk::TileImage& tile);
     /// The texture over new memory, with the image it has when its shape stays
     void Move(const GPUMemAddress& newMemory);
     /// Another texture's description, registered as it is: a file's (its memory without a block)

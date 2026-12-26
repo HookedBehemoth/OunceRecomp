@@ -4,7 +4,6 @@
 #include <cmath>
 #include <cstdio>
 #include <cstring>
-#include <map>
 #include <memory>
 #include <shared_mutex>
 #include <unordered_map>
@@ -20,7 +19,6 @@
 #include "vk_pool.h"
 #include "vk_image.h"
 #include "vk_TransientPool.h"
-#include "vk_Storage.h"
 #include "vk_Texture.h"
 #include "vk_TextureLayout.h"
 #include "vk_Assets.h"
@@ -82,30 +80,6 @@ struct KeyHash {
 std::shared_mutex images_mu;   // (the tables, each image's count and end)
 std::unordered_set<Image*> images;
 std::unordered_map<Key, Image*, KeyHash> by_content;   // (the store's: every texture of a content shares its image)
-}  // namespace
-/// A terrain tile's memory (vk::HoldTile). Its textures share images by their place in it, wherever a compaction has it
-struct TileMemory {
-    uint64_t id, size;
-    std::vector<Image*> images;   // (over it: with textures, and with none where the GPU wrote them)
-};
-namespace {
-std::vector<std::unique_ptr<TileMemory>> tiles;
-std::map<uint64_t, TileMemory*> tile_places;   // (by address; a place it was moved from stays its own until another tile takes it)
-constexpr uint64_t kTileKey = 1ull << 63;
-TileMemory* tile_at(uint64_t gpu, uint64_t* offset) {
-    auto it = tile_places.upper_bound(gpu);
-    if (it == tile_places.begin()) return nullptr;
-    --it;
-    *offset = gpu - it->first;
-    return *offset < it->second->size ? it->second : nullptr;
-}
-/// (images_mu held exclusively) the tile at address from now on, and nobody else in its range
-void tile_put(TileMemory* tile, uint64_t address) {
-    auto it = tile_places.lower_bound(address);
-    if (it != tile_places.begin() && std::prev(it)->first + std::prev(it)->second->size > address) --it;
-    while (it != tile_places.end() && it->first < address + tile->size) it = tile_places.erase(it);
-    tile_places.emplace(address, tile);
-}
 // The transient pool (vk_image.h, docs/direct/transient-pool.md): the range of storage addresses the host named
 // (libs/src/agl/agl_DynamicTexturePlaces.cpp), and its images (images_mu; on, lo and hi are set once before
 // the first texture in the range is initialized).
@@ -160,14 +134,6 @@ bool key_of(const vk::Texture* t, Key& k, FormatInfo& fi, int& bw, int& bh, int&
           : is_bc(fi.format) ? 0x20000u | (uint32_t)linear_twin(fi.format)
                              : 0x40000u | (uint32_t)bpb;
     return true;
-}
-
-/// (images_mu held) A texture over a tile's memory has its place in it for its key
-TileMemory* tile_key(Key& k) {
-    uint64_t offset = 0;
-    TileMemory* const tile = tile_at(k.gpu, &offset);
-    if (tile) k.gpu = kTileKey | tile->id << 32 | offset;
-    return tile;
 }
 
 /// An image initialized on this thread's upload: GENERAL from UNDEFINED (its content discarded), and zero where it can be cleared
@@ -314,17 +280,16 @@ void give_back(Image* im, const vk::Texture* t) {
     if (im->tile && im->written.load(std::memory_order_relaxed) & (W_ATTACHMENT | W_COPY | W_TEXELS)) return;
     destroy(im);
 }
-Image* enter(std::unique_ptr<Image> x, const Key& k, TileMemory* tile) {
+Image* enter(std::unique_ptr<Image> x, const Key& k) {
     Image* im = x.release();
-    im->key = k, im->tile = tile;
-    if (tile) tile->images.push_back(im);
+    im->key = k;
     images.insert(im);
     if (im->asset) by_content.emplace(k, im);
     return im;
 }
 
 /// The image of t, made (images_mu held exclusively)
-Image* make(const Source& t, const Key& k, const FormatInfo& fi, int bw, int bh, int bpb, TileMemory* tile) {
+Image* make(const Source& t, const Key& k, const FormatInfo& fi, int bw, int bh, int bpb) {
     if (fi.format == VK_FORMAT_UNDEFINED || bpb <= 0) no_image(t, "Vulkan has no such format");
     auto x = std::make_unique<Image>();
     Image& im = *x;
@@ -350,7 +315,7 @@ Image* make(const Source& t, const Key& k, const FormatInfo& fi, int bw, int bh,
     st_made.fetch_add(1, std::memory_order_relaxed);
     st_made_total.fetch_add(1, std::memory_order_relaxed);
     st_bytes.fetch_add((int64_t)mem_size(im.mem), std::memory_order_relaxed);
-    Image* out = enter(std::move(x), k, tile);
+    Image* out = enter(std::move(x), k);
     if (pooled) pool.images.push_back(out), claim(out, "made");
     return out;
 }
@@ -392,7 +357,7 @@ Image* make_asset(const vk::Texture* t, const Key& k, const AssetDesc& d, uint32
     st_bytes.fetch_add((int64_t)mem_size(im.mem), std::memory_order_relaxed);
     st_asset_images.fetch_add(1, std::memory_order_relaxed);
     st_asset_bytes.fetch_add((int64_t)mem_size(im.mem), std::memory_order_relaxed);
-    return enter(std::move(x), k, nullptr);
+    return enter(std::move(x), k);
 }
 
 /// The image that t, of the key, shares with the texture whose storage it lies in; null: their shapes differ
@@ -401,6 +366,26 @@ Image* shared_with(const vk::Texture& t, Key k, const vk::Texture& over) {
     if (!im) return nullptr;
     k.gpu = im->key.gpu;
     return k == im->key && (!im->pooled || im->gpu == t.GetGpuAddress()) ? im : nullptr;
+}
+
+/// (images_mu held exclusively) The tile holds the image no more
+void leave_tile(vk::TileImage& tile) {
+    Image* const im = std::exchange(tile.pImage, nullptr);
+    if (!im) return;
+    im->tile = nullptr;
+    if (im->refs == 0) destroy(im);
+}
+
+/// The tile's image, made again when its texture has another shape
+Image* tile_image(const vk::Texture& t, Key k, const FormatInfo& fi, int bw, int bh, int bpb, vk::TileImage& tile) {
+    if (tile.pImage) {
+        k.gpu = tile.pImage->key.gpu;
+        if (k == tile.pImage->key) return tile.pImage;
+        leave_tile(tile);
+    }
+    Image* const im = make(Source(t), k, fi, bw, bh, bpb);
+    im->tile = &tile, tile.pImage = im;
+    return im;
 }
 
 /// Finds or makes the image of t, which is made of the content (images_mu held exclusively)
@@ -420,17 +405,14 @@ Image* get(const vk::Texture* t, const vk::TextureContent& content) {
     if (content.isOwn) {
         static uint64_t ids = 0;   // (images_mu)
         k.gpu = 0xC000000000000000ull | ++ids;
-        Image* const im = make(Source(*t), k, fi, bw, bh, bpb, nullptr);
+        Image* const im = make(Source(*t), k, fi, bw, bh, bpb);
         im->no_data = true;
         return im;
     }
     if (content.pOver)
         if (Image* const im = shared_with(*t, k, *content.pOver)) return im;
-    TileMemory* const tile = tile_key(k);
-    if (tile)
-        for (Image* im : tile->images)
-            if (im->key == k) return im;
-    return make(Source(*t), k, fi, bw, bh, bpb, tile);
+    if (content.pTile) return tile_image(*t, k, fi, bw, bh, bpb, *content.pTile);
+    return make(Source(*t), k, fi, bw, bh, bpb);
 }
 
 /// (images_mu held exclusively)
@@ -453,7 +435,7 @@ void destroy(Image* im) {
         mem_image_free(im->image, im->mem);
     }
     st_destroyed.fetch_add(1, std::memory_order_relaxed);
-    if (im->tile) std::erase(im->tile->images, im);
+    if (im->tile) im->tile->pImage = nullptr;
     if (im->asset) by_content.erase(im->key);
     images.erase(im);
     delete im;
@@ -621,44 +603,11 @@ void image_unhold(Image* im) {
     give_back(im, nullptr);
 }
 
-namespace {
-std::atomic<int64_t> st_storage_moves{0};
-}  // namespace
-
 }  // namespace vk
 
-void vk::HoldTile(uint64_t address, uint64_t size) {
-    using namespace vk;
-    static uint64_t ids = 0;   // (images_mu)
+void vk::ReleaseTile(TileImage& tile) {
     std::unique_lock lk(images_mu);
-    tile_put(tiles.emplace_back(new TileMemory{++ids, size, {}}).get(), address);
-}
-
-void vk::ReleaseTile(uint64_t address) {
-    using namespace vk;
-    std::unique_lock lk(images_mu);
-    uint64_t offset = 0;
-    TileMemory* const tile = tile_at(address, &offset);
-    if (!tile || offset != 0) host::Fatal("a tile's memory at %#llx is released, and no tile holds it", (unsigned long long)address);
-    std::erase_if(tile_places, [&](const auto& place) { return place.second == tile; });
-    for (Image* im : std::exchange(tile->images, {})) {
-        im->tile = nullptr;
-        if (im->refs == 0) destroy(im);
-    }
-    std::erase_if(tiles, [&](const auto& x) { return x.get() == tile; });
-}
-
-void vk::MoveStorage(uint64_t to, uint64_t from, uint64_t size) {
-    using namespace vk;
-    if (!to && !from) return;   // (memory in no pool: the stream's CPU heap, which no texture lies in)
-    std::unique_lock lk(images_mu);
-    uint64_t offset = 0;
-    TileMemory* const tile = tile_at(from, &offset);
-    if (!tile || offset != 0 || size < tile->size)
-        host::Fatal("texture storage that no tile holds is moved: %#llx <- %#llx, %llu bytes", (unsigned long long)to, (unsigned long long)from,
-                  (unsigned long long)size);
-    tile_put(tile, to);
-    st_storage_moves.fetch_add(1, std::memory_order_relaxed);
+    leave_tile(tile);
 }
 
 namespace vk {

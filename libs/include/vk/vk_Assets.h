@@ -43,11 +43,20 @@ struct AssetKey {
 
 /// The store's folder (index.bin, pack_NNN.bin), once
 void OpenAssets(const char* pFolder);
+/// The image of a terrain tile, which the tile's data holds. What the GPU put into it stays while no texture is over the tile's
+/// memory, and is there for the next one: a tile's normal map is drawn once, and its texture is made again
+struct TileImage {
+    Image* pImage = nullptr;   ///< (the back end's)
+};
+/// The tile's memory is freed
+void ReleaseTile(TileImage& tile);
+
 /// What a texture is made of, which its maker passes to vk::Texture::Initialize. None: the storage it lies in
 struct TextureContent {
     u32 record = 0;              ///< the store's record (0: none), whose image all textures of one content share
     Image* pImage = nullptr;     ///< another texture's image, which lives
     const Texture* pOver = nullptr;   ///< the texture whose storage it lies in: they share the image when they have one shape
+    TileImage* pTile = nullptr;       ///< the terrain tile whose memory it lies in
     bool isOwn = false;          ///< an image of its own, empty, wherever its storage lies
     const char* pMiss = nullptr; ///< it is the store's, which has no record of it: why. Making it is fatal
 };

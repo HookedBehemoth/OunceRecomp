@@ -11,8 +11,8 @@ libs unpacks a file into the tile's memory, makes it linear there and uploads it
 - **A tile's bytes exist once:** in its GPU memory, a block of the stream manager's heap.
 - **A tile that is taken back gets no load.** Its new texture takes the memory's bytes only into an image that holds nothing:
   a normal map that the GPU drew is in the image alone, and the zeros in its memory would turn the ground black.
-- **A tile holds the images that the GPU wrote** (`vk::HoldTile`), and a compaction moves the tile (`vk::MoveStorage`): the
-  texture made at the new place finds the same image.
+- **A tile's data holds its image** (`tera::ResourceData::tile_image`) until its memory is freed. The texture made after a
+  compaction or a release takes that image, wherever the memory is.
 - A move happens only when less than a tenth of the stream's memory is free, which one area seldom reaches. The scenario
   command `terrain_free` forces it ([testing](../testing.md)).
 - **Reading back:** the polish of a tile without a file reads its parent's height map for the CPU (`agl::ReadTexels`), which

@@ -7,14 +7,11 @@
 #include <cstring>
 
 #include "agl/agl_CompactibleHeap.h"
-#include "engine/engine_Deviation.h"
 #include "hos.h"
 #include "nn/util/util_BitUtil.h"
 #include "os.h"
 #include "ounce/ounce_TextureStore.h"
 #include "nn/gfx/gfx_Enum.h"
-#include "vk_Storage.h"
-#include "vk_address_map.h"
 
 namespace ounce {
 
@@ -88,9 +85,6 @@ using namespace ounce;
 
 void CopyMovedBytes(u64 to, u64 from, u64 size) {
     if (size == 0) return;
-    // DEVIATION(texture-storage-handed-over)
-    OUNCE_DEVIATION(texture-storage-handed-over);
-    vk::MoveStorage(vk::GetGpuAddress(to), vk::GetGpuAddress(from), size);
     ++s_Blocks;
     s_Bytes += static_cast<s64>(size);
     auto* pTo = reinterpret_cast<u8*>(to);

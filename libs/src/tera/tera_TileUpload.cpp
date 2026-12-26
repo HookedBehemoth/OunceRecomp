@@ -86,7 +86,7 @@ void UploadTexels(const StreamLoad& load, const Descriptor& desc, const u8* texe
     if (BaseFormat(GetGpuFormat(desc)) != GetGpuFormat(desc)) return;
 
     agl::TextureData texture = Describe(desc);
-    texture.Place(*load.gpu_memory, 0);
+    texture.PlaceInTile(*load.gpu_memory, load.data->tile_image);
     agl::TexelRegion region;
     region.width = region.height = static_cast<s32>(GetTexelCount(desc));
     region.depth = static_cast<s32>(GetLayerCount(desc));
@@ -100,8 +100,10 @@ void UploadTexels(const StreamLoad& load, const Descriptor& desc, const u8* texe
 
 ResourceData* ResourceData::Construct(void* memory, const Descriptor& desc, const agl::GPUMemAddress& gpu_memory, const u8* texels,
                                       u8* extra, ResourceLoadFlag flags) {
-    std::memset(memory, 0, sizeof(ResourceData));
     ResourceData& data = *static_cast<ResourceData*>(memory);
+    const auto clear = [&data](u64 begin, u64 end) { std::memset(reinterpret_cast<u8*>(&data) + begin, 0, end - begin); };
+    clear(0, NN_OFFSETOF(ResourceData, tile_image));
+    clear(NN_OFFSETOF(ResourceData, name_room), sizeof(ResourceData));
     data.virtuals = s_ResourceDataVirtuals;
     data.texture.pName = reinterpret_cast<const nn::util::ResString*>(&data.texture_name);
     data.texture.pTexture = &data.gfx_texture;
@@ -111,10 +113,10 @@ ResourceData* ResourceData::Construct(void* memory, const Descriptor& desc, cons
     data.sampler.ShowDefault();
     data.point_sampler.InitializeState();
     data.point_sampler.ShowDefault();
-    data.load_flags = flags;
+    data.load_flags = flags & ~ResourceLoadFlag::TexelsWritten;
     data.Setup(desc, gpu_memory, texels, extra);
     // DEVIATION(texture-storage-handed-over)
-    const bool isWritten = ounce::TakeTileWritten(&data);
+    const bool isWritten = NN_UTIL_HAS_ANY(flags, ResourceLoadFlag::TexelsWritten);
     if (gpu_memory.pPool != nullptr && MayHoldFileTexels(data)) {
         ounce::HandOverTile(data.sampler, isWritten ? ounce::TileEvent::Loaded : ounce::TileEvent::Kept);
         OUNCE_DEVIATION(texture-storage-handed-over);
@@ -126,7 +128,7 @@ void ResourceData::Setup(const Descriptor& desc, const agl::GPUMemAddress& gpu_m
     using enum agl::SamplerFilter;
     agl::TextureData gpuTexture = Describe(desc);
     if (gpu_memory.pPool != nullptr) {
-        gpuTexture.Place(gpu_memory, 0);
+        gpuTexture.PlaceInTile(gpu_memory, tile_image);
         sampler.Show(gpuTexture);
         sampler.SetWrap(agl::SamplerWrap::ClampToEdge);
         sampler.SetFilter(Linear, Linear, agl::SamplerMipFilter::Nearest);

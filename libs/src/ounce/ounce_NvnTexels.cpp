@@ -15,8 +15,6 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
-#include <mutex>
-#include <unordered_set>
 #include <vector>
 
 namespace ounce {
@@ -98,19 +96,7 @@ bool HandOverStorageTexels(const agl::TextureData& texture, const void* pTexels,
 
 namespace {
 StorageTexelCounts s_LoadedTiles, s_KeptTiles;
-std::mutex s_WrittenMutex;
-std::unordered_set<const tera::ResourceData*> s_WrittenTiles;   // (under s_WrittenMutex)
 }  // namespace
-
-void MarkTileWritten(const tera::ResourceData* pTile) {
-    const std::lock_guard lock(s_WrittenMutex);
-    s_WrittenTiles.insert(pTile);
-}
-
-bool TakeTileWritten(const tera::ResourceData* pTile) {
-    const std::lock_guard lock(s_WrittenMutex);
-    return s_WrittenTiles.erase(pTile) != 0;
-}
 
 TileCounts GetTileCounts() {
     return {s_LoadedTiles.uploads, s_KeptTiles.uploads, s_LoadedTiles.bytes + s_KeptTiles.bytes,
