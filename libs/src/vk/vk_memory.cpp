@@ -94,7 +94,7 @@ struct ArenaBlock {
 
 struct Arena {
     uint32_t mem_type = UINT32_MAX;
-    uint64_t block_size = 256ull << 20;
+    uint64_t block_size = 16ull << 20;   // (a larger buffer has a block of its own. Large blocks seldom empty)
     bool mapped = false;
     std::vector<ArenaBlock> blocks;
     uint64_t live_bytes = 0, block_bytes = 0;
@@ -103,19 +103,21 @@ struct Arena {
 
     bool take(uint64_t size, uint64_t align, uint32_t type_bits, uint32_t& bi, uint64_t& off, uint8_t*& map_out) {
         if (!valid() || !(type_bits >> mem_type & 1)) return false;
-        for (uint32_t i = 0; i < blocks.size(); i++) {
-            if (!blocks[i].mem) continue;
-            for (auto& [o, len] : blocks[i].free) {
-                const uint64_t a = (o + align - 1) / align * align;
-                if (a + size > o + len) continue;
-                const uint64_t o0 = o, end = o + len;
-                blocks[i].free.erase(o0);
-                if (a > o0) blocks[i].free[o0] = a - o0;
-                if (a + size < end) blocks[i].free[a + size] = end - (a + size);
-                bi = i, off = a, map_out = blocks[i].map ? blocks[i].map + a : nullptr;
-                live_bytes += size;
-                return true;
-            }
+        // (the smallest gap it fits, of all blocks)
+        uint64_t best = UINT64_MAX, gap = 0;
+        for (uint32_t i = 0; i < blocks.size(); i++)
+            for (const auto& [o, len] : blocks[i].free)
+                if (len < best && (o + align - 1) / align * align + size <= o + len) best = len, gap = o, bi = i;
+        if (best != UINT64_MAX) {
+            ArenaBlock& b = blocks[bi];
+            const uint64_t end = gap + best;
+            off = (gap + align - 1) / align * align;
+            b.free.erase(gap);
+            if (off > gap) b.free[gap] = off - gap;
+            if (off + size < end) b.free[off + size] = end - (off + size);
+            map_out = b.map ? b.map + off : nullptr;
+            live_bytes += size;
+            return true;
         }
         VkMemoryAllocateFlagsInfo fl{VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_FLAGS_INFO};
         fl.flags = VK_MEMORY_ALLOCATE_DEVICE_ADDRESS_BIT;
@@ -154,7 +156,9 @@ struct Arena {
         if (auto n = std::next(it); n != f.end() && it->first + it->second == n->first) it->second += n->second, f.erase(n);
         if (it != f.begin())
             if (auto p = std::prev(it); p->first + p->second == it->first) p->second += it->second, f.erase(it);
-        if (f.size() == 1 && f.begin()->first == 0 && f.begin()->second == b.size) {   // (wholly free: back to Vulkan, unmapped by the free)
+        const auto empty = [](const ArenaBlock& e) { return e.mem && e.free.size() == 1 && e.free.begin()->second == e.size; };
+        // (wholly free: back to Vulkan, unmapped by the free, but for one of the usual size)
+        if (empty(b) && (b.size > block_size || std::ranges::count_if(blocks, empty) > 1)) {
             vkFreeMemory(dev.device, b.mem, nullptr);
             mem_account(MO_POOL_MEM, mem_type, -(int64_t)b.size);
             block_bytes -= b.size;
@@ -480,7 +484,6 @@ bool memory_init() {
             if ((req.memoryTypeBits >> i & 1) && (f & VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT) && (pass || !(f & VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT)))
                 arena_vram.mem_type = i;
         }
-    arena_vram.block_size = 256ull << 20;
     // HOST_VISIBLE | HOST_COHERENT | HOST_CACHED, not DEVICE_LOCAL: the CPU reads it at cached speed
     const VkMemoryPropertyFlags want_hc =
         VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT | VK_MEMORY_PROPERTY_HOST_CACHED_BIT;
@@ -490,7 +493,6 @@ bool memory_init() {
             if ((req.memoryTypeBits >> i & 1) && (f & want_hc) == want_hc && (pass || !(f & VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT)))
                 arena_host_cached.mem_type = i;
         }
-    arena_host_cached.block_size = 64ull << 20;
     arena_host_cached.mapped = true;
     // DEVICE_LOCAL | HOST_VISIBLE | HOST_COHERENT in a heap of 1 GiB or more: resizable BAR (or a UMA GPU, where every
     // heap is both), for the CPU-written pools. Required: without it the CPU's writes would need a copy into VRAM.
@@ -507,7 +509,6 @@ bool memory_init() {
             fatal_mem("%s has no large CPU-visible video memory (the largest DEVICE_LOCAL | HOST_VISIBLE heap: %llu MB). This "
                       "game needs Resizable BAR (AMD: Smart Access Memory): enable it, and Above 4G Decoding, in the PC's "
                       "firmware (UEFI/BIOS) settings", dev.props.deviceName, (unsigned long long)(best >> 20));
-        arena_bar.block_size = 64ull << 20;
         arena_bar.mapped = true;
     }
     if (!arena_vram.valid() || !arena_host_cached.valid())
