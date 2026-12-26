@@ -60,7 +60,7 @@ guest_calls_twin = custom_target('guest_calls_twin',
             '--depfile', '@DEPFILE@', '--root', root],
   build_by_default: false)
 
-boundary_twin_lib = static_library('boundary_twin', boundary_base_sources + [guest_calls_twin, files('../src/ounce/ounce_Twin.cpp', '../src/ounce/ounce_TwinCases.cpp', '../src/ounce/ounce_TwinCore.cpp')],
+boundary_twin_lib = static_library('boundary_twin', boundary_base_sources + [guest_calls_twin, files('../src/ounce/ounce_NvnProcs.cpp', '../src/ounce/ounce_Twin.cpp', '../src/ounce/ounce_TwinCases.cpp', '../src/ounce/ounce_TwinCore.cpp')],
   cpp_args: boundary_cpp_args,
   include_directories: boundary_incs,
   implicit_include_directories: false,
@@ -69,7 +69,7 @@ boundary_twin_lib = static_library('boundary_twin', boundary_base_sources + [gue
 
 # A coverage build's (ounce build --coverage; docs/ports.md#coverage): the same sources with libs' profile
 # counters (coverage_args), and ounce_Coverage.cpp, which writes the counters into the run folder
-boundary_cov_lib = static_library('boundary_cov', boundary_sources + files('../src/ounce/ounce_Coverage.cpp'),
+boundary_cov_lib = static_library('boundary_cov', boundary_sources + files('../src/ounce/ounce_Coverage.cpp', '../src/ounce/ounce_NvnProcs.cpp'),
   cpp_args: boundary_cpp_args + coverage_args,
   include_directories: boundary_incs,
   implicit_include_directories: false,

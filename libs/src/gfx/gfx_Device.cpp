@@ -4,6 +4,8 @@
 
 namespace nn::gfx {
 
+void (*g_pBeforeDevice)() = nullptr;
+
 u32 GetDeviceFeatures(const NvnDeviceObject*) {
     u32 features = 0;
     if (vk::GetDeviceInteger(DeviceInfo::SupportsAstcFormats) != 0) features |= Device::Feature_AstcFormats;

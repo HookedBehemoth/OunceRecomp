@@ -6,6 +6,10 @@
 
 namespace nn::gfx {
 
+/// Called where the game loads NVN's procs, before it makes its device (a twin or a coverage build fills their slots:
+/// libs/src/ounce/ounce_NvnProcs.cpp); null: nothing
+extern void (*g_pBeforeDevice)();
+
 /// nn::gfx's device over NVN, as sead's graphics makes it (agl::GraphicsDevice::CreateDescriptorPools)
 class Device {
 public:

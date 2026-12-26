@@ -46,7 +46,6 @@ void CountVfx(VfxCount count, s64 amount = 1, const char* pEffect = nullptr);   
 void DeviationRan(const char* pId);   // the first time a path tagged OUNCE_DEVIATION runs (engine_Deviation.h)
 bool KnowsPass(const gsys::RenderPassKey& key);   // the renderer knows the targets' formats of the pass of the key (docs/direct/jobs.md)
 void InlinePassNote(const void* pKey, void* pHolder, u32 isViewPass);
-GuestCode GetNvnProc(const char* pName);   // what the game's slot of the proc holds (ounce_NvnProcs.h)
 void Fatal(const char* pMessage);
 
 }  // namespace engine

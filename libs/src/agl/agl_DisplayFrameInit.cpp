@@ -4,8 +4,8 @@
 #include "agl/agl_TexResMgr.h"
 #include "agl/agl_WindowBlit.h"
 #include "engine/engine_Calls.h"
+#include "nn/gfx/gfx_Device.h"
 #include "nn/gfx/gfx_Enum.h"
-#include "nn/gfx/gfx_GameProcs.h"
 #include "nn/gfx/gfx_NvnObject.h"
 #include "nn/mem/mem_StandardAllocator.h"
 #include "nn/os/os_Event.h"
@@ -81,9 +81,8 @@ void DisplayFrame::InitializeGraphicsSystem(sead::Heap* pHeap, sead::Heap* pDevt
     // NVN's device, the game's room for it: the renderer keeps nothing there, and has no debug layer whose flags the
     // builder would take. (The game also leaves when nvnDeviceInitialize fails: the renderer makes its own device before the
     // game runs, and ends the run without one)
-    constexpr engine::GuestCode kNoCode{};
-    if (engine::GetNvnProc("nvnDeviceInitialize") == kNoCode || engine::GetNvnProc("nvnDeviceGetProcAddress") == kNoCode) return;
-    nn::gfx::LoadGameProcs();
+    // (Here the game fills its slots of NVN's procs: ounce_NvnProcs.h)
+    if (nn::gfx::g_pBeforeDevice != nullptr) nn::gfx::g_pBeforeDevice();
     auto* pNvnDevice = static_cast<NvnDeviceObject*>(detail::AllocHeapMemory(pHeap, kNvnDeviceSize, kAlignment));
     if (vk::GetDeviceInteger(nn::gfx::DeviceInfo::ApiMajorVersion) != kApiMajorVersion ||
         vk::GetDeviceInteger(nn::gfx::DeviceInfo::ApiMinorVersion) < kApiMinorVersion) {

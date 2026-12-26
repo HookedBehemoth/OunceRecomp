@@ -72,7 +72,6 @@ void DeviationRan(const char*) {}
 sead::Random* const s_pRandom = nullptr;
 
 u32 WorkerIndex() { return 0; }
-GuestCode GetNvnProc(const char*) { return GuestCode{}; }
 const Addresses addresses = {};
 bool IsInImage(u64) { return false; }
 void* const pPipelineList = nullptr;

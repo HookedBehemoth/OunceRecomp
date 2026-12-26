@@ -30,8 +30,9 @@ engine_p_use	agl	105
 engine_p_use	engine	23
 engine_p_use	g3d	3
 engine_p_use	game	10
-engine_p_use	gfx	9
+engine_p_use	gfx	8
 engine_p_use	gsys	194
+engine_p_use	ounce	1
 engine_p_use	sead	1
 engine_p_use	tera	3
 engine_p_use	ui2d	3

@@ -523,7 +523,6 @@ libs/src/host/host_Thread.linux.cpp	0	4	0
 libs/src/host/host_Thread.windows.cpp	0	4	0
 libs/src/host/host_WatchCallbacks.h	0	1	0
 libs/src/host/media/host_Gamepads.cpp	1	0	0
-libs/src/host/media/host_MediaApi.cpp	0	2	0
 libs/src/host/media/host_Sound.cpp	0	2	0
 libs/src/mem/mem_StandardAllocator.cpp	0	2	0
 libs/src/os/os_Fiber.cpp	0	3	0
@@ -588,12 +587,12 @@ libs/src/vfx/vfx_StripeRenderer.cpp	13	0	0
 libs/src/vfx/vfx_StripeRenderer.h	3	0	0
 libs/src/vfx/vfx_System.cpp	0	1	0
 libs/src/vfx/vfx_TemporaryBuffer.cpp	0	2	0
+libs/src/vk/vk_Commands.cpp	0	7	0
 libs/src/vk/vk_assets.cpp	0	1	0
 libs/src/vk/vk_cache_file.cpp	0	3	0
 libs/src/vk/vk_cache_file.h	0	2	0
 libs/src/vk/vk_check.cpp	0	1	0
 libs/src/vk/vk_cmd.cpp	0	3	0
-libs/src/vk/vk_Commands.cpp	0	9	0
 libs/src/vk/vk_compute.cpp	0	2	0
 libs/src/vk/vk_compute.h	0	1	0
 libs/src/vk/vk_dlist.cpp	0	7	0
@@ -602,7 +601,6 @@ libs/src/vk/vk_draw.cpp	0	3	0
 libs/src/vk/vk_draw.h	0	1	0
 libs/src/vk/vk_fault.cpp	0	3	0
 libs/src/vk/vk_internal.h	0	1	0
-libs/src/vk/vk_main.cpp	0	2	0
 libs/src/vk/vk_marks.cpp	0	2	0
 libs/src/vk/vk_marks.h	0	1	0
 libs/src/vk/vk_memory.cpp	0	3	0
@@ -611,12 +609,11 @@ libs/src/vk/vk_pass.cpp	0	3	0
 libs/src/vk/vk_pass.h	0	1	0
 libs/src/vk/vk_pool.cpp	0	3	0
 libs/src/vk/vk_pool.h	0	1	0
-libs/src/vk/vk_present.cpp	0	3	0
+libs/src/vk/vk_present.cpp	0	1	0
 libs/src/vk/vk_readback.cpp	0	1	0
 libs/src/vk/vk_shader.cpp	0	7	0
 libs/src/vk/vk_state.cpp	0	1	0
 libs/src/vk/vk_state.h	0	1	0
 libs/src/vk/vk_sync.cpp	0	1	0
-libs/src/vk/vk_upscale.cpp	0	1	0
 libs/src/vk/vk_vma.cpp	0	3	0
 libs/src/vk/vk_work.cpp	0	2	0

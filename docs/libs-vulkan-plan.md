@@ -98,9 +98,10 @@ Rules that come from the game's code:
 The twin's child runs the game's bodies, which fill builders on their stacks. As pools and buffers do, it answers the procs
 of 2 and 3 itself where a function under the twin needs them.
 
-### 6. Removal
+### 6. Removal (done)
 
-The object storage types and the table of 735 procs (`gfx_GameProcs.cpp`) leave OoT's build.
+The renderer's interface has a typed header for each subject. The table of the 735 procs is in the twin and the coverage build
+alone (`libs/src/ounce/ounce_NvnProcs.cpp`), and `nvn_api.h` is data of `tools/re`.
 
 ### 7. GPU memory is libs'
 
