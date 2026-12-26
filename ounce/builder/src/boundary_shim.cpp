@@ -1,5 +1,5 @@
 // The boundary's declarations (src/boundary.rs) read from C++ headers in this process, through clang's libraries: the
-// functions annotated hookshot.<kind>:<label> (libs/include/engine/engine_Boundary.h), each with what the AAPCS64
+// functions annotated hookshot.<kind>:<arguments> (libs/include/engine/engine_Boundary.h), each with what the AAPCS64
 // classification needs of its parameters and its result (the canonical type, its size and alignment, and whether it is
 // made of floats only or doubles only). Built with the clang feature, as clang_shim.cpp.
 
@@ -114,7 +114,7 @@ std::string shape(ASTContext &ctx, QualType t) {
 struct Visitor : RecursiveASTVisitor<Visitor> {
     ASTContext &ctx;
     std::string &out;
-    std::set<std::pair<const FunctionDecl *, std::string>> seen;   // (a declaration may carry several: one patch of two labels)
+    std::set<std::pair<const FunctionDecl *, std::string>> seen;   // (a declaration may carry several, which resolve refuses)
     Visitor(ASTContext &c, std::string &o) : ctx(c), out(o) {}
 
     std::string type(QualType t) {
@@ -309,11 +309,10 @@ struct VirtualCalls : RecursiveASTVisitor<VirtualCalls> {
                 s.starts_with("hookshot.sdk:") || s.starts_with("hookshot.svc:"))
                 emit("root\t" + key(d) + "\n");
             if (s.consume_front("hookshot.guest_virtual:")) {
-                llvm::SmallVector<llvm::StringRef, 3> parts;
-                s.split(parts, ':');
+                const llvm::StringRef named = s.split(':').second;
                 auto *md = dyn_cast<CXXMethodDecl>(d);
-                if (parts.size() == 3 && md)
-                    for (const NamedDecl *port : md->getParent()->lookup(&ctx.Idents.get(parts[2])))
+                if (!named.empty() && md)
+                    for (const NamedDecl *port : md->getParent()->lookup(&ctx.Idents.get(named)))
                         if (const auto *p = dyn_cast<FunctionDecl>(port))
                             emit("edge\t" + key(d) + "\t" + key(p) + "\n");
             }

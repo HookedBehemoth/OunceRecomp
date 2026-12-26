@@ -4,34 +4,34 @@
 // writes their code into hrhost's build, its registers and stack words placed by AAPCS64 from the declared
 // types. The lift checks each against the game's function (docs/boundary.md)
 //
-//     GUEST_CALL(color_copy_first_draw) void DrawColorCopyFirst(void* pObject, agl::DrawHolder& holder, void* pView);
-//     GUEST_REPLACE(ndsr_layer_draw) void Draw(agl::DrawHolder& holder, const Target& target);
-//     GUEST_HOOK(terrain_view_block_write) engine::PatchResult WriteViewBlock(void* pScene, u32 view, u32 allCopies);
-//     GUEST_WRAP(movie_module_play) bool Play(const char* pPath, Ndve* pNdve, engine::Original<bool(Module*, const char*, Ndve*)> original);
+//     GUEST_CALL() void DrawColorCopyFirst(void* pObject, agl::DrawHolder& holder, void* pView);
+//     GUEST_REPLACE() void Draw(agl::DrawHolder& holder, const Target& target);
+//     GUEST_HOOK() engine::PatchResult WriteViewBlock(void* pScene, u32 view, u32 allCopies);
+//     GUEST_WRAP() bool Play(const char* pPath, Ndve* pNdve, engine::Original<bool(Module*, const char*, Ndve*)> original);
 //     GUEST_REPLACE_SDK() void GetGraphicsMemoryInfo(MemoryInfo* pInfo);
 //     GUEST_ANSWER_SDK(0, "no add-on content is installed") s32 CountAddOnContent();
 //     GUEST_SVC(0x0C) u32 GetThreadPriority(engine::SvcOut<s32>& priority, Handle thread);
 //     struct GUEST_CLASS(vt_skeleton) Skeleton { GUEST_VIRTUAL(0x30) s32 GetBoneCount() const; };
 //
-// The label is the game's function's in games/<game>/labels.txt, never its address. A member function passes its
-// object first; a reference is passed as the address of what it names. The bodies of GUEST_CALL declarations and the
+// The game's function is the one that games/<game>/labels.txt gives the declaration's own name. A member function passes
+// its object first; a reference is passed as the address of what it names. The bodies of GUEST_CALL declarations and the
 // entries of the patches are the boundary's, not libs'
 
-/// a call of the game's function <label>: the boundary defines the declaration
-#define GUEST_CALL(label) [[clang::annotate("hookshot.guest_call:" #label)]]
-/// the game's function <label> replaced by this one (libs defines it): every call of the game's function is a call of
-/// this, its arguments and its result where AAPCS64 puts them
-#define GUEST_REPLACE(label) [[clang::annotate("hookshot.replace:" #label)]]
-/// this function (libs defines it) runs before the game's function <label>, on the same arguments, and returns an
+/// a call of the game's function: the boundary defines the declaration
+#define GUEST_CALL() [[clang::annotate("hookshot.guest_call:")]]
+/// the game's function replaced by this one (libs defines it): every call of the game's function is a call of
+/// this, its arguments and its result where AAPCS64 puts them. It replaces each function that labels.txt gives its name
+#define GUEST_REPLACE() [[clang::annotate("hookshot.replace:")]]
+/// this function (libs defines it) runs before the game's function, on the same arguments, and returns an
 /// engine::PatchResult: Continue runs the game's function after it (the registers as the call left them), Replace returns
 /// to the caller. When the game's function has a result, the hook's last parameter is an engine::HookResult<T>&: a
 /// hook that replaces leaves the result in it
-#define GUEST_HOOK(label) [[clang::annotate("hookshot.hook:" #label)]]
-/// this function (libs defines it) runs in place of the game's function <label>, on the same arguments, and returns its
+#define GUEST_HOOK() [[clang::annotate("hookshot.hook:")]]
+/// this function (libs defines it) runs in place of the game's function, on the same arguments, and returns its
 /// result; its last parameter, an engine::Original<R(Args...)>, runs the game's function (its body as the game has it)
 /// on the arguments it is given, the object first for a member function, as often as the wrap asks: before, after, with
 /// other arguments, or not at all
-#define GUEST_WRAP(label) [[clang::annotate("hookshot.wrap:" #label)]]
+#define GUEST_WRAP() [[clang::annotate("hookshot.wrap:")]]
 /// the SDK's function of this very name and signature (its C++ symbol is this declaration's: nn::os::..., the namespaces,
 /// the class and the parameters' types as the SDK spells them) replaced by this one, wherever the game or the SDK
 /// calls it; the lift stops when the image has no such symbol. Options, in any order: a symbol, for a function whose
@@ -54,15 +54,15 @@
 /// a virtual function of the game's class, at slot (the byte offset in its vtable): the boundary defines the member
 /// function (a plain one, not C++ virtual) to call what the object's own vtable holds there
 #define GUEST_VIRTUAL(slot) [[clang::annotate("hookshot.guest_virtual:" #slot)]]
-/// the same, devirtualized as the game does it: when the slot holds the game's function <label> (the class's own), the
-/// member function port (libs' port of it, the same signature) runs instead, else the slot's function
-#define GUEST_VIRTUAL_DEFAULT(slot, label, port) [[clang::annotate("hookshot.guest_virtual:" #slot ":" #label ":" #port)]]
-/// whether the object's slot holds the game's function <label> (bool Name() const): the class's own, which the game
+/// the same, devirtualized as the game does it: when the slot holds the class's own function, the member function port
+/// (libs' port of it, the same signature, by whose name labels.txt has it) runs instead, else the slot's function
+#define GUEST_VIRTUAL_DEFAULT(slot, port) [[clang::annotate("hookshot.guest_virtual:" #slot ":" #port)]]
+/// whether the object's slot holds the game's function of that name in labels.txt (bool Name() const): the class's own, which the game
 /// compares the slot with. The lift checks that a vtable of the class holds it there
-#define GUEST_VIRTUAL_IS(slot, label) [[clang::annotate("hookshot.guest_virtual_is:" #slot ":" #label)]]
+#define GUEST_VIRTUAL_IS(slot, name) [[clang::annotate("hookshot.guest_virtual_is:" #slot ":" #name)]]
 /// a call through a code pointer that is no vtable slot (one the game registered, a field of its data): the function's
-/// first parameter is the code (engine::GuestCode), the others its arguments, placed by AAPCS64. The labels are the
-/// game functions known to be called this way: each is checked against the declaration (none: nothing checks it)
+/// first parameter is the code (engine::GuestCode), the others its arguments, placed by AAPCS64. The names are those in
+/// labels.txt of the game functions known to be called this way: each is checked against the declaration (none: nothing checks it)
 #define GUEST_CODE(...) [[clang::annotate("hookshot.guest_code:" #__VA_ARGS__)]]
 
 #include <cstdint>

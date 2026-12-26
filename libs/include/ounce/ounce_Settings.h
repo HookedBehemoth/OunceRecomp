@@ -220,8 +220,8 @@ extern "C" {
     S(DBG_FREEZE_EXPOSURE, "debug.freeze_exposure", DEV, "", "OoT, test-only: <A>,<B>: the eye adaptation's two averages while the scenario's freeze holds them (1,1)") \
     B(DBG_HOLD_LOADS, "debug.hold_loads", DEV, 1, "test runs (stop_at, input.fixed_step): the next frame's game logic waits until the loader threads are idle, so a load takes the same presents on a busy PC") \
     S(DBG_SEED, "debug.seed", DEV, "", "OoT: <u32>: a deterministic run for captures (the boot tick and the fluid's seed; the effects' with debug.rand=actor)") \
-    S(DBG_ORIG, "debug.orig", DEV, "", "<label>[,<label>...] (a trailing * a prefix; * every one): in a twin build, the replaced functions whose game body runs instead of libs' port in the frames a scenario's code game asks for (docs/dlist.md)") \
-    S(DBG_TWIN, "debug.twin", DEV, "", "<label>[,<label>...][@<samples>]: a twin build's twin runs of those replaced functions (a label ending in * a prefix; docs/twin.md)") \
+    S(DBG_ORIG, "debug.orig", DEV, "", "<name>[,<name>...] (a trailing * a prefix; * every one): in a twin build, the replaced functions whose game body runs instead of libs' port in the frames a scenario's code game asks for (docs/dlist.md)") \
+    S(DBG_TWIN, "debug.twin", DEV, "", "<name>[,<name>...][@<samples>]: a twin build's twin runs of those replaced functions (a name ending in * a prefix; docs/twin.md)") \
     S(DBG_STATECMP, "debug.statecmp", DEV, "", "<spec>: a statecmp build's dumps of what its wrapped function's calls leave (ounce statecmp writes it; libs/src/ounce/ounce_StateCompare.cpp, docs/twin.md)") \
     S(DBG_STATECMP_OUT, "debug.statecmp_out", DEV, "", "<file>: where debug.statecmp's dumps go")                            \
     I(DBG_STRESS, "debug.stress", DEV, 0, 0, 256, "test-only: <n> host threads spin from the start to the end, a load like other programs' (ounce check --stress: what follows the timing)") \

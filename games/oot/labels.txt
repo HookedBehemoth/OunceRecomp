@@ -1,4 +1,5 @@
-# Labels for functions of the game: <address> <label> [# note], sorted by address (tools/re/labels.py checks it).
+# The functions of the game by name: <address> <label> [# note], sorted by address (tools/re/labels.py checks it).
+# One that libs or hrhost declares has the declaration's C++ name, an overload's with its parameters as boundary.tsv spells them.
 # A label is our description, not the game's name: lower case, digits, underscores, each address and label once. It says
 # what the function is; when more is found out, the label changes. A note is a few words that the label cannot say
 # (arguments, a side effect, "never runs"), no files and no offsets; "?" marks a doubt. A function that libs has needs none.
@@ -2576,7 +2577,7 @@
 82e7af30 model_component_entries_place  # the placements' matrices and scales
 82e7b110 model_component_entry_visible_set  # (component, entry, shown) returns the old state
 82e7b430 bake_unit_words_update
-82ebf9a0 actor_event_link_event  # GetEventLinkEvent; 0x16 is none
+82ebf9a0 actor_event_link_event  # 0x16 is none
 82ee19d0 player_atk_ripple_update
 82ee2d80 tera_scene_game_setup  # virtual; the tera scene's views and resources
 82f82e20 actor_draw_cull_flag_apply

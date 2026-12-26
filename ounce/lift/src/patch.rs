@@ -1171,8 +1171,8 @@ pub struct PatchSet {
     pub data: Vec<ImageData>,
     pub image_fns: Vec<ImageFn>,
     pub guest_fns: Vec<GuestFnDecl>,
-    /// the boundary's guest calls (game.toml boundary, boundary_rows): each is one of image_fns too; and its patches'
-    /// registers (each is one of funcs too), checked against the summaries as the calls are
+    /// the boundary's guest calls (game.toml boundary, boundary_rows) and its patches' registers (each is one of funcs
+    /// too), checked against the summaries
     pub game_fns: Vec<GuestFnDecl>,
     /// the boundary's virtual functions (GUEST_VIRTUAL): (the declaration, its addr the vtable GUEST_CLASS names; the
     /// slot's offset), checked in that vtable and in the image's vtables derived from it (Session::image_names)
@@ -1185,14 +1185,14 @@ pub struct PatchSet {
 }
 
 /// the boundary's inventory (game.toml boundary; ounce tool boundary writes it, docs/boundary.md): a guest_call row is a
-/// call the module makes of the game's function f_<label>, named as an IMAGE_FN and checked as a GUEST_FN; a replace or
+/// call the module makes of the game's function f_<address>, checked as a GUEST_FN; a replace or
 /// a hook or a wrap row is a patch of libs' (GUEST_REPLACE, GUEST_HOOK, GUEST_WRAP): the function replaced as a
-/// PATCH_FUNC replaces it, by the entry hos_<kind>_<label> the generator wrote (a hook's and a wrap's with orig:
-/// hos_orig_<label>, the game's body, runs after the hook unless it replaced it, and where the wrap calls it), its registers checked as a GUEST_FN's. A call of a patched function runs the patch. A virtual
+/// PATCH_FUNC replaces it, by the entry hos_<kind>_<address> the generator wrote (a hook's and a wrap's with orig:
+/// hos_orig_<address>, the game's body, runs after the hook unless it replaced it, and where the wrap calls it), its registers checked as a GUEST_FN's. A call of a patched function runs the patch. A virtual
 /// row is a virtual function of a game class (GUEST_VIRTUAL), labelled <vtable>+0x<slot> at the address of the vtable its
 /// class names (GUEST_CLASS): the function in that slot of that vtable and of the vtables derived from it is checked as a
 /// GUEST_FN's; a virtual_default row is the game's function such a slot holds by default, which the body compares the
-/// slot with (named and checked as a guest_call's). An sdk row (GUEST_REPLACE_SDK) is an HLE of the symbol its label starts
+/// slot with (checked as a guest_call's). An sdk row (GUEST_REPLACE_SDK) is an HLE of the symbol its label starts
 /// with, an answer row (GUEST_ANSWER_SDK, <symbol>=0x<value>) a PATCH_ANSWER, each with sdk(...) and clobbers after a space
 /// when declared, an sdk row reads(x29) too when it walks its callers' frames; a svc row (GUEST_SVC) an SVC, its label the number. Columns: kind, label, address, result, registers, stack, symbol,
 /// signature, declared
@@ -1201,7 +1201,7 @@ pub fn boundary_rows(text: &str, rel: &str) -> Res<BoundaryRows> {
     let mut patches: Vec<(GuestFnDecl, Func)> = Vec::new();
     let mut virtuals: Vec<(GuestFnDecl, u64)> = Vec::new();
     let mut holds: Vec<(GuestFnDecl, u64, String)> = Vec::new();
-    let mut names: Vec<(String, u64, Where)> = Vec::new();
+    let mut names: HashMap<&str, u64> = HashMap::new();
     let (mut hle, mut answers, mut svcs) = (Vec::new(), Vec::new(), Vec::new());
     let mut header = false;
     for (i, line) in text.lines().enumerate() {
@@ -1260,9 +1260,6 @@ pub fn boundary_rows(text: &str, rel: &str) -> Res<BoundaryRows> {
             svcs.push(Svc { at, number, name: c[6].to_string(), inputs, results });
             continue;
         }
-        if label.len() == 10 && label.starts_with("f_") && label[2..].chars().all(|ch| ch.is_ascii_hexdigit()) {
-            return fail(&at, format!("GUEST_CALL({label}): label the function in the label file; the call names it f_<label>"));
-        }
         let addr = c[2].strip_prefix("0x").and_then(|a| u64::from_str_radix(a, 16).ok());
         let Some(addr) = addr else { return fail(&at, format!("{label}: the address {}", c[2])) };
         let result = c[3].split_whitespace().next().unwrap_or("");
@@ -1304,7 +1301,7 @@ pub fn boundary_rows(text: &str, rel: &str) -> Res<BoundaryRows> {
             continue;
         }
         if c[0] == "name" {
-            names.push((label.to_string(), addr, at));
+            names.insert(label, addr);
             continue;
         }
         if c[0] != "guest_call" && c[0] != "virtual_default" && c[0] != "code" {
@@ -1338,31 +1335,25 @@ pub fn boundary_rows(text: &str, rel: &str) -> Res<BoundaryRows> {
                 word: None,
                 body: None,
                 symbol: None,
-                name: format!("hos_{}_{label}", c[0]),
-                orig_name: format!("hos_orig_{label}"),
+                name: format!("hos_{}_{addr:08x}", c[0]),
+                orig_name: format!("hos_orig_{addr:08x}"),
                 result: result.clone(),
-                // (one function may patch two labels: each has an entry of its own)
-                fname: format!("hos_{}_{label}", c[0]),
+                fname: format!("hos_{}_{addr:08x}", c[0]),
                 orig: hook,
                 args,
             };
             patches.push((GuestFnDecl { kind, at, addr: Some(addr), result, name: format!("{} {}", c[6], label), ops }, func));
             continue;
         }
-        let name = format!("f_{label}");
-        if out.iter().any(|o| o.name == name) {
-            continue; // (one function that two declarations call: the generator checked they agree)
-        }
-        out.push(GuestFnDecl { kind: "GUEST_CALL", at, addr: Some(addr), result, name, ops });
+        out.push(GuestFnDecl { kind: "GUEST_CALL", at, addr: Some(addr), result, name: label.to_string(), ops });
     }
     // (a slot compared with a function: the function's address by its name row)
     let mut slot_holds = Vec::new();
     for (g, slot, h) in holds {
-        let Some(n) = names.iter().find(|n| n.0 == h) else { return fail(&g.at, format!("{}: no name row of {h}", g.name)) };
-        slot_holds.push((g, slot, n.1));
+        let Some(&n) = names.get(h.as_str()) else { return fail(&g.at, format!("{}: no name row of {h}", g.name)) };
+        slot_holds.push((g, slot, n));
     }
-    let names = names.into_iter().map(|(l, a, at)| (format!("f_{l}"), a, at)).collect();
-    Ok(BoundaryRows { calls: out, patches, virtuals, slot_holds, names, hle, answers, svcs })
+    Ok(BoundaryRows { calls: out, patches, virtuals, slot_holds, hle, answers, svcs })
 }
 
 /// the inventory's rows as the lift reads them: the calls (and the defaults a devirtualized virtual function compares its
@@ -1373,8 +1364,6 @@ pub struct BoundaryRows {
     pub virtuals: Vec<(GuestFnDecl, u64)>,
     /// (the declaration, its slot, the function it compares the slot with)
     pub slot_holds: Vec<(GuestFnDecl, u64, u64)>,
-    /// (f_<label>, its address, where): the functions the module names, unchecked
-    pub names: Vec<(String, u64, Where)>,
     /// the SDK's functions the module replaces and answers, the supervisor calls it answers
     pub hle: Vec<Replaced>,
     pub answers: Vec<Answer>,
@@ -1407,7 +1396,7 @@ pub fn scan_texts(texts: &[(String, String)]) -> Res<PatchSet> {
     // (every file tokenised, one without a declaration too: a malformed one is reported, not skipped)
     for (rel, text) in texts {
         if rel.ends_with(".tsv") {
-            let BoundaryRows { calls, patches, virtuals, slot_holds: holds, names, hle, answers: constant, svcs: calls_of_svc } = boundary_rows(text, rel)?;
+            let BoundaryRows { calls, patches, virtuals, slot_holds: holds, hle, answers: constant, svcs: calls_of_svc } = boundary_rows(text, rel)?;
             replaced.extend(hle);
             answers.extend(constant);
             for s in calls_of_svc {
@@ -1415,15 +1404,7 @@ pub fn scan_texts(texts: &[(String, String)]) -> Res<PatchSet> {
             }
             virtual_slots.extend(virtuals);
             slot_holds.extend(holds);
-            for (name, addr, at) in names {
-                if !image_fns.iter().any(|f: &ImageFn| f.name == name) {
-                    image_fns.push(ImageFn { at, addr, name });
-                }
-            }
-            for g in calls {
-                image_fns.push(ImageFn { at: g.at.clone(), addr: g.addr.unwrap(), name: g.name.clone() });
-                game_fns.push(g);
-            }
+            game_fns.extend(calls);
             for (g, f) in patches {
                 game_fns.push(g);
                 funcs.push(f);
@@ -1590,14 +1571,6 @@ pub fn scan_texts(texts: &[(String, String)]) -> Res<PatchSet> {
             return fail(&a.at, format!("PATCH_ANSWER of {}, which {} declares at {}:{}", a.symbol, o.kind, o.at.0, o.at.1));
         }
     }
-    // (a function the image header names and the boundary calls: one name; at another address, an error below)
-    let mut kept: Vec<ImageFn> = Vec::new();
-    for f in image_fns {
-        if !kept.iter().any(|k| k.name == f.name && k.addr == f.addr) {
-            kept.push(f);
-        }
-    }
-    let image_fns = kept;
     // (one symbol per name: the header's names (the data's and functions' aliases) in the whole
     // host, a stub (static) in its file and apart from the header's; one stub per function in a file)
     let mut names: HashMap<String, &Where> = HashMap::new();
@@ -2378,28 +2351,26 @@ mod tests {
         assert_eq!(ps.guest_fns[0].reads(), 1);
         assert_eq!(ps.guest_fns[1].writes(), 0xF << 36);
         let e = |files: &[(&str, &str)]| scan_texts(&files.iter().map(|(a, b)| (a.to_string(), b.to_string())).collect::<Vec<_>>()).unwrap_err();
-        // (the boundary's inventory: a guest call names f_<label> and has its registers checked; its results a run of registers)
+        // (the boundary's inventory: a guest call has its registers checked; its results a run of registers)
         let inv = "# x\nkind\tlabel\taddress\tresult\tregisters\tstack\tsymbol\tsignature\tdeclared\n\
                    guest_call\tb\t0x8002a580\ts0_s2\tx0,w1,s0\t0\tgsys::B\tV(void *, u32, float)\tlibs/include/b.h:3\n\
                    guest_call\tc\t0x8002a590\tnone x8\tx0,x8\t16\tgsys::C\tBig(void *)\tlibs/include/b.h:4\n";
         let g = scan_texts(&[("games/g/boundary.tsv".into(), inv.into())]).unwrap();
-        assert_eq!((g.image_fns.len(), g.game_fns[0].name.as_str(), g.game_fns[0].reads(), g.game_fns[0].writes()), (2, "f_b", 1 | 2 | 1 << 36, 7 << 36));
+        assert_eq!((g.game_fns.len(), g.game_fns[0].name.as_str(), g.game_fns[0].reads(), g.game_fns[0].writes()), (2, "b", 1 | 2 | 1 << 36, 7 << 36));
         assert_eq!((g.game_fns[1].result.as_deref(), g.game_fns[1].reads(), g.game_fns[1].writes()), (None, 1 | 1 << 8, 0));
         assert!(g.game_fns[0].at.0.contains("libs/include/b.h:3"), "{:?}", g.game_fns[0].at);
-        // (a patch's rows: a PATCH_FUNC by its label's entry, a hook's with the game's body as orig; a call of a patched
-        // function too)
+        // (a patch's rows: a PATCH_FUNC by its entry, a hook's with the game's body as orig)
         let inv = "kind\tlabel\taddress\tresult\tregisters\tstack\tsymbol\tsignature\tdeclared\n\
                    replace\tb\t0x8002a580\tw0\tx0,s0\t0\thrhost::B\tunsigned int(void *, float)\thrhost/b.h:3\n\
-                   guest_call\tb\t0x8002a580\tw0\tx0,s0\t0\tgsys::B\tunsigned int(void *, float)\tlibs/include/b.h:3\n\
                    hook\tc\t0x8002a590\tnone\tx0\t0\thrhost::C\tengine::PatchResult(void *)\thrhost/b.h:4\n\
                    wrap\td\t0x8002a5a0\tw0\tx0,x1\t0\thrhost::D\tbool(void *, int, engine::Original<bool (void *, int)>)\thrhost/b.h:5\n";
         let g = scan_texts(&[("games/g/boundary.tsv".into(), inv.into())]).unwrap();
-        assert_eq!((g.funcs.len(), g.image_fns.len(), g.game_fns.len()), (3, 1, 4));
+        assert_eq!((g.funcs.len(), g.game_fns.len()), (3, 3));
         let w = &g.funcs[2];
-        assert_eq!((w.kind, w.name.as_str(), w.orig_name.as_str(), w.result.as_deref(), w.orig, w.args.join(",")), ("GUEST_WRAP", "hos_wrap_d", "hos_orig_d", Some("w0"), true, "x0,x1".into()));
+        assert_eq!((w.kind, w.name.as_str(), w.orig_name.as_str(), w.result.as_deref(), w.orig, w.args.join(",")), ("GUEST_WRAP", "hos_wrap_8002a5a0", "hos_orig_8002a5a0", Some("w0"), true, "x0,x1".into()));
         let (r, h) = (&g.funcs[0], &g.funcs[1]);
-        assert_eq!((r.kind, r.addr, r.name.as_str(), r.result.as_deref(), r.orig, r.args.join(",")), ("GUEST_REPLACE", Some(0x8002a580), "hos_replace_b", Some("w0"), false, "x0,s0".into()));
-        assert_eq!((h.kind, h.name.as_str(), h.orig_name.as_str(), h.result.as_deref(), h.orig), ("GUEST_HOOK", "hos_hook_c", "hos_orig_c", None, true));
+        assert_eq!((r.kind, r.addr, r.name.as_str(), r.result.as_deref(), r.orig, r.args.join(",")), ("GUEST_REPLACE", Some(0x8002a580), "hos_replace_8002a580", Some("w0"), false, "x0,s0".into()));
+        assert_eq!((h.kind, h.name.as_str(), h.orig_name.as_str(), h.result.as_deref(), h.orig), ("GUEST_HOOK", "hos_hook_8002a590", "hos_orig_8002a590", None, true));
         assert_eq!((r.word, r.body), (None, None));
         // (a patch with arguments on the stack reads SP: its callers keep it in the context, as for a PATCH_FUNC's sp)
         let inv = "kind\tlabel\taddress\tresult\tregisters\tstack\tsymbol\tsignature\tdeclared\n\
@@ -2418,7 +2389,6 @@ mod tests {
         assert!(bad("guest_call\tb\t0x8002a580\tnone\tx0,w0\t0\tB\tv()\tb.h:1").contains("given twice"));
         assert!(bad("guest_call\tb\t0x8002a580\ts1_s2\tx0\t0\tB\tv()\tb.h:1").contains("the result s1_s2"));
         assert!(bad("replace\tb\t0x8002a580\tnone\tx0\tsome\tB\tv()\tb.h:1").contains("the stack some"));
-        assert!(bad("guest_call\tf_8002a580\t0x8002a580\tnone\tx0\t0\tB\tv()\tb.h:1").contains("label the function"));
         assert!(e(&[("p.c", "IMAGE_FN(0x80001000, f_x);")]).contains("one image header"));
         assert!(e(&[("a.h", "IMAGE_FN(0x80001000, f_x);"), ("b.h", "IMAGE_FN(0x80001004, f_y);")]).contains("image_symbols), a.h"));
         assert!(e(&[("a.h", "GUEST_FN(0x80001000, x0, f, as(x0, uint64_t, a));")]).contains("in a header"));

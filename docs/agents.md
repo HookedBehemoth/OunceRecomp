@@ -121,10 +121,10 @@ does not know: labels, guest addresses, comments, TSVs, shaders. The game's code
 1. **Read it.** Look the subsystem up in `games/oot/labels.txt`. `tools/re/re --game oot dec <fn> [<fn>...]` gives the
    decompiled C (read its `CHECK BEFORE TRUSTING` block); check the lines a claim rests on with `re fn <fn>` or
    `re asm <addr> <n>` (`.claude/skills/re/SKILL.md`).
-2. **Find its home in libs.** `rg <label> libs work/oot/boundary.tsv work/oot/ports.tsv` (the build's tables; without a
+2. **Find its home in libs.** `rg <name> libs work/oot/boundary.tsv work/oot/ports.tsv` (the build's tables; without a
    build, `ounce tool tables oot` makes them): a class may already mirror the object, or declare the function as the game's.
-3. **Write it** as typed C++ in the class it belongs to, and put `GUEST_REPLACE(<label>)` on its declaration; what it still
-   calls of the game is declared too ([libs/README.md](../libs/README.md#calling-the-game)). A function you identify gets a label
+3. **Write it** as typed C++ in the class it belongs to, and put `GUEST_REPLACE()` on its declaration and its C++ name in `labels.txt`; what it still
+   calls of the game is declared too ([libs/README.md](../libs/README.md#calling-the-game)). A function you only identify gets a label
    ([the rules](reverse-engineering.md#label-a-function)).
    **A `GUEST_CALL` to a graphics function needs a technical reason,** named at the declaration or in the report: the
    function never runs (then the call goes), it is a getter that reads the same object, or it rests on something libs
@@ -135,7 +135,7 @@ does not know: labels, guest addresses, comments, TSVs, shaders. The game's code
 4. **Build and lint:** `ounce build oot`, `ounce lint`. The counts in `tools/boundary/counts.tsv` and
    `tools/lint/untyped.tsv` may only fall (`ounce lint --write-counts` after they fell; `--accept-untyped` only for a file that
    moved).
-5. **Compare it with the game's own code:** `ounce build oot --twin`, then `ounce twin oot --name <test> --only <label>[,<label>...]`;
+5. **Compare it with the game's own code:** `ounce build oot --twin`, then `ounce twin oot --name <test> --only <name>[,<name>...]`;
    `twin.txt` in the run folder says `same`, or what differs ([known differences](twin.md#known-differences)). When the twin cannot
    run the game's body or samples nothing: `ounce statecmp` ([twin.md](twin.md#when-the-twin-cant-run-the-body)). A function that works on
    memory it is given can run alone: `re emu <fn> buf:64 f32:1,2,3 ...`.
@@ -193,5 +193,5 @@ What a verdict's reasons mean, and how to read a `crash.txt`: [testing.md](testi
 | compare frames or chase a draw | [dlist.md](dlist.md) |
 | chase a crash, a wrong value or who writes a field | [debugging.md](debugging.md) |
 | need coverage beyond the `tests` column | [ports.md](ports.md) |
-| want to know whether a game function calls NVN | `ounce nvn oot`; `--why <label>`: what reaches it |
+| want to know whether a game function calls NVN | `ounce nvn oot`; `--why <name>`: what reaches it |
 | work on the lifter or the builder | [lifter-build.md](lifter-build.md) |

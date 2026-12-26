@@ -16,10 +16,10 @@ fn oot_saves() {
     python("ounce/tests/py/oot_saves.py", &[]);
 }
 
-/// games/oot/labels.txt is well formed, and tools/re/labels.py renames a real symbol table.
+/// games/oot/labels.txt is well formed.
 #[test]
-fn label_syms() {
-    python("ounce/tests/py/label_syms.py", &[]);
+fn labels() {
+    python("tools/re/labels.py", &["--game", "games/oot", "check"]);
 }
 
 /// tools/re/emu.py (re emu) on code of its own; with work/venv's Python, which has unicorn, where there is one.

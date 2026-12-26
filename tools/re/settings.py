@@ -35,7 +35,7 @@ def extract(g):
     virtual functions the game stores in it, the class it extends (none: EVERY), its own values in their order"""
     import emu
     e = emu.Emu(g)
-    shared = g.by_label.get(SHARED) or sys.exit("re: settings: games/%s/labels.txt has no %s" % (g.game, SHARED))
+    shared = g.parse_addr(SHARED)
     seen, printed, types, ints = [], [], {}, collections.Counter()
     callback = emu.RETURN + 0x100
     visitor = e.buf(struct.pack("<Q", e.buf(struct.pack("<64Q", *[callback] * 64))) + b"\0" * 0x100)

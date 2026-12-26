@@ -85,7 +85,7 @@ static_assert(NN_OFFSETOF(LayerStep, pHolder) == 0x58);
 
 /// A layer item's call: an object's method bound to it (a sead delegate)
 struct GUEST_CLASS(vt_layer_item_delegate) LayerItemCall {
-    /// The call with the step (+0x0): the delegate's own (layer_3d_delegate_invoke) calls the method, InvokeMethod
+    /// The call with the step (+0x0): the delegate's own, InvokeMethod, calls the method
     GUEST_VIRTUAL_DEFAULT(0x0, layer_3d_delegate_invoke, InvokeMethod) void Invoke(LayerStep& step);
     /// The method called on its object (the 3D layer's draw method is translated)
     GUEST_REPLACE(layer_3d_delegate_invoke) void InvokeMethod(LayerStep& step);

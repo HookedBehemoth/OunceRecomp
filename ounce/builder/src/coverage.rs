@@ -163,9 +163,6 @@ pub fn profile(raw: &Path) -> Result<Profile, String> {
 pub fn twin_line(l: &str) -> Option<(String, [u32; 4])> {
     let l = l.strip_prefix("  ")?;
     let (label, rest) = l.split_once(": ")?;
-    if label.contains(' ') {
-        return None;
-    }
     let inner = rest.split_once(" (")?.1.strip_suffix(')')?;
     let mut n = [0u32; 4];
     let parts: Vec<&str> = inner.split(", ").collect();
@@ -277,7 +274,7 @@ pub fn report(ports: &[Port], runs: &[(String, Profile)], counts: &BTreeMap<Stri
     let mut tsv = String::from(
         "# ounce coverage (docs/ports.md#coverage): a row of ports.tsv each. linked: the coverage build's executable has the port's body; \
          tests: the tests that ran it (- none); twin: what the twin runs found of a replaced function (- not a replace entry)\n\
-         entry: a replaced function's replace entry (hos_replace_<label>) ran in a test, called by the game's code (- not a replace entry)\n\
+         entry: a replaced function's replace entry (hos_replace_<address>) ran in a test, called by the game's code (- not a replace entry)\n\
          address\tlabel\thow\tsymbol\tfile\tlinked\ttests\tentry\ttwin\n",
     );
     let (mut all, mut by_sub) = (Tally::default(), BTreeMap::<String, Tally>::new());
@@ -289,7 +286,7 @@ pub fn report(ports: &[Port], runs: &[(String, Profile)], counts: &BTreeMap<Stri
         let tests: Vec<&str> = runs.iter().filter(|(_, prof)| prof.get(&p.symbol) == Some(&true)).map(|(t, _)| t.as_str()).collect();
         let twin = Twin::of(p, counts);
         // (the game's code called the replace entry: only there can a twin run sample it)
-        let entry = format!("hos_replace_{}", p.label);
+        let entry = format!("hos_replace_{}", p.address);
         let entered = runs.iter().any(|(_, prof)| prof.get(&entry) == Some(&true));
         let sub = by_sub.entry(subsystem(&p.file)).or_default();
         for t in [&mut all, sub] {
@@ -483,9 +480,10 @@ mod tests {
              2\tb_lbl\tcitation+replace\tgsys::A::G\tlibs/include/gsys/gsys_A.h\n3\t-\tcitation\tnn::vfx::B::H\tlibs/src/vfx/vfx_B.cpp\n\
              4\tc_lbl\treplace\tgsys::A::K\tlibs/include/gsys/gsys_A.h\n",
         );
-        let run = Profile::from([("hos_replace_a_lbl".to_string(), true), ("gsys::A::F".to_string(), true), ("gsys::A::G".to_string(), true), ("nn::vfx::B::H".to_string(), false)]);
+        let run = Profile::from([("hos_replace_1".to_string(), true), ("gsys::A::F".to_string(), true), ("gsys::A::G".to_string(), true), ("nn::vfx::B::H".to_string(), false)]);
         let counts = BTreeMap::from([("a_lbl".to_string(), [2, 0, 1, 0]), ("c_lbl".to_string(), [0, 0, 0, 3])]);
         assert_eq!(twin_line("  a_lbl: DIFFERS (2 same, 0 rounding, 1 differ, 0 failed)"), Some(("a_lbl".into(), [2, 0, 1, 0])));
+        assert_eq!(twin_line("  a::F(a::B &, int): same (2 same, 0 rounding, 0 differ, 0 failed)"), Some(("a::F(a::B &, int)".into(), [2, 0, 0, 0])));
         assert_eq!(twin_line("  x0+0x8: 1 bytes: game 05"), None);
         let (txt, tsv) = report(&ports, &[("kokiri".into(), run)], &counts, &[]);
         assert!(tsv.contains("1\ta_lbl\treplace\tgsys::A::F\tlibs/include/gsys/gsys_A.h\tyes\tkokiri\tyes\tdiffers\n"), "{tsv}");

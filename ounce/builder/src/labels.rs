@@ -1,35 +1,11 @@
-//! The game's labels in the executable's symbol table (tools/re/labels.py): f_<address> becomes <label>.f_<address>.
+//! The game's labels in the executable's symbol table: f_<address> becomes <label>.f_<address>, the name first (a
+//! profiler's column shows it), the address kept (every tool that looks for f_<address> finds it).
 //! Only .symtab's names change: the new names are added to .strtab, which lld writes last before the section
 //! headers, so the loaded bytes, the map and every other section stay where they are.
 
+use ounce_core::labels::Label;
 use std::collections::HashMap;
 use std::path::Path;
-
-/// {address: label} of a label file: `<8 hex digits> <label> [# note]` lines, '#' comments
-pub fn read(path: &Path) -> Result<HashMap<u64, String>, String> {
-    let text = std::fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?;
-    let mut labels = HashMap::new();
-    let mut seen = HashMap::new();
-    for (n, line) in text.lines().enumerate() {
-        let body = line.split('#').next().unwrap().trim();
-        if body.is_empty() {
-            continue;
-        }
-        let bad = || format!("{}:{}: not '<8 hex digits> <label> [# note]': {line:?}", path.display(), n + 1);
-        let mut w = body.split_whitespace();
-        let (Some(a), Some(name), None) = (w.next(), w.next(), w.next()) else { return Err(bad()) };
-        let ok_name = name.starts_with(|c: char| c.is_ascii_lowercase())
-            && name.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_');
-        if a.len() != 8 || !ok_name {
-            return Err(bad());
-        }
-        let a = u64::from_str_radix(a, 16).map_err(|_| bad())?;
-        if labels.insert(a, name.to_string()).is_some() || seen.insert(name.to_string(), a).is_some() {
-            return Err(format!("{}:{}: an address or a label listed twice: {line:?}", path.display(), n + 1));
-        }
-    }
-    Ok(labels)
-}
 
 fn u16_at(b: &[u8], o: usize) -> usize {
     u16::from_le_bytes(b[o..o + 2].try_into().unwrap()) as usize
@@ -45,8 +21,9 @@ fn u64_at(b: &[u8], o: usize) -> usize {
 /// symbol table and its names, and writes only what changes: the symbols' name offsets, the new names after the old
 /// ones (where the section headers were) and the section headers after them, then the ELF header's offset of them.
 /// The loaded bytes are not read: a 230 MB executable is labelled in milliseconds, not a rewrite of the whole file
-pub fn apply(exe: &Path, labels: &HashMap<u64, String>) -> Result<(usize, Vec<u64>), String> {
+pub fn apply(exe: &Path, labels: &[Label]) -> Result<(usize, Vec<u64>), String> {
     use std::io::{Read, Seek, SeekFrom, Write};
+    let labels: HashMap<u64, &str> = labels.iter().map(|l| (l.address, l.name.as_str())).collect();
     let err = |e: std::io::Error| format!("{}: {e}", exe.display());
     let mut f = std::fs::OpenOptions::new().read(true).write(true).open(exe).map_err(err)?;
     let read_at = |f: &mut std::fs::File, o: usize, n: usize| -> Result<Vec<u8>, String> {
@@ -164,11 +141,11 @@ mod tests {
         let st = std::process::Command::new(&cc).args(["-O0", "-fuse-ld=lld"]).arg(d.join("x.c")).arg("-o").arg(d.join("x")).status().unwrap();
         assert!(st.success());
         let before = std::fs::read(d.join("x")).unwrap();
-        let labels: HashMap<u64, String> = [(0x80001000, "first_one".to_string()), (0x80003000, "absent".to_string())].into();
+        let labels = ounce_core::labels::parse("80001000 a::First(int, a::B &) const\n80003000 absent\n").unwrap();
         let (n, missing) = apply(&d.join("x"), &labels).unwrap();
         assert_eq!((n, missing), (1, vec![0x80003000]));
         let names = read_symbols(&d.join("x"));
-        assert!(names.contains(&"first_one.f_80001000".to_string()) && names.contains(&"f_80002000".to_string()) && !names.contains(&"f_80001000".to_string()), "{names:?}");
+        assert!(names.contains(&"a::First(int, a::B &) const.f_80001000".to_string()) && names.contains(&"f_80002000".to_string()) && !names.contains(&"f_80001000".to_string()), "{names:?}");
         let after = std::fs::read(d.join("x")).unwrap();
         // (the file up to the old names' end is the same, but the symbols' name offsets)
         let b = &before;
@@ -181,7 +158,7 @@ mod tests {
         let str_end = u64_at(b, shoff + strtab * shentsize + 0x18) + u64_at(b, shoff + strtab * shentsize + 0x20);
         assert!(before[sym_off + sym_size..str_end] == after[sym_off + sym_size..str_end], "a byte between the symbols and the new names changed");
         let ok = std::process::Command::new("readelf").arg("-sW").arg(d.join("x")).output().unwrap();
-        assert!(ok.status.success() && String::from_utf8_lossy(&ok.stdout).contains("first_one.f_80001000"));
+        assert!(ok.status.success() && String::from_utf8_lossy(&ok.stdout).contains("a::First(int, a::B &) const.f_80001000"));
         let st = std::process::Command::new(d.join("x")).status().unwrap();
         assert!(st.success(), "the labelled executable runs");
         assert_eq!(apply(&d.join("x"), &labels).unwrap().0, 1);

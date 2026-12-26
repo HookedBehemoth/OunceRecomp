@@ -709,7 +709,7 @@ pub(crate) fn test_options(game: &Game, name: &str, t: &games::Test, gd: &Path, 
     }
 }
 
-/// `ounce twin <game> [--name T] [--only <label>[,<label>...]] [--samples N] [--presents N] [--seconds N] [--set key=value]...`:
+/// `ounce twin <game> [--name T] [--only <name>[,<name>...]] [--samples N] [--presents N] [--seconds N] [--set key=value]...`:
 /// the smoke test T's scene (default the game's first default test; three times its length, its last present or its
 /// seconds, unless --presents or --seconds) run from the twin build (`ounce build <game> --twin`)
 /// with debug.twin (docs/twin.md); its `twin:` lines summed up a function each, the differences after them, all of it
@@ -731,6 +731,12 @@ pub fn twin(args: &[String]) {
             "--presents" => presents = Some(val().parse().unwrap_or_else(|_| fail("--presents N"))),
             "--set" => set.push(switch(&val())),
             _ => fail(format!("twin: what is {a}? (ounce help)")),
+        }
+    }
+    let labels = ounce_core::labels::read(&game.dir.join("labels.txt")).unwrap_or_else(|e| fail(e));
+    for l in ounce_core::labels::split(&only).into_iter().filter(|l| !l.ends_with('*')) {
+        if ounce_core::labels::named(&labels, l).unwrap_or_else(|e| fail(format!("twin: --only {e}"))).is_empty() {
+            fail(format!("twin: --only {l}: no name in games/{}/labels.txt", game.name));
         }
     }
     let Some(name) = name else { fail(format!("twin: games/{}/tests.toml names no default test: pass --name", game.name)) };
@@ -800,7 +806,7 @@ pub fn twin_summary(log: &str, only: &str, crashed: bool) -> (Vec<String>, bool)
         out.extend(details);
     }
     // (nothing compared is no pass: the labels asked for by name that no sample was taken of, or none at all)
-    let missing: Vec<&str> = only.split(',').filter(|l| !l.is_empty() && !l.contains('*') && !per.contains_key(*l)).collect();
+    let missing: Vec<&str> = ounce_core::labels::split(only).into_iter().filter(|l| !l.contains('*') && !per.contains_key(*l)).collect();
     let mut why = Vec::new();
     if !ok {
         why.push("a difference or a failure".to_string());

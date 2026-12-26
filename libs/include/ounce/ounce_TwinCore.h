@@ -34,7 +34,7 @@ struct Call {
     uint32_t number;                       // the call's number, 1 the first
     GuestContext* pContext;                // the call's registers, put back as they were before each of the two runs
     size_t contextSize;
-    void (*pGame)(GuestContext*);          // the game's body (hos_orig_<label>)
+    void (*pGame)(GuestContext*);          // the game's body (hos_orig_<address>)
     void (*pPort)(GuestContext*);          // libs' port (the normal entry)
     ResultSpec result;
     uint32_t stackSize;                    // the bytes of the call's arguments on the stack at its SP, which the body's stack gets

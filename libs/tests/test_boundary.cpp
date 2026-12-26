@@ -71,50 +71,57 @@ void hos_guest_call(const char* pWho, uint64_t fn, const HosGuestArgs* pArgs, co
 }
 // (the game's bodies of the hooked functions: each says it ran)
 int g_OrigRan = 0;
+void hos_orig_test_hook(GuestContext*) asm("hos_orig_80000100");
 void hos_orig_test_hook(GuestContext*) { g_OrigRan |= 1; }
+void hos_orig_test_hook_result(GuestContext*) asm("hos_orig_80000110");
 void hos_orig_test_hook_result(GuestContext*) { g_OrigRan |= 2; }
 // (the game's bodies of the wrapped functions: the stand-in call records the code it is given, these never run)
+void hos_orig_test_wrap(GuestContext*) asm("hos_orig_80000120");
 void hos_orig_test_wrap(GuestContext*) {}
+void hos_orig_test_wrap_member(GuestContext*) asm("hos_orig_80000130");
 void hos_orig_test_wrap_member(GuestContext*) {}
 // (the patches' entries the generator wrote)
-void hos_replace_test_replace(GuestContext*);
-void hos_replace_test_replace_big(GuestContext*);
-void hos_replace_test_replace_big_b(GuestContext*);
-void hos_replace_test_member(GuestContext*);
-void hos_replace_test_replace_stack(GuestContext*);
-void hos_hook_test_hook(GuestContext*);
-void hos_hook_test_hook_result(GuestContext*);
-void hos_wrap_test_wrap(GuestContext*);
-void hos_wrap_test_wrap_member(GuestContext*);
-void hos_replace_test_small(GuestContext*);
-void hos_replace_test_kept(GuestContext*);
-void hos_replace_test_two_words(GuestContext*);
-void hos_replace_test_const(GuestContext*);
-void hos_replace_test_overload(GuestContext*);
-void hos_replace_test_static(GuestContext*);
-void hos_replace_test_virtual(GuestContext*);
+void hos_replace_test_replace(GuestContext*) asm("hos_replace_800000c0");
+void hos_replace_test_replace_big(GuestContext*) asm("hos_replace_800000d0");
+void hos_replace_test_replace_big_b(GuestContext*) asm("hos_replace_800000e0");
+void hos_replace_test_member(GuestContext*) asm("hos_replace_80000090");
+void hos_replace_test_replace_stack(GuestContext*) asm("hos_replace_800000f0");
+void hos_hook_test_hook(GuestContext*) asm("hos_hook_80000100");
+void hos_hook_test_hook_result(GuestContext*) asm("hos_hook_80000110");
+void hos_wrap_test_wrap(GuestContext*) asm("hos_wrap_80000120");
+void hos_wrap_test_wrap_member(GuestContext*) asm("hos_wrap_80000130");
+void hos_replace_test_small(GuestContext*) asm("hos_replace_80000140");
+void hos_replace_test_kept(GuestContext*) asm("hos_replace_80000160");
+void hos_replace_test_two_words(GuestContext*) asm("hos_replace_80000150");
+void hos_replace_test_const(GuestContext*) asm("hos_replace_80000170");
+void hos_replace_test_overload(GuestContext*) asm("hos_replace_80000180");
+void hos_replace_test_static(GuestContext*) asm("hos_replace_80000190");
+void hos_replace_test_virtual(GuestContext*) asm("hos_replace_800001a0");
 // (the SDK functions' and the supervisor calls': the symbols are the compiler's, checked against the declarations below)
 void imp__ZNK13boundary_test3Sdk4OpenEPKcmlf(GuestContext*);
 void imp_test_c_function(GuestContext*);
 void imp__ZN13boundary_test7ManySdkEmmmmmmmmj(GuestContext*);
 void imp_test_c_caller(GuestContext*);
-void hos_replace_test_caller(GuestContext*);
+void hos_replace_test_caller(GuestContext*) asm("hos_replace_800001b0");
 unsigned __int128 hos_svc_0x0E(uint64_t, uint64_t, uint64_t, uint64_t, uint64_t, uint64_t, uint64_t, uint64_t, uint64_t, uint64_t*);
 unsigned __int128 hos_svc_0x2A(uint64_t, uint64_t, uint64_t, uint64_t, uint64_t, uint64_t, uint64_t, uint64_t, uint64_t, uint64_t*);
 // (libs' own functions by the same symbols: a wrong one does not link)
 extern const char g_OpenSymbol __asm__("_ZNK13boundary_test3Sdk4OpenEPKcmlf");
 extern const char g_ManySymbol __asm__("_ZN13boundary_test7ManySdkEmmmmmmmmj");
 // (the lifted functions the bodies name; the stand-in runs none)
-void f_test_hfa(GuestContext*) {}
-void f_test_big(GuestContext*) {}
-void f_test_stack(GuestContext*) {}
-void f_test_pair(GuestContext*) {}
-void f_test_spill(GuestContext*) {}
-void f_test_even(GuestContext*) {}
-void f_test_late(GuestContext*) {}
-void f_test_method(GuestContext*) {}
-void f_test_default(GuestContext*) {}
-void f_test_code(GuestContext*) {}
+#define LIFTED(name, symbol)                 \
+    void name(GuestContext*) asm(#symbol); \
+    void name(GuestContext*) {}
+LIFTED(f_test_hfa, f_80000010)
+LIFTED(f_test_big, f_80000020)
+LIFTED(f_test_stack, f_80000030)
+LIFTED(f_test_pair, f_80000040)
+LIFTED(f_test_spill, f_80000050)
+LIFTED(f_test_even, f_80000060)
+LIFTED(f_test_late, f_80000070)
+LIFTED(f_test_method, f_80000080)
+LIFTED(f_test_default, f_800000a0)
+LIFTED(f_test_code, f_800000b0)
 }
 
 // The patches' side: the functions the entries call, and a stand-in for a game call's context (hos_guest.h's layout)
@@ -219,7 +226,7 @@ int main() {
     SetS(0, 7.0f), SetS(1, 8.0f), SetS(2, 9.0f);
     const Quad q{1, 2, 3, 4};
     const Vec3 r = Hfa(Vec3{1.5f, 2.5f, 3.5f}, 4.5f, q);
-    NN_TEST_CHECK(std::strcmp(g_pWho, "test_hfa") == 0);
+    NN_TEST_CHECK(std::strcmp(g_pWho, "boundary_test::Hfa") == 0);
     NN_TEST_CHECK(g_Args.vs == 0xf && g_Args.xs == 0x1);
     NN_TEST_CHECK(S(0) == 1.5f && S(1) == 2.5f && S(2) == 3.5f && S(3) == 4.5f);
     NN_TEST_CHECK(g_Args.x[0] == reinterpret_cast<u64>(&q));

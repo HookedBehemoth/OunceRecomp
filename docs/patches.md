@@ -27,7 +27,7 @@ GUEST_FN(0x834722d0, none, world_set_time, as(x0, uint64_t, world), as(w1, uint3
 1. Read the function (`tools/re/re`), then print the site's facts and a declaration to start from, its `word(...)` or `body(...)` filled in:
 
    ```sh
-   ounce/target/release/ounce-lift site --game games/oot <address or label>
+   ounce/target/release/ounce-lift site --game games/oot <address or name>
    ```
 
 2. Declare only the operands the body uses: each one widens what the function's callers must keep in the context.

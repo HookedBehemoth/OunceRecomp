@@ -5,18 +5,19 @@
 //! function that ports it, found one of these ways:
 //! - replace, hook: a GUEST_REPLACE or GUEST_HOOK declaration (the inventory's rows): every call
 //!   of the game's function runs libs' (a port by construction);
-//! - default: a GUEST_VIRTUAL_DEFAULT(slot, label, port) declaration: the member port is libs' port of label;
+//! - default: a GUEST_VIRTUAL_DEFAULT(slot, port) declaration: the member port is libs' port of the slot's function;
 //! - citation: a comment beside a libs or hrhost declaration or definition of a function that names the game's function
-//!   as f_<address> or by its label (games/oot/labels.txt): a trailing comment that begins with it
-//!   ("void Init();   // f_8087fec0", "// texheap_owner_tag", "// engine: empty (f_80c97390)"), or the comment block just
+//!   as f_<address> or by its name in games/oot/labels.txt: a trailing comment that begins with it
+//!   ("void Init();   // f_8087fec0", "// agl::CompactibleHeap::SetOwner", "// agl::Layer::Draw", "// engine: empty (f_80c97390)"), or the comment block just
 //!   above that begins with it or ends its first line with it in parentheses ("/// f_81299720: the frame's vertices",
-//!   "/// The holder's job ends (frame_list_end_submit)").
+//!   "/// The holder's job ends (agl::EndComputeList)").
 //!
 //! The check fails when a label cited in those places is not in
 //! games/oot/labels.txt, and, when the game's image is at hand (the tools/re export, work/re/oot/export of the main
 //! checkout), when an f_<address> anywhere in libs or hrhost names no function entry of the game (data is g_<address>).
 
 use super::{hex, re, read_lossy, read_utf8, rel, splitlines, walk, SUFFIXES};
+use ounce_core::labels::Label;
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
@@ -25,10 +26,10 @@ pub(crate) const DIRS: [&str; 3] = ["libs/include", "libs/src", "hrhost"];
 const HEADER: &str = "# The game functions libs ports, made by ounce from libs' and hrhost's sources and the boundary's inventory (docs/ports.md): generated, never committed\n";
 const COLUMNS: [&str; 5] = ["address", "label", "how", "symbol", "file"];
 
-// (a citation: f_<address> or a label)
+// (a citation: f_<address>, a label or a C++ name)
 macro_rules! cite {
     () => {
-        r"(?:f_[0-9a-fA-F]{8}|[a-z][a-z0-9]*(?:_[a-z0-9]+)+)"
+        r"(?:f_[0-9a-fA-F]{8}|[a-z][a-z0-9]*(?:_[a-z0-9]+)+|\w+(?:::\w+)+(?:\([^()]*\)(?: const)?)?)"
     };
 }
 const KEYWORDS: [&str; 20] = [
@@ -304,7 +305,7 @@ pub(crate) fn declarations(lines: &[(String, String)]) -> Vec<Decl> {
 
 fn citations(re: &regex::Regex, comment: &str) -> Vec<String> {
     let t = comment.trim_start_matches(['/', '!', '<', ' ']).trim();
-    re.captures(t).map_or_else(Vec::new, |c| re!(r"\s*,\s*").split(&c[1]).map(String::from).collect())
+    re.captures(t).map_or_else(Vec::new, |c| ounce_core::labels::split(&c[1]).into_iter().map(String::from).collect())
 }
 
 /// the citations a comment begins with
@@ -333,7 +334,7 @@ fn file_citations(lines: &[(String, String)]) -> Vec<(String, usize, Vec<String>
             cited.extend(or(head_citations(c), &|| tail_citations(c)));
         }
         // (the comment block just above: comment-only lines, and the comment of the declaration's first line when it
-        // ends the block: "GUEST_REPLACE(label) /// ... (f_...)" over its declaration)
+        // ends the block: "GUEST_REPLACE() /// ... (f_...)" over its declaration)
         let mut k = d.first as isize - 1;
         while k >= 0 && lines[k as usize].0.trim().is_empty() && !lines[k as usize].1.is_empty() {
             k -= 1;
@@ -398,29 +399,8 @@ fn label_prefixes(text: &str) -> Vec<String> {
     Vec::new()
 }
 
-/// labels.txt: (name, address) in the order of the names' first lines, a later line's address for a name twice
-pub(crate) fn read_labels(repo: &Path) -> (Vec<(String, u64)>, HashMap<String, u64>) {
-    let text = read_utf8(&repo.join(LABELS));
-    let mut order: Vec<(String, u64)> = Vec::new();
-    let mut at: HashMap<String, usize> = HashMap::new();
-    for line in splitlines(&text) {
-        let line = line.trim();
-        if line.is_empty() || line.starts_with('#') {
-            continue;
-        }
-        let mut f = line.split_whitespace();
-        let (Some(a), Some(name)) = (f.next(), f.next()) else { crate::fail(format!("{LABELS}: {line:?}")) };
-        let a = hex(a).unwrap_or_else(|| crate::fail(format!("{LABELS}: {line:?}")));
-        match at.get(name) {
-            Some(&k) => order[k].1 = a,
-            None => {
-                at.insert(name.to_string(), order.len());
-                order.push((name.to_string(), a));
-            }
-        }
-    }
-    let map = order.iter().cloned().collect();
-    (order, map)
+pub(crate) fn labels_of(repo: &Path) -> Vec<Label> {
+    ounce_core::labels::read(&repo.join(LABELS)).unwrap_or_else(|e| crate::fail(e))
 }
 
 fn main_checkout(repo: &Path) -> PathBuf {
@@ -464,18 +444,19 @@ type Row = [String; 5];
 /// overload's declarations share it); the file is the first that declares it (a header before its source), without a
 /// line, so an edit elsewhere in it leaves the map alone. `inventory`: the boundary's inventory's text (tables.rs)
 pub(crate) fn harvest(repo: &Path, inventory: &str) -> (Vec<Row>, Vec<(String, String)>) {
-    let (order, labels) = read_labels(repo);
+    let labels = labels_of(repo);
     let prefixes = label_prefixes(&read_utf8(&repo.join(LABELS)));
     let prefix_re = regex::Regex::new(&format!("^(?:{})_", prefixes.iter().map(|p| regex::escape(p)).collect::<Vec<_>>().join("|"))).unwrap();
-    let mut by_addr: HashMap<u64, &str> = HashMap::new();
-    for (n, a) in &order {
-        by_addr.insert(*a, n);
+    let by_addr: HashMap<u64, &str> = labels.iter().map(|l| (l.address, l.name.as_str())).collect();
+    let mut by_name: HashMap<&str, Vec<u64>> = HashMap::new();
+    for l in &labels {
+        by_name.entry(&l.name).or_default().push(l.address);
     }
     // (address, symbol) -> (label, hows, file)
     let mut rows: HashMap<(u64, String), (String, Vec<String>, String)> = HashMap::new();
     let mut problems = Vec::new();
-    let mut add = |addr: u64, label: Option<&str>, how: &str, symbol: String, place: String| {
-        let r = rows.entry((addr, symbol)).or_insert_with(|| (label.filter(|l| !l.is_empty()).unwrap_or_else(|| by_addr.get(&addr).copied().unwrap_or("-")).to_string(), vec![], place));
+    let mut add = |addr: u64, how: &str, symbol: String, place: String| {
+        let r = rows.entry((addr, symbol)).or_insert_with(|| (by_addr.get(&addr).copied().unwrap_or("-").to_string(), vec![], place));
         if !r.1.iter().any(|h| h == how) {
             r.1.push(how.to_string());
         }
@@ -487,21 +468,12 @@ pub(crate) fn harvest(repo: &Path, inventory: &str) -> (Vec<Row>, Vec<(String, S
             continue;
         }
         let addr = hex(cols[2]).unwrap_or_else(|| crate::fail(format!("the boundary's inventory: {line:?}")));
-        let (path, ln) = cols[8].rsplit_once(':').unwrap_or((cols[8], ""));
+        let path = cols[8].rsplit_once(':').map_or(cols[8], |x| x.0);
         if cols[0] == "virtual_default" {
-            // (the port is the member GUEST_VIRTUAL_DEFAULT names, of the same class)
-            let src = read_utf8(&repo.join(path));
-            let text = ln.parse::<usize>().ok().and_then(|n| splitlines(&src).get(n.wrapping_sub(1)).map(|s| s.to_string())).unwrap_or_default();
-            let m = re!(r"GUEST_VIRTUAL_DEFAULT\(\s*\w+\s*,\s*(\w+)\s*,\s*(\w+)\s*\)").captures(&text);
-            match m {
-                Some(m) if &m[1] == cols[1] => {
-                    let class = cols[6].rsplit_once("::").map_or(cols[6], |(c, _)| c);
-                    add(addr, Some(cols[1]), "default", format!("{class}::{}", &m[2]), path.to_string());
-                }
-                _ => problems.push((cols[8].to_string(), format!("[ports] the inventory's default {} is not on this line", cols[1]))),
-            }
+            // (the port is the function that the name in labels.txt is)
+            add(addr, "default", cols[1].split('(').next().unwrap().to_string(), path.to_string());
         } else {
-            add(addr, Some(cols[1]), cols[0], cols[6].to_string(), path.to_string());
+            add(addr, cols[0], cols[6].to_string(), path.to_string());
         }
     }
 
@@ -515,9 +487,11 @@ pub(crate) fn harvest(repo: &Path, inventory: &str) -> (Vec<Row>, Vec<(String, S
             for (symbol, ln, cited) in file_citations(&lines) {
                 for c in cited {
                     if let Some(a) = c.strip_prefix("f_") {
-                        add(u64::from_str_radix(a, 16).unwrap(), None, "citation", symbol.clone(), rel.clone());
-                    } else if let Some(&a) = labels.get(&c) {
-                        add(a, Some(&c), "citation", symbol.clone(), rel.clone());
+                        add(u64::from_str_radix(a, 16).unwrap(), "citation", symbol.clone(), rel.clone());
+                    } else if let Some(at) = by_name.get(c.as_str()) {
+                        for &a in at {
+                            add(a, "citation", symbol.clone(), rel.clone());
+                        }
                     } else if prefix_re.is_match(&c) {
                         problems.push((format!("{rel}:{ln}"), format!("[ports-label] {c} cited beside {symbol}: no label of {LABELS}")));
                     }
@@ -600,22 +574,24 @@ pub(crate) mod fixture {
 
 80001000 heap_alloc_ptr        # the allocator
 80001100 vfx_thing_construct   # a constructor
-80002000 job_queue_push        # pushes
-80002100 job_lock_own          # the default
+80002000 engine::JobQueue::Push(const void *)
+80002100 engine::JobQueue::LockOwn
+80002400 engine::JobQueue::Stop
 80002200 vfx_draw_list_add     # adds
 ";
     pub const BOUNDARY_TSV: &str = "# inventory\nkind\tlabel\taddress\tresult\tregisters\tstack\tsymbol\tsignature\tdeclared\n\
-replace\tjob_queue_push\t0x80002000\tw0\tx0,x1\t0\tengine::JobQueue::Push\tbool(const void *)\tlibs/include/engine/q.h:7\n\
-virtual_default\tjob_lock_own\t0x80002100\tnone\tx0\t0\tengine::JobQueue::Lock\tvoid()\tlibs/include/engine/q.h:8\n";
+replace\tengine::JobQueue::Push(const void *)\t0x80002000\tw0\tx0,x1\t0\tengine::JobQueue::Push\tbool(const void *)\tlibs/include/engine/q.h:7\n\
+virtual_default\tengine::JobQueue::LockOwn\t0x80002100\tnone\tx0\t0\tengine::JobQueue::Lock\tvoid()\tlibs/include/engine/q.h:8\n";
     pub const Q_H: &str = r#"#pragma once
 namespace engine {
 struct JobQueue {
     int count = 0;   // f_80009999: not beside a function
     /// Pushes the job; false when it is
-    GUEST_REPLACE(job_queue_push) /// queued already (f_80002000)
+    GUEST_REPLACE() /// queued already (f_80002000)
     bool Push(const void* p);
-    GUEST_VIRTUAL_DEFAULT(0x20, job_lock_own, LockOwn) void Lock();
-    void LockOwn();   // job_lock_own
+    GUEST_VIRTUAL_DEFAULT(0x20, LockOwn) void Lock();
+    void LockOwn();   // engine::JobQueue::LockOwn
+    void Halt();      // engine::JobQueue::Stop: as much of it as libs needs
     void Add(int x);  // vfx_draw_list_add
     void Wake(int index,
               int except);   // f_80002200, f_80002300
@@ -630,7 +606,7 @@ struct JobQueue {
     pub const Q_CPP: &str = r#"#include "engine/q.h"
 namespace engine {
 namespace {
-// "f_80002400 in a string" is no citation
+// "f_80002404 in a string" is no citation
 void Helper() {}   // (f_80002500)
 }
 void JobQueue::Add(int x) {   // f_80002200
@@ -698,10 +674,10 @@ mod tests {
     fn declarations_found() {
         let decls = declarations(&split_lines(Q_H));
         let names: BTreeSet<&str> = decls.iter().map(|d| d.name.as_str()).collect();
-        assert_eq!(names, BTreeSet::from(["Push", "Lock", "LockOwn", "Add", "Wake", "JobQueue", "Missing", "Part"]));
+        assert_eq!(names, BTreeSet::from(["Push", "Lock", "LockOwn", "Add", "Wake", "JobQueue", "Missing", "Part", "Halt"]));
         let by = |n: &str| decls.iter().find(|d| d.name == n).unwrap();
         assert_eq!(by("Push").scope, ["engine", "JobQueue"]);
-        assert_eq!((by("Wake").first, by("Wake").last), (10, 11));
+        assert_eq!((by("Wake").first, by("Wake").last), (11, 12));
         // (a call in a body is no declaration)
         let names: Vec<String> = declarations(&split_lines(Q_CPP)).into_iter().map(|d| d.name).collect();
         assert_eq!(names, ["Helper", "JobQueue::Add"]);
@@ -735,6 +711,7 @@ mod tests {
                 ("80002000", "citation+replace", "engine::JobQueue::Push"),
                 ("80002100", "citation+default", "engine::JobQueue::LockOwn"),
                 ("80002200", "citation", "engine::JobQueue::Add"),
+                ("80002400", "citation", "engine::JobQueue::Halt"),
                 ("80002200", "citation", "engine::JobQueue::Wake"),
                 ("80002300", "citation", "engine::JobQueue::Wake"),
                 ("80001100", "citation", "engine::JobQueue::JobQueue"),
@@ -751,15 +728,15 @@ mod tests {
     fn checked() {
         let repo = make_repo(Q_H);
         let r = &repo.0;
-        let export = make_export(&Default::default(), &[0x80001000, 0x80001100, 0x80002000, 0x80002100, 0x80002200, 0x80002300, 0x80002500]);
+        let export = make_export(&Default::default(), &[0x80001000, 0x80001100, 0x80002000, 0x80002100, 0x80002200, 0x80002300, 0x80002400, 0x80002500]);
         let errors = check(r, BOUNDARY_TSV, Some(&export.0));
         // (the cited address of a field, no function's entry; a label that labels.txt lacks)
         assert!(errors.iter().any(|e| e.contains("q.h:4: [ports-entry] f_80009999")), "{errors:?}");
-        assert!(errors.iter().any(|e| e.contains("q.cpp:4: [ports-entry] f_80002400")), "{errors:?}");
+        assert!(errors.iter().any(|e| e.contains("q.cpp:4: [ports-entry] f_80002404")), "{errors:?}");
         assert!(errors.iter().any(|e| e.contains("[ports-label] vfx_missing_label")), "{errors:?}");
         let fixed = Q_H.replace("f_80009999", "g_80009999").replace(" (vfx_missing_label)", "");
         put(r, "libs/include/engine/q.h", &fixed);
-        put(r, "libs/src/engine/q.cpp", &Q_CPP.replace("f_80002400", "g_80002400"));
+        put(r, "libs/src/engine/q.cpp", &Q_CPP.replace("f_80002404", "g_80002404"));
         assert_eq!(check(r, BOUNDARY_TSV, Some(&export.0)), Vec::<String>::new());
         // (a citation more: a row more in the map the build writes)
         put(r, "libs/include/engine/q.h", &fixed.replace("void Missing();", "void Missing();   // f_80001000"));

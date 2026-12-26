@@ -1,16 +1,16 @@
 # Twin runs: the game's body against libs' port
 
-At a sampled call of a function that libs replaces, a twin run runs the game's lifted body (`hos_orig_<label>`) and libs'
+At a sampled call of a function that libs replaces, a twin run runs the game's lifted body (`hos_orig_<address>`) and libs'
 port from the same state, each in a forked copy of the process, and compares the memory each wrote and the result each
 returned.
 
 ```sh
 ounce build oot --twin                                       # into work/oot-twin/, beside the normal build
-ounce twin oot --name kokiri --only 'blocks_*,ubo_*'         # the run folder's twin.txt; exits 1 on a difference
+ounce twin oot --name kokiri --only 'agl::Uniform*'         # the run folder's twin.txt; exits 1 on a difference
 ```
 
-Each function is sampled at its calls 1, 2, 5, 10, 20, 50, ... (`--samples`, 6). A replaced function no test reaches: call its label
-from libs for the run only (a `GUEST_CALL` where a test passes), `ounce build oot` first, then the twin build. Hooks and wraps
+Each function is sampled at its calls 1, 2, 5, 10, 20, 50, ... (`--samples`, 6). A replaced function no test reaches: call it
+from libs for the run only (where a test passes), `ounce build oot` first, then the twin build. Hooks and wraps
 are not twinned. The code is `libs/src/ounce/ounce_Twin.cpp` and `ounce_TwinCore.cpp`.
 
 ## What counts as a difference
@@ -56,14 +56,15 @@ A function whose game body makes a system call (a memory pool's creation, a wait
 `ounce statecmp` compares what its calls leave in two whole runs of a test, one from a commit before the port:
 
 ```sh
-ounce statecmp oot --label agl_memory_pool_create --ref 72ad180f2^ --test kokiri \
+ounce statecmp oot --label agl_memory_pool_create --ref <commit>^ --test kokiri \
     --dump x0:0x40 --dump 'x0+0x10->:agl::MemoryPool' --follow 1:0x118
 ```
 
 - `--dump <root>[+<off>->]...:<size or class>`: bytes at `x0`..`x7` or `ret`, as the call left them (default `x0:0x100`).
   `--follow D:S`: every pointer in them followed, D levels deep, S bytes there. `--no-run` compares the last runs' dumps again.
 - Pointers are made relative before the compare. A word the two reference runs leave different is counted apart.
-- It sees every call that reaches `f_<label>`, not a libs function that calls the port by its C++ name: when this build
+- It sees every call that reaches `f_<address>`, not a libs function that calls the port by its C++ name: when this build
   makes no call, wrap a caller the game keeps.
+- This ounce builds no commit from before labels.txt had libs' C++ names, here or for `check`, `objeq` and `--against`.
 - The reference stays in the main checkout's `work/statecmp/<commit>/`. Remove the folder and `git worktree prune` to free it.
-- The report is `work/oot-statecmp/statecmp/<label>.txt`, a line a call.
+- The report is `work/oot-statecmp/statecmp/<name>.txt`, a line a call.

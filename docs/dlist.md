@@ -106,7 +106,7 @@ all is a difference.
 
 ## Game code and ports in one run
 
-In a twin build (`ounce build oot --twin`), `debug.orig=<label>[,...]` (a trailing `*` a prefix, a leading `-` an exception)
+In a twin build (`ounce build oot --twin`), `debug.orig=<name>[,...]` (a trailing `*` a prefix, a leading `-` an exception)
 names the replaced functions whose game body runs in the frames between the scenario's `code game` and `code ports`:
 
     wait_until settled 60
@@ -119,7 +119,7 @@ names the replaced functions whose game body runs in the frames between the scen
     code ports
 
 With `debug.dlist=@0+72`, frames +0..+23 are libs' ports, +25..+47 the game's bodies, +49.. ports again: diff across the switch
-and within one side. `debug.orig=*` does not run (libs' vfx keeps its own heaps): name the labels, or except `vfx_*`.
+and within one side. `debug.orig=*` does not run (libs' vfx keeps its own heaps): name the functions, or except `nn::vfx::*`.
 
 ## The viewer
 

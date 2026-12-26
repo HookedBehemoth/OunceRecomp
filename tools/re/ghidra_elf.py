@@ -109,7 +109,7 @@ def main():
     p.add_argument("exefs")
     p.add_argument("out")
     a = p.parse_args()
-    im, data, nsyms = build(a.exefs, labels_mod.read(labels_mod.labels_of(a.game)))
+    im, data, nsyms = build(a.exefs, labels_mod.read(labels_mod.labels_of(a.game))[0])
     with open(a.out, "wb") as f:
         f.write(data)
     for m in im.modules:

@@ -82,8 +82,8 @@
        pointer the image holds is a host pointer after the boot (libs/src/guest/guest_CodePointers.cpp), as for the lifted code.
      IMAGE_FN(addr, f_label);
        void f_label(Ctx *), the lifted function at addr (an alias of f_<addr>, beside it in its partition): a code
-       pointer the game holds compares equal to CODE_PTR(f_label). addr is a lifted function's entry; f_<its label>
-       when the label file names it.
+       pointer the game holds compares equal to CODE_PTR(f_label). addr is a lifted function's entry; f_<its
+       name in the label file, as an identifier> when that has it (f_agl_DrawHolder_Submit).
    Typed calls of guest code, in a patch file (the record as for the declarations above):
      GUEST_FN(addr, result, fn, as(reg, type, name)...);
        static R fn(type name...) and fn_sp(uint64_t sp, type name...): the function at addr (an entry, written

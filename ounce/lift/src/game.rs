@@ -194,21 +194,14 @@ impl Game {
         Ok(runtime.map(|f| root.join("runtime").join(f)).chain(self.patches.iter().cloned()).collect())
     }
 
-    /// {address: label} of the label file (`<8 hex digits> <label> [# note]` lines; ounce/builder labels.rs checks its
-    /// form); none without one
+    /// {address: name} of the label file (ounce_core::labels); none without one
     pub fn labels(&self) -> Result<std::collections::BTreeMap<u64, String>, String> {
         if self.labels.as_os_str().is_empty() {
             return Ok(Default::default());
         }
-        let text = crate::input::read_to_string(&self.labels).map_err(|e| format!("{}: {e}", self.labels.display()))?;
-        Ok(text
-            .lines()
-            .filter_map(|l| {
-                let mut w = l.split('#').next()?.split_whitespace();
-                let a = u64::from_str_radix(w.next()?, 16).ok()?;
-                Some((a, w.next()?.to_string()))
-            })
-            .collect())
+        let text = crate::input::read_to_string(&self.labels).map_err(|e| e.to_string());
+        let labels = text.and_then(|t| ounce_core::labels::parse(&t)).map_err(|e| format!("{}: {e}", self.labels.display()))?;
+        Ok(labels.into_iter().map(|l| (l.address, l.name)).collect())
     }
 
     /// the hot list's guest addresses (the file's format: docs/lifter.md, "Game description files")

@@ -194,9 +194,9 @@ def probes(game, u64):
         elif kind == "virtual_is":
             # (vt_uniform_block+0x28=ubo_alignment_get: the slot holds that game function in the class's own vtable;
             # the slot is named by it, a code pointer of no known type)
-            m = regex.match(r".*\+(0x[0-9a-f]+)=(\w+)$", r["label"])
+            m = regex.match(r".*\+(0x[0-9a-f]+)=(.+)$", r["label"])
             if m:
-                vts.setdefault(sym.rsplit("::", 1)[0], {}).setdefault(int(m.group(1), 16), (m.group(2), None))
+                vts.setdefault(sym.rsplit("::", 1)[0], {}).setdefault(int(m.group(1), 16), (ident(m.group(2)), None))
         elif kind == "virtual":
             cls, meth = sym.rsplit("::", 1)
             slot = int(r["label"].rsplit("+", 1)[1], 16)

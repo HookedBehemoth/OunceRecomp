@@ -430,10 +430,9 @@ public:
     GUEST_REPLACE(gpu_mem_block_free) void Free();
     /// Free when the block has memory or is linked in a heap's list (gfx_memory_pool_finalize_b)
     GUEST_REPLACE(gfx_memory_pool_finalize_b) void Release();
-    /// The block's end (agl_memory_pool_destruct, agl::GPUMemBlockBase's destructor): the class's virtuals stored, the
-    /// block released and the pool it owns given back. The derived classes' destructors are the same code (their own
-    /// table's store dropped): vt_gpu_mem_block's (gpu_mem_block_destruct) and the occlusion queries' report block's
-    /// (occlusion_query_memory_destruct)
+    /// The block's end (its destructor): the class's virtuals stored, the block released and the pool it owns given back.
+    /// The derived classes' destructors are the same code (their own table's store dropped): vt_gpu_mem_block's and the
+    /// occlusion queries' report block's
     GUEST_REPLACE(agl_memory_pool_destruct) GUEST_REPLACE(gpu_mem_block_destruct)
     GUEST_REPLACE(occlusion_query_memory_destruct) void Destruct();
     /// The nn::gfx view of its pool (agl_memory_pool_attach_gfx_pool): the NVN pool, and the memory of the pool's heap or the

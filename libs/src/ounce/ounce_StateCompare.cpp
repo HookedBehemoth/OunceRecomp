@@ -1,8 +1,8 @@
 // What a function's calls leave, written for ounce statecmp (docs/twin.md, "When the twin can't run the body").
 //
-// A statecmp build (ounce build <game> --statecmp <label>) has the lift make f_<label> call hos_statecmp_enter, then the function (the
+// A statecmp build (ounce build <game> --statecmp <name>) has the lift make f_<address> call hos_statecmp_enter, then the function (the
 // game's lifted body in a reference build; a patch's entry, libs' port, in the other), then hos_statecmp_leave (ounce/lift part.rs).
-// Every call that reaches f_<label> is seen: a BL, a tail branch, a code pointer, a GUEST_CALL's body. A function of libs that calls
+// Every call that reaches f_<address> is seen: a BL, a tail branch, a code pointer, a GUEST_CALL's body. A function of libs that calls
 // the port by its C++ name does not reach it.
 //
 // debug.statecmp is the spec, its lines separated by ';', and debug.statecmp_out the file; ounce statecmp sets both:

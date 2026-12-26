@@ -12,6 +12,7 @@
 //! The file opens with a summary (its lines up to the first empty one) that `ounce test`'s verdict prints.
 
 use ounce_core::games::Game;
+use ounce_core::labels::Label;
 use ounce_core::layout::Layout;
 use regex::Regex;
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -161,26 +162,13 @@ fn symbolize(obj: &Path, addrs: &[u64], root: &Path) -> Option<Vec<Frames>> {
 
 /// The lifted game's functions: guest address -> its symbol (f_<address>, or <label>.f_<address>), from nm
 pub(crate) fn guest_functions(exe: &Path) -> BTreeMap<u64, String> {
-    let re = Regex::new(r"^(?:[a-z0-9_]+\.)?f_([0-9a-f]{8})$").unwrap();
+    let re = Regex::new(r"^(?:.+\.)?f_([0-9a-f]{8})$").unwrap();
     let Ok(out) = Command::new("nm").args(["--defined-only", "-j"]).arg(exe).output() else { return BTreeMap::new() };
     String::from_utf8_lossy(&out.stdout)
         .lines()
         .filter_map(|l| {
             let c = re.captures(l.trim())?;
             Some((u64::from_str_radix(&c[1], 16).ok()?, l.trim().to_string()))
-        })
-        .collect()
-}
-
-/// labels.txt: address -> (label, note)
-pub(crate) fn labels(path: &Path) -> HashMap<u64, (String, String)> {
-    let text = std::fs::read_to_string(path).unwrap_or_default();
-    text.lines()
-        .filter_map(|l| {
-            let (body, note) = l.split_once('#').map_or((l, ""), |(b, n)| (b, n.trim()));
-            let mut w = body.split_whitespace();
-            let (a, name) = (w.next()?, w.next()?);
-            Some((u64::from_str_radix(a, 16).ok()?, (name.to_string(), note.to_string())))
         })
         .collect()
 }
@@ -201,9 +189,14 @@ fn replaced(dir: &Path) -> HashSet<u64> {
     out
 }
 
+/// labels.txt of the game's folder, by address
+pub(crate) fn labels(game_dir: &Path) -> HashMap<u64, Label> {
+    ounce_core::labels::read(&game_dir.join("labels.txt")).unwrap_or_else(|e| crate::fail(e)).into_iter().map(|l| (l.address, l)).collect()
+}
+
 struct Guest {
     functions: BTreeMap<u64, String>,
-    labels: HashMap<u64, (String, String)>,
+    labels: HashMap<u64, Label>,
     replaced: HashSet<u64>,
 }
 
@@ -217,10 +210,10 @@ impl Guest {
         let at = if ret { a.saturating_sub(4) } else { a };
         let Some((&start, sym)) = self.functions.range(..=at).next_back() else { return format!("{a:#x} (no lifted function)") };
         let mut s = format!("{a:#x}  {}+{:#x}", sym.rsplit('.').next().unwrap_or(sym), a - start);
-        if let Some((label, note)) = self.labels.get(&start) {
-            s.push_str(&format!("  {label}"));
-            if !note.is_empty() {
-                s.push_str(&format!("  # {note}"));
+        if let Some(l) = self.labels.get(&start) {
+            s.push_str(&format!("  {}", l.name));
+            if !l.note.is_empty() {
+                s.push_str(&format!("  # {}", l.note));
             }
         }
         if self.replaced.contains(&start) {
@@ -340,7 +333,7 @@ pub fn write(layout: &Layout, game: &Game, run: &Path, how: Option<&str>) -> Opt
     // (guest addresses)
     let guest = Guest {
         functions: if exe.is_file() { guest_functions(&exe) } else { BTreeMap::new() },
-        labels: labels(&layout.root.join("games").join(&game.name).join("labels.txt")),
+        labels: labels(&game.dir),
         replaced: replaced(&layout.root.join("games").join(&game.name).join("patches")),
     };
     let hex = |w: &str| u64::from_str_radix(w.trim_start_matches("0x"), 16).ok();
@@ -422,7 +415,7 @@ mod tests {
     fn guest_names() {
         let g = Guest {
             functions: [(0x80000100, "f_80000100".into()), (0x80000200, "draw_it.f_80000200".into())].into_iter().collect(),
-            labels: [(0x80000200, ("draw_it".into(), "a note".into()))].into_iter().collect(),
+            labels: [(0x80000200, Label { address: 0x80000200, name: "draw_it".into(), note: "a note".into() })].into(),
             replaced: [0x80000200].into_iter().collect(),
         };
         assert_eq!(g.name(0x80000110, true), "0x80000110  f_80000100+0x10");

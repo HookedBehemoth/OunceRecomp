@@ -7,6 +7,7 @@
 #include "ounce/ounce_NvnProcs.h"
 #include "ounce/ounce_Settings.h"
 #include "guest/hos_guest.h"
+#include "host/host_Log.h"
 #include "nn/gfx/gfx_Buffer.h"
 #include "nn/gfx/gfx_CommandBuffer.h"
 #include "nn/gfx/gfx_Enum.h"
@@ -303,27 +304,32 @@ void ChildStart() {
 
 /// debug.twin: the labels (a trailing * a prefix) and the samples per function
 struct Choice {
-    char text[512];
+    char text[2048];
     const char* pPatterns[kPatterns];
     int count;
     uint32_t samples;
 };
 
-/// a setting's labels: comma-separated, a trailing * a prefix; @<n> after them the samples
+/// a setting's labels: separated by commas (those outside a name's parameters), a trailing * a prefix; @<n> after them the samples
 Choice Parse(const char* pText) {
     Choice c = {};
     c.samples = 6;
-    std::strncpy(c.text, pText, sizeof c.text - 1);
+    if (std::strlen(pText) >= sizeof c.text) host::Fatal("twin: more than %zu characters of names: %s", sizeof c.text - 1, pText);
+    std::strcpy(c.text, pText);
     if (char* pAt = std::strchr(c.text, '@')) {
         *pAt = 0;
         c.samples = uint32_t(std::strtoul(pAt + 1, nullptr, 10));
     }
-    for (char* p = c.text; *p && c.count < kPatterns;) {
-        c.pPatterns[c.count++] = p;
-        char* pComma = std::strchr(p, ',');
-        if (!pComma) break;
-        *pComma = 0;
-        p = pComma + 1;
+    int depth = 0;
+    bool start = true;
+    for (char* p = c.text; *p; p++) {
+        if (start) {
+            if (c.count == kPatterns) host::Fatal("twin: more than %d names: %s", kPatterns, pText);
+            c.pPatterns[c.count++] = p;
+        }
+        depth += (*p == '(') - (*p == ')');
+        start = *p == ',' && depth == 0;
+        if (start) *p = 0;
     }
     return c;
 }
@@ -347,7 +353,7 @@ const Choice& OrigChosen() {
     return s_Choice;
 }
 
-/// a label one of the patterns names and none of those with a leading - (an exception: *,-vfx_* every one but vfx_'s)
+/// a label one of the patterns names and none of those with a leading - (an exception: *,-nn::vfx::* every one but the effects')
 bool MatchesIn(const Choice& c, const char* pLabel) {
     bool in = false;
     for (int i = 0; i < c.count; i++) {

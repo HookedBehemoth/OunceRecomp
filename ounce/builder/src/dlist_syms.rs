@@ -224,35 +224,16 @@ impl Guest {
     }
 }
 
-/// What a name (NUL-ended) says, read in one pass: the guest address of a name of the form crash::guest_functions
-/// takes (^(?:[a-z0-9_]+\.)?f_([0-9a-f]{8})$), and whether it names a lifted function as nm -C prints it (it starts
+/// What a name (NUL-ended) says: the guest address of a name of the form crash::guest_functions
+/// takes (^(?:.+\.)?f_([0-9a-f]{8})$), and whether it names a lifted function as nm -C prints it (it starts
 /// with f_ or holds .f_, and is no name demangling changes: _Z..., _GLOBAL_... after any leading dots)
 fn read_name(t: &[u8]) -> (Option<u32>, bool) {
-    let (mut len, mut dot, mut dot_f, mut label) = (0, None, false, true);
-    while let Some(&b) = t.get(len) {
-        match b {
-            0 => break,
-            b'.' => {
-                dot_f |= t.get(len + 1) == Some(&b'f') && t.get(len + 2) == Some(&b'_');
-                label &= dot.is_none();
-                dot = Some(len);
-            }
-            b'a'..=b'z' | b'0'..=b'9' | b'_' => {}
-            _ => label &= dot.is_some(),
-        }
-        len += 1;
-    }
-    let n = &t[..len];
-    let body = &n[n.iter().position(|&b| b != b'.' && b != b'$').unwrap_or(len)..];
-    let lifted = !body.starts_with(b"_Z") && !body.starts_with(b"_GLOBAL_") && (n.starts_with(b"f_") || dot_f);
-    // (the label before the one dot: [a-z0-9_]+; the rest f_ and 8 lower-case hex digits)
-    let tail = match dot {
-        Some(p) if p > 0 && label => &n[p + 1..],
-        Some(_) => return (None, lifted),
-        None => n,
-    };
+    let n = &t[..t.iter().position(|&b| b == 0).unwrap_or(t.len())];
+    let body = &n[n.iter().position(|&b| b != b'.' && b != b'$').unwrap_or(n.len())..];
+    let lifted = !body.starts_with(b"_Z") && !body.starts_with(b"_GLOBAL_") && (n.starts_with(b"f_") || n.windows(3).any(|w| w == b".f_"));
+    let (label, tail) = n.split_at(n.len().saturating_sub(10));
     let guest = match tail {
-        [b'f', b'_', hex @ ..] if hex.len() == 8 && hex.iter().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f')) => {
+        [b'f', b'_', hex @ ..] if hex.len() == 8 && (label.is_empty() || (label.len() > 1 && label.ends_with(b"."))) && hex.iter().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f')) => {
             Some(hex.iter().fold(0u32, |v, &b| v << 4 | (if b <= b'9' { b - b'0' } else { b - b'a' + 10 }) as u32))
         }
         _ => None,
@@ -378,13 +359,11 @@ mod tests {
         let guest = |n: &str| read_name(format!("{n}\0rest").as_bytes()).0;
         assert_eq!(guest("f_8001a2b0"), Some(0x8001a2b0));
         assert_eq!(guest("actor_update.f_8001a2b0"), Some(0x8001a2b0));
-        assert_eq!(guest("Actor.f_8001a2b0"), None);
+        assert_eq!(guest("agl::Actor::Update(agl::DrawHolder &, unsigned int) const.f_8001a2b0"), Some(0x8001a2b0));
         assert_eq!(guest(".f_8001a2b0"), None);
         assert_eq!(guest("f_8001A2B0"), None);
         assert_eq!(guest("f_8001a2b"), None);
         assert_eq!(guest("f_8001a2b01"), None);
-        assert_eq!(guest("a.b.f_8001a2b0"), None);
-        assert_eq!(guest("a-b.f_8001a2b0"), None);
         let lifted = |n: &str| read_name(format!("{n}\0").as_bytes()).1;
         assert!(lifted("f_8001a2b0") && lifted("actor_update.f_8001a2b0") && lifted("x.f_1"));
         assert!(!lifted("_Z3f_av") && !lifted(".._Z3foo.f_1") && !lifted("draw") && !lifted("af_1"));

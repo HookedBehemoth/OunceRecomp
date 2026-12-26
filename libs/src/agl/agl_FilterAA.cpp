@@ -824,7 +824,7 @@ void FilterAA::DrawFxaa(DrawHolder& holder, u32 viewSlot, const FilterAADrawArg&
                                                       : pVariantPrograms[hasLumaIndex][qualityIndex][variant > 3 ? 0 : variant - 1]);
         record::BindProgram(program, holder);
         // DOUBT: the game writes the first constant through the system constants' buffer, the others through the
-        // render manager's (inlined shader_uniform_block_bind); both are SetConstantVec4 here
+        // render manager's (inlined); both are SetConstantVec4 here
         record::SetConstantVec4(program, holder, FxaaConstant::FrameRCP1H, rcpFrame);
         record::SetConstantVec4(program, holder, FxaaConstant::FrameRCPOffset, rcpFrameOpt);
         record::SetConstantVec4(program, holder, FxaaConstant::LumaCoeff, reinterpret_cast<const nn::util::Float4&>(values));

@@ -4,7 +4,7 @@
    stays reachable.
 
    - Dynamic and fixed resolution, and the fixed path's scale reaching the 3D: libs' gsys::ResolutionControl::Update and
-     the scene's update (hrhost::UpdateScene), which replace dynres_config_update and scene_resolution_update, ask the host
+     the scene's update (hrhost::UpdateScene), ask the host
      (frame_spine.c, frame_rate.c).
    - Native scene resolution (oscarrc91's PR #578 and i900gaming's PR #329): the graphics configuration has a scale table
      apart from the GPU-time controller, (1.0, 0.8, 2/3) for each axis in two profiles, and the game runs in mode 1, so
@@ -99,7 +99,7 @@ static uint32_t scene_mode(uint64_t config, uint32_t mode) {
     return mode;
 }
 
-/* libs' code asks (frame_spine.c, from gsys::DisplaySettings::Update, which replaces display_scale_mode_select): whether
+/* libs' code asks (frame_spine.c, from gsys::DisplaySettings::Update): whether
    the mode counts as changed; the HUD's part is done here */
 uint32_t oot_display_refresh(uint64_t config) { return scene_mode(config, 0x100) != 0x100; }
 
@@ -162,7 +162,7 @@ static float frame_step(float base, float quotient) {
     return s ? base * secs : quotient;
 }
 
-/* the global step (libs' agl::DisplayFrame::RunFrame, which replaces frame_global_step, asks through frame_spine.c where
+/* the global step (libs' agl::DisplayFrame::RunFrame, asks through frame_spine.c where
    the game's code had a patch after its divide, fdiv s0, s1, s0 at 0x83b6eaf8) */
 float oot_frame_step(float base, float quotient) {
     frame_start();

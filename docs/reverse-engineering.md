@@ -10,12 +10,14 @@ Everything these tools read or write comes from your dump and stays on your PC.
 
 ## Label a function
 
-`games/oot/labels.txt` gives the functions we understand a label; the build renames their symbols to `<label>.f_<address>`, so
-profiles, backtraces and debuggers show it. A label costs no rebuild. Add one whenever an analysis identifies a function:
+`games/oot/labels.txt` names the functions we understand; the build renames their symbols to `<name>.f_<address>`, so
+profiles, backtraces and debuggers show it, and every tool takes the names (`re`, `ounce twin --only`, ...). A function that libs or hrhost
+declares has the declaration's C++ name there (`agl::DrawHolder::SetRecordingMode`; quote one with parameters in a shell). Any other gets a
+label, which costs no rebuild, whenever an analysis identifies it:
 
 - A label is our description, not the game's or the SDK's name, and never C++ mangling. Use lower case, digits and
   underscores, with a subsystem prefix first; the file's header lists the prefixes. Each label is unique.
-- A label says what is known and no more. When a role is all you know, say the role (`report_reader_b`,
+- A label says what is known and no more. When a role is all you know, say the role (`report_reader_a`,
   `_caller`). Mark a doubt, or notes that disagree, with `# ?`.
 - The address must be a function's entry in this lift. A mid-function site names the function that contains it, with
   the site in the note.

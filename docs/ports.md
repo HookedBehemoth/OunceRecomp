@@ -7,7 +7,7 @@ it. `games/oot/vtable_facts.tsv`, committed, has what the image proves about the
 ## The ports map
 
 A `GUEST_REPLACE`, a `GUEST_HOOK` and a `GUEST_VIRTUAL_DEFAULT`'s port are in the map by themselves. Any other port is found by a
-citation, as `f_<address>` or by label, in a comment beside its declaration:
+citation, as `f_<address>` or by its name in `labels.txt`, in a comment beside its declaration:
 
 ~~~cpp
 bool Init(const char* pName) override;   // f_8087fec0

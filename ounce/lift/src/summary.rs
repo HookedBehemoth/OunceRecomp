@@ -2317,7 +2317,7 @@ pub fn entry_reads(prog: &Program, f: FnId, depth: u32, memo: &mut std::collecti
 }
 
 /// entry_reads of the function's code without its rows (PATCH_AT, PATCH_AT_SITE), its callees' with theirs: the check of
-/// a GUEST_REPLACE, whose function's body runs only in the twin (hos_orig_<label>, on the call's whole context). A row
+/// a GUEST_REPLACE, whose function's body runs only in the twin (hos_orig_<address>, on the call's whole context). A row
 /// there is the host's, not the game's code that the declaration's operands must cover: a diagnosis row at the entry
 /// may take every register
 pub fn code_entry_reads(prog: &Program, f: FnId, depth: u32, memo: &mut std::collections::HashMap<(FnId, u32), u128>, written: &WrittenAt) -> u128 {

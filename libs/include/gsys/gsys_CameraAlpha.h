@@ -80,7 +80,7 @@ struct CameraAlphaRenderer {
     u8 resultCopy = 0;                                     // +0x122: the copy of the results read, the other one written
     u8 reserved123[5] = {};
 
-    /// The results of two frames back: each colour item's coverage (dynres_gpu_timing_read, a misnamed label)
+    /// The results of two frames back: each colour item's coverage
     GUEST_REPLACE(dynres_gpu_timing_read) void ReadResults();
 
     // f_80291fc0: the compute, then (with items) the depth items and the colour items into dynamic targets

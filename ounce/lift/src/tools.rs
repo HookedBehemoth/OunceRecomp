@@ -52,26 +52,10 @@ fn args(argv: Vec<String>, flags: &[&str], vals: &[&str], usage: &str) -> Args {
     a
 }
 
-/// guest address -> label of the game's label file
-fn labels(base: &Base) -> BTreeMap<u64, String> {
-    let text = std::fs::read_to_string(&base.game.labels).unwrap_or_default();
-    text.lines()
-        .filter_map(|l| {
-            let mut w = l.split_whitespace();
-            let a = u64::from_str_radix(w.next()?, 16).ok()?;
-            let n = w.next().filter(|n| !n.starts_with('#'))?;
-            Some((a, n.to_string()))
-        })
-        .collect()
-}
-
-/// an address (0x.., f_.., hex) or a label
-fn resolve_addr(arg: &str, labels: &BTreeMap<u64, String>) -> u64 {
-    if let Some((&a, _)) = labels.iter().find(|(_, l)| l.as_str() == arg) {
-        return a;
-    }
-    let h = arg.strip_prefix("0x").or_else(|| arg.strip_prefix("f_")).unwrap_or(arg);
-    u64::from_str_radix(h, 16).unwrap_or_else(|_| fail(format!("{arg} is neither an address nor a label")))
+/// an address (0x.., f_.., hex) or a name of the label file
+fn resolve_addr(arg: &str, base: &Base) -> u64 {
+    let labels = ounce_core::labels::read(&base.game.labels).unwrap_or_else(|e| fail(e));
+    ounce_core::labels::find_one(&labels, arg).unwrap_or_else(|e| fail(e))
 }
 
 fn base(o: &Opts) -> Base {
@@ -340,9 +324,8 @@ pub fn site(argv: Vec<String>) {
         fail(format!("usage: ounce-lift site <address|label>... {OPTS}"));
     }
     let b = base(&a.o);
-    let lab = labels(&b);
-    let pcs: Vec<u64> = a.pos.iter().map(|x| resolve_addr(x, &lab)).collect();
-    match site_text(&b, &lab, &pcs) {
+    let pcs: Vec<u64> = a.pos.iter().map(|x| resolve_addr(x, &b)).collect();
+    match site_text(&b, &b.labels, &pcs) {
         Ok(t) => print!("{t}"),
         Err(e) => fail(e),
     }
@@ -566,8 +549,7 @@ fn count(ps: &PatchSet) -> usize {
 pub fn check(argv: Vec<String>) {
     let a = args(argv, &["--all", "-"], &[], "ounce-lift check [<file:line> | - | --all]");
     let b = base(&a.o);
-    let lab = labels(&b);
-    let n = Names(&lab);
+    let n = Names(&b.labels);
     let texts = host_texts(&a.o.root, &b.game).unwrap_or_else(|e| fail(e));
     if a.flags.contains("-") {
         let mut stdin = String::new();
@@ -642,8 +624,7 @@ fn kept(s: &Summary) -> (u128, u128) {
 pub fn report(argv: Vec<String>) {
     let a = args(argv, &[], &[], "ounce-lift report");
     let b = base(&a.o);
-    let lab = labels(&b);
-    let lines = report_lines(&b, &lab).unwrap_or_else(|e| fail(e));
+    let lines = report_lines(&b, &b.labels).unwrap_or_else(|e| fail(e));
     println!("{:<34} {:<22} {:<11} {:<40} {:>7}  cost", "declaration", "kind", "site", "function", "sites");
     for (sites, _, _, w, kind, at, name, what) in &lines {
         println!("{:<34} {:<22} {:<11} {:<40} {:>7}  {}", wh(w), kind, at, name.chars().take(40).collect::<String>(), sites, what);
@@ -817,12 +798,11 @@ pub fn dump(argv: Vec<String>) {
         fail(format!("usage: {usage} {OPTS}"));
     }
     let b = base(&a.o);
-    let lab = labels(&b);
-    let n = Names(&lab);
+    let n = Names(&b.labels);
     let pa = patches(&b, &b.usable(&b.ps).unwrap_or_else(|e| fail(e)));
     analysis!(b, pa, prog, sums);
     let rec = Records::new(&prog, &sums, &b.plan.sj_rets);
-    let mut want: Vec<u64> = a.pos.iter().map(|x| resolve_addr(x, &lab)).collect();
+    let mut want: Vec<u64> = a.pos.iter().map(|x| resolve_addr(x, &b)).collect();
     if a.flags.contains("--tree") {
         for e in want.clone() {
             if let Some(body) = b.body(e) {

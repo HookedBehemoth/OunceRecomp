@@ -1,4 +1,4 @@
-//! `ounce nvn <game> [--all] [--why <label>]...`: does a game function call NVN? The answer that counts is the coverage
+//! `ounce nvn <game> [--all] [--why <name>]...`: does a game function call NVN? The answer that counts is the coverage
 //! runs' (`ounce coverage <game>`): each function that called a proc there, with its procs, tests and callers. libs calls the
 //! renderer itself, so there should be none; and a proc that nothing implements stops the game when it is called.
 //!
@@ -27,7 +27,7 @@
 
 use crate::commands::game_args;
 use crate::fail;
-use crate::lint::ports::{export_dir, read_labels};
+use crate::lint::ports::{export_dir, labels_of};
 use ounce_core::layout::Kind;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::fmt::Write as _;
@@ -455,8 +455,8 @@ pub fn command(args: &[String]) {
     let n = ex.entries.len();
     let index: HashMap<u64, usize> = ex.entries.iter().enumerate().map(|(k, &e)| (e, k)).collect();
     let entries: HashSet<u64> = ex.entries.iter().copied().collect();
-    let (_, labels) = read_labels(&repo);
-    let label_of: HashMap<u64, String> = labels.iter().map(|(l, &a)| (a, l.clone())).collect();
+    let labels = labels_of(&repo);
+    let label_of: HashMap<u64, String> = labels.iter().map(|l| (l.address, l.name.clone())).collect();
     let name_of = |a: u64| -> String {
         label_of.get(&a).cloned().or_else(|| ex.symbols.get(&a).map(|s| s.1.clone())).unwrap_or_else(|| format!("f_{a:08x}"))
     };
@@ -665,7 +665,7 @@ pub fn command(args: &[String]) {
     }
     let gone: Vec<bool> = live.iter().map(|l| !l).collect();
     for w in &why {
-        let a = labels.get(w).copied().or_else(|| u64::from_str_radix(w.trim_start_matches("0x").trim_start_matches("f_"), 16).ok()).unwrap_or_else(|| fail(format!("nvn: --why {w}?")));
+        let a = ounce_core::labels::find_one(&labels, w).unwrap_or_else(|e| fail(format!("nvn: --why {e}")));
         let Some(&k) = index.get(&a) else { fail(format!("nvn: {w} is no function entry")) };
         println!("why {} ({a:#x}): gone {}, procs {:?}", name_of(a), gone[k], procs[k]);
         for &c in &callers[k] {

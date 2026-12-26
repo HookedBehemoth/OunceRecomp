@@ -74,13 +74,13 @@ use std::time::Instant;
 const LLVM_MAJOR: u32 = 23;
 
 const HELP: &str = "ounce <command> ...
-  build <game> [-j N] [--gen-parts] [--shaders] [--twin | --coverage | --statecmp <label>]
+  build <game> [-j N] [--gen-parts] [--shaders] [--twin | --coverage | --statecmp <name>]
                                          the game's build into work/<game>/ (game/, lift/, obj/, build.log);
                                          --shaders: its shader pack and caches too, as a player's folder has;
                                          --twin: the twin build into work/<game>-twin/ (docs/twin.md)
                                          --coverage: libs with profile counters into work/<game>-coverage/
                                          (docs/ports.md#coverage)
-                                         --statecmp: f_<label> wrapped by libs/src/ounce/ounce_StateCompare.cpp, into
+                                         --statecmp: f_<address> wrapped by libs/src/ounce/ounce_StateCompare.cpp, into
                                          work/<game>-statecmp/ (ounce statecmp)
   build <game> --out <dir> --dump <file.nup|folder> [--quality fast|high]
                                          a portable player's game folder made from a dump
@@ -98,16 +98,16 @@ const HELP: &str = "ounce <command> ...
                                          once); a crash writes the run folder's crash.txt either way;
                                          --twin: the twin build's (ounce build --twin), its runs in work/<game>-twin/
                                          (--coverage: the coverage build's, in work/<game>-coverage/)
-  twin <game> [--name T] [--only <label>[,<label>...]] [--samples N] [--presents N] [--seconds N] [--set key=value]...
+  twin <game> [--name T] [--only <name>[,<name>...]] [--samples N] [--presents N] [--seconds N] [--set key=value]...
                                          twin runs (docs/twin.md): test T's scene from the twin build, the game's
-                                         bodies of the replaced functions (--only: labels, a trailing * a prefix;
+                                         bodies of the replaced functions (--only: names, a trailing * a prefix;
                                          default all) against libs' ports at sampled calls; a line a function and
                                          the differences, in the run folder's twin.txt; exits 1 on a difference.
                                          Three times the test's presents (--presents), without a limit in
                                          seconds unless --seconds gives one
-  statecmp <game> --label <label> --ref <commit> --test T [--only N] [--dump <root>[+<off>->]...:<size or class>]...
+  statecmp <game> --label <name> --ref <commit> --test T [--only N] [--dump <root>[+<off>->]...:<size or class>]...
            [--follow D:S] [--set key=value]...
-                                         what the label's calls leave, compared with a build of <commit>'s sources
+                                         what the function's calls leave, compared with a build of <commit>'s sources
                                          where the game's body runs (docs/twin.md, when the twin can't run the body):
                                          both built with --statecmp (the reference kept in the main checkout's
                                          work/statecmp/<commit>/), T run twice from it and once from this checkout;
@@ -127,7 +127,7 @@ const HELP: &str = "ounce <command> ...
                                          which ports the smoke tests run (docs/ports.md#coverage): each test (default
                                          all) from the coverage build, joined with ports.tsv and the twin runs'
                                          reports (default the twin build's runs); in work/<game>-coverage/coverage.txt
-  nvn <game> [--all] [--why <label>]...
+  nvn <game> [--all] [--why <name>]...
                                          whether a game function calls NVN: those that did in the coverage runs
                                          (ounce coverage; none should), with their procs, tests and callers, and how
                                          many with a call the static walk reaches (more than run: nvn.rs); --all lists
@@ -651,7 +651,7 @@ fn link_cmd(args: &[String]) {
         Err(m) => fail(format!("the link failed:\n{m}")),
     }
     if let Some(f) = label_file {
-        let l = labels::read(&f).unwrap_or_else(|e| fail(e));
+        let l = ounce_core::labels::read(&f).unwrap_or_else(|e| fail(e));
         let (n, missing) = labels::apply(out, &l).unwrap_or_else(|e| fail(e));
         println!("labels: {n} functions named{}", if missing.is_empty() { String::new() } else {
             format!("; no function for {}", missing.iter().map(|a| format!("{a:08x}")).collect::<Vec<_>>().join(", ")) });
@@ -997,7 +997,7 @@ fn build(args: &[String]) {
         let n = if cfg!(windows) {
             0
         } else {
-            let l = labels::read(&game.labels).unwrap_or_else(|e| fail(e));
+            let l = ounce_core::labels::read(&game.labels).unwrap_or_else(|e| fail(e));
             labels::apply(&exe, &l).unwrap_or_else(|e| fail(e)).0
         };
         println!("linked {} ({} MB, {n} functions named) in {:.1} s", out.join(&game.exe).display(), std::fs::metadata(&exe).map_or(0, |m| m.len() >> 20), t.elapsed().as_secs_f64());

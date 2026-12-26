@@ -89,7 +89,7 @@ fn one(layout: &Layout, game: &Game, o: &Opts, test: &str, k: usize, side: &Side
         a.push("--exclusive".into());
     }
     let log = layout.work().join(format!("{name}.log"));
-    let r = child(&layout.root, &a, &[], &log);
+    let r = child(&layout.root, &a, &log);
     let mut lines: Vec<String> = std::fs::read_to_string(dir.join("verdict.txt")).unwrap_or_default().lines().map(str::to_string).collect();
     if lines.is_empty() {
         // (no verdict: the run did not start)
@@ -128,7 +128,7 @@ fn against(layout: &Layout, game: &Game, what: &str, exclusive: bool) -> PathBuf
         if exclusive {
             a.push("--exclusive".into());
         }
-        child(&dir, &a, &[], &theirs.work().join("against-build.log")).unwrap_or_else(|e| fail(format!("test: --against's build failed: {e}")));
+        child(&dir, &a, &theirs.work().join("against-build.log")).unwrap_or_else(|e| fail(format!("test: --against's build failed: {e}")));
     }
     theirs.game_dir()
 }

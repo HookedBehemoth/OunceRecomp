@@ -188,7 +188,8 @@ impl Capture {
         for t in &self.tables {
             match t {
                 TableRec::Issuer { id, libs, labels, frames, host } => {
-                    let labels = if labels.is_empty() { "-".into() } else { labels.join(",") };
+                    // (a name with parameters has spaces, which end a column: no-break ones)
+                    let labels = if labels.is_empty() { "-".into() } else { labels.join(",").replace(' ', "\u{a0}") };
                     let _ = writeln!(s, "i {id} {} {labels} {} {}", if *libs { "libs" } else { "game" }, hexes(frames), hexes(host));
                 }
                 TableRec::Obj { serial, words } => {
@@ -228,7 +229,7 @@ impl Capture {
                     let w: Vec<&str> = rest.splitn(5, ' ').collect();
                     let Some(id) = w.first().and_then(|i| i.parse().ok()).filter(|_| w.len() >= 4) else { continue };
                     let hexes = |s: Option<&&str>| s.filter(|h| **h != "-").map(|h| h.split(',').filter_map(|a| u64::from_str_radix(a, 16).ok()).collect()).unwrap_or_default();
-                    let labels = if w[2] == "-" { Vec::new() } else { w[2].split(',').map(String::from).collect() };
+                    let labels = if w[2] == "-" { Vec::new() } else { ounce_core::labels::split(w[2]).into_iter().map(|l| l.replace('\u{a0}', " ")).collect() };
                     c.tables.push(TableRec::Issuer { id, libs: w[1] == "libs", labels, frames: hexes(w.get(3)), host: hexes(w.get(4)) });
                 }
                 "x" => {

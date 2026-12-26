@@ -6,7 +6,7 @@
 #include "nn/util/util_MathTypes.h"
 #include "sead/sead_Buffer.h"
 
-// The Env uniform block (ubo_env_block_write f_808a3050, RmViewRecord::WriteEnvBlock): its members and the environment
+// The Env uniform block (RmViewRecord::WriteEnvBlock): its members and the environment
 // objects whose values they hold. Names are from the engine's classes where the block's use shows them, else guessed
 // from the use.
 

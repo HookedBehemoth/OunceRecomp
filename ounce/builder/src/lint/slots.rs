@@ -2,14 +2,14 @@
 //! (the lift skips them; the census counts each as virtual_unchecked), and a wrong slot calls another function of the
 //! game's with the arguments of this one, silent until a game run (the pipeline listener's +0x40/+0x80 for +0x8/+0x10,
 //! 75c4b2f12). tools/boundary/unchecked-slots.tsv cites, for each, a call of the game's that reads the slot:
-//! `<symbol> <slot> <label>+0x<offset>[,...] [# what]`, the offset of the `ldr` that loads the function from the
+//! `<symbol> <slot> <name>+0x<offset>[,...] [# what]` between tabs, the offset of the `ldr` that loads the function from the
 //! vtable in the labelled function (the one the GUEST_VIRTUAL's caller ports, as `re fn` shows it).
 //!
 //! The check fails when an unchecked GUEST_VIRTUAL has no row, a row's slot is not the declaration's, a row names no
-//! unchecked GUEST_VIRTUAL (its class got a vtable label, or it went), or a label is not in games/oot/labels.txt; with
+//! unchecked GUEST_VIRTUAL (its class got a vtable label, or it went), or a name is not in games/oot/labels.txt; with
 //! the game's image at hand (the tools/re export), when the instruction cited is not `ldr x<t>, [x<n>, #<slot>]`.
 
-use super::ports::{export_dir, read_labels};
+use super::ports::{export_dir, labels_of};
 use super::vtables::Image;
 use super::{hex, read_utf8, splitlines};
 use std::collections::BTreeMap;
@@ -31,7 +31,7 @@ fn unchecked(inventory: &str) -> BTreeMap<String, (u64, String)> {
     out
 }
 
-/// A row: the symbol, the slot, the citations (label, offset)
+/// A row: the symbol, the slot, the citations (name, offset)
 struct Row {
     symbol: String,
     slot: u64,
@@ -50,18 +50,18 @@ fn read(repo: &Path, errors: &mut Vec<String>) -> Vec<Row> {
         if code.is_empty() {
             continue;
         }
-        let f: Vec<&str> = code.split_whitespace().collect();
+        let f: Vec<&str> = code.split('\t').collect();
         let parsed = (|| {
             let [symbol, slot, sites] = f[..] else { return None };
-            let sites = sites
-                .split(',')
+            let sites = ounce_core::labels::split(sites)
+                .into_iter()
                 .map(|s| s.split_once("+0x").and_then(|(l, o)| u64::from_str_radix(o, 16).ok().map(|o| (l.to_string(), o))))
                 .collect::<Option<Vec<_>>>()?;
             Some(Row { symbol: symbol.to_string(), slot: hex(slot)?, sites, line: line.to_string() })
         })();
         match parsed {
             Some(r) => rows.push(r),
-            None => errors.push(format!("{SLOTS}: {line:?}: <symbol> <slot> <label>+0x<offset>[,...]")),
+            None => errors.push(format!("{SLOTS}: {line:?}: <symbol> <slot> <name>+0x<offset>[,...] between tabs")),
         }
     }
     rows
@@ -76,7 +76,7 @@ pub fn check(repo: &Path, inventory: &str) -> Vec<String> {
     let mut errors = Vec::new();
     let want = unchecked(inventory);
     let rows = read(repo, &mut errors);
-    let (_, labels) = read_labels(repo);
+    let labels = labels_of(repo);
     let image = export_dir(repo).map(|d| Image::new(&d));
     for (symbol, (slot, declared)) in &want {
         if !rows.iter().any(|r| &r.symbol == symbol) {
@@ -94,12 +94,12 @@ pub fn check(repo: &Path, inventory: &str) -> Vec<String> {
             errors.push(format!("{SLOTS}: [unchecked-slot] {}: the row says +{:#x}, {declared} says +{slot:#x}", r.symbol, r.slot));
         }
         for (label, offset) in &r.sites {
-            let Some(&at) = labels.get(label) else {
-                errors.push(format!("{SLOTS}: [unchecked-slot] {}: {label} is no label of games/oot/labels.txt ({:?})", r.symbol, r.line));
+            let Ok(&[at]) = ounce_core::labels::named(&labels, label).as_deref() else {
+                errors.push(format!("{SLOTS}: [unchecked-slot] {}: {label} is no function's name in games/oot/labels.txt ({:?})", r.symbol, r.line));
                 continue;
             };
             let Some(image) = &image else { continue };
-            let word = image.word(at + offset).map(|w| w as u32);
+            let word = image.word(at.address + offset).map(|w| w as u32);
             match word.and_then(ldr_offset) {
                 Some(o) if o == r.slot => {}
                 Some(o) => errors.push(format!("{SLOTS}: [unchecked-slot] {}: {label}+{offset:#x} loads +{o:#x}, not +{:#x}", r.symbol, r.slot)),

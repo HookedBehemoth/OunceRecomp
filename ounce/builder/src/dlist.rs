@@ -1128,10 +1128,10 @@ fn namer(frame: &Path) -> Option<Names> {
             Box::new(move |a| funcs.range(..=a).next_back().map(|(f, s)| (*f, s.clone())))
         }
     };
-    let labels = crate::crash::labels(&root.join("games").join(name).join("labels.txt"));
+    let labels = crate::crash::labels(&game.dir);
     let guest = Box::new(move |a: u64| match at(a) {
         Some((f, sym)) => {
-            let n = labels.get(&f).map(|l| l.0.clone()).unwrap_or(sym);
+            let n = labels.get(&f).map(|l| l.name.clone()).unwrap_or(sym);
             format!("{n}+{:#x}", a - f)
         }
         None => format!("{a:x}"),

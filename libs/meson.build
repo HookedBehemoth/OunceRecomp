@@ -778,7 +778,7 @@ if is_variable('ounce_prog')
     depfile: 'guest_calls_tests.d',
     command: [ounce_prog, 'tool', 'boundary', '--compdb', meson.project_build_root() / 'compile_commands.json',
               '--flags-of', meson.current_source_dir() / 'tests/test_boundary.cpp', '--scan', meson.current_source_dir() / 'tests',
-              '--shards', 'tests', '--out-dir', '@OUTDIR@', '--depfile', '@DEPFILE@', '--root', meson.current_source_dir() / '..'])
+              '--shards', 'tests', '--out-dir', '@OUTDIR@', '--depfile', '@DEPFILE@', '--labels', meson.current_source_dir() / 'tests/boundary_labels.txt', '--root', meson.current_source_dir() / '..'])
   test('test_boundary',
     executable('libs_test_boundary', ['tests/test_boundary.cpp', boundary_fixture],
       cpp_args: nn_cpp_args,

@@ -191,7 +191,7 @@ __attribute__((weak)) extern SystemConstants* s_pSystemConstants;
 struct BarrierStages {
     static constexpr u32 Primitives = 1u << 0;
     static constexpr u32 Fragments = 1u << 1;
-    static constexpr u32 IndirectData = 1u << 2;   // (draw_barrier passes it on as is, agl_stage_barrier as indirect data)
+    static constexpr u32 IndirectData = 1u << 2;   // (the overload that takes stages passes it on as indirect data)
     static constexpr u32 OrderMask = Primitives | Fragments | IndirectData;
     static constexpr u32 ZCull = 1u << 3;
     static constexpr u32 Shader_Primitives = 1u << 0;   // (shaderFlags)

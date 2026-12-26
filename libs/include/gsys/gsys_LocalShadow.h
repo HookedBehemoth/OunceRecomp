@@ -654,7 +654,7 @@ struct LocalShadowManager {
     /// time, a place in the casters' light list. Returns 1 when a shape went in and the sign value is not 0 or NaN
     /// (with kSignToLight).
     u32 AddLightCasters(ModelUnit& model, const ModelInfo& info);
-    /// The casters' list body (model_lds_casters_add_a / _b after their gates): each shape of the model whose
+    /// The casters' list body (model_lds_casters_add_a and model_lds_casters_add_b after their gates): each shape of the model whose
     /// material has pass flag bit `passFlagBit` takes a record (at most kMaxRecords, counted even when refused) and goes
     /// into the casters' list; when one went, the model goes into the casters' models (when there is room). Returns
     /// 1 when a shape went in.

@@ -33,7 +33,7 @@ debugger.
 - The runtime and the renderer answer some memory faults themselves, so `ounce debug` lets SIGSEGV, SIGBUS, SIGILL and SIGFPE
   pass. A real crash stops in `host::ReportCrash`; the faulting frame is below the signal handler in the backtrace.
 - libs is built with `-O2 -g`: when a local prints `<optimized out>`, print the argument one frame up, or a field through `this`.
-- The game's own functions are `f_<address>`, or `<label>.f_<address>` when labeled.
+- The game's own functions are `f_<address>`, or `<name>.f_<address>` when `labels.txt` has them; `--break <label>` takes one that libs does not declare.
 - This system lets a debugger attach to its own children only, so `gdb -p` on a running game fails.
 
 ## Find memory errors without the game

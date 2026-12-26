@@ -141,7 +141,7 @@ pub fn command(args: &[String]) {
         phases.push(("build".into(), "current".into()));
     } else {
         println!("check: this checkout's build");
-        child(&layout.root, &[vec!["build".into(), game.name.clone()], ex.clone()].concat(), &[], &out.join("build.log")).unwrap_or_else(|e| fail(format!("check: the build failed: {e}")));
+        child(&layout.root, &[vec!["build".into(), game.name.clone()], ex.clone()].concat(), &out.join("build.log")).unwrap_or_else(|e| fail(format!("check: the build failed: {e}")));
         phases.push(("build".into(), with_wait(&secs(t), &out.join("build.log"))));
     }
 
@@ -199,13 +199,13 @@ pub fn command(args: &[String]) {
             std::fs::create_dir_all(refdir.join("work")).unwrap_or_else(|e| fail(e));
             std::fs::create_dir_all(theirs.work()).unwrap_or_else(|e| fail(e));
             ref_run = theirs.run_dir(&run_name);
-            child(&refdir, &[vec!["build".into(), game.name.clone()], ex.clone()].concat(), &[], &theirs.work().join("check-build.log")).unwrap_or_else(|e| fail(format!("check: the reference's build failed: {e}")));
+            child(&refdir, &[vec!["build".into(), game.name.clone()], ex.clone()].concat(), &theirs.work().join("check-build.log")).unwrap_or_else(|e| fail(format!("check: the reference's build failed: {e}")));
             let tb = secs(t0);
             let t1 = Instant::now();
             println!("check: {scene}: the reference's run");
             crate::shaders::dev(&layout.root, &config, &game.name, &theirs.game_dir()).unwrap_or_else(|e| fail(format!("check: the reference's shaders: {e}")));
             let _ = std::fs::remove_dir_all(&ref_run);
-            let r = child(&refdir, &run_args(&run_name), &[], &theirs.work().join("check-run.log")).unwrap_or_else(|e| fail(format!("check: the reference's run: {e}")));
+            let r = child(&refdir, &run_args(&run_name), &theirs.work().join("check-run.log")).unwrap_or_else(|e| fail(format!("check: the reference's run: {e}")));
             if (frame_files(&ref_run).len() as u64) < frames {
                 fail(format!("check: {scene}: the reference's run captured {} of {frames} frames: {r}", frame_files(&ref_run).len()));
             }
@@ -229,7 +229,7 @@ pub fn command(args: &[String]) {
         if stress > 0 {
             mine_args.extend(["--set".into(), format!("debug.stress={stress}")]);
         }
-        let r = child(&layout.root, &mine_args, &[], &out.join(format!("{scene}-run.log"))).unwrap_or_else(|e| fail(format!("check: {scene}: the run: {e}")));
+        let r = child(&layout.root, &mine_args, &out.join(format!("{scene}-run.log"))).unwrap_or_else(|e| fail(format!("check: {scene}: the run: {e}")));
         let fb = frame_files(&mine);
         if (fb.len() as u64) < frames {
             fail(format!("check: {scene}: the run captured {} of {frames} frames: {r}", fb.len()));

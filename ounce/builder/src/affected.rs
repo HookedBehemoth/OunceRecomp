@@ -5,7 +5,7 @@
 //!   the coverage report (`work/<game>-coverage/coverage.tsv`, its symbol's `tests` column), else in the coverage runs'
 //!   profiles (every function of libs and hrhost, not only the ports). A changed line outside any function (a type, a
 //!   macro, a constant, an include) can reach anything;
-//! - games/<game>/labels.txt: the labels whose lines changed, looked up by label in the coverage report (a label of no
+//! - games/<game>/labels.txt: the functions whose lines changed, looked up by address in the coverage report (one of no
 //!   port names game code only);
 //! - games/<game>/tests.toml and scenarios/: the tests whose section or scenario changed;
 //! - docs and Markdown: nothing.
@@ -112,11 +112,11 @@ pub(crate) fn commits_behind(root: &Path, built: &str) -> Option<u64> {
     git(root, &["rev-list", "--count", &format!("{built}..HEAD")])?.trim().parse().ok()
 }
 
-/// The coverage this checkout's verify reads: the report's rows (symbol -> tests, label -> tests), the tests it ran, the
+/// The coverage this checkout's verify reads: the report's rows (symbol -> tests, address -> tests), the tests it ran, the
 /// runs' profiles when they are needed, and what it is of
 struct Coverage {
     by_symbol: BTreeMap<String, BTreeSet<String>>,
-    by_label: BTreeMap<String, BTreeSet<String>>,
+    by_address: BTreeMap<String, BTreeSet<String>>,
     tests: BTreeSet<String>,
     layout: Layout,
     profiles: Option<Vec<(String, Profile)>>,
@@ -150,7 +150,7 @@ impl Coverage {
                 }
                 _ => {}
             }
-            let mut c = Coverage { by_symbol: BTreeMap::new(), by_label: BTreeMap::new(), tests: BTreeSet::new(), layout, profiles: None };
+            let mut c = Coverage { by_symbol: BTreeMap::new(), by_address: BTreeMap::new(), tests: BTreeSet::new(), layout, profiles: None };
             for l in table.lines().filter(|l| !l.starts_with('#') && !l.starts_with("address\t") && !l.starts_with("entry:")) {
                 let f: Vec<&str> = l.split('\t').collect();
                 if f.len() < 7 {
@@ -158,9 +158,7 @@ impl Coverage {
                 }
                 let tests: BTreeSet<String> = f[6].split(',').filter(|t| *t != "-" && !t.is_empty()).map(String::from).collect();
                 c.by_symbol.entry(f[3].to_string()).or_default().extend(tests.iter().cloned());
-                if f[1] != "-" {
-                    c.by_label.entry(f[1].to_string()).or_default().extend(tests);
-                }
+                c.by_address.entry(f[0].to_string()).or_default().extend(tests);
             }
             // (the tests it ran: coverage.txt's first line, "coverage: <n> tests: a, b")
             let head = std::fs::read_to_string(&txt).unwrap_or_default();
@@ -280,11 +278,11 @@ pub fn affected(root: &Path, game: &Game, base: &str) -> Affected {
             continue;
         }
         if p == format!("{gdir}labels.txt") {
-            // (a label's line: "<address> <name> ...")
+            // (a function's line: "<address> <name> ...")
             let old = c.old_path.as_deref().and_then(|o| git(root, &["show", &format!("{base}:{o}")])).unwrap_or_default();
             let new = std::fs::read_to_string(root.join(p)).unwrap_or_default();
-            let name = |text: &str, n: usize| text.lines().nth(n.saturating_sub(1)).and_then(|l| (!l.trim_start().starts_with('#')).then(|| l.split_whitespace().nth(1)).flatten()).map(String::from);
-            let labels: BTreeSet<String> = c.removed.iter().filter_map(|&n| name(&old, n)).chain(c.added.iter().filter_map(|&n| name(&new, n))).collect();
+            let address = |text: &str, n: usize| text.lines().nth(n.saturating_sub(1)).and_then(|l| (!l.trim_start().starts_with('#')).then(|| l.split_whitespace().next()).flatten()).map(String::from);
+            let labels: BTreeSet<String> = c.removed.iter().filter_map(|&n| address(&old, n)).chain(c.added.iter().filter_map(|&n| address(&new, n))).collect();
             if labels.is_empty() {
                 lines.push(format!("  {p}: comments only, no test"));
                 continue;
@@ -295,7 +293,7 @@ pub fn affected(root: &Path, game: &Game, base: &str) -> Affected {
             let cv = cov.as_ref().unwrap();
             let (mut ports, mut hit) = (0, BTreeSet::new());
             for l in &labels {
-                if let Some(t) = cv.by_label.get(l) {
+                if let Some(t) = cv.by_address.get(l) {
                     ports += 1;
                     hit.extend(t.iter().cloned());
                 }

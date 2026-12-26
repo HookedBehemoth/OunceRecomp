@@ -1,13 +1,14 @@
 # The typed boundary: game functions called from C++, and patched by it
 
-libs and hrhost call a game function that libs does not port through a C++ declaration with a label, and a libs function
+libs and hrhost call a game function that libs does not port through an annotated C++ declaration, and a libs function
 replaces a game function the same way. The build writes the bodies, and the lift checks each declaration's registers
 against the game's function. The everyday forms are in [libs/README.md](../libs/README.md#calling-the-game), each macro's
 comment in `libs/include/engine/engine_Boundary.h`; this page has the rules that a build error does not explain.
 
 ## Calls
 
-- A label is one of `games/oot/labels.txt`, never an address. C++ virtual functions, templates, variadic functions and
+- `games/oot/labels.txt` has the function's address beside the declaration's qualified name; overloads that are declared have their
+  parameters there too, as the build error or `boundary.tsv` spells them. Each function has one declaration. C++ virtual functions, templates, variadic functions and
   functions in an anonymous namespace are refused. Do not define a `GUEST_CALL`: its body is the boundary's.
 - A call that hrhost makes with a constant argument, or as one step of several, is a declaration in
   `hrhost/game_functions.h`.
@@ -19,19 +20,18 @@ comment in `libs/include/engine/engine_Boundary.h`; this page has the rules that
 
 ## Patches
 
-- `GUEST_REPLACE(label)`: every call of the game's function is a call of this one. One function may replace several with
-  the same arguments (a label each).
-- `GUEST_HOOK(label)` runs first and returns `engine::PatchResult`: `Continue` runs the game's function after it, `Replace` returns
+- `GUEST_REPLACE()`: every call of the game's function is a call of this one. One function may replace several with
+  the same arguments (its name at each address in `labels.txt`).
+- `GUEST_HOOK()` runs first and returns `engine::PatchResult`: `Continue` runs the game's function after it, `Replace` returns
   without it, with the result in a last parameter `engine::HookResult<T>&`.
-- `GUEST_WRAP(label)` runs in its place, with a last parameter `engine::Original<R(Args...)>` that calls the game's body as often as
+- `GUEST_WRAP()` runs in its place, with a last parameter `engine::Original<R(Args...)>` that calls the game's body as often as
   it asks.
 - Libs' function has the game function's shape. Where the game's differs from libs' (it reads the object from a global, it
   has no parameter libs' has), libs gets the game's (a `static` member, an overload), not a wrapper that adapts.
 - Declare a `bool` or a narrow number as what it is: AAPCS64 leaves the register's upper bits undefined, and the entry drops
   them.
 - Where the game returns a small struct through `x8`, its class was not trivially copyable: libs' mirror is not either.
-- Two patches of one label are an error, a `PATCH_FUNC` among them. A `GUEST_CALL` of a patched label runs the patch;
-  better: call libs' function.
+- Two patches of one function are an error, a `PATCH_FUNC` among them.
 - A last parameter `guest::ReturnAddress` gets the address the call returns to ([guest_Context.h](../libs/include/guest/guest_Context.h)).
 
 ## The SDK's functions and the supervisor calls
@@ -42,7 +42,7 @@ comment in `libs/include/engine/engine_Boundary.h`; this page has the rules that
 - **`GUEST_ANSWER_SDK(value, "why")`**: the lifter writes the value where the game calls the function. Do not define it.
 - **`GUEST_SVC(number)`**: a parameter is the register of its place; `engine::SvcOut<T>&` are results (`x1`, `x2`, ...); the function's
   result is in `x0`. One register each.
-- An SDK function that has a body in the image is better given a label and a `GUEST_REPLACE`: the lift does not check a
+- An SDK function that has a body in the image is better given a line in `labels.txt` and a `GUEST_REPLACE`: the lift does not check a
   `GUEST_REPLACE_SDK(symbol)`'s operands against the body.
 
 ## Virtual functions
@@ -50,9 +50,9 @@ comment in `libs/include/engine/engine_Boundary.h`; this page has the rules that
 - `GUEST_CLASS(label, ...)` names the game vtables a class mirrors, from `games/oot/vtables.txt`. `GUEST_CLASS()`, for a vtable not
   known, is unchecked: `ounce lint` wants each of its slots cited in `tools/boundary/unchecked-slots.tsv`. Read the call's arguments
   when you cite one: nothing checks the registers. Name the vtable once it is found.
-- `GUEST_VIRTUAL(slot)`: the slot is a byte offset. `GUEST_VIRTUAL_DEFAULT(slot, label, port)`: where the game compares the slot with its
-  default function and runs that inline, libs' port runs. `GUEST_VIRTUAL_IS(slot, label)`: whether the slot holds that function.
-- `GUEST_CODE(label, ...)`: a call through a code pointer that is no vtable slot; the labels are the functions known to be
+- `GUEST_VIRTUAL(slot)`: the slot is a byte offset. `GUEST_VIRTUAL_DEFAULT(slot, port)`: where the game compares the slot with its
+  default function and runs that inline, libs' port runs (`labels.txt` has the default by the port's name). `GUEST_VIRTUAL_IS(slot, name)`: whether the slot holds that function.
+- `GUEST_CODE(name, ...)`: a call through a code pointer that is no vtable slot; the names are the functions known to be
   called so, without one nothing checks the call.
 - The lift checks a slot in the named vtables and in those it finds derived from them. A slot of `__cxa_pure_virtual` is not
   checked.

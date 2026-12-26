@@ -1,7 +1,7 @@
-//! `ounce statecmp <game> --label <label> --ref <commit> --test <test> [--only N] [--dump <spec>]... [--follow D:S]`:
+//! `ounce statecmp <game> --label <name> --ref <commit> --test <test> [--only N] [--dump <spec>]... [--follow D:S]`:
 //! what a function's calls leave, compared between a build where the label runs the game's body (the reference, the
 //! sources of <commit>) and this checkout's, for the functions the twin cannot sample (docs/twin.md, "When the twin
-//! can't run the body"). Both are statecmp builds (`ounce build <game> --statecmp <label>`: f_<label> calls
+//! can't run the body"). Both are statecmp builds (`ounce build <game> --statecmp <name>`: f_<address> calls
 //! libs/src/ounce/ounce_StateCompare.cpp around the function, ounce/lift part.rs), built by this ounce. The reference's checkout and build
 //! are kept in the main checkout's work/statecmp/<commit>/, under a lock, for every worktree. The test runs twice from
 //! the reference and once from this build; each run writes the calls' dumps, which are compared call by call after
@@ -15,25 +15,10 @@ use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-/// The entries of a list of labels (games/<game>/labels.txt) or 0x addresses, comma-separated
+/// The entries of a list of names (games/<game>/labels.txt) or 0x addresses
 pub fn entries(game_dir: &Path, list: &str) -> Result<Vec<u64>, String> {
-    let labels = std::fs::read_to_string(game_dir.join("labels.txt")).unwrap_or_default();
-    list.split(',')
-        .filter(|l| !l.is_empty())
-        .map(|l| {
-            if let Some(h) = l.strip_prefix("0x") {
-                return u64::from_str_radix(h, 16).map_err(|_| format!("{l}: no address"));
-            }
-            labels
-                .lines()
-                .find_map(|line| {
-                    let mut w = line.split_whitespace();
-                    let (a, n) = (w.next()?, w.next()?);
-                    (n == l).then(|| u64::from_str_radix(a, 16).ok()).flatten()
-                })
-                .ok_or_else(|| format!("{l}: no such label in {}", game_dir.join("labels.txt").display()))
-        })
-        .collect()
+    let labels = ounce_core::labels::read(&game_dir.join("labels.txt"))?;
+    ounce_core::labels::split(list).into_iter().map(|l| ounce_core::labels::find_one(&labels, l)).collect()
 }
 
 /// A class's size from libs' headers: `static_assert(sizeof(<Name>) == <n>)`, the name's last part; a qualified name
@@ -223,33 +208,19 @@ pub(crate) fn git(root: &Path, args: &[&str]) -> Result<String, String> {
     Ok(String::from_utf8_lossy(&o.stdout).trim().to_string())
 }
 
-/// Before it was libs'
-const OLD_WRAPPER: &str = "runtime/statecmp.c";
-/// The last commit that has it: a commit older than the file is given that copy
-const OLD_WRAPPER_COMMIT: &str = "4ec07d5b3";
-/// What a checkout has around the wrapped function: libs' file, or an older commit's
-fn wrapper(dir: &Path) -> Option<PathBuf> {
-    ["libs/src/ounce/ounce_StateCompare.cpp", OLD_WRAPPER].iter().map(|f| dir.join(f)).find(|p| p.is_file())
-}
+/// A commit without this file has labels where this ounce wants the declarations' C++ names
+const FIRST_WITH_NAMES: &str = "ounce/core/src/labels.rs";
 
-/// The reference's checkout at <commit>, made once: a worktree of the main checkout, detached, with the wrapper
-/// (OLD_WRAPPER_COMMIT's, when the commit is older than any) and this ounce where its Meson build looks for one
+/// The reference's checkout at <commit>, made once: a worktree of the main checkout, detached, with this ounce where its
+/// Meson build looks for one
 pub(crate) fn reference_checkout(root: &Path, dir: &Path, commit: &str) -> Result<(), String> {
+    if git(root, &["cat-file", "-e", &format!("{commit}:{FIRST_WITH_NAMES}")]).is_err() {
+        return Err(format!("{commit} is from before labels.txt had libs' C++ names: this ounce can't build it, only an ounce of its time"));
+    }
     if !dir.join("runtime/sources.txt").is_file() {
         let main = main_checkout(root);
         let _ = git(&main, &["worktree", "prune"]);
         git(&main, &["worktree", "add", "--detach", &dir.to_string_lossy(), commit])?;
-    }
-    if wrapper(dir).is_none() {
-        // (its settings are this checkout's, unknown to that runtime: the copy reads the environment, as run_both gives it)
-        let c = git(root, &["show", &format!("{OLD_WRAPPER_COMMIT}:{OLD_WRAPPER}")])?;
-        let c = c.replace("setting_str(SET_DBG_STATECMP_OUT)", "getenv(\"HOS_STATECMP_OUT\")").replace("setting_str(SET_DBG_STATECMP)", "getenv(\"HOS_STATECMP\")");
-        std::fs::write(dir.join(OLD_WRAPPER), c).map_err(|e| format!("{OLD_WRAPPER}: {e}"))?;
-        let name = "statecmp.c";
-        let list = dir.join("runtime/sources.txt");
-        let t = std::fs::read_to_string(&list).map_err(|e| e.to_string())?;
-        let t = if t.contains("\ntexwatch.c\n") { t.replacen("\ntexwatch.c\n", &format!("\ntexwatch.c\n{name}\n"), 1) } else { t + name + "\n" };
-        std::fs::write(&list, t).map_err(|e| e.to_string())?;
     }
     let ounce = dir.join("ounce/target/release/ounce");
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
@@ -263,13 +234,12 @@ pub(crate) fn reference_checkout(root: &Path, dir: &Path, commit: &str) -> Resul
 }
 
 /// This ounce again in `root` (OUNCE_CHECKOUT), its output in `log`; Err: the log's last lines
-pub(crate) fn child(root: &Path, args: &[String], env: &[(&str, String)], log: &Path) -> Result<String, String> {
+pub(crate) fn child(root: &Path, args: &[String], log: &Path) -> Result<String, String> {
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
     let f = std::fs::File::create(log).map_err(|e| format!("{}: {e}", log.display()))?;
     let st = Command::new(exe)
         .current_dir(root)
         .env("OUNCE_CHECKOUT", root)
-        .envs(env.iter().map(|(k, v)| (*k, v.as_str())))
         .args(args)
         .stdout(f.try_clone().map_err(|e| e.to_string())?)
         .stderr(f)
@@ -305,7 +275,7 @@ pub fn command(args: &[String]) {
         }
     }
     if o.label.is_empty() || o.reference.is_empty() || o.test.is_empty() {
-        fail("statecmp <game> --label <label> --ref <commit> --test <test> [--only N] [--dump <root>[+<off>->]...:<size or class>]... [--follow D:S]");
+        fail("statecmp <game> --label <name> --ref <commit> --test <test> [--only N] [--dump <root>[+<off>->]...:<size or class>]... [--follow D:S]");
     }
     if !game.tests.contains_key(&o.test) {
         fail(format!("statecmp: no test {} in games/{}/tests.toml", o.test, game.name));
@@ -313,14 +283,16 @@ pub fn command(args: &[String]) {
     if o.dumps.is_empty() {
         o.dumps.push("x0:0x100".into());
     }
+    let entry = entries(&game.dir, &o.label).unwrap_or_else(|e| fail(format!("statecmp: {e}")));
+    let [entry] = entry[..] else { fail("statecmp: one label") };
     // (what the label takes and returns, from the inventory when libs declares it: else neither is compared)
     let inventory = if game.spine { std::fs::read_to_string(crate::tables::boundary(&layout)).unwrap_or_default() } else { String::new() };
-    if let Some(c) = inventory.lines().map(|l| l.split('\t').collect::<Vec<_>>()).find(|c| c.len() > 4 && c[1] == o.label) {
+    if let Some(c) = inventory.lines().map(|l| l.split('\t').collect::<Vec<_>>()).find(|c| c.len() > 4 && c[2] == format!("{entry:#010x}")) {
         o.ret |= c[3] != "none";
         o.args = c[4].split(',').filter_map(|r| r.get(1..)?.parse().ok()).filter(|k| *k < 8).collect();
     }
-    let entry = entries(&game.dir, &o.label).unwrap_or_else(|e| fail(format!("statecmp: {e}")));
-    let [entry] = entry[..] else { fail("statecmp: one label") };
+    // (from here on its name in files' and runs' names)
+    o.label = ounce_core::labels::identifier(&o.label);
     let mut spec = vec![format!("calls {}", o.only), format!("follow {} {:#x}", o.follow.0, o.follow.1)];
     for d in &o.dumps {
         spec.push(dump_line(&layout.root, d).unwrap_or_else(|e| fail(format!("statecmp: {e}"))));
@@ -357,7 +329,7 @@ fn run_both(o: &Opts, layout: &Layout, game: &ounce_core::games::Game, entry: u6
     let build_args = |_: ()| -> Vec<String> { [vec!["build".into(), game.name.clone(), "--statecmp".into(), wrap.clone()], ex.to_vec()].concat() };
     println!("statecmp: {} ({entry:#x}) against {} ({}), test {}", o.label, o.reference, &commit[..12], o.test);
     println!("statecmp: this checkout's build ({})", mine.work().display());
-    child(&layout.root, &build_args(()), &[], &out.join("build.log")).unwrap_or_else(|e| fail(format!("statecmp: this checkout's build failed: {e}")));
+    child(&layout.root, &build_args(()), &out.join("build.log")).unwrap_or_else(|e| fail(format!("statecmp: this checkout's build failed: {e}")));
 
     // (the reference: its checkout and build kept for every worktree, under its lock while it is built and run)
     let lock_path = cache.join(format!("{commit}.lock"));
@@ -379,11 +351,10 @@ fn run_both(o: &Opts, layout: &Layout, game: &ounce_core::games::Game, entry: u6
         println!("statecmp: the reference's build ({})", theirs.work().display());
         std::fs::create_dir_all(theirs.work()).unwrap_or_else(|e| fail(e));
         let _ = std::fs::remove_file(&stamp);
-        child(&refdir, &build_args(()), &[], &theirs.work().join("statecmp-build.log")).unwrap_or_else(|e| fail(format!("statecmp: the reference's build failed: {e}")));
+        child(&refdir, &build_args(()), &theirs.work().join("statecmp-build.log")).unwrap_or_else(|e| fail(format!("statecmp: the reference's build failed: {e}")));
         std::fs::write(&stamp, &wrap).unwrap_or_else(|e| fail(e));
     }
 
-    let env_copy = wrapper(&refdir).and_then(|p| std::fs::read_to_string(p).ok()).is_some_and(|c| c.contains("getenv(\"HOS_STATECMP\")"));
     // (the test: twice from the reference, once from this build, as the lock gives them slots)
     let runs = [("ref1", theirs.game_dir()), ("ref2", theirs.game_dir()), ("this", mine.game_dir())];
     let results: Vec<Result<String, String>> = std::thread::scope(|s| {
@@ -398,17 +369,12 @@ fn run_both(o: &Opts, layout: &Layout, game: &ounce_core::games::Game, entry: u6
                     a.extend(["--set".into(), kv.clone()]);
                 }
                 a.extend(ex.iter().cloned());
-                // (the spec as settings, or for a reference's copy of the old wrapper that reads the environment, there)
-                let by_env = *side != "this" && env_copy;
-                let env = if by_env { vec![("HOS_STATECMP", spec.to_string()), ("HOS_STATECMP_OUT", file.to_string_lossy().into_owned())] } else { Vec::new() };
-                if !by_env {
-                    a.extend(["--set".into(), format!("debug.statecmp={spec}"), "--set".into(), format!("debug.statecmp_out={}", file.display())]);
-                }
+                a.extend(["--set".into(), format!("debug.statecmp={spec}"), "--set".into(), format!("debug.statecmp_out={}", file.display())]);
                 let log = out.join(format!("{}-{side}.log", o.label));
                 let root = layout.root.clone();
                 s.spawn(move || {
                     // (the verdict does not matter: the reference's pictures may differ; the dump does)
-                    let r = child(&root, &a, &env, &log);
+                    let r = child(&root, &a, &log);
                     let text = r.unwrap_or_else(|e| e);
                     if file.is_file() { Ok(text) } else { Err(format!("no dump ({}): {text}", file.display())) }
                 })

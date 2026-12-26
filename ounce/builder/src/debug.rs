@@ -11,6 +11,7 @@
 use crate::fail;
 use ounce_core::games::Game;
 use ounce_core::layout::Layout;
+use ounce_core::labels::Label;
 use std::path::{Path, PathBuf};
 
 /// What gdb does before anything of the user's
@@ -25,14 +26,19 @@ break host::ReportCrash
 ";
 
 /// The run's gdb commands (`log`: the file what gdb prints is written to).
-fn script(log: &Path, breaks: &[String], commands: &[String], own: Option<&Path>) -> String {
+fn script(log: &Path, breaks: &[String], commands: &[String], own: Option<&Path>, labels: &[Label]) -> String {
     let mut s = format!("set logging file {}\nset logging overwrite on\nset logging enabled on\n{SET_UP}", log.display());
     if let Some(own) = own {
         s.push_str(&format!("source {}\n", own.display()));
         return s;
     }
     for b in breaks {
-        s.push_str(&format!("break {b}\n"));
+        // (a function of the game that libs does not declare: its symbol; any other name is C++'s, which gdb knows)
+        let (name, rest) = b.split_once(' ').unwrap_or((b, ""));
+        match labels.iter().find(|l| l.name == name && !l.is_cpp()) {
+            Some(l) => s.push_str(&format!("break '{name}.f_{:08x}' {rest}\n", l.address)),
+            None => s.push_str(&format!("break {b}\n")),
+        }
     }
     s.push_str("run\n");
     if commands.is_empty() {
@@ -74,7 +80,8 @@ pub fn command(layout: &Layout, game: &Game, rest: &[String]) {
     o.hang = Some(ounce_core::run::HANG_SECONDS * 5);
     let file = std::env::temp_dir().join(format!("ounce-debug-{}.gdb", std::process::id()));
     let log = layout.run_dir(&run_name).join("debugger.txt");
-    std::fs::write(&file, script(&log, &breaks, &commands, own.as_deref())).unwrap_or_else(|e| fail(format!("{}: {e}", file.display())));
+    let labels = ounce_core::labels::read(&game.dir.join("labels.txt")).unwrap_or_else(|e| fail(e));
+    std::fs::write(&file, script(&log, &breaks, &commands, own.as_deref(), &labels)).unwrap_or_else(|e| fail(format!("{}: {e}", file.display())));
     o.wrapper = ["gdb", "-nx", "-q", "-batch", "-x", &file.to_string_lossy(), "--args"].map(String::from).to_vec();
     crate::exclusive::wait_memory(crate::commands::test_need_mb(&config, &gd));
     let r = ounce_core::run::run(layout, &config, game, &o);
@@ -100,17 +107,18 @@ mod tests {
 
     #[test]
     fn the_commands_run_at_the_first_stop() {
-        let s = script(Path::new("/r/debugger.txt"), &["gsys::VolumeMask::Draw".into()], &["p viewSlot".into()], None);
+        let s = script(Path::new("/r/debugger.txt"), &["gsys::VolumeMask::Draw".into(), "heap_get if $x0 == 1".into()], &["p viewSlot".into()], None, &ounce_core::labels::parse("80001000 heap_get").unwrap());
         let at = |t: &str| s.lines().position(|l| l == t).unwrap_or_else(|| panic!("no {t}"));
         assert!(at("break host::ReportCrash") < at("break gsys::VolumeMask::Draw"));
         assert!(at("break gsys::VolumeMask::Draw") < at("run"));
+        assert!(at("break 'heap_get.f_80001000' if $x0 == 1") < at("run"));
         assert!(at("run") < at("p viewSlot"));
         assert!(!s.contains("info locals"));
     }
 
     #[test]
     fn a_script_runs_the_game_itself() {
-        let s = script(Path::new("/r/debugger.txt"), &[], &[], Some(Path::new("/s.gdb")));
+        let s = script(Path::new("/r/debugger.txt"), &[], &[], Some(Path::new("/s.gdb")), &[]);
         assert!(s.ends_with("source /s.gdb\n"));
         assert!(!s.lines().any(|l| l == "run"));
     }

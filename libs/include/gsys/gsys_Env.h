@@ -801,7 +801,7 @@ struct EnvWaterSurface {
     f32 timer = 0.0f;                                        // +0x1e4: how long the simulation still runs
     const WaterSurfaceParamHolder* pParamHolder = nullptr;   // +0x1e8
 
-    void Update(RmModelScene* pModelScene, EnvView* pView);   // water_surface_sim_update: UpdateWaterSurface is its port
+    void Update(RmModelScene* pModelScene, EnvView* pView);   // (UpdateWaterSurface is the game's)
 };
 static_assert(NN_OFFSETOF(EnvWaterSurface, pRecords) == 0x028);
 static_assert(NN_OFFSETOF(EnvWaterSurface, words) == 0x1c0);

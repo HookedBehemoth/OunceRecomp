@@ -531,7 +531,6 @@ void GPUMemBlockBase::Release() {
     if (m_pMemory != nullptr || m_pListNext != nullptr || m_pListPrev != nullptr) Free();
 }
 
-// agl_memory_pool_destruct, gpu_mem_block_destruct, occlusion_query_memory_destruct
 void GPUMemBlockBase::Destruct() {
     *reinterpret_cast<const void**>(this) = engine::pGPUMemBlockVirtuals;
     Release();

@@ -9,7 +9,7 @@
 #include "nn/util/util_Math.h"
 
 // model_mgr_shadow_lists_submit and the lists it fills: the light's pass list (inline), the casters' list
-// (model_lds_casters_add_a / _b), the scene's shape list (inline) and material list (model_scene_b08_shapes_add).
+// (model_lds_casters_add_a, model_lds_casters_add_b), the scene's shape list (inline) and material list (model_scene_b08_shapes_add).
 
 namespace gsys {
 

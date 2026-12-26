@@ -31,7 +31,7 @@ fn, tree, callers, callees and field take several functions (or offsets) in one 
 There is no default game. The lifter's view (function bodies, jump tables, PLT,
 symbols) is made once by ounce-lift re-export from the game's exefs: --exefs <dir>, else the dump the user's config
 names for the game (ounce config). Addresses are guest addresses (Eden layout), labels
-those of games/<game>/labels.txt.
+those of games/<game>/labels.txt, C++ names among them (quote one with parameters).
 """
 import bisect
 import os
@@ -47,6 +47,7 @@ sys.path.insert(0, HERE)
 
 import args as cargs  # noqa: E402
 import disasm  # noqa: E402
+import labels as names  # noqa: E402
 
 LIMIT_CHARS = 9000
 FN_LIMIT = 6000     # instructions re fn prints whole (~50 bytes a line)
@@ -120,20 +121,6 @@ def export(gamedir, game, exefs=None):
     return out
 
 
-LABEL = regex.compile(r"^([0-9a-f]{8})\s+([a-z][a-z0-9_]*)\s*(?:#\s?(.*))?$")
-
-
-def read_labels(path):
-    labels, notes = {}, {}
-    if os.path.exists(path):
-        for line in open(path, encoding="utf-8"):
-            m = LABEL.match(line.rstrip("\n"))
-            if m:
-                a = int(m.group(1), 16)
-                labels[a], notes[a] = m.group(2), (m.group(3) or "").strip()
-    return labels, notes
-
-
 class Game:
     def __init__(self, gamedir, exefs=None):
         self.dir = gamedir
@@ -175,8 +162,7 @@ class Game:
                 if a not in self.sym:
                     self.sym[a] = short(p[2])
                     self.mangled[a] = p[1]
-        self.labels, self.notes = read_labels(os.path.join(gamedir, "labels.txt"))
-        self.by_label = {v: k for k, v in self.labels.items()}
+        self.labels, self.notes = names.read(os.path.join(gamedir, "labels.txt"))
         self.by_sym = {}
         for a, s in self.sym.items():
             self.by_sym.setdefault(s, a)
@@ -247,8 +233,11 @@ class Game:
         return a in self.labels or a in self.sym
 
     def parse_addr(self, s):
-        if s in self.by_label:
-            return self.by_label[s]
+        found = names.find(self.labels, s)
+        if len(found) > 1:
+            sys.exit("re: %s stands for %s: give the address" % (s, ", ".join("f_%08x" % a for a in found)))
+        if found:
+            return found[0]
         if s in self.by_sym:
             return self.by_sym[s]
         t = s[2:] if s.startswith(("0x", "f_")) else s
@@ -858,7 +847,7 @@ def cmd_xref(g, args):
     o = Out(int(opt(args, "--lines", 60)))
     targets = []
     try:
-        if q in g.by_label or q in g.by_sym or regex.fullmatch(r"(0x|f_)?[0-9a-fA-F]{8,}", q):
+        if names.find(g.labels, q) or q in g.by_sym or regex.fullmatch(r"(0x|f_)?[0-9a-fA-F]{8,}", q):
             targets = [("addr", g.parse_addr(q))]
     except SystemExit:
         targets = []

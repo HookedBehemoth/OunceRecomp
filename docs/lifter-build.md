@@ -19,7 +19,7 @@ of the lifter that touches every partition takes up to three minutes.
 ## Inspect a function
 
 ```sh
-ounce/target/release/ounce-lift dump --game games/oot <address or label> [--tree] [--opt O1|O2] [--asm] [-o <dir>]
+ounce/target/release/ounce-lift dump --game games/oot <address or name> [--tree] [--opt O1|O2] [--asm] [-o <dir>]
 ```
 
 It writes the guest code, the lifter's IR, the LLVM IR and, with the options, the optimized IR and the x86 assembly, and

@@ -11,6 +11,7 @@ use crate::image::Image;
 use crate::nso::Nso;
 use crate::patch::{self, GuestFnDecl, Horizon, PatchSet, Row, Where};
 use crate::plan::{self, Plan};
+use ounce_core::labels::identifier;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
@@ -451,8 +452,8 @@ impl Base {
 
     /// the image header's names, the typed calls and the vtables against the image, the plan and the labels: (what the
     /// lift defines and checks, the errors). A data name lies in the image (its alignment is the compiler's check); a
-    /// function's name (IMAGE_FN, GUEST_FN) is a lifted function's entry, and the label's where the label file has one
-    /// (IMAGE_FN: f_<label>)
+    /// function's name (IMAGE_FN, GUEST_FN) is a lifted function's entry, and the label file's where that has one, as an
+    /// identifier (IMAGE_FN: f_<name>)
     pub fn image_names(&self, ps: &PatchSet) -> (ImageNames, Vec<(Where, String)>) {
         let mut n = ImageNames::default();
         let mut errs: Vec<(Where, String)> = Vec::new();
@@ -474,7 +475,7 @@ impl Base {
             // compares with the code it holds, is the lifted function's host pointer; a typed IMAGE_DATA there is a
             // table of data that only shares the address)
             if d.ty.is_empty() && lifted(d.addr) {
-                let label = self.labels.get(&d.addr).map_or_else(|| format!("{:08x}", d.addr), |l| l.clone());
+                let label = self.labels.get(&d.addr).map_or_else(|| format!("{:08x}", d.addr), |l| identifier(l));
                 errs.push((d.at.clone(), format!("IMAGE_ALIAS {} at {:#x}: a lifted function's entry; its code is IMAGE_FN({:#x}, f_{label}), read as CODE_PTR(f_{label}) (engine::addresses)", d.name, d.addr, d.addr)));
                 continue;
             }
@@ -483,21 +484,17 @@ impl Base {
         for f in &ps.image_fns {
             if !lifted(f.addr) {
                 errs.push((f.at.clone(), format!("IMAGE_FN {} at {:#x}: no lifted function's entry", f.name, f.addr)));
-            } else if let Some(l) = self.labels.get(&f.addr).filter(|l| format!("f_{l}") != f.name) {
-                errs.push((f.at.clone(), format!("IMAGE_FN {} at {:#x}: the label file names it {l}: f_{l}", f.name, f.addr)));
+            } else if let Some(l) = self.labels.get(&f.addr).map(|l| identifier(l)).filter(|l| f.name.strip_prefix("f_") != Some(l)) {
+                errs.push((f.at.clone(), format!("IMAGE_FN {} at {:#x}: the label file names it f_{l}", f.name, f.addr)));
             } else {
-                // (a function the image header names and the boundary calls: one name)
-                let names = n.fns.entry(f.addr).or_default();
-                if !names.contains(&f.name) {
-                    names.push(f.name.clone());
-                }
+                n.fns.entry(f.addr).or_default().push(f.name.clone());
             }
         }
         for g in ps.guest_fns.iter().filter(|g| g.addr.is_some()) {
             let a = g.addr.unwrap();
             if !lifted(a) {
                 errs.push((g.at.clone(), format!("GUEST_FN {} at {a:#x}: no lifted function's entry", g.name)));
-            } else if let Some(l) = self.labels.get(&a).filter(|l| **l != g.name) {
+            } else if let Some(l) = self.labels.get(&a).map(|l| identifier(l)).filter(|l| *l != g.name) {
                 errs.push((g.at.clone(), format!("GUEST_FN {} at {a:#x}: the label file names it {l}", g.name)));
             } else {
                 let alias = format!("hos_guest_0x{a:08x}");
@@ -508,11 +505,13 @@ impl Base {
                 n.checks.push((g.at.clone(), format!("GUEST_FN {} (f_{a:08x})", g.name), a, g.clone()));
             }
         }
-        // (the name and the address are checked as an IMAGE_FN's)
         for g in &ps.game_fns {
             let a = g.addr.unwrap();
+            let what = format!("{} {} (f_{a:08x})", g.kind, g.name);
             if lifted(a) {
-                n.checks.push((g.at.clone(), format!("{} {} (f_{a:08x})", g.kind, g.name), a, g.clone()));
+                n.checks.push((g.at.clone(), what, a, g.clone()));
+            } else {
+                errs.push((g.at.clone(), format!("{what}: no lifted function's entry")));
             }
         }
         if !ps.virtual_slots.is_empty() || !ps.slot_holds.is_empty() {
@@ -788,7 +787,7 @@ mod tests {
         let b = base(&[("g/i.h", "IMAGE_DATA(0x90000000, uint32_t, g_w);\nIMAGE_FN(0x80001000, f_other);\nIMAGE_FN(0x80001004, f_mid);"), ("g/p.c", "GUEST_FN(0x80001000, w0, other);")]);
         let errs: Vec<String> = b.image_names(&b.ps).1.into_iter().map(|e| e.1).collect();
         assert!(errs[0].contains("outside the image"), "{errs:?}");
-        assert!(errs[1].contains("the label file names it t_get: f_t_get"), "{errs:?}");
+        assert!(errs[1].contains("the label file names it f_t_get"), "{errs:?}");
         assert!(errs[2].contains("no lifted function's entry"), "{errs:?}");
         assert!(errs[3].contains("GUEST_FN other at 0x80001000: the label file names it t_get"), "{errs:?}");
         // (an untyped alias of a function's entry is an error; of data inside the image, or typed at the entry, not)
@@ -802,21 +801,24 @@ mod tests {
     #[test]
     fn guest_calls_against_the_summaries() {
         let inv = "kind\tlabel\taddress\tresult\tregisters\tstack\tsymbol\tsignature\tdeclared\nguest_call\tt_get\t0x80001000\tx0\tx0\t0\tT::Get\tvoid *(void *)\tt.h:1\n";
-        let b = base(&[("g/i.h", "IMAGE_FN(0x80001000, f_t_get);"), ("g/boundary.tsv", inv)]);
+        let b = base(&[("g/boundary.tsv", inv)]);
         let (n, errs) = b.image_names(&b.ps);
-        assert!(errs.is_empty(), "{errs:?}");
-        // (the image header's name and the boundary's: one)
-        assert_eq!(n.fns[&F], vec!["f_t_get".to_string()]);
+        assert!(errs.is_empty() && n.fns.is_empty(), "{errs:?} {:?}", n.fns);
+        // (a function the image header names too)
+        let named = base(&[("g/i.h", "IMAGE_FN(0x80001000, f_t_get);"), ("g/boundary.tsv", inv)]);
+        assert_eq!(named.image_names(&named.ps).0.fns[&F], vec!["f_t_get".to_string()]);
+        let errs = base(&[("g/boundary.tsv", &inv.replace("0x80001000", "0x80001004"))]);
+        assert!(errs.image_names(&errs.ps).1[0].1.contains("GUEST_CALL t_get (f_80001004): no lifted function's entry"));
         // (x0 is the operand too: a path that leaves it returns it, as a cast returns its object)
         let errs = guest_check(&n, &|_, _| Some((0, true, 0b11)), &|_, _, _| String::new());
-        assert!(errs.len() == 1 && errs[0].contains("GUEST_CALL f_t_get") && errs[0].contains("reads x1, which is no operand"), "{errs:?}");
+        assert!(errs.len() == 1 && errs[0].contains("GUEST_CALL t_get") && errs[0].contains("reads x1, which is no operand"), "{errs:?}");
         // (no x0 operand: the result is the function's to write)
         let inv = inv.replace("\tx0\tx0\t0\tT::Get\tvoid *(void *)", "\tx0\tw1\t0\tT::Get\tvoid *(u32)");
         let b = base(&[("g/i.h", "IMAGE_FN(0x80001000, f_t_get);"), ("g/boundary.tsv", &inv)]);
         let (n, errs) = b.image_names(&b.ps);
         assert!(errs.is_empty(), "{errs:?}");
         let errs = guest_check(&n, &|_, _| Some((0, true, 0b10)), &|_, _, _| String::new());
-        assert!(errs.len() == 1 && errs[0].contains("GUEST_CALL f_t_get") && errs[0].contains("does not write x0 on every path"), "{errs:?}");
+        assert!(errs.len() == 1 && errs[0].contains("GUEST_CALL t_get") && errs[0].contains("does not write x0 on every path"), "{errs:?}");
     }
 
     #[test]
@@ -826,7 +828,7 @@ mod tests {
         let b = base(&[("g/boundary.tsv", inv)]);
         let (n, errs) = b.image_names(&b.ps);
         assert!(errs.is_empty(), "{errs:?}");
-        assert!(n.fns.is_empty(), "a patch names no f_<label>: {:?}", n.fns);
+        assert!(n.fns.is_empty(), "a patch gives no name: {:?}", n.fns);
         let errs = guest_check(&n, &|_, _| Some((1, true, 0b11)), &|_, _, _| String::new());
         assert!(errs[0].contains("GUEST_REPLACE hrhost::Get t_get") && errs[0].contains("does not write v0 on every path"), "{errs:?}");
         assert!(errs[1].contains("reads x1, which is no operand"), "{errs:?}");
@@ -872,7 +874,7 @@ mod tests {
         let is = |held: &str| format!("kind\tlabel\taddress\tresult\tregisters\tstack\tsymbol\tsignature\tdeclared\nvirtual_is\tvt_v+0x10=t_held\t0x80003000\tw0\tx0\t0\tT::IsHeld\tbool() const\tt.h:2\nname\tt_held\t{held}\tw0\tx0\t0\tT::IsHeld\tbool() const\tt.h:2\n");
         let b = make(&is("0x80001030"));
         let (n, errs) = b.image_names(&b.ps);
-        assert!(errs.is_empty() && n.fns[&f(3)] == vec!["f_t_held".to_string()], "{errs:?} {:?}", n.fns);
+        assert!(errs.is_empty() && n.fns.is_empty(), "{errs:?} {:?}", n.fns);
         let b = make(&is("0x80001000"));
         let errs = b.image_names(&b.ps).1;
         assert!(errs.len() == 1 && errs[0].1.contains("neither the vtable nor one derived from it holds 0x80001000 there"), "{errs:?}");

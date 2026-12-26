@@ -47,7 +47,7 @@ the topic it belongs to. A new topic is a new file pair; a class too large for o
   (`nn/util/util_EnumFlags.h`), and the field has that type; no `Flag_...` constants beside an integer field. Each flag's
   meaning is in its name, or in a line of comment where the name is not enough.
 - **Comments say what the game does and why,** in a sentence, where the code cannot show it: `// (the engine's fixed
-  screen: 1280 x 720)`. Name game functions by label, never by address. No history ("was", "now", "fixed").
+  screen: 1280 x 720)`. Name game functions as `labels.txt` does, never by address. No history ("was", "now", "fixed").
 - **Types:** `u8`...`u64`, `s8`...`s64`, `f32`, `f64`, `usize`. `bool` where the game tests a bit for true.
 - **Headers stay light.** A header under `include/` reads none of the heavy standard headers (`<algorithm>`, `<atomic>`,
   `<bitset>`, `<cmath>`, `<iterator>`, `<memory>`, `<string>`, `<string_view>`, `<vector>`, `<unordered_map>`,
@@ -83,11 +83,11 @@ lift checks them ([boundary.md](../docs/boundary.md) has every rule):
 ```cpp
 #include "engine/engine_Boundary.h"
 
-// libs' function in place of the game's: every call of the label runs it
-GUEST_REPLACE(tera_graphics_frame_blocks) void WriteFrameBlocks(const CascadeSystem* pCascades, const gsys::ModelView* pViews, u32 viewCount);
+// libs' function in place of the game's: every call of the game's function runs it
+GUEST_REPLACE() void WriteFrameBlocks(const CascadeSystem* pCascades, const gsys::ModelView* pViews, u32 viewCount);
 
 // a game function libs calls (do not define it)
-GUEST_CALL(frame_filter_draw) void DrawFrameFilter(void* pFilter, agl::DrawHolder& holder, u32 viewSlot, void* pTarget);
+GUEST_CALL() void DrawFrameFilter(void* pFilter, agl::DrawHolder& holder, u32 viewSlot, void* pTarget);
 
 // a game class's virtual functions: the vtable label, then each slot's byte offset
 struct GUEST_CLASS(vt_model_unit) ModelUnit : ModelUnitBase {
@@ -98,8 +98,8 @@ struct GUEST_CLASS(vt_model_unit) ModelUnit : ModelUnitBase {
 GUEST_CODE(vfx_draw_key_a) f32 CallDrawKey(engine::GuestCode code, nn::vfx::EmitterSet* pSet, const DrawKeyArgs* pArgs);
 ```
 
-- The label is one of `games/oot/labels.txt`, never an address. The annotation goes on libs' own declaration, with the
-  game function's shape: the object first for a member, the same parameters in the same registers.
+- The game's function is the line of `games/oot/labels.txt` with the declaration's own name: `8068e390 tera::GraphicsConfig::WriteFrameBlocks`, an
+  overload's with its parameters. The annotation goes on libs' own declaration, with the game function's shape: the object first for a member, the same parameters in the same registers.
 - `GUEST_HOOK` (runs before the game's function) and `GUEST_WRAP` (runs in its place and may call it) exist for a
   function libs only partly owns; prefer a whole `GUEST_REPLACE`.
 - A libs function that calls another libs function calls it in C++, never through the game.
