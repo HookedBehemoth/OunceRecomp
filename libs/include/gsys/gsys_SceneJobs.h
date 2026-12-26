@@ -125,7 +125,7 @@ enum class ViewJob : u32 {
     ItemCamera = 11,
     LightBlocks = 12,
     ScreenSpaceShadow = 13,
-    GpuCullCamera = 14,
+    LightProbeView = 14,
     ShadowBoxes = 15,
     Ssao = 16,
     LocalShadowCasters = 17,

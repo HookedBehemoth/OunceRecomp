@@ -86,20 +86,6 @@ void EnvAf8::UpdateView(u32 viewIndex, const sead::Frustum& frustum) {
     uniform.unk80 = unk120;
 }
 
-void GpuCullCamera::Update(const CullCameraEvent& event) { Update(event.pCamera->frustum, agl::GetGraphicsDepthMode()); }
-
-void GpuCullCamera::Update(const sead::Frustum& frustum, sead::DepthMode graphicsDepthMode) {
-    constexpr s32 Member_Camera = 0;
-    const f32 clipMax = static_cast<u32>(graphicsDepthMode) < 2 ? 1.0f : 0.0f;
-    uniform.view = frustum.view;
-    uniform.projection = frustum.projection;
-    uniform.clipMin = graphicsDepthMode != sead::DepthMode::kMinusOneToOne ? 0.0f : -1.0f;
-    uniform.invClipRange = 1.0f / (clipMax - uniform.clipMin);
-    block.FlipCopy();
-    u8* pData = block.GetMemberData(Member_Camera);
-    *reinterpret_cast<Uniform*>(pData) = uniform;
-}
-
 void EnvItemCamera::Update(u32 blockCopy, const nn::util::MatrixRowMajor4x3f& view,
                            const nn::util::MatrixRowMajor4x4f& projection) {
     constexpr s32 Member_ViewProjection = 0;

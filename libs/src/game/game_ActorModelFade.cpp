@@ -213,6 +213,8 @@ void UpdateVisibility(ActorModelFade& fade, f32 frameRate) {
 
 }  // namespace
 
+const ActiveCameraAlphaParam* GetActorModelFadeParam(const ActorModelFade& fade) { return TakeParam(fade); }
+
 void UpdateActorModelFade(ActorModelFade& fade, const f32& frameRate) {
     const ActiveCameraAlphaParam* pParam = TakeParam(fade);
     switch (GetFadeMode(pParam)) {

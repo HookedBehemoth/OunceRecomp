@@ -2,22 +2,14 @@
 #include "gsys/gsys_DrawList.h"
 #include "gsys/gsys_ShapeCull.h"
 
+#include <cstring>
+
 #include "nn/g3d/g3d_SkeletonObj.h"
 #include "nn/util/util_Memory.h"
 
 namespace gsys {
 
 namespace {
-
-inline bool StringEqual(const char* a, const char* b) {
-    if (a == b) return true;
-    if (!a || !b) return false;
-    while (*a && *a == *b) {
-        ++a;
-        ++b;
-    }
-    return *a == *b;
-}
 
 // ---- Pass bits & cascade mask helpers ---------------------------------------
 
@@ -309,17 +301,10 @@ void MarkMaterialShapes(PassUnit& unit, u64 k, u16 kind) {
 
 // ---- Material parameter setters ---------------------------------------------
 
-s32 MaterialParamTable::FindParamIndex(const char* pName) const {
-    if (!pRecords || !pName) return NoMaterialParam;
-    for (u16 i = 0; i < count; ++i) {
-        if (StringEqual(pRecords[i].pName, pName)) return static_cast<s32>(i);
-    }
-    return NoMaterialParam;
-}
-
 s32 Material::FindParamIndex(const char* pName) const {
-    if (!pShading || !pShading->ppTable || !*pShading->ppTable) return NoMaterialParam;
-    return (*pShading->ppTable)->FindParamIndex(pName);
+    const MaterialShadingData* pData = pShading->pParams->pRenderInfos->pShadingData;
+    if (pData == nullptr || pData->pInfo == nullptr || pData->pInfo->pParamDic == nullptr) return NoMaterialParam;
+    return pData->pInfo->pParamDic->FindIndex(pName, static_cast<u32>(std::strlen(pName)));
 }
 
 void PassShape::GetSphere(f32 out[4]) const {
@@ -353,7 +338,8 @@ u32 PassUnit::GetMaterialViewFlag(s32 material, u32 flag, s32 view) const {
     return (pMaterialSet->pViews[index].flags >> (flag & 31u)) & 1u;
 }
 
-void SetModelUnitMaterialParam(ModelUnit& unit, f32 value, s32 material, s32 param) {
+/// The parameter's place in the material, every copy of the blocks out of date
+static u8* TouchMaterialParam(ModelUnit& unit, s32 material, s32 param) {
     const u32 h = unit.ring;
     const u32 copies = ~(0xffffffffu << ((h >> nn::g3d::RingState::CountShift) & 3u));
     unit.ring = static_cast<u16>((h & ~ModelDirtyCopiesMask) | (copies << ModelDirtyCopiesShift));
@@ -364,17 +350,34 @@ void SetModelUnitMaterialParam(ModelUnit& unit, f32 value, s32 material, s32 par
         pMat->dirty.pShared[param >> 5] |= 1u << (param & 31);
         pMat->dirty.flags |= MaterialDirtyFlag::SharedPending;
     }
-    nn::util::CopyMemory(pMat->pValues + pRecs[param].valueOffset, &value, 4);
+    return pMat->pValues + pRecs[param].valueOffset;
 }
 
-void SetModelUnitMaterialParamByName(ModelUnit& unit, s32 materialCount, f32 value, const char* pName) {
-    if (materialCount < 1) return;
-    for (s32 i = 0; i != materialCount; ++i) {
-        Material* pMat = unit.GetMaterial(i);
-        if (!pMat) continue;
-        const s32 p = pMat->FindParamIndex(pName);
-        if (p == NoMaterialParam) continue;
-        SetModelUnitMaterialParam(unit, value, i, p);
+void ModelUnit::SetMaterialParamFloatOwn(s32 material, s32 param, f32 value) {
+    nn::util::CopyMemory(TouchMaterialParam(*this, material, param), &value, sizeof(value));
+}
+
+void ModelUnit::SetMaterialParamFloat4Own(s32 material, s32 param, const nn::util::Float4& value) {
+    nn::util::CopyMemory(TouchMaterialParam(*this, material, param), &value, sizeof(value));
+}
+
+void ModelUnit::SetMaterialParamColorOwn(s32 material, s32 param, const nn::util::Float4& value) {
+    nn::util::CopyMemory(TouchMaterialParam(*this, material, param), &value, sizeof(value));
+}
+
+void ModelUnit::SetMaterialParams(const char* pName, f32 value) {
+    const s32 count = GetMaterialCount();
+    for (s32 i = 0; i < count; ++i) {
+        const s32 param = FindMaterialParam(i, &pName);
+        if (param != NoMaterialParam) SetMaterialParamFloat(i, param, value);
+    }
+}
+
+void ModelUnit::SetMaterialParams(const char* pName, const nn::util::Float4& value) {
+    const s32 count = GetMaterialCount();
+    for (s32 i = 0; i < count; ++i) {
+        const s32 param = FindMaterialParam(i, &pName);
+        if (param != NoMaterialParam) SetMaterialParamFloat4(i, param, value);
     }
 }
 
@@ -383,6 +386,13 @@ void SetModelUnitMaterialParamByName(ModelUnit& unit, s32 materialCount, f32 val
 void MarkMaterialChanged(PassMaterialSet& set, s32 material) {
     set.flags |= MaterialSetRebuildFlag;
     set.pMaterials[static_cast<s64>(material)].flags |= MaterialFlag::Rebuild;
+}
+
+void SetMaterialState(PassMaterialSet& set, s32 material, u32 mask, bool isOn) {
+    u32& state = set.pMaterials[material].state;
+    if (isOn == ((state & mask) != 0)) return;
+    state = isOn ? (state | mask) : (state & ~mask);
+    MarkMaterialChanged(set, material);
 }
 
 void SetModelVariantFlag(PassMaterialSet& set, s32 material, u32 flag, u32 value, s32 view) {
@@ -649,7 +659,10 @@ void SetModelViewAlpha(PassMaterialSet* pSet, ModelUnit* pUnit, s32 material, s3
 
 bool ModelUnit::SetViewParamOwn(s32 material, s32 view, f32 value) { return SetUnitViewParamDefault(*this, material, view, value); }
 
-void SetModelMaterialFade(PassUnit& unit, s32 material, u32 fade, f32 value) {
+namespace {
+
+template <typename Unit>
+void ApplyMaterialFade(Unit& unit, s32 material, bool on, f32 value) {
     constexpr u32 FadeVariantFlag = ViewEntryFlag::TranslucentBit;
     PassMaterialSet& set = *unit.pMaterialSet;
     MaterialSetEntry& entry = set.pMaterials[material];
@@ -661,12 +674,17 @@ void SetModelMaterialFade(PassUnit& unit, s32 material, u32 fade, f32 value) {
 
     const f32 alpha = value < 0.0f ? 0.0f : value > 1.0f ? 1.0f : value;
     if (entry.flags & MaterialFlag::IndirectAfterOpa) SetModelVariantFlag(set, material, FadeVariantFlag, alpha != 1.0f, AllViews);
-    SetModelViewAlpha(set, unit, alpha, material, AllViews);
+    ApplyViewAlpha(set, unit, alpha, material, AllViews);
 
-    const bool on = fade & 1u;
     if (on == ((entry.state & MaterialState::Fade) != 0)) return;
     entry.state = on ? (entry.state | MaterialState::Fade) : (entry.state & ~MaterialState::Fade);
     MarkMaterialChanged(set, material);
 }
+
+}  // namespace
+
+void SetModelMaterialFade(PassUnit& unit, s32 material, u32 fade, f32 value) { ApplyMaterialFade(unit, material, (fade & 1u) != 0, value); }
+
+void SetModelMaterialFade(ModelUnit& unit, s32 material, bool isFading, f32 alpha) { ApplyMaterialFade(unit, material, isFading, alpha); }
 
 }  // namespace gsys

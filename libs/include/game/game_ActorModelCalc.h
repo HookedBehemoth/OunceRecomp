@@ -13,9 +13,11 @@
 #include "nn/util/util_MathTypes.h"
 #include "sead/sead_OffsetList.h"
 #include "settings/LocalDepthShadowParam.h"
+#include "settings/ReplaceTextureParam.h"
 
 namespace gsys {
 struct ModelGroup;
+struct ModelInstance;
 }
 
 namespace game {
@@ -91,6 +93,7 @@ enum class ActorCalcRequestFlag : u8 {
     Defers = 1u << 2,           // a request is left in the actor's request word for it
     Deferred = 1u << 3,
     Unk4 = 1u << 4,
+    Unk5 = 1u << 5,
     NoRequestMask = 0x34,       // ... equal to Defers alone: no request is made
 };
 NN_UTIL_ENUM_FLAGS(ActorCalcRequestFlag)
@@ -304,6 +307,7 @@ static_assert(NN_OFFSETOF(ActorModelUnitB, wants) == 0xe2);
 /// The bits of the actor's request word (+0x4ac) beside its function and kind
 enum class ActorRequestBit : u32 {
     Walking = 1u << 16,         // a group of the walk list is on
+    Shown = 1u << 19,           // the model is not hidden
 };
 
 /// The walk list (+0x1d0): its model groups are listed in their pipeline each frame, and the owner's request word tells whether any is on
@@ -335,17 +339,56 @@ struct GUEST_CLASS() ActorCalcComponent {
 };
 static_assert(NN_OFFSETOF(ActorCalcComponent, runState) == 0x38);
 
+/// Named values of an actor's controller, found by the hashes of their names
+template <typename T>
+struct ActorControllerValues {
+    struct Slot {
+        u32 hash;               // 0: none (the end of a search)
+        s32 index;
+    };
+
+    sead::Buffer<const char*> names;    // +0x00
+    sead::Buffer<T> values;             // +0x10
+    u8 reserved20[0x20];
+    const Slot* pSlots;                 // +0x40
+    u8 reserved48[4];
+    u32 slotCount;                      // +0x4c
+    u8 reserved50[0x28];
+
+    /// The value, or null
+    const T* Find(u32 hash) const {
+        if (pSlots == nullptr || slotCount == 0) return nullptr;
+        const u32 first = hash % slotCount;
+        u32 at = first;
+        do {
+            const Slot& slot = pSlots[at];
+            if (slot.hash == hash) {
+                const bool isThere = slot.index >= 0 && slot.index < values.size() && values.data() != nullptr;
+                return isThere ? &values[slot.index] : nullptr;
+            }
+            if (slot.hash == 0) return nullptr;
+            at = at + 1 < slotCount ? at + 1 : 0;
+        } while (at != first);
+        return nullptr;
+    }
+};
+static_assert(sizeof(ActorControllerValues<u8>) == 0x78);
+
 /// The actor's controller (+0x000) and its values by name
 struct ActorControllerParam {
-    u8 reserved000[0x188];
-    sead::Buffer<const char*> boolNames;                // +0x188
-    sead::Buffer<u8> bools;                             // +0x198
+    u8 reserved000[0x98];
+    ActorControllerValues<s32> ints;                    // +0x098
+    ActorControllerValues<f32> floats;                  // +0x110
+    ActorControllerValues<u8> bools;                    // +0x188
 };
-static_assert(NN_OFFSETOF(ActorControllerParam, boolNames) == 0x188);
-static_assert(NN_OFFSETOF(ActorControllerParam, bools) == 0x198);
+static_assert(NN_OFFSETOF(ActorControllerParam, ints) == 0x98);
+static_assert(NN_OFFSETOF(ActorControllerParam, bools) == 0x188);
 struct ActorController {
     u8 reserved00[0x10];
     const ActorControllerParam* pParam;                 // +0x10
+
+    /// Its values; null for the game's default ones, which are none
+    const ActorControllerParam* GetParam() const { return reinterpret_cast<uptr>(pParam) == ~uptr(0) ? nullptr : pParam; }
 };
 static_assert(NN_OFFSETOF(ActorController, pParam) == 0x10);
 
@@ -361,10 +404,46 @@ struct ActorComponent1d8 {
 };
 static_assert(NN_OFFSETOF(ActorComponent1d8, slot) == 0x140);
 struct ActorComponent2f0 {
-    u8 reserved00[0xa0];
+    u8 reserved00[0x50];
+    s32 modelCount;                                     // +0x50
+    u8 reserved54[4];
+    const uptr* pModels;                                // +0x58: a gsys::ModelInstance, or with bit 0 a gsys::ModelUnit
+    u32 instanceCount;                                  // +0x60: an instance for each of pModels that is a unit
+    u8 reserved64[4];
+    gsys::ModelInstance* pInstances;                    // +0x68
+    u8 reserved70[0xa0 - 0x70];
     u8 flags;                                           // +0xa0: bit 3: shows a model; bit 5: the model stays as it is
 };
+static_assert(NN_OFFSETOF(ActorComponent2f0, pModels) == 0x58);
+static_assert(NN_OFFSETOF(ActorComponent2f0, pInstances) == 0x68);
 static_assert(NN_OFFSETOF(ActorComponent2f0, flags) == 0xa0);
+/// The component +0x90: whether the actor's models keep out of the characters' light
+struct ActorLinkedLight {
+    u8 reserved00[0x8c];
+    u8 flags;                                           // +0x8c: bit 0
+};
+static_assert(NN_OFFSETOF(ActorLinkedLight, flags) == 0x8c);
+/// The component +0x398: a texture of the models is the picture of a small view
+struct ActorReplacedTexture {
+    struct Resource {
+        u8 reserved000[0x150];
+        const component::ReplaceTextureParam* pParam;   // +0x150
+    };
+
+    u8 reserved000[0x20];
+    const Resource* pResource;                          // +0x020
+    u8 reserved028[0x78 - 0x28];
+    s32 smallView;                                      // +0x078
+    u8 reserved07c[0x390 - 0x7c];
+    u8 isReplaced;                                      // +0x390
+};
+static_assert(NN_OFFSETOF(ActorReplacedTexture, smallView) == 0x78);
+static_assert(NN_OFFSETOF(ActorReplacedTexture, isReplaced) == 0x390);
+/// The component +0x460: the wetness of the actor's bodies goes to its models
+struct ActorWetness {
+    u8 reserved00[0x18];
+    const ActorFadeOwner* pActor;                       // +0x18: whose bodies
+};
 /// The component +0x200: its slots
 struct ActorComponent200 {
     struct Slot {
@@ -564,6 +643,5 @@ GUEST_CALL() void CalcComponent420(ActorOpaqueComponent* pComponent, const Actor
 GUEST_CALL() ActorLinkEvent GetEventLinkEvent(ActorEventLink* pLink);
 GUEST_CALL() void ApplyLinkedPartB(ActorOpaqueComponent* pTarget);
 GUEST_CALL() void UpdateActorLinkUnit(ActorLinkUnits* pUnits, ActorRecord* pRecord);
-GUEST_CALL() void UpdateActorModelState(ActorFadeModel* pModel, const ActorCalcRates* pRates);
 
 }  // namespace game

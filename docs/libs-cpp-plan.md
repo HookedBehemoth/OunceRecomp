@@ -82,12 +82,12 @@ All of them, with their addresses: the `guest_call` rows of `work/oot/boundary.t
 
 | Area | Calls | In a frame (how often: kokiri; hyrule_field) | Seldom or loading | Not seen there | Instructions | What stands in the way |
 |---|---|---|---|---|---|---|
-| The actors' step | 15 | 10 (287; 155) | 2 | 3 | 12,011 | `game::UpdateActorModelState` (6,482 instructions) writes models and materials: nothing. `game::CalcActorPost` (3,051) is the actor's own step. The part lists, the components and the bodies' velocities reach the physics, the sound and the game data, which libs does not hold |
+| The actors' step | 16 | 9 (137; 75) | 2 | 5 | 5,884 | `game::CalcActorPost` (3,051 instructions) is the actor's own step: nothing. The part lists, the components, the bodies' velocities and the shadow's ray casts reach the physics, the sound and the game data, which libs does not hold |
 | The placements' models | 9 | 4 (24; 134) | 5 | 0 | 2,348 | The queue and the effect links need the resources |
-| The frame's passes | 60 | 0 (0; 0) | 10 | 50 | 5,923 | Nothing for those that draw. The emission's ray cast rests on the physics' queries |
+| The frame's passes | 58 | 0 (0; 0) | 10 | 48 | 5,870 | Nothing for those that draw. The emission's ray cast rests on the physics' queries |
 | The pipeline's making | 44 | 1 (1; 9) | 30 | 13 | 6,197 | Nothing: they allocate, which libs can (below) |
 | The frame loop and the system | 21 | 6 (6; 6) | 12 | 3 | 1,813 | `agl::HandleAppMessages` and the task manager start the game's own tasks |
-| The memory | 19 | 1 (0; 3) | 15 | 3 | 3,025 | Nothing, but it comes after the groups that load ([below](#the-heaps)) |
+| The memory | 17 | 1 (0; 3) | 15 | 1 | 2,972 | Nothing, but it comes after the groups that load ([below](#the-heaps)) |
 | The resources | 30 | 5 (1; 12) | 16 | 9 | 7,904 | The loading threads' jobs run the game's own readers. `engine::res::Handle::GetResource` is called by other areas' ports too |
 | The foliage's making | 15 | 0 (0; 0) | 11 | 4 | 1,768 | The resources |
 | The terrain's streaming | 13 | 0 (0; 0) | 5 | 8 | 1,650 | Nothing was read yet; the three polish passes draw |
@@ -95,12 +95,12 @@ All of them, with their addresses: the `guest_call` rows of `work/oot/boundary.t
 | Shader compiling | 2 | 0 (0; 0) | 0 | 2 | 62 | Nothing (the compiler library's entry points and a string) |
 | The C++ library | 7 | 1 (5; 47) | 4 | 2 | 241 | The statics' guards and the atomics' waits are shared with the game's code |
 | The SDK | 11 | 0 (0; 0) | 9 | 2 | 44 | They are the SDK's entry points, not the game's functions |
-| The options' menu | 2 | 0 (0; 0) | 0 | 2 | 180 | The game's layout objects |
-| **All** | **254** | **28** | **124** | **102** | | |
+| The options' menu | 1 | 0 (0; 0) | 0 | 1 | 28 | The game's layout objects |
+| **All** | **250** | **27** | **124** | **99** | | |
 
 Those of a frame, the most frequent first:
 
-- The actors' step: `game::UpdateActorModelState`, `game::CalcActorPost`, `game::CalcComponent200`, `game::CalcComponent420`, `game::ApplyLinkedPartB`, `game::StepPartListA`, `game::StepPartListB`, `game::StepPartListC`, `game::StepPartListD`, `game::StepPartListE`.
+- The actors' step: `game::CalcActorPost`, `game::CalcComponent200`, `game::CalcComponent420`, `game::ApplyLinkedPartB`, `game::StepPartListA`, `game::StepPartListB`, `game::StepPartListC`, `game::StepPartListD`, `game::StepPartListE`.
 - The placements' models: `game::PreActorSlotObserver::Add`, `game::PreActorBakes::Update`, `game::PreActorRenderInfo::IsLoadFinished`, `game::PlacementManager::GetTypeModel`.
 - The pipeline's making: `gsys::ModelGroup::AddNode`.
 - The frame loop and the system: `agl::HandleAppMessages`, `agl::DisplayFrame::ProcCalc`, `agl::DisplayFrame::ProcReset`, `sead::TaskMgr::BeforeFrame`, `agl::DisplayFrame::RequestRefreshRate`, `engine::sead_method_tree_call`.

@@ -205,7 +205,7 @@
 800d3f10 actor_model_switch_reset  # before its actor's vfunc 0x158(on)
 800d4120 game::UpdateActorLinkUnit  # sets the linked units' view bit 0 from the actor's flags
 800d4350 game::StepPartListA  # the first of a frame's five steps
-800d43d0 game::UpdateActorModelState  # the draw state; also writes its units' view bit 0
+800d43d0 actor_model_state_update
 800dac80 actor_model_shown_set  # (model, value) inlined in game::CalcActorModel's components path
 800db2a0 game::StepPartListD
 800db4e0 game::StepPartListB
@@ -577,7 +577,7 @@
 8034fc80 agl::OcclusionQuerySet::UpdateObjects
 80350060 gsys::EnvItemCamera::Update
 803503c0 view_system_slots_env_write  # sky LUT, water simulation and others over the view's slots
-80350610 gsys::GpuCullCamera::Update
+80350610 gsys::LightProbePoints::SetView
 80350840 gsys::Ssao::UpdateBlur
 80350b40 gsys::RenderPipelineListener::OnFrameJobOwn
 80351bb0 gsys::EnvAf8::UpdateView
@@ -812,8 +812,9 @@
 80511fd0 shape_item_init  # (item, unit, index, allocator) virtual; also its occlusion query
 80512b40 material_option_bool  # by option name
 805132f0 gsys::ModelUnit::CastOwn
-80513400 model_unit_material_param_set  # (value, unit, material, param) virtual
+80513400 gsys::ModelUnit::SetMaterialParamFloatOwn
 805134c0 model_instance_setup
+80516860 gsys::ModelUnit::FindMaterialParamOwn
 80516980 material_option_string  # by option name; null when missing
 80516d50 model_lod_table_write
 80516f00 gsys::ModelUnit::GetViewCountOwn
@@ -853,6 +854,7 @@
 8051df30 shape_item_create_b  # (unit, index, ) an item drawn by gsys::DrawInstancedItem
 8051e0a0 nn::g3d::ModelObj::Initialize
 8051e680 game::BindModelUnitBlock  # (unit, kind, block, 0) kind 3: the bones' block
+8051ec30 actor_model_fade_write
 8051f560 gsys::BuildShapePassBits
 805203a0 material_param_type_size
 805203f0 model_material_fade_set  # (alpha, , unit, material, on) in every view
@@ -1212,7 +1214,7 @@
 807dbf90 texheap_compaction_move_b  # state 1: to the targets
 807dc980 stream_texture_load  # loads a job's file
 807e21b0 elink_event_prop_override  # (value, event, index)
-807e5bb0 gsys::CalcModelListSphere
+807e5bb0 model_group_sphere_calc
 807e9eb0 game::BindActorModelBoneRecord  # (record, &resource handle, heap)
 807f75e0 tera::GroundSelect
 807fae10 tera_stage_lod_ranges_get  # forwards to vfunc +0x20; virtual
@@ -1242,6 +1244,7 @@
 80839f60 scene_shadow_setting_ss_enable  # SceneShadowSetting's IsEnableScreenSpaceShadow, own or the parent's
 80839fc0 scene_banc_shadow_setting_apply  # the cloud shadow's fade-in start and range
 8083ad30 shadow_box_list_add
+8083adc0 gsys::GiveBackEyeOuter
 8083b770 game_banc_param_visit  # GameBancParam's fields; virtual
 8083fba0 bake_scene_stream_update
 80841840 gsys::ProbeStreamLevel::Update  # requests cells of a wanted level, releases those above
@@ -1378,6 +1381,7 @@
 80972f70 actor_info_bounds_calc
 809742c0 actor_model_show  # (s0 the bound, model)
 809856a0 model_unit_material_param_set_by_name  # (value, unit, name) in every material
+80985750 actor_bodies_bounds
 8098a900 shader_variations_release
 8098a9f0 agl::ShaderProgram::Destroy
 8098aa80 shader_program_locations_free
@@ -2556,6 +2560,7 @@
 82d03360 probe_points_set  # (manager, slot, position); vtable +0x18
 82d033e0 probe_points_free  # vtable +0x20
 82d03520 probe_stream_wanted_levels  # per cell, by its Chebyshev distance from the eye's cell
+82d2b6f0 actor_model_get
 82d3c900 actor_armor_effect_type_parse  # 1 Goron tunic, 2 Zora tunic, 3 both
 82d48ab0 chemical_param_fields_visit  # GlobalWindAffectRatio, ExposionWindScae
 82dc8d90 player_atk_ripple_velocity_scale  # SwordBlurParam FluidImpactMultiplier
@@ -2568,7 +2573,8 @@
 82e35d90 actor_component220_calc
 82e39e40 gsys::FoliageTask::NotifyOwner  # tells a cut grass's owner
 82e3d280 model_draw_state_visible_set  # (state, shown)
-82e3e830 gsys::RestartLightActor
+82e3e830 actor_model_fade_restart
+82e3ee10 actor_model_time_lights_on
 82e73160 local_depth_shadow_component_setup  # game::gfx::LocalDepthShadowParam into the light
 82e78ec0 model_component_models_build  # from the actor's placement records
 82e7a9d0 model_component_visibility_apply  # (component, shown) on instances and units
@@ -2626,6 +2632,8 @@
 831e6360 gsys::LocalShadowMap::WriteTextureHandle
 831e6570 model_list_env_record_apply
 831e65d0 light_caster_list_bounds  # (light, caster list) the casters' bounds
+831e6b20 game::CalcShadowLengthBelow
+831e6e40 game::CalcShadowLengthInDungeon
 831e7580 scene_light_volume_cast  # runtime cast: this or null; vtable only
 831e7970 gsys::SceneLight::DrawDebugShapeIfSeen
 831e7a40 gsys::SceneLight::DrawDebugSecondIfSeen
@@ -3056,6 +3064,8 @@
 835b5810 model_unit_bone_visible_set  # vtable +0x90; calls the unit's delegate on a change
 835b5860 model_bone_visible_get  # vtable +0x98
 835b5a50 model_unit_material_bool_set  # vtable +0xf8
+835b5f60 gsys::ModelUnit::SetMaterialParamFloat4Own
+835b6050 gsys::ModelUnit::SetMaterialParamColorOwn
 835b61f0 model_unit_shape_visible_set  # vtable +0x1c8; calls the unit's delegate on a change
 835b6260 gsys::ModelUnit::GetShapeMaterialIndexOwn
 835b6d70 gsys::ModelUnit::StepAnimOwn

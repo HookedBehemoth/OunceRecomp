@@ -80,6 +80,27 @@ const agl::ShaderProgram& LightProbePoints::SelectProgram() const {
     return *variations.GetVariation(index);
 }
 
+void LightProbePoints::SetPoint(s32 slot, const nn::util::Float3& position) {
+    LightProbePointSlot& point = pSlots[static_cast<u32>(slot) < static_cast<u32>(slotCount) ? slot : 0];
+    nn::os::LockMutex(&point.mutex);
+    point.point = {position, slot};
+    point.frame = frame;
+    nn::os::UnlockMutex(&point.mutex);
+}
+
+void LightProbePoints::SetView(const LightProbeViewEvent& event) { SetView(event.pCamera->frustum, agl::GetGraphicsDepthMode()); }
+
+void LightProbePoints::SetView(const sead::Frustum& frustum, sead::DepthMode graphicsDepthMode) {
+    constexpr s32 Member_View = 0;
+    const f32 clipMax = static_cast<u32>(graphicsDepthMode) < 2 ? 1.0f : 0.0f;
+    view.view = frustum.view;
+    view.projection = frustum.projection;
+    view.clipMin = graphicsDepthMode != sead::DepthMode::kMinusOneToOne ? 0.0f : -1.0f;
+    view.invClipRange = 1.0f / (clipMax - view.clipMin);
+    viewBlock.FlipCopy();
+    *reinterpret_cast<View*>(viewBlock.GetMemberData(Member_View)) = view;
+}
+
 void LightProbePoints::Dispatch(agl::JobHolder& holder, const LightProbeDispatchArg& arg) {
     if (isReady != 1) return;
     pointBlock.SetCurrentCopy(pointBlock.GetNextCopy());

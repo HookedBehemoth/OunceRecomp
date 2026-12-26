@@ -1,0 +1,5 @@
+/// The special effects of the actors' materials (the scene's)
+class game::gfx::SpecialFxParm {
+    WarpParam        WarpParam
+    DirtEffectParam  DirtEffectParam
+}

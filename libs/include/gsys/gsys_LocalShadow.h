@@ -242,7 +242,8 @@ struct GUEST_CLASS(vt_local_shadow_light) LocalShadowLight {
     f32 maxDistResScale = 0.0f;                  // +0x808: MaxDistResScale
     f32 fadeOutStart = 0.0f;                     // +0x80c: the block's +0x150
     f32 fadeOutEnd = 0.0f;                       // +0x810: the block's +0x154
-    u8 reserved814[0x14] = {};
+    u8 reserved814[0x10] = {};
+    s32 slot = 0;                                // +0x824: its index in the manager's slots (ModelInfo::localShadowLight)
     f32 aoStrength = 0.0f;                       // +0x828: 0: no AO
     f32 distanceFadeStart = 0.0f;                // +0x82c: DistanceFadeStart
     f32 distanceFadeEnd = 0.0f;                  // +0x830: DistanceFadeEnd
@@ -279,7 +280,7 @@ struct GUEST_CLASS(vt_local_shadow_light) LocalShadowLight {
     /// is wider than the sphere; a flat result (y extent under 1e-5) gets 0.1 on its y max.
     void AddCasterBounds(const CasterModelBounds& model);
     /// The models of one caster list in order.
-    void AddCasterListBounds(const CasterModelBounds* pModels, s32 count);
+    void AddCasterBounds(const ModelGroup& group);
     /// Light types kNoJitter and kCameraFrustum: the casters' bounds are the main camera's frustum to 30.0.
     void SetCameraFrustumBounds(const LocalShadowCameraRecord& camera);
     /// After the box: the distance fade (the focus position's xz distance to the bounds' centre), the direction D

@@ -9,6 +9,7 @@ game::ActorBodyGroupSource::GetGroup	0xd0	game::UpdateActorModelUnits+0x47cc
 game::ActorBodyGroupSource::GetGroupCount	0x80	game::UpdateActorModelUnits+0x47b8
 game::ActorBodyShape::GetCenter	0x28	game::UpdateActorModelUnits+0x1394	# the body's +0x78
 game::ActorCalcComponent::Calc	0x108	game::CalcActorModel+0x2560	# the holder's +0x1f8, devirtualized against two of the game's
+game::ActorCollisionShape::GetBounds	0x78	actor_bodies_bounds+0x110
 game::ActorFadeOwner::GetRequestA	0x118	game::CalcActorPost+0x278	# compared with the default, then game::RequestActorA
 game::ActorFadeOwner::GetRequestB	0x120	game::CalcActorPost+0x2a4	# compared with the default
 game::ActorFadeOwner::GetRequestD	0x128	game::CalcActorPost+0x2d8	# compared with the default
@@ -40,6 +41,7 @@ gsys::DepthPickItem::SetRecord	0x48	gsys::DepthPicks::ReadItem+0x180
 gsys::DepthPickItem::SetWord	0x18	gsys::DepthPicks::ReadItem+0x1d0
 gsys::DrawRequest::Draw	0x0	gsys::DrawRequestQueue::Draw+0x238
 gsys::EnvObject::Cast	0x58	gsys::RenderPipeline::Build+0x15c
+gsys::ModelCullCallback::OnCull	0x0	actor_model_time_lights_on+0xdc	# a head node's callbacks (+0x20)
 gsys::ModelGroupRecord::Delete	0x8	gsys::RenderPipelineManager::OnGroupEnd+0xfc
 gsys::ModelInstanceListener::OnGroupCreated	0x18	gsys::CreateModelGroup+0x35c
 gsys::ModelInstanceListener::OnGroupEnd	0x50	gsys::RenderPipelineManager::OnGroupEnd+0x28

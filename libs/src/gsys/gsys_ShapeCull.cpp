@@ -1,3 +1,4 @@
+#include "gsys/gsys_ModelGroup.h"
 #include "gsys/gsys_ShapeCull.h"
 #include "agl/agl_CubeMap.h"
 #include "engine/engine_Calls.h"
@@ -1014,6 +1015,8 @@ const ModelUnit* ModelUnit::CastOwn(const void* pType) const {
 const ModelUnit* ModelUnit::AsPlacementModel() const {
     return Cast(engine::MakeTypeObject(engine::pModelUnitType, engine::pModelUnitTypeVtable));
 }
+
+ModelUnit* CastModelUnit(ModelUnit* pUnit) { return pUnit != nullptr ? const_cast<ModelUnit*>(pUnit->AsPlacementModel()) : nullptr; }
 
 u32 ModelUnit::CullCubeFacesOwn(ModelCubeFaceSet& set, bool viewTests) { return CullModelCubeFaces(*this, set, viewTests); }
 

@@ -7,6 +7,7 @@
 #include "agl/agl_OcclusionDepth.h"
 #include "agl/agl_TextureSampling.h"
 #include "agl/agl_ViewFrustumCluster.h"
+#include "gsys/gsys_EyeOuterPool.h"
 #include "gsys/gsys_FluidArea.h"
 #include "gsys/gsys_FluidPushQueue.h"
 #include "gsys/gsys_FogRecord.h"
@@ -30,8 +31,13 @@
 #include "settings/SceneShadowSetting.h"
 #include "settings/WetAreaParam.h"
 
+namespace game {
+struct ActorFadeModel;
+}  // namespace game
+
 namespace game::gfx {
 struct ModelLodParam;
+struct SpecialFxParm;
 struct SceneShadingAnalyzerParam;
 }  // namespace game::gfx
 
@@ -434,7 +440,9 @@ static_assert(NN_OFFSETOF(EnvFluid, heightMapLayer) == 0x2895);
 static_assert(sizeof(EnvFluid) == 0x2900);
 
 struct EnvB90 {
-    u8 reserved00[0x18] = {};
+    u8 reserved00[0x10] = {};
+    f32 unk10 = 0.0f;                // +0x10: 0 or less: the actors that need the lens of truth are not shown
+    u8 reserved14[4] = {};
     f32 unk18 = 0.0f;                // +0x18
     u8 reserved1c[0xc] = {};
     f32 unk28 = 0.0f;                // +0x28
@@ -606,8 +614,11 @@ class RenderPipeline;
 
 /// The small view blocks' owner ([scene+0xc18]).
 struct EnvViewBlocks {
-    u8 reserved00[0x18] = {};
-    s32 blockCount = 0;              // +0x18
+    u8 reserved00[8] = {};
+    u32 smallViewCount = 0;          // +0x08
+    u8 reserved0c[4] = {};
+    EnvSmallViewBlock* pSmallViews = nullptr;   // +0x10: all of them, by slot
+    s32 blockCount = 0;              // +0x18: those that are on
     u8 pad1c[4] = {};
     EnvSmallViewBlock* const* ppBlocks = nullptr;   // +0x20
     RmMutex mutex;                   // +0x28
@@ -994,7 +1005,7 @@ struct Ssao;                // gsys_Ssao.h
 struct SunOcclusion;        // gsys_ViewSteps.h
 struct EnvItemCamera;       // gsys_ViewSteps.h
 struct EnvAf8;              // gsys_ViewSteps.h
-struct GpuCullCamera;       // gsys_ViewSteps.h
+struct LightProbePoints;    // gsys_LightProbePoints.h
 struct SlotSource;          // gsys_Water.h
 struct SlotObjectBd0;       // gsys_Water.h
 struct SlotObjectBd8;       // gsys_Water.h
@@ -1014,7 +1025,8 @@ enum class RenderingMode : u8;
 /// The player / focus object *[g_84c9e740] (game logic): the scene, the player's place, the time of day and the
 /// stage's rendering mode
 struct EnvPlayer {
-    u8 reserved00[0x1e8] = {};
+    u8 reserved00[0x1e0] = {};
+    ModelManager* pModelManager = nullptr;   // +0x1e0
     RmScene* pScene = nullptr;       // +0x1e8
     u8 reserved1f0[0xac] = {};
     nn::util::Float3 position{};     // +0x29c
@@ -1431,6 +1443,7 @@ struct DrawBlockSet {
 static_assert(NN_OFFSETOF(DrawBlockSet, mask) == 0x68);
 static_assert(sizeof(DrawBlockSet) == 0x70);
 
+struct ModelManager;
 struct ModelUnit;
 
 /// The view element (one per view, 0x5548 bytes; the record the rendering mode, the sun and local shadows, the pass
@@ -2440,7 +2453,7 @@ struct RmScene {
     EnvWhiteBalance* pWhiteBalance = nullptr;   // +0xc68
     BakeLightResourceManager* pBakeLights = nullptr;   // +0xc70
     u8 reservedC78[8] = {};
-    GpuCullCamera* pGpuCullCamera = nullptr;  // +0xc80
+    LightProbePoints* pLightProbePoints = nullptr;   // +0xc80
     u8 reservedC88[0x10] = {};
     RmSkyGround* pSkySource = nullptr;       // +0xc98
     RmSkyGround* pSky = nullptr;             // +0xca0: the per-frame copy
@@ -2453,7 +2466,8 @@ struct RmScene {
     const ParamResource<RenderSizeParam>* pSizeParamResource = nullptr;   // +0xd18
     u8 reservedD20[8] = {};
     const ParamResource<ModelSceneEnvParam>* pEnvParamResource = nullptr;        // +0xd28
-    u8 reservedD30[0x20] = {};
+    u8 reservedD30[0x18] = {};
+    const ParamResource<game::gfx::SpecialFxParm>* pSpecialFxParamResource = nullptr;   // +0xd48
     const ParamResource<ModelLodParam>* pLodParamResource = nullptr;                  // +0xd50: the ModelLodParam's
     nn::util::Float4 hemisphereColors[2] = {};   // +0xd58 (env 0x490)
     f32 enableCharaLightSpecular = 0.0f;     // +0xd78
@@ -2555,9 +2569,9 @@ struct RmScene {
     u8 reserved116a[0xe] = {};
     RmSceneFlag1178 flags1178 = RmSceneFlag1178::None;  // +0x1178
     u8 reserved1179[7] = {};
-    u32 lightActorCount = 0;                 // +0x1180
-    u8 reserved1184[4] = {};
-    void* const* ppLightActors = nullptr;    // +0x1188
+    s32 lightActorCount = 0;                 // +0x1180: counts those without room too
+    s32 lightActorCapacity = 0;              // +0x1184
+    game::ActorFadeModel** ppLightActors = nullptr;   // +0x1188: the actors' models that appear or go (ActorShownKind)
     u8 reserved1190[0x10] = {};
     u8 inVolume0 = 0;                        // +0x11a0: the flags Volume0 to 3 of the graphics volume the camera is in
     u8 inVolume1 = 0;                        // +0x11a1
@@ -2612,7 +2626,9 @@ struct RmScene {
     u8 enableParaFilter = 0;                 // +0x1588
     u8 reserved1589[0x14] = {};
     u8 enableSsaoMacroMode = 0;              // +0x159d
-    u8 reserved159e[0x53] = {};
+    u8 reserved159e[2] = {};
+    EyeOuterPool eyeOuters;                  // +0x15a0
+    u8 reserved15f0 = 0;
     u8 unk15f1 = 0;                          // +0x15f1
     u8 unk15f2 = 0;                          // +0x15f2
     u8 reserved15f3[0xd] = {};
@@ -2666,6 +2682,8 @@ static_assert(NN_OFFSETOF(RmScene, unkD90) == 0xd90);
 static_assert(NN_OFFSETOF(RmScene, restartsView) == 0xe40);
 static_assert(NN_OFFSETOF(RmScene, resolutionHoldFrames) == 0xe66);
 static_assert(NN_OFFSETOF(RmScene, lightActorCount) == 0x1180);
+static_assert(NN_OFFSETOF(RmScene, eyeOuters) == 0x15a0);
+static_assert(NN_OFFSETOF(RmScene, pSpecialFxParamResource) == 0xd48);
 static_assert(NN_OFFSETOF(RmScene, holdsResolution) == 0x11a6);
 static_assert(NN_OFFSETOF(RmScene, usesAnySize) == 0x11ab);
 static_assert(NN_OFFSETOF(RmScene, antiAliasing) == 0x14e8);

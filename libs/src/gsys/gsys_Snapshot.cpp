@@ -1,4 +1,5 @@
 #include "agl/agl_ViewFrustumCluster.h"
+#include "gsys/gsys_ModelGroup.h"
 #include "gsys/gsys_GameScene.h"
 #include "gsys/gsys_PassJobs.h"
 #include "gsys/gsys_Snapshot.h"
@@ -133,36 +134,17 @@ static_assert(NN_OFFSETOF(StrokeValues, count) == 0x10);
 static_assert(NN_OFFSETOF(StrokeValues, valuesB) == 0x20);
 static_assert(sizeof(StrokeValues) == 0x40);
 
-/// A sphere, as the models' functions give it
-struct Sphere {
-    f32 center[3] = {};
-    f32 radius = 0.0f;
-};
-
-/// A list of models (its first part)
-struct ModelListWithSphere {
-    u8 reserved00[0x70] = {};
-    const Sphere* pSphere = nullptr;   // +0x70: null: it is to be calculated
-};
-static_assert(NN_OFFSETOF(ModelListWithSphere, pSphere) == 0x70);
-
 /// How much of the picture the actor fills, from 0 to 1
 f32 CalcSize(const RmViewRecord& view, s32 cameraIndex, const Snapshot& snapshot) {
     constexpr s32 kKindA = 1;
     constexpr s32 kKindB = 6;
-    Sphere sphere;
-    auto* pModels = reinterpret_cast<ModelListWithSphere*>(GetActorModels(snapshot.pActor));
-    if (pModels->pSphere != nullptr) {
-        sphere = *pModels->pSphere;
-    } else {
-        CalcModelListSphere(pModels, &sphere);
-    }
+    const nn::util::Float4 sphere = GetActorModels(snapshot.pActor)->GetSphere();
     const sead::Frustum& frustum = view.pCameras[cameraIndex].frustum;
     const auto& row = frustum.view.m[2];
-    f32 depth = nn::util::math::fma(sphere.center[0], row[0], row[3]);
-    depth = nn::util::math::fma(sphere.center[1], row[1], depth);
-    depth = nn::util::math::fma(sphere.center[2], row[2], depth);
-    const f32 size = depth != 0.0f ? nn::util::math::fabs(frustum.invTanHalfFovy / depth) * sphere.radius : 1.0f;
+    f32 depth = nn::util::math::fma(sphere.x, row[0], row[3]);
+    depth = nn::util::math::fma(sphere.y, row[1], depth);
+    depth = nn::util::math::fma(sphere.z, row[2], depth);
+    const f32 size = depth != 0.0f ? nn::util::math::fabs(frustum.invTanHalfFovy / depth) * sphere.w : 1.0f;
     if (snapshot.kind == kKindA || snapshot.kind == kKindB) return nn::util::math::fmin(size * 4.0f, 1.0f);
     return nn::util::Clamp(nn::util::math::fma(size, 2.5f, -0.75f), 0.0f, 1.0f);
 }

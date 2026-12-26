@@ -182,11 +182,12 @@ void SyncActorCalcFlag(ActorFadeOwner& actor) {
 bool IsCalcComponentRunning(const ActorCalcComponent& component) {
     const ActorFadeModelHolder* pHolder = component.pActor->pModelHolder;
     if (pHolder == nullptr || pHolder->pController == nullptr) return false;
-    const ActorControllerParam* pParam = pHolder->pController->pParam;
-    if (pParam == nullptr || reinterpret_cast<uptr>(pParam) == ~uptr(0)) return false;   // (the game's default has no values)
-    for (s32 i = 0; i < pParam->boolNames.size(); ++i) {
-        if (std::strcmp(pParam->boolNames[i], "Equipment_IsCreatedByPouch") != 0) continue;
-        return i < pParam->bools.size() && pParam->bools.data() != nullptr && (pParam->bools[i] & 1) != 0;
+    const ActorControllerParam* pParam = pHolder->pController->GetParam();
+    if (pParam == nullptr) return false;
+    const ActorControllerValues<u8>& bools = pParam->bools;
+    for (s32 i = 0; i < bools.names.size(); ++i) {
+        if (std::strcmp(bools.names[i], "Equipment_IsCreatedByPouch") != 0) continue;
+        return i < bools.values.size() && bools.values.data() != nullptr && (bools.values[i] & 1) != 0;
     }
     return false;
 }

@@ -1,0 +1,8 @@
+/// The warp effect's look of one kind
+class game::gfx::WarpUnitParam {
+    Color0                    Color
+    IsOverrideIntensityCurve  bool   // its own curve, not WarpParam's
+    IntensityCurve            Curve
+    IsOverrideDissolveCurve   bool
+    DissolveCurve             Curve
+}

@@ -1,4 +1,6 @@
 #include "gsys/gsys_LocalShadow.h"
+
+#include "gsys/gsys_ModelGroup.h"
 #include "agl/agl_OcclusionDepth.h"
 #include "nn/util/util_Math.h"
 
@@ -196,8 +198,17 @@ void LocalShadowLight::AddCasterBounds(const CasterModelBounds& model) {
     if (casterBounds.max.z < hi[2]) casterBounds.max.z = hi[2];
 }
 
-void LocalShadowLight::AddCasterListBounds(const CasterModelBounds* pModels, s32 count) {
-    for (s32 k = 0; k < count; k++) AddCasterBounds(pModels[k]);
+void LocalShadowLight::AddCasterBounds(const ModelGroup& group) {
+    group.ForEachHead([&](ModelUnit& unit) {
+        if (unit.NeedsShapeSpheres()) unit.UpdateShapeSpheres();
+        CasterModelBounds model;
+        model.shapeCount = unit.shapeIndexCount;
+        model.aabb.SetUndef();
+        if (model.shapeCount != 0) unit.GetBounds(&model.aabb, 0);
+        model.sphereCenter = {unit.pSphere[0], unit.pSphere[1], unit.pSphere[2]};
+        model.sphereRadius = unit.pSphere[3];
+        AddCasterBounds(model);
+    });
 }
 
 void LocalShadowLight::SetCameraFrustumBounds(const LocalShadowCameraRecord& camera) {

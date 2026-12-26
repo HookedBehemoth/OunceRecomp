@@ -1,0 +1,4 @@
+/// The dirt on the actors' materials
+class game::gfx::DirtEffectParam {
+    DirtColor  Color
+}

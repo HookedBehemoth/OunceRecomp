@@ -6,6 +6,6 @@ class game::component::ActiveCameraAlphaParam {
     AlphaFadeOutFrame    f32
     GeometryParams       game::activecameraalpha::OccludeGeometryParam[]
     IsMaterialSpecified  bool
-    MaterialName         Unknown[]
+    MaterialName         string[]  // the materials that fade, with IsMaterialSpecified
     IsEnableAreaAlpha    bool
 }

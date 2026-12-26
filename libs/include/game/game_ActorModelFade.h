@@ -2,10 +2,12 @@
 
 #include "agl/agl_Parameter.h"
 #include "engine/engine_Boundary.h"
+#include "game/game_ProcLink.h"
 #include "nn/os/os_Mutex.h"
 #include "nn/types.h"
 #include "nn/util/util_EnumFlags.h"
 #include "nn/util/util_MathTypes.h"
+#include "sead/sead_BoundBox.h"
 #include "sead/sead_OffsetList.h"
 #include "sead/sead_TreeMap.h"
 #include "settings/ActiveCameraAlphaParam.h"
@@ -31,45 +33,165 @@ static_assert(NN_OFFSETOF(ActorModelParamResource, refCount) == 0x164);
 
 struct ActorFadeOwner;
 
-/// The fade model's flags (+0x120)
+/// What of the model state changed and is not in the materials yet (+0x120)
 enum class ActorFadeModelFlag : u32 {
     HiddenChanged = 1u << 0,
+    KindChanged = 1u << 1,          // (the alpha's change does it)
+    BlendColorAChanged = 1u << 2,
+    Unk74Changed = 1u << 3,
+    CastsChanged = 1u << 4,
+    BlendColorBChanged = 1u << 6,
+    FrameCountChanged = 1u << 7,
     AlphaChanged = 1u << 8,
-    ShownMaxChanged = 5u << 8,   // (with the alpha's)
+    FadeStateChanged = 1u << 9,
+    ShownMaxChanged = 5u << 8,      // (with the alpha's; its own bit lasts until the next frame, for the linked models)
+    ShownMaxOnly = 1u << 10,
+    FirstViewChanged = 1u << 11,
+    TakesAll = 1u << 12,            // the next inheritance takes everything
     ShownChanged = 1u << 13,
+    DamageChanged = 1u << 14,
+    StunChanged = 1u << 15,
+    ShadowLightChanged = 1u << 16,
+    GlassTruthChanged = 1u << 17,
+    SmallViewChanged = 1u << 18,
+    PetrifiedChanged = 1u << 19,
+    ErosionChanged = 1u << 20,
+    RainWetChanged = 1u << 21,
+    RainWetMaskChanged = 1u << 22,
+    WaterWetChanged = 1u << 23,
+    GhostChanged = 1u << 24,
+    CharaLightChanged = 1u << 25,
+    State24Changed = 1u << 26,
+    WarpChanged = 1u << 27,
+    WarpKindChanged = 1u << 28,
+    StopEffectChanged = 1u << 29,
+    CausticsChanged = 1u << 30,
+    DirtChanged = 1u << 31,
 };
 NN_UTIL_ENUM_FLAGS(ActorFadeModelFlag)
-/// The fade model's state bits (+0x128)
-enum class ActorFadeModelState : u8 {
+/// The model's state bits (+0x128)
+enum class ActorFadeModelState : u32 {
     Unk1 = 1u << 1,
-    Busy = 1u << 2,         // the actor keeps ActorCalcFlag::ModelBusy while it is set
+    Busy = 1u << 2,         // shownMax rises to 1; the actor keeps ActorCalcFlag::ModelBusy while it is set
+    Falls = 1u << 3,        // shownMax falls to 0
     NoShownStep = 0xc,      // either bit: the shown value is not stepped
-    ShownMax = 1u << 7,     // shownMax bounds the shown value (else 1)
+    FadesWhole = 1u << 4,   // the models fade though the alpha is 1
+    NoFade = 1u << 5,       // the alpha alone, the models do not fade
+    ShadowRises = 1u << 6,  // unk84 follows shownMax while it rises
+    ShownMax = 1u << 7,     // shownMax bounds the shown value (else 1); unk84 follows it while it falls
+    TimeLights = 1u << 8,   // the models' lights go off while they are hidden
+    RaisesLod = 1u << 10,
+    ForcedLod = 1u << 11,
+    TimeLightsOff = 1u << 12,
+    TakesAll = 1u << 13,    // as ActorFadeModelFlag::TakesAll
+    WaitsForFade = 1u << 14,   // the body's request waits until nothing is shown
+    GlassTruth = 1u << 16,  // the lens of truth decides over glassTruthRatio
+    HiddenWithoutTruth = 1u << 17,
+    OwnShadowLight = 1u << 23,   // shadowLight is the actor's own light in the local shadow, not one it is a caster of
+    CastsInC = 1u << 24,    // the models are among the local shadow's casters of its second gate
+    EyeOuter = 1u << 25,    // the scene's pool gives the model an outer eye while it fades
 };
 NN_UTIL_ENUM_FLAGS(ActorFadeModelState)
+/// What waits for the next step (+0x130)
+enum class ActorFadeModelPending : u32 {
+    RaiseLod = 1u << 0,
+    ForceLod = 1u << 1,
+    ResetLod = 1u << 2,
+    LeavesShadowLight = 1u << 3,
+};
+NN_UTIL_ENUM_FLAGS(ActorFadeModelPending)
 
-/// The model whose alpha the fade sets
+/// The model state of an actor: what its models' materials show of the actor
 struct ActorFadeModel {
+    static constexpr s32 NoIndex = -1;
+    static constexpr u8 NoForcedLod = 0xff;
+    static constexpr s32 WetParamCount = 3;
+
     u8 reserved000[0x18];
     ActorFadeOwner* pActor;          // +0x18
-    u8 reserved020[0x7c - 0x20];
+    nn::util::Float4 blendColorA;    // +0x20: p_model_blend_color is the two colours by their weights (w)
+    nn::util::Float4 blendColorB;    // +0x30
+    nn::util::Float4 waterWet[WetParamCount];   // +0x40: p_local_water_wet_param0 to 2
+    u8 reserved070[4];
+    f32 unk74;                       // +0x74
+    f32 alphaScale;                  // +0x78: times alpha
     f32 alpha;                       // +0x7c
     f32 shownMax;                    // +0x80
-    f32 unk84;                       // +0x84: 1, or shownMax (state bit 6)
-    f32 shown;                       // +0x88: stepped by 1/6 a frame toward shownMax or 0 (SetActorModelShown)
-    u8 reserved08c[0xe4 - 0x8c];
-    u8 hiddenBits;                   // +0x0e4: any: hidden
-    u8 reserved0e5[0x120 - 0xe5];
+    f32 unk84;                       // +0x84: 1, or shownMax (ActorFadeModelState::ShadowRises, ShownMax)
+    f32 shown;                       // +0x88: stepped by 1/6 a frame toward shownMax or 0 (SetActorModelShown); of the shadow
+    f32 frameCount;                  // +0x8c: p_frame_count_coef
+    f32 unk90;                       // +0x90
+    f32 unk94;                       // +0x94
+    f32 damageRatio;                 // +0x98: p_damage_ratio
+    f32 stunRatio;                   // +0x9c: p_stun_ratio
+    f32 glassTruthRatio;             // +0xa0: times the alpha and the shadow
+    s32 shadowLight;                 // +0xa4: a slot of the local shadow, or NoIndex
+    s32 smallViewSubIndex;           // +0xa8
+    f32 petrifiedRatio;              // +0xac: p_death_petrified_ratio
+    f32 erosionRatio;                // +0xb0: p_death_erosion_ratio
+    f32 rainWetRatio;                // +0xb4: p_local_rain_wet_ratio
+    f32 rainWetMaskRatio;            // +0xb8: p_local_rain_wet_mask_ratio
+    f32 ghostRatio;                  // +0xbc: p_gohst_efficiency_ratio
+    f32 warpRatio;                   // +0xc0
+    f32 stopEffectRatio;             // +0xc4: p_stop_effect_ratio
+    f32 stopEffectColorScale;        // +0xc8: p_stop_effect_color_scale
+    f32 causticsRatio;               // +0xcc: p_chara_reflection_caustics_ratio, _start_height_ratio, _end_height_ratio
+    f32 causticsStartHeightRatio;    // +0xd0
+    f32 causticsEndHeightRatio;      // +0xd4
+    f32 dirtRatio;                   // +0xd8: p_dirt_effect_ratio
+    s32 warpKind;                    // +0xdc: of WarpParam::WarpUnitParam
+    u16 materialGroupId;             // +0xe0
+    u8 shownKind;                    // +0xe2: how shownKindAlpha moves (a row of the table in game_ActorModelState.cpp)
+    u8 forcedLod;                    // +0xe3
+    u8 hiddenBits;                   // +0xe4: any: hidden
+    u8 isInFirstView;                // +0xe5
+    u8 isCaster;                     // +0xe6: the materials cast far shadows (gsys::ViewEntryFlag::FarCast)
+    u8 reserved0e7;
+    u8 usesShadowLight;              // +0xe8: 1: the models cast in shadowLight
+    u8 isInSmallView;                // +0xe9
+    u8 isInSmallViewOnly;            // +0xea
+    u8 hasNoCharaLight;              // +0xeb: 1: p_chara_light_mask_valid_ratio is 0
+    u8 hasState24;                   // +0xec: gsys::MaterialState::Summary40Bit
+    u8 reserved0ed[3];
+    s32 probePoint;                  // +0xf0: of gsys::LightProbePoints
+    nn::util::Float3 position;       // +0xf4: the shape blocks' (Row_Params)
+    sead::BoundBox3f bounds;         // +0x100: the same, from the position
+    f32 shownKindAlpha;              // +0x118: times the alpha
+    f32 shownStep;                   // +0x11c: of shownMax and shownKindAlpha in a frame
     ActorFadeModelFlag flags;        // +0x120
-    u8 reserved124[4];
+    u32 written;                     // +0x124: a bit for each part (ActorModelPart) the materials have
     ActorFadeModelState state;       // +0x128
+    u8 reserved12c[4];
+    ActorFadeModelPending pending;   // +0x130
+    u8 unk134;                       // +0x134: zeroed by each step
+    u8 reserved135;
+    u8 showsTimeLights;              // +0x136: 1: the lights are on again with the next step
+    u8 reserved137[0x258 - 0x137];
+    u32 scaleHash;                   // +0x258: of the groups' scales, as the shape blocks have them
+    u8 reserved25c[4];
+    ProcLink link;                   // +0x260: the actor whose model state it takes over
+    u8 reserved278[0x2a8 - 0x278];
+    u32 inheritedParts;              // +0x2a8: a bit for each ActorModelPart
+    u8 reserved2ac[4];
+    s32 eyeOuter;                    // +0x2b0: of gsys::EyeOuterPool, or NoIndex
 };
 static_assert(NN_OFFSETOF(ActorFadeModel, pActor) == 0x18);
+static_assert(NN_OFFSETOF(ActorFadeModel, waterWet) == 0x40);
 static_assert(NN_OFFSETOF(ActorFadeModel, alpha) == 0x7c);
 static_assert(NN_OFFSETOF(ActorFadeModel, shownMax) == 0x80);
 static_assert(NN_OFFSETOF(ActorFadeModel, shown) == 0x88);
+static_assert(NN_OFFSETOF(ActorFadeModel, shadowLight) == 0xa4);
+static_assert(NN_OFFSETOF(ActorFadeModel, warpKind) == 0xdc);
+static_assert(NN_OFFSETOF(ActorFadeModel, hiddenBits) == 0xe4);
+static_assert(NN_OFFSETOF(ActorFadeModel, position) == 0xf4);
 static_assert(NN_OFFSETOF(ActorFadeModel, flags) == 0x120);
 static_assert(NN_OFFSETOF(ActorFadeModel, state) == 0x128);
+static_assert(NN_OFFSETOF(ActorFadeModel, pending) == 0x130);
+static_assert(NN_OFFSETOF(ActorFadeModel, showsTimeLights) == 0x136);
+static_assert(NN_OFFSETOF(ActorFadeModel, scaleHash) == 0x258);
+static_assert(NN_OFFSETOF(ActorFadeModel, link) == 0x260);
+static_assert(NN_OFFSETOF(ActorFadeModel, inheritedParts) == 0x2a8);
+static_assert(NN_OFFSETOF(ActorFadeModel, eyeOuter) == 0x2b0);
 
 struct ActorModelFade;
 struct ActorCalcRates;
@@ -94,6 +216,10 @@ struct ActorComponent1d8;
 struct ActorComponent2f0;
 struct ActorComponent200;
 struct ActorComponent220;
+struct ActorLinkedLight;
+struct ActorPhysicsBodies;
+struct ActorReplacedTexture;
+struct ActorWetness;
 
 /// The actor's components (actor +0x270); each null when the actor has none
 struct ActorFadeModelHolder {
@@ -103,12 +229,16 @@ struct ActorFadeModelHolder {
     u8 reserved018[0x68 - 0x18];
     ActorModelSwitch* pSwitch;               // +0x068
     ActorModelSwitchTarget* pSwitchTarget;   // +0x070: what a switch's actor sets
-    u8 reserved078[0xb0 - 0x78];
+    u8 reserved078[0x90 - 0x78];
+    const ActorLinkedLight* pLinkedLight;    // +0x090
+    u8 reserved098[0xb0 - 0x98];
     ActorModelUnitA* pUnitA;                 // +0x0b0
     ActorModelUnitB* pUnitB;                 // +0x0b8
     u8 reserved0c0[0x108 - 0xc0];
     ActorModelFade* pFade;                   // +0x108
-    u8 reserved110[0x1d0 - 0x110];
+    u8 reserved110[0x198 - 0x110];
+    const ActorPhysicsBodies* pPhysicsBodies;   // +0x198
+    u8 reserved1a0[0x1d0 - 0x1a0];
     ActorWalkList* pWalkList;                // +0x1d0
     const ActorComponent1d8* pComponent1d8;  // +0x1d8
     u8 reserved1e0[0x1f8 - 0x1e0];
@@ -126,14 +256,18 @@ struct ActorFadeModelHolder {
     ActorPartList* pParts;                   // +0x358
     ActorLinkedPartB* pLinkedPartB;          // +0x360
     ActorLinkedPartA* pLinkedPartA;          // +0x368
-    u8 reserved370[0x3a8 - 0x370];
+    u8 reserved370[0x398 - 0x370];
+    const ActorReplacedTexture* pReplacedTexture;   // +0x398
+    u8 reserved3a0[8];
     ActorEventLink* pEventLink;              // +0x3a8
-    u8 reserved3b0[0x3d0 - 0x3b0];
+    ActorOpaqueComponent* pComponent3b0;     // +0x3b0: the models take their light at the models' middle
+    u8 reserved3b8[0x3d0 - 0x3b8];
     ActorProcWatch* pProcWatch;              // +0x3d0
     u8 reserved3d8[0x420 - 0x3d8];
     ActorOpaqueComponent* pComponent420;     // +0x420: f_802320b0's
     u8 reserved428[0x458 - 0x428];
     ActorPartFlags* pPartFlags;              // +0x458
+    const ActorWetness* pWetness;            // +0x460
 };
 static_assert(NN_OFFSETOF(ActorFadeModelHolder, pBody) == 0x10);
 static_assert(NN_OFFSETOF(ActorFadeModelHolder, pSwitch) == 0x68);
@@ -149,6 +283,10 @@ static_assert(NN_OFFSETOF(ActorFadeModelHolder, pEventLink) == 0x3a8);
 static_assert(NN_OFFSETOF(ActorFadeModelHolder, pProcWatch) == 0x3d0);
 static_assert(NN_OFFSETOF(ActorFadeModelHolder, pComponent420) == 0x420);
 static_assert(NN_OFFSETOF(ActorFadeModelHolder, pPartFlags) == 0x458);
+static_assert(NN_OFFSETOF(ActorFadeModelHolder, pLinkedLight) == 0x90);
+static_assert(NN_OFFSETOF(ActorFadeModelHolder, pPhysicsBodies) == 0x198);
+static_assert(NN_OFFSETOF(ActorFadeModelHolder, pReplacedTexture) == 0x398);
+static_assert(NN_OFFSETOF(ActorFadeModelHolder, pWetness) == 0x460);
 
 /// The actor record's flags (+0x98)
 enum class ActorRecordFlag : u32 {
@@ -254,7 +392,9 @@ struct GUEST_CLASS() ActorFadeOwner {
     u8 reserved000[0x2c];
     ActorState state;                         // +0x2c
     ActorStateFlag stateFlags;                // +0x30
-    u8 reserved034[0x270 - 0x34];
+    u8 reserved034[0x260 - 0x34];
+    const char* pName;                        // +0x260
+    u8 reserved268[8];
     ActorFadeModelHolder* pModelHolder;       // +0x270
     u8 reserved278[0x2c0 - 0x278];
     ActorAttachment* pAttachments[4];         // +0x2c0
@@ -346,6 +486,9 @@ struct ActorFadeGameState {
 static_assert(NN_OFFSETOF(ActorFadeGameState, flags) == 0x250);
 
 extern const ActorFadeGameState* const s_pActorFadeGameState;
+
+/// The fade's parameters, or null (their count taken and given back as the game does)
+const ActiveCameraAlphaParam* GetActorModelFadeParam(const ActorModelFade& fade);
 
 /// The fade's step of the frame: the target mode moves the fade toward the parameter's target, the visibility mode
 /// toward the blocks' coverage (and writes the blocks' transforms every eighth frame while it fades), the delegated

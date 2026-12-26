@@ -105,38 +105,6 @@ static_assert(NN_OFFSETOF(EnvAf8, main) == 0x68);
 static_assert(NN_OFFSETOF(EnvAf8, unk120) == 0x120);
 static_assert(NN_OFFSETOF(EnvAf8, width) == 0x124);
 
-/// The GPU culling's camera (the scene's +0xc80)
-/// What the game's update of a cull camera is given: the view's camera at +0x18
-struct CullCameraEvent {
-    u8 reserved00[0x18] = {};
-    const agl::ViewCamera* pCamera = nullptr;   // +0x18
-};
-static_assert(NN_OFFSETOF(CullCameraEvent, pCamera) == 0x18);
-
-struct GpuCullCamera {
-    /// The block as the shader reads it
-    struct Uniform {
-        nn::util::MatrixRowMajor4x3f view{};         // +0x00
-        nn::util::MatrixRowMajor4x4f projection{};   // +0x30
-        f32 clipMin = 0.0f;                          // +0x70: the nearest clip space depth
-        f32 invClipRange = 0.0f;                     // +0x74
-        u32 reserved78[2] = {};                      // +0x78
-    };
-    static_assert(sizeof(Uniform) == 0x80);
-
-    u8 reserved000[0x21c] = {};
-    Uniform uniform;                                 // +0x21c
-    u8 pad29c[4] = {};
-    agl::UniformBlock block;                         // +0x2a0
-
-    /// The camera of a view into the block's next copy
-    void Update(const sead::Frustum& frustum, sead::DepthMode graphicsDepthMode);
-    /// The same of the event's camera in the graphics' depth mode
-    GUEST_REPLACE() void Update(const CullCameraEvent& event);
-};
-static_assert(NN_OFFSETOF(GpuCullCamera, uniform) == 0x21c);
-static_assert(NN_OFFSETOF(GpuCullCamera, block) == 0x2a0);
-
 /// A view's camera as the scene's item keeps it (the item's +0x18)
 struct EnvItemCamera {
     u8 reserved00[8] = {};

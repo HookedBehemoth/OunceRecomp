@@ -111,13 +111,6 @@ void MarkRebuild(PassMaterialSet& set, s32 m) {
     set.pMaterials[m].flags |= MaterialFlag::Rebuild;
 }
 
-void SetMaterialState(PassMaterialSet& set, s32 m, u32 mask, bool on) {
-    u32& state = set.pMaterials[m].state;
-    if (on == ((state & mask) != 0)) return;
-    state = on ? (state | mask) : (state & ~mask);
-    MarkRebuild(set, m);
-}
-
 /// The state bits the shading's options set (model_instance_setup)
 constexpr u32 SetupStateBits[] = {2, 3, 20};
 /// MaterialSetEntry::passFlags bits the setup clears: 0..6
@@ -185,7 +178,7 @@ void SetupModelCascadeMasks(PassUnit& unit, ModelUnit& model, bool cascadeMasks,
     if (!(infoFlags & ModelInfoFlag::AppearWithGlassTruth)) return;
     const s32 count = unit.GetMaterialCount();
     for (s32 m = 0; m < count; ++m) SetModelMaterialFade(unit, m, 0, 0.0f);
-    SetModelUnitMaterialParamByName(model, count, 0.0f, ShadowAlphaParam);
+    model.SetMaterialParams(ShadowAlphaParam, 0.0f);
 }
 
 void FinishModelInstanceSetup(const u8* pSetup, PassUnit& unit) {

@@ -41,6 +41,8 @@ enum Shape {
     Object,
     /// `<type or class>[]`
     List,
+    /// `<class>[enum]`: an object for each of an enum's values
+    Objects,
     /// `<type or class>[name]`: by the hash of a name
     Map,
     /// `enum[<count>]`: a number for each of an enum's values
@@ -125,6 +127,7 @@ fn shape(ty: &str) -> (&str, Shape) {
     let shape = match brackets {
         Some("") => Shape::List,
         Some("name") => Shape::Map,
+        Some("enum") if element.starts_with(|c: char| c.is_ascii_uppercase()) || element.contains("::") => Shape::Objects,
         Some(count) if element == "enum" => count.strip_prefix("0x").and_then(|h| u32::from_str_radix(h, 16).ok()).map_or(Shape::Object, Shape::Table),
         Some(_) => Shape::Object,
         None => TYPES.iter().find(|t| t.0 == ty).map_or(Shape::Object, |t| Shape::Plain(t.1, t.2, t.3)),
@@ -147,6 +150,7 @@ fn cpp_type(ty: &str, space: &str) -> (String, String) {
         (Shape::Object, e) => format!("const {}*", e.unwrap_or_default()),
         (Shape::List, Ok(class)) => format!("agl::utl::ParamObjGroup<{class}>"),
         (Shape::List, Err(value)) => format!("agl::utl::ParamValueList<{value}>"),
+        (Shape::Objects, e) => format!("agl::utl::ParamObjTable<{}>", e.unwrap_or_default()),
         (Shape::Map, Ok(class)) => format!("agl::utl::ParamMap<const {class}*>"),
         (Shape::Map, Err(value)) => format!("agl::utl::ParamMap<{value}>"),
         (Shape::Table(count), _) => format!("agl::utl::ParamEnumTable<{count:#x}>"),
@@ -160,6 +164,7 @@ fn size_and_alignment(ty: &str) -> (u32, u32) {
         Shape::Plain(_, size, alignment) => (size, alignment),
         Shape::Object => (8, 8),
         Shape::List => (0x28, 8),
+        Shape::Objects => (0x30, 8),
         Shape::Map => (0x38, 8),
         Shape::Table(count) => (0x18 + 8 * count, 8),
     }
@@ -221,7 +226,7 @@ fn check(class: &Class) -> Vec<(Line, String)> {
         let known = TYPES.iter().any(|t| t.0 == element);
         if !(known || is_class) || (v.ty.contains('[') && matches!(shape, Shape::Object)) {
             let types: Vec<&str> = TYPES.iter().map(|t| t.0).collect();
-            errors.push((v.line, format!("{} is no type ({}, a class; <type>[], <type>[name], enum[0x<count>])", v.ty, types.join(", "))));
+            errors.push((v.line, format!("{} is no type ({}, a class; <type>[], <type>[name], <class>[enum], enum[0x<count>])", v.ty, types.join(", "))));
         }
     }
     errors
@@ -474,14 +479,14 @@ mod tests {
     fn a_class_goes_on_where_the_one_it_extends_ends() {
         let folder = std::env::temp_dir().join(format!("ounce-settings-{}", std::process::id()));
         std::fs::create_dir_all(&folder).unwrap();
-        std::fs::write(folder.join("Fog.settings"), "class a::Fog {\n  Names string[]\n  Parts Part[name]\n  Kinds enum[0x3]\n  Size Int3\n}\n").unwrap();
+        std::fs::write(folder.join("Fog.settings"), "class a::Fog {\n  Names string[]\n  Parts Part[name]\n  Kinds enum[0x3]\n  Size Int3\n  Units Part[enum]\n}\n").unwrap();
         let c = read("Mist.settings", "class a::Mist : Fog {\n  On bool\n}\n").unwrap();
         let (r, h) = (rows(&folder.join("Mist.settings"), &c), header(&folder.join("Mist.settings"), &c));
         std::fs::remove_dir_all(&folder).unwrap();
-        // (0x38: a table of 0x30 bytes, a list of 0x28, a map of 0x38, 12 bytes, 4 own bytes)
-        assert!(r.unwrap().contains("\ta::Mist\ta::Fog\t0xe0\n"));
+        // (0x38: a table of 0x30 bytes, a list of 0x28, a map of 0x38, a table of 0x30, 12 bytes, 5 own bytes)
+        assert!(r.unwrap().contains("\ta::Mist\ta::Fog\t0x110\n"));
         let h = h.unwrap();
-        for s in ["#include \"settings/Fog.h\"\n", "struct Mist : a::Fog {", "return {&s_pType, s_pTypeVtable};", "NN_OFFSETOF(Mist, m_On) == 0xd8", "sizeof(Mist) == 0xe0"] {
+        for s in ["#include \"settings/Fog.h\"\n", "struct Mist : a::Fog {", "return {&s_pType, s_pTypeVtable};", "NN_OFFSETOF(Mist, m_On) == 0x109", "sizeof(Mist) == 0x110"] {
             assert!(h.contains(s), "{s}\nis not in\n{h}");
         }
     }
@@ -528,7 +533,7 @@ mod tests {
         assert_eq!(
             errors("class a::Fog {\n  Kind int\n  Next Fog\n  Next Fog\n}\n"),
             [
-                "Fog.settings:2: int is no type (f32, Degree, Degree3, s32, u32, u64, bool, enum, string, Float2, Float3, Color, Int2, Int3, Curve, a class; <type>[], <type>[name], enum[0x<count>])",
+                "Fog.settings:2: int is no type (f32, Degree, Degree3, s32, u32, u64, bool, enum, string, Float2, Float3, Color, Int2, Int3, Curve, a class; <type>[], <type>[name], <class>[enum], enum[0x<count>])",
                 "Fog.settings:4: Next is here twice",
             ]
         );

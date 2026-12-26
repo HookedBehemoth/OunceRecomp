@@ -13,6 +13,7 @@
 #include "nn/types.h"
 #include "nn/util/util_MathTypes.h"
 #include "nn/util/util_ResDic.h"
+#include "sead/sead_BoundBox.h"
 #include "sead/sead_Buffer.h"
 #include "sead/sead_Heap.h"
 #include "nn/util/util_EnumFlags.h"
@@ -107,8 +108,6 @@ struct MaterialParamTable {
     u8 reserved28[0x22] = {};                   // +0x28
     u16 count = 0;                              // +0x4a
     u8 pad4c[4] = {};                           // +0x4c
-
-    s32 FindParamIndex(const char* pName) const;
 };
 static_assert(sizeof(MaterialParamTable) == 0x50);
 static_assert(NN_OFFSETOF(MaterialParamTable, pRecords) == 0x20);
@@ -118,9 +117,12 @@ static_assert(NN_OFFSETOF(MaterialParamTable, count) == 0x4a);
 struct ShadingInfo {
     u8 reserved00[0x18] = {};                          // +0x00
     const nn::util::ResDic* pRenderInfoDic = nullptr;  // +0x18
-    u8 reserved20[0x20] = {};                          // +0x20
+    u8 reserved20[8] = {};                             // +0x20
+    const nn::util::ResDic* pParamDic = nullptr;       // +0x28: the parameters, in the order of MaterialParamTable
+    u8 reserved30[0x10] = {};                          // +0x30
     const nn::util::ResDic* pOptionDic = nullptr;      // +0x40
 };
+static_assert(NN_OFFSETOF(ShadingInfo, pParamDic) == 0x28);
 static_assert(NN_OFFSETOF(ShadingInfo, pOptionDic) == 0x40);
 
 /// A material's own choices of its shading model's options: switches first, then texts
@@ -447,6 +449,25 @@ struct GUEST_CLASS(vt_model_unit) ModelUnit : ModelUnitBase, ModelEventHandler {
 
     /// Its count of materials, devirtualized as the game does it
     GUEST_VIRTUAL_DEFAULT(0xc8, GetMaterialCountOwn) s32 GetMaterialCount() const;
+    /// A material's name
+    GUEST_VIRTUAL(0xd8) const char* GetMaterialName(s32 material) const;
+    /// A material's parameter by name, NoMaterialParam without one, devirtualized as the game does it
+    GUEST_VIRTUAL_DEFAULT(0xe0, FindMaterialParamOwn) s32 FindMaterialParam(s32 material, const char* const* ppName) const;
+    /// The class's own: gsys::ModelUnit::FindMaterialParamOwn
+    s32 FindMaterialParamOwn(s32 material, const char* const* ppName) const { return GetMaterial(material)->FindParamIndex(*ppName); }
+    /// A material's parameter written, every copy of the material blocks out of date, devirtualized as the game does it
+    GUEST_VIRTUAL_DEFAULT(0x128, SetMaterialParamFloatOwn) void SetMaterialParamFloat(s32 material, s32 param, f32 value);
+    GUEST_VIRTUAL_DEFAULT(0x158, SetMaterialParamFloat4Own)
+    void SetMaterialParamFloat4(s32 material, s32 param, const nn::util::Float4& value);
+    GUEST_VIRTUAL_DEFAULT(0x168, SetMaterialParamColorOwn)
+    void SetMaterialParamColor(s32 material, s32 param, const nn::util::Float4& value);
+    /// The class's own: gsys::ModelUnit::SetMaterialParamFloatOwn, ..Float4Own, ..ColorOwn
+    void SetMaterialParamFloatOwn(s32 material, s32 param, f32 value);
+    void SetMaterialParamFloat4Own(s32 material, s32 param, const nn::util::Float4& value);
+    void SetMaterialParamColorOwn(s32 material, s32 param, const nn::util::Float4& value);
+    /// The parameter of every material that has it
+    void SetMaterialParams(const char* pName, f32 value);
+    void SetMaterialParams(const char* pName, const nn::util::Float4& value);
     /// A material's setting +0x1c8 (meaning U; the build sets 0 for each material of the scene's material unit)
     GUEST_VIRTUAL(0x1c8) void SetMaterialUnk1c8(s32 index, u32 value);
     /// The class's own: gsys::ModelUnit::GetMaterialCountOwn
@@ -532,6 +553,8 @@ struct GUEST_CLASS(vt_model_unit) ModelUnit : ModelUnitBase, ModelEventHandler {
     /// The update before the blocks' (once, when the state asks for it)
     GUEST_VIRTUAL(0x2b0) void PreUpdate(const RenderPipeline& pipeline);
     /// Its shapes' world spheres and boxes, their union its sphere
+    /// The box around its shapes; min above max without one (model_bounds_get)
+    GUEST_VIRTUAL(0x2f0) void GetBounds(sead::BoundBox3f* pBox, u32 unk) const;
     GUEST_VIRTUAL_DEFAULT(0x2e8, UpdateShapeSpheresOwn) void UpdateShapeSpheres();
     /// The class's own: gsys::ModelUnit::UpdateShapeSpheresOwn
     void UpdateShapeSpheresOwn();
@@ -587,8 +610,6 @@ static_assert(NN_OFFSETOF(ModelUnit, translation) == 0x2ec);
 static_assert(NN_OFFSETOF(ModelUnit, lodMask) == 0x2f8);
 static_assert(NN_OFFSETOF(ModelUnit, placementFlags) == 0x2fc);
 
-void SetModelUnitMaterialParam(ModelUnit& unit, f32 value, s32 material, s32 param);
-void SetModelUnitMaterialParamByName(ModelUnit& unit, s32 materialCount, f32 value, const char* pName);
 
 // ---- Pass bits, variant flags, cascade masks --------------------------------
 
@@ -651,8 +672,11 @@ constexpr u32 SpecialBehave5 = 1u << 15;
 
 /// MaterialSetEntry::passFlags
 namespace MaterialPassFlag {
+constexpr u16 NoCast = 1u << 1;      // the model is a caster of the local shadow alone
 constexpr u16 Occluder = 1u << 2;
+constexpr u16 SmallViewList = 1u << 3;   // in the small views' shape list (ModelGroup::SetSmallViewList)
 constexpr u16 WaterVolume = 1u << 4;
+constexpr u16 Translucent = 1u << 5; // the model fades
 constexpr u16 Unk6 = 1u << 6;
 }  // namespace MaterialPassFlag
 
@@ -806,11 +830,11 @@ constexpr u16 FarModelMaterial = FarMaterial | ModelShading;
 
 /// What the info keeps per material (0xc bytes)
 struct ModelInfoRecord {
-    f32 unk00 = 1.0f;     // +0x00
+    f32 stunRatio = 1.0f; // +0x00: the material's part of the actor's (ModelGroup::SetStunRatio)
     u32 reserved04 = 0;   // +0x04
     u16 flags = 0;        // +0x08: MaterialShadowOption and the bits below
     u8 pad0a[2] = {};     // +0x0a
-    static constexpr u32 CastShift = 12;               // two bits: view 0's cast flags before ApplyEnvRecord
+    static constexpr u32 CastShift = 12;               // two bits: view 0's cast flags before SetModelLocalShadowLight
     static constexpr u16 CastField = 3u << CastShift;
     static constexpr u16 WaterBehave = 1u << 6;        // o_special_material_behave 2 with o_water_type 1
     static constexpr u16 SpecialBehave5 = 1u << 7;
@@ -819,6 +843,7 @@ struct ModelInfoRecord {
     static constexpr u16 OccluderAllowed = 1u << 9;
     static constexpr u16 Occluder = 1u << 10;   // set with the item's OccluderSubmeshes
     static constexpr u16 DeformShadowOnly = 1u << 11;
+    static constexpr u16 SmallViewOnly = 1u << 14;   // in the small views' shape list and in no other
 };
 static_assert(sizeof(ModelInfoRecord) == 0x0c);
 static_assert(NN_OFFSETOF(ModelInfoRecord, flags) == 0x08);
@@ -829,6 +854,7 @@ constexpr u32 LodTables = 1u << 0;              // WriteModelLodTables runs (wit
 constexpr u32 ControllerCoefficients = 1u << 6;   // startCoefficient and maxLevelScale are the controller's
 constexpr u32 ActorFlags = 0x23u;           // SetModelActorInfo starts by clearing these
 constexpr u32 LightTimeTable = 1u << 3;      // the model has a light time table
+constexpr u32 LightTimeTableOff = 1u << 10;  // ... that is off: the actor is hidden
 constexpr u32 LodRamp = 1u << 5;            // the LOD distance from the ramp instead of the size
 constexpr u32 AllCascades = 1u << 7;
 constexpr u32 AppearWithGlassTruth = 1u << 15;   // its IsAppearWithGlassTruth: the materials fade, p_shadow_alpha 0
@@ -1117,6 +1143,8 @@ struct PassUnit {
 /// A material's state bit `bit` as its options ask for it (0 or 1); a bit without an option as it is in state
 u32 GetStateOption(const MaterialResource& options, u32 state, u32 bit);
 GUEST_REPLACE() void SetModelVariantFlag(PassMaterialSet& set, s32 material, u32 flag, u32 value, s32 view);
+/// State bits of a material
+void SetMaterialState(PassMaterialSet& set, s32 material, u32 mask, bool isOn);
 /// The material is rebuilt with its set's next update
 void MarkMaterialChanged(PassMaterialSet& set, s32 material);
 u64 GetParamTypeSize(u32 type);
@@ -1743,13 +1771,16 @@ struct ModelManager {
     u32 reserved18c = 0;             // +0x18c
     u32 occluderTriangles = 0;       // +0x190: the fewest triangles of an occluder (the constructor's value unknown)
     u8 bakeDevelop = 0;              // +0x194: 1: p_bake_develop from o_enable_bake_texture
-    u8 reserved195[0x0b] = {};       // +0x195
+    u8 reserved195[3] = {};          // +0x195
+    u8 flags198 = 0;                 // +0x198: bit 3: the actors' models do not fade
+    u8 reserved199[7] = {};          // +0x199
     u8 deform0[0x90] = {};           // +0x1a0: the parameters of the models with vertex deformation 0 ...
     u8 deform1[0x10] = {};           // +0x230: ... and 1 (only their addresses are used here)
 };
 static_assert(NN_OFFSETOF(ModelManager, lodFar) == 0x168);
 static_assert(NN_OFFSETOF(ModelManager, lodOffsetByEnv) == 0x184);
 static_assert(NN_OFFSETOF(ModelManager, occluderTriangles) == 0x190);
+static_assert(NN_OFFSETOF(ModelManager, flags198) == 0x198);
 static_assert(NN_OFFSETOF(ModelManager, deform0) == 0x1a0);
 static_assert(NN_OFFSETOF(ModelManager, deform1) == 0x230);
 
@@ -1796,6 +1827,16 @@ void SetupModelCascadeMasks(PassUnit& unit, ModelUnit& model, bool cascadeMasks,
 /// The setup's end (f_80513080): the pass bits when a material asked for the rebuild, the unit's link to the setup
 /// (pSetup + 8), the far shape items
 void FinishModelInstanceSetup(const u8* pSetup, PassUnit& unit);
+void FinishModelInstanceSetup(ModelManager& manager, ModelUnit& unit);
+/// SetModelMaterialFade on a model unit: the alpha of a material in every view, and whether it fades
+void SetModelMaterialFade(ModelUnit& unit, s32 material, bool isFading, f32 alpha);
+struct LocalShadowLight;
+/// The model casts in the light's local shadow (the slot, NoLight: none): its materials no longer ask for the casts they
+/// have in the passes; without a light they ask for them again
+void SetModelLocalShadowLight(ModelUnit& unit, const LocalShadowLight& light);
+void ClearModelLocalShadowLight(ModelUnit& unit);
+/// The model's materials drawn as translucent while the actor's shown kind asks for it (those that cast nowhere else)
+void SetModelTranslucent(ModelManager& manager, ModelUnit& unit, bool isOn);
 
 // ---- Instance LOD selection -------------------------------------------------
 

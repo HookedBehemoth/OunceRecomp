@@ -6,13 +6,20 @@
 #include "nn/types.h"
 #include "nn/util/util_EnumFlags.h"
 #include "nn/util/util_MathTypes.h"
+#include "sead/sead_BoundBox.h"
 #include "sead/sead_OffsetList.h"
 #include "sead/sead_SafeString.h"
+
+namespace game::gfx {
+struct WarpParam;
+}
 
 namespace gsys {
 
 class RenderPipeline;
 struct ModelGroup;
+struct ModelManager;
+struct LocalShadowLight;
 
 /// A list of the frame's groups, the threads append to: a group that finds it full is left out, but counted
 struct ModelGroupList {
@@ -25,9 +32,8 @@ struct ModelGroupList {
 };
 
 /// Told before a visible model is culled
-class ModelCullCallback {
-public:
-    virtual void OnCull(f32 lodScale, ModelUnit& unit, u32 viewMask) = 0;
+struct GUEST_CLASS() ModelCullCallback {
+    GUEST_VIRTUAL(0x0) void OnCull(f32 lodScale, ModelUnit& unit, u32 viewMask);
 };
 
 /// A group node's flags (+0x1e)
@@ -131,7 +137,8 @@ struct ModelGroup {
     ModelGroupListener* pListener = nullptr;    // +0x048
     u8 reserved050[0x60 - 0x50] = {};
     RenderPipeline* pPipeline = nullptr;        // +0x060
-    u8 reserved068[0x10] = {};
+    u8 reserved068[8] = {};
+    const nn::util::Float4* pSphere = nullptr;  // +0x070: in place of its models' (null: theirs)
     u64 unk78 = 0;                              // +0x078: ModelGroupCreateArg::unk10 (libs' makers pass 0)
     u8 reserved080[0x10] = {};                  // (+0x88: the shared record gsys::ShareGroupRecordOfGame gives it)
     sead::FixedSafeString<NameSize> name;       // +0x090 (to +0x1a0 with its padding)
@@ -163,6 +170,52 @@ struct ModelGroup {
     /// order counts the group's visible models.
     ModelGroupNode* LinkVisible(s32 head, u32 viewMask, u8 layerMask, u32& order);
 
+    /// The sphere around its models' spheres (those seen in some view): each in turn, starting from the first. A sphere
+    /// set at the group's +0x70 stands for it
+    nn::util::Float4 GetSphere() const;
+    /// The spheres of the models GetSphere looks at, when they are out of date
+    void PrepareSphere();
+
+    // ---- What an actor writes to its models (gsys_ModelGroupMaterials.cpp) ----
+    /// A parameter of every material that has it
+    void SetMaterialParams(const char* pName, f32 value);
+    void SetMaterialParams(const char* pName, const nn::util::Float4& value);
+    void SetMaterialColors(const char* pName, const nn::util::Float4& value);
+    /// p_stun_ratio: each material's own ratio (ModelInfoRecord::stunRatio) by the actor's
+    void SetStunRatio(f32 ratio);
+    /// The warp effect's look of a kind at a ratio
+    void SetWarp(const game::gfx::WarpParam& param, s32 kind, f32 ratio);
+    /// MaterialState::Fade of every material
+    void SetFadeState(bool isOn);
+    /// MaterialState::Summary40Bit of every material (on: of those whose shading does not refuse it)
+    void SetMaterialState24(bool isOn);
+    /// A variant flag of every material in every view, and the materials' group id
+    void SetVariantFlag(u32 flag, bool isOn);
+    void SetMaterialGroupId(u16 groupId);
+    /// The models' alpha, and whether they fade
+    void SetFade(bool isFading, f32 alpha);
+    void SetTranslucent(ModelManager& manager, bool isOn);
+    /// The LOD the models are drawn with whatever their distance (ModelInfo::NoForcedLod: none)
+    void SetForcedLod(u8 lod);
+    /// The models start with their best LOD in 0, or 1 (ModelInfo::raisedStartLod)
+    void RaiseStartLod(s32 lod);
+    /// The models' lights by the time of the day on or off, their callbacks told (those that have such a table)
+    void SetTimeLights(bool isOn);
+    /// The models among the local shadow's casters of its second gate for the frame
+    void AddToCastersC();
+    /// Whether the models are drawn in the first view (ModelUnit::viewMask)
+    void SetInFirstView(bool isOn);
+    void SetLocalShadowLight(const LocalShadowLight& light);
+    void ClearLocalShadowLight();
+    /// The models in the shape list of a small view (its sub-index), in it alone with isOnly
+    void SetSmallViewList(ModelManager& manager, s32 subIndex, bool isIn, bool isOnly);
+    /// The rows of the models' shape blocks: the group's scale, the actor's place, its box
+    void WriteScale();
+    void WritePosition(const nn::util::Float3& position);
+    void WriteBounds(const sead::BoundBox3f& box);
+    /// In their place, where a picture seen through the matrix (world to clip space) lies in texture coordinates
+    void WritePictureProjection(const nn::util::MatrixRowMajor4x4f& viewProjection);
+
     /// A new head of the unit (the game's); returns the unit
     GUEST_CALL() ModelUnit* AddNode(ModelUnit& unit, bool fromSetup, const SetupAllocContext* pContext);
     /// Takes every model out (each told, ModelUnit::OnRemoved)
@@ -171,6 +224,13 @@ struct ModelGroup {
     void SetScene(RenderPipeline* pScene);
     /// In its pipeline's list of its headKind for the frame (once; while the pipeline takes groups)
     void List();
+
+    /// f(unit) of every head
+    template <typename F>
+    void ForEachHead(F f) const {
+        const s32 count = headCount;
+        for (s32 i = 0; i < count; ++i) f(*ppHeads[i]->pUnit);
+    }
 
 private:
     u32 GetUpdatedNodeCount() const { return nodeCount < nodeLimit ? nodeCount : nodeLimit; }

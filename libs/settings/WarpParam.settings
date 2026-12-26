@@ -1,0 +1,6 @@
+/// The warp effect of an actor's materials, over its ratio
+class game::gfx::WarpParam {
+    WarpUnitParam   WarpUnitParam[enum]
+    IntensityCurve  Curve
+    DissolveCurve   Curve
+}

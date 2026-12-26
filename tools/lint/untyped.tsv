@@ -43,9 +43,11 @@ libs/include/engine/engine_Job.h	1	4	0
 libs/include/engine/engine_Resource.h	23	6	0
 libs/include/engine/engine_System.h	0	8	0
 libs/include/game/game_ActorJudge.h	17	0	0
-libs/include/game/game_ActorModelCalc.h	2	0	0
-libs/include/game/game_ActorModelFade.h	5	0	0
+libs/include/game/game_ActorModelCalc.h	3	0	0
+libs/include/game/game_ActorModelFade.h	10	0	0
 libs/include/game/game_ActorModelGroup.h	17	0	0
+libs/include/game/game_ActorModelState.h	1	0	0
+libs/include/game/game_ActorModelUnits.h	2	0	0
 libs/include/game/game_GameData.h	4	0	0
 libs/include/game/game_MovieRenderer.h	2	2	0
 libs/include/game/game_PreActorBakes.h	5	0	0
@@ -65,7 +67,7 @@ libs/include/gsys/gsys_DisplaySettings.h	2	2	2
 libs/include/gsys/gsys_DofSettings.h	6	0	0
 libs/include/gsys/gsys_DrawList.h	3	0	0
 libs/include/gsys/gsys_DynamicResolution.h	0	0	10
-libs/include/gsys/gsys_Env.h	160	9	47
+libs/include/gsys/gsys_Env.h	161	9	47
 libs/include/gsys/gsys_EnvBaseSource.h	1	0	3
 libs/include/gsys/gsys_EnvBlendType.h	1	0	1
 libs/include/gsys/gsys_EnvBlock.h	3	0	0
@@ -83,7 +85,7 @@ libs/include/gsys/gsys_FoliageRes.h	1	0	1
 libs/include/gsys/gsys_FrameRecording.h	0	0	1
 libs/include/gsys/gsys_FrameTimer.h	4	0	1
 libs/include/gsys/gsys_GameLayer3D.h	1	35	0
-libs/include/gsys/gsys_GameScene.h	0	19	0
+libs/include/gsys/gsys_GameScene.h	0	16	0
 libs/include/gsys/gsys_HeightMap.h	1	0	1
 libs/include/gsys/gsys_JobRecord.h	8	0	0
 libs/include/gsys/gsys_LensFlare.h	26	0	5
@@ -305,6 +307,7 @@ libs/src/g3d/g3d_SkeletalAnimBlender.cpp	0	1	0
 libs/src/g3d/g3d_SkeletonObj.cpp	1	1	0
 libs/src/game/game_ActorJudge.cpp	7	0	0
 libs/src/game/game_ActorModelGroup.cpp	19	0	0
+libs/src/game/game_ActorModelState.cpp	23	0	0
 libs/src/game/game_ActorRequests.cpp	9	0	0
 libs/src/game/game_ActorState.cpp	5	0	0
 libs/src/game/game_MovieRenderer.cpp	3	2	0
@@ -386,6 +389,7 @@ libs/src/gsys/gsys_LocalShadowResolve.cpp	6	3	13
 libs/src/gsys/gsys_MapFrame.cpp	0	1	6
 libs/src/gsys/gsys_MaterialBind.cpp	1	2	0
 libs/src/gsys/gsys_ModelGroup.cpp	2	0	0
+libs/src/gsys/gsys_ModelGroupMaterials.cpp	4	0	0
 libs/src/gsys/gsys_ModelGroupNodes.cpp	4	0	0
 libs/src/gsys/gsys_ModelInit.cpp	1	0	0
 libs/src/gsys/gsys_ModelInstanceInit.cpp	2	0	0

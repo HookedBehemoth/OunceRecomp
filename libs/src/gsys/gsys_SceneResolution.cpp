@@ -11,6 +11,7 @@
 #include "nn/os/os_Mutex.h"
 #include "engine/engine_SettingsParam.h"
 #include "game/game_ActorTransformBlock.h"
+#include "game/game_ActorModelState.h"
 #include "gsys/gsys_GameScene.h"
 #include "gsys/gsys_FrameTimer.h"
 #include "gsys/gsys_GameState.h"
@@ -146,7 +147,7 @@ void DoRestarts(RmScene& scene) {
             scene.pCubeProbe->flags |= agl::env::CubeCopyFlag::kRestart;
             scene.pCubeProbe->burstFrames = -1;
             scene.pQuality->pViews[0].flags |= 1;
-            for (u32 i = 0; i < scene.lightActorCount; ++i) RestartLightActor(scene.ppLightActors[i]);
+            for (s32 i = 0; i < scene.lightActorCount; ++i) game::RestartActorModelFade(*scene.ppLightActors[i]);
         }
         scene.restartsView = 0;
         scene.restartsViewAlways = 0;

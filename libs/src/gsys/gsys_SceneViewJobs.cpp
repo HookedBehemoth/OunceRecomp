@@ -2,6 +2,7 @@
 #include "nn/util/util_MinMax.h"
 
 #include "gsys/gsys_DofSettings.h"
+#include "gsys/gsys_LightProbePoints.h"
 #include "gsys/gsys_LocalShadow.h"
 #include "gsys/gsys_RenderPipeline.h"
 #include "gsys/gsys_SceneJobs.h"
@@ -163,8 +164,8 @@ void RunMainViewJob(RmScene& scene, RenderPipeline& pipeline, RmViewRecord& view
     case ViewJob::ScreenSpaceShadow:
         scene.pScreenSpaceShadow->UpdateView(scene.lights.pMain->direction, camera.frustum);
         break;
-    case ViewJob::GpuCullCamera:
-        scene.pGpuCullCamera->Update(camera.frustum, agl::GetGraphicsDepthMode());
+    case ViewJob::LightProbeView:
+        scene.pLightProbePoints->SetView(camera.frustum, agl::GetGraphicsDepthMode());
         break;
     case ViewJob::ShadowBoxes:
         CopyShadowBoxes(*scene.pShadowBoxes, viewIndex);

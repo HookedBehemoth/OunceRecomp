@@ -214,6 +214,33 @@ struct ParamObjGroup {
 };
 static_assert(sizeof(ParamObjGroup<u8>) == 0x28);
 
+/// A parameter object for each value of an enum: a table's own, or the `$parent` table's
+template <typename T>
+struct ParamObjTable {
+    struct Entry {
+        const T* pObj = nullptr;
+        u8 isSet = 0;   // bit 0: the table's own
+    };
+
+    const void* pVtable = nullptr;          // +0x00
+    u32 count = 0;                          // +0x08
+    const Entry* pEntries = nullptr;        // +0x10
+    u8 reserved18[8] = {};
+    const ParamObjTable* pParent = nullptr; // +0x20
+    u8 reserved28[8] = {};
+
+    /// The object of the value (one that no table sets: the last table's; an index past the end reads the first entry)
+    const T* Get(s32 index) const {
+        const ParamObjTable* pTable = this;
+        for (;;) {
+            const Entry& entry = pTable->pEntries[static_cast<u32>(index) < pTable->count ? index : 0];
+            if ((entry.isSet & 1) != 0 || pTable->pParent == nullptr) return entry.pObj;
+            pTable = pTable->pParent;
+        }
+    }
+};
+static_assert(sizeof(ParamObjTable<u8>) == 0x30);
+
 struct BymlIter {
     const u8* pFile = nullptr;
     u32 nodeOffset = 0;

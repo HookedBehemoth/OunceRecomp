@@ -1,4 +1,5 @@
 #include "game/game_ActorModelCalc.h"
+#include "game/game_ActorModelState.h"
 
 #include "agl/agl_Parameter.h"
 #include "engine/engine_Calls.h"
@@ -143,7 +144,7 @@ void UpdateModel(ActorFadeOwner& actor, ActorFadeModelHolder& holder, const Acto
     if (pModel == nullptr) return;
     ActorModelUnitA* pUnit = holder.pUnitA;
     StepModelShown(actor, *pModel, pUnit);
-    UpdateActorModelState(pModel, &rates);
+    UpdateActorModelState(*pModel);
     const ActorCalcFlag flags = actor.calcFlags;
     if (nn::util::HasAny(pModel->state, ActorFadeModelState::Busy)) {
         actor.calcFlags = flags | ActorCalcFlag::ModelBusy;

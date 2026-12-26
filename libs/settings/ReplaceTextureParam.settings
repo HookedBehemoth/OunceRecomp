@@ -1,0 +1,8 @@
+/// A texture of an actor's model replaced by another picture (a mirror's)
+class game::component::ReplaceTextureParam {
+    ReplaceTextureID         enum
+    DstReplaceTexture        string
+    IsReplaceCopyBuffer      bool
+    IsFollowRenderingCamera  bool  // the picture lies where the small view that drew it saw it
+    IsXYFlip                 bool
+}

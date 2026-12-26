@@ -40,8 +40,15 @@ enum class ActorBodyFlag : u64 {
     Lit = 1ull << 15,
 };
 NN_UTIL_ENUM_FLAGS(ActorBodyFlag)
+/// The shape the body collides with
+struct GUEST_CLASS() ActorCollisionShape {
+    /// Its box where the transform places it
+    GUEST_VIRTUAL(0x78) void GetBounds(sead::BoundBox3f* pBox, const nn::util::MatrixRowMajor4x3f& transform) const;
+};
 struct ActorBody {
-    u8 reserved000[0x38];
+    u8 reserved000[0x28];
+    const ActorCollisionShape* pCollisionShape;         // +0x28
+    u8 reserved030[8];
     nn::os::MutexType mutex;                            // +0x38
     u8 reserved058[0x70 - 0x58];
     ActorBodyFlag flags;                                // +0x70
@@ -56,6 +63,53 @@ static_assert(NN_OFFSETOF(ActorBody, flags) == 0x70);
 static_assert(NN_OFFSETOF(ActorBody, transform) == 0x80);
 static_assert(NN_OFFSETOF(ActorBody, previous) == 0xb0);
 static_assert(NN_OFFSETOF(ActorBody, motionKind) == 0x258);
+static_assert(NN_OFFSETOF(ActorBody, pCollisionShape) == 0x28);
+
+/// A set of bodies, and how wet it is
+struct ActorBodySet {
+    static constexpr s32 WaterCount = 11;
+    struct Item {
+        u8 reserved00[0x30];
+        ActorBody* pBody;                               // +0x30
+    };
+    struct Wetness {
+        u8 reserved00[0x5c];
+        f32 water[WaterCount];                          // +0x5c
+        u8 reserved88[0xb4 - 0x88];
+        f32 rain;                                       // +0xb4
+        u8 reservedb8[0xf8 - 0xb8];
+    };
+
+    u8 reserved000[0x35];
+    s8 unk35;                                           // +0x035
+    u8 reserved036[0x44 - 0x36];
+    u16 flags44;                                        // +0x044
+    u8 reserved046[0x70 - 0x46];
+    Wetness wetness[2];                                 // +0x070
+    u8 reserved260;
+    u8 wetnessIndex;                                    // +0x261: the one of this frame
+    u8 reserved262[6];
+    u8 flags268;                                        // +0x268
+    u8 reserved269[0x318 - 0x269];
+    sead::OffsetList<Item> bodies;                      // +0x318
+
+    /// Whether its wetness counts (the bits' meanings are not known)
+    bool IsWet() const { return (flags268 >> 2 & 1) != 0 && (flags44 & 0x14) == 0 && unk35 >= 0; }
+    const Wetness& GetWetness() const { return wetness[wetnessIndex < 2 ? wetnessIndex : 0]; }
+};
+static_assert(sizeof(ActorBodySet::Wetness) == 0xf8);
+static_assert(NN_OFFSETOF(ActorBodySet, wetnessIndex) == 0x261);
+static_assert(NN_OFFSETOF(ActorBodySet, bodies) == 0x318);
+/// The component +0x198: the actor's sets of bodies
+struct ActorPhysicsBodies {
+    struct Item {
+        u8 reserved00[0x10];
+        const ActorBodySet* pBodies;                    // +0x10
+    };
+
+    u8 reserved00[0x40];
+    sead::OffsetList<Item> items;                       // +0x40
+};
 
 /// A body's velocity (linear, angular) of the step
 GUEST_CALL() void GetBodyLinearVelocity(const ActorBody* pBody, nn::util::Float3* pVelocity, bool isWorld);
