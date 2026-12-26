@@ -23,6 +23,12 @@ uint64_t Add(uint64_t cpu, uint64_t size) {
     return gpu;
 }
 
+/// The GPU address of CPU memory in a pool (0: in none)
+uint64_t GetGpuAddress(uint64_t cpu) {
+    vk::AddressRange range;
+    return vk::FindAddressRange(cpu, &range) ? range.gpu + (cpu - range.cpu) : 0;
+}
+
 /// Reads and writes that go through a range's memory, across its end, and after another memory took its place
 void TestMemory() {
     static uint8_t s_Storage[0x20000], s_Mapping[0x20000];
@@ -44,13 +50,13 @@ void TestMemory() {
     NN_TEST_CHECK(vk::ListMappedRanges({}) == 0);
     vk::RetargetAddresses(gpu, reinterpret_cast<uint64_t>(s_Mapping));
     NN_TEST_CHECK(vk::GetCpuPointer(gpu + 5) == s_Mapping + 5);
-    NN_TEST_CHECK(vk::GetGpuAddress(reinterpret_cast<uint64_t>(s_Mapping) + 9) == gpu + 9);
-    NN_TEST_CHECK(vk::GetGpuAddress(reinterpret_cast<uint64_t>(s_Storage) + 9) == 0);
+    NN_TEST_CHECK(GetGpuAddress(reinterpret_cast<uint64_t>(s_Mapping) + 9) == gpu + 9);
+    NN_TEST_CHECK(GetGpuAddress(reinterpret_cast<uint64_t>(s_Storage) + 9) == 0);
     vk::AddressRange mapped[2];
     NN_TEST_CHECK(vk::ListMappedRanges(mapped) == 1 && mapped[0].gpu == gpu && mapped[0].size == sizeof(s_Mapping));
 
     vk::ForgetCpuMemory(gpu);
-    NN_TEST_CHECK(vk::GetCpuPointer(gpu + 5) == nullptr && vk::GetGpuAddress(reinterpret_cast<uint64_t>(s_Mapping) + 9) == 0);
+    NN_TEST_CHECK(vk::GetCpuPointer(gpu + 5) == nullptr && GetGpuAddress(reinterpret_cast<uint64_t>(s_Mapping) + 9) == 0);
     NN_TEST_CHECK(vk::ListMappedRanges({}) == 0 && vk::ListAddressRanges({}) == 2);   // (its addresses stay until their release)
     vk::ReleaseAddresses(gpu);
     NN_TEST_CHECK(vk::GetCpuPointer(gpu + 5) == nullptr && !vk::ReadMemory(gpu, &read, 4));
@@ -104,7 +110,7 @@ void TestAgainstList() {
             if (r.cpu + at >= o.cpu && r.cpu + at < o.cpu + o.size) gpu = o.gpu + (r.cpu + at - o.cpu);
         }
         NN_TEST_CHECK(vk::GetCpuPointer(r.gpu + at) == expected);
-        NN_TEST_CHECK(vk::GetGpuAddress(r.cpu + at) == gpu);
+        NN_TEST_CHECK(GetGpuAddress(r.cpu + at) == gpu);
     }
     NN_TEST_CHECK(vk::ListAddressRanges({}) == list.size());
     for (const vk::AddressRange& r : list) vk::ReleaseAddresses(r.gpu);
@@ -117,12 +123,12 @@ void TestNested() {
     uint64_t parts[40];
     for (uint64_t i = 0; i < 40; ++i) parts[i] = Add(kCpu + 0x1000 * (i + 1), 0x800);
     for (uint64_t i = 0; i < 40; ++i) {
-        NN_TEST_CHECK(vk::GetGpuAddress(kCpu + 0x1000 * (i + 1) + 0x7ff) == parts[i] + 0x7ff);
-        NN_TEST_CHECK(vk::GetGpuAddress(kCpu + 0x1000 * (i + 1) + 0x800) == whole + 0x1000 * (i + 1) + 0x800);
+        NN_TEST_CHECK(GetGpuAddress(kCpu + 0x1000 * (i + 1) + 0x7ff) == parts[i] + 0x7ff);
+        NN_TEST_CHECK(GetGpuAddress(kCpu + 0x1000 * (i + 1) + 0x800) == whole + 0x1000 * (i + 1) + 0x800);
     }
-    NN_TEST_CHECK(vk::GetGpuAddress(kCpu + 0xffffff) == whole + 0xffffff && vk::GetGpuAddress(kCpu + 0x1000000) == 0);
+    NN_TEST_CHECK(GetGpuAddress(kCpu + 0xffffff) == whole + 0xffffff && GetGpuAddress(kCpu + 0x1000000) == 0);
     vk::ReleaseAddresses(whole);
-    NN_TEST_CHECK(vk::GetGpuAddress(kCpu + 0xffffff) == 0 && vk::GetGpuAddress(kCpu + 0x1000) == parts[0]);
+    NN_TEST_CHECK(GetGpuAddress(kCpu + 0xffffff) == 0 && GetGpuAddress(kCpu + 0x1000) == parts[0]);
     for (const uint64_t gpu : parts) vk::ReleaseAddresses(gpu);
 }
 

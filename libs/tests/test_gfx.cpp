@@ -447,7 +447,7 @@ void TestResTextureFileRelocation() {
 }
 
 /// A resource's data without a GPU memory: the bytes the game's tera::ResourceData::Construct writes under `re emu` (its
-/// pointers into itself and the table apart)
+/// pointers into itself and the table apart). The tile's image, in the room of its empty name, is kept
 void TestResourceData() {
     constexpr u32 kGameHash = 0x6ddfdb22;
     tera::Descriptor desc{};
@@ -463,6 +463,8 @@ void TestResourceData() {
     agl::s_pGraphicsDevice = reinterpret_cast<agl::GraphicsDevice*>(s_Device);
     alignas(16) u8 memory[sizeof(tera::ResourceData)];
     std::memset(memory, 0xcc, sizeof(memory));
+    auto* const pImage = reinterpret_cast<vk::Image*>(memory);
+    reinterpret_cast<tera::ResourceData*>(memory)->tile_image.pImage = pImage;
     tera::ResourceData* pData =
         tera::ResourceData::Construct(memory, desc, {}, reinterpret_cast<const u8*>(0x1111000), reinterpret_cast<u8*>(0x2222000),
                                       tera::ResourceLoadFlag::GpuTexels);
@@ -470,7 +472,8 @@ void TestResourceData() {
     NN_TEST_CHECK(reinterpret_cast<const u8*>(pData->texture.pName) == memory + 0xa8);
     NN_TEST_CHECK(pData->texture.pTexture == &pData->gfx_texture && pData->texture.pView == &pData->gfx_view);
     NN_TEST_CHECK(pData->gfx_view.GetUserPtr() == &pData->texture);
-    for (const u32 pointer : {0x0u, 0x68u, 0x88u, 0x90u, 0x2c8u}) std::memset(memory + pointer, 0, 8);
+    NN_TEST_CHECK(pData->tile_image.pImage == pImage);
+    for (const u32 pointer : {0x0u, 0x68u, 0x88u, 0x90u, 0xb0u, 0x2c8u}) std::memset(memory + pointer, 0, 8);
     agl::s_pGraphicsDevice = nullptr;
     NN_TEST_CHECK(nn::util::CalculateCrc32(static_cast<const void*>(memory), sizeof(memory)) == kGameHash);
 }

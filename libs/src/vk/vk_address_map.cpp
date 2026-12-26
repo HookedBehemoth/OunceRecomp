@@ -218,11 +218,6 @@ bool FindAddressRange(uint64_t cpu, AddressRange* pOut) {
     return false;
 }
 
-uint64_t GetGpuAddress(uint64_t cpu) {
-    AddressRange range;
-    return FindAddressRange(cpu, &range) ? range.gpu + (cpu - range.cpu) : 0;
-}
-
 uint8_t* GetCpuPointer(uint64_t gpu) {
     AddressRange range;
     return FindByGpu(gpu, range) ? reinterpret_cast<uint8_t*>(range.cpu + (gpu - range.gpu)) : nullptr;

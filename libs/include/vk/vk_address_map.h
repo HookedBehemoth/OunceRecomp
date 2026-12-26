@@ -36,8 +36,6 @@ void RetargetAddresses(uint64_t gpu, uint64_t cpu);
 /// Numbers for storage without GPU memory, 64 KB apart from any other's; never given again
 uint64_t TakeStorageNumbers(uint64_t size);
 
-/// The GPU address of CPU memory in a pool (0: in none)
-uint64_t GetGpuAddress(uint64_t cpu);
 /// The pool that holds a CPU address; false without one
 bool FindAddressRange(uint64_t cpu, AddressRange* pOut);
 
