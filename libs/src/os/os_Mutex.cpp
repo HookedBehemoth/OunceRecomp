@@ -15,18 +15,67 @@ struct FutexMutex {
     u32 reserved;             // +0x0c
     std::atomic<u32> owner;   // +0x10: OS thread ID of owner, or 0
     u32 ownerPad;             // +0x14
-    std::atomic<u32> state;   // +0x18: 0: free, 1: held, 2: held with sleepers
+    std::atomic<u32> state;   // +0x18: 0: free, else kHeld or kHeldWithSleepers, and kPromised
     u32 statePad;             // +0x1c
 };
 static_assert(sizeof(FutexMutex) == sizeof(MutexType));
 static_assert(alignof(FutexMutex) <= alignof(MutexType));
 
+constexpr u32 kHeld = 1, kHeldWithSleepers = 2;
+constexpr u32 kPromised = 4;   ///< a signalled thread has it next (os_ConditionVariable.cpp): its holder gives it to that one
+constexpr int kSpins = 100;    ///< looks at a held mutex before the thread sleeps
+
 FutexMutex* AsFutex(MutexType* pMutex) { return reinterpret_cast<FutexMutex*>(pMutex->storage); }
 const FutexMutex* AsFutex(const MutexType* pMutex) { return reinterpret_cast<const FutexMutex*>(pMutex->storage); }
+
+bool TryTake(FutexMutex* m, u32 state) {
+    u32 expected = 0;
+    return m->state.compare_exchange_strong(expected, state, std::memory_order_acquire, std::memory_order_relaxed);
+}
+
+void TakeContended(FutexMutex* m) {
+    for (int i = 0; i < kSpins; ++i) {
+        if (m->state.load(std::memory_order_relaxed) == 0 && TryTake(m, kHeld)) return;
+        detail::CpuPause();
+    }
+    for (;;) {
+        u32 state = m->state.load(std::memory_order_relaxed);
+        if (state == 0) {
+            if (TryTake(m, kHeldWithSleepers)) return;   // (others may sleep still)
+            continue;
+        }
+        const u32 slept = kHeldWithSleepers | (state & kPromised);
+        if (state == slept || m->state.compare_exchange_strong(state, slept, std::memory_order_relaxed)) detail::FutexWait(&m->state, slept);
+    }
+}
+
+void SetOwner(FutexMutex* m, u32 thread, u32 count) {
+    m->owner.store(thread, std::memory_order_relaxed);
+    m->count = count;
+}
 
 }  // namespace
 
 namespace detail {
+
+bool TakeOrPromise(MutexType* pMutex, u32 thread, u32 count) {
+    FutexMutex* m = AsFutex(pMutex);
+    for (;;) {
+        u32 state = m->state.load(std::memory_order_relaxed);
+        if (state == 0) {
+            if (!TryTake(m, kHeld)) continue;
+            SetOwner(m, thread, count);
+            return true;
+        }
+        if (m->state.compare_exchange_strong(state, state | kPromised, std::memory_order_relaxed)) return false;
+    }
+}
+
+void Give(MutexType* pMutex, u32 thread, u32 count, bool isPromised) {
+    FutexMutex* m = AsFutex(pMutex);
+    SetOwner(m, thread, count);
+    if (!isPromised) m->state.fetch_and(~kPromised, std::memory_order_relaxed);
+}
 
 MutexState GetState(const MutexType& mutex) {
     const FutexMutex* m = AsFutex(&mutex);
@@ -68,9 +117,8 @@ void LockMutex(MutexType* pMutex) {
         return;
     }
 
-    detail::LockWord(&m->state);
-    m->owner.store(tid, std::memory_order_relaxed);
-    m->count = 1;
+    if (!TryTake(m, kHeld)) TakeContended(m);
+    SetOwner(m, tid, 1);
 }
 
 bool TryLockMutex(MutexType* pMutex) {
@@ -81,13 +129,9 @@ bool TryLockMutex(MutexType* pMutex) {
         return true;
     }
 
-    u32 expected = 0;
-    if (m->state.compare_exchange_strong(expected, 1, std::memory_order_acquire, std::memory_order_relaxed)) {
-        m->owner.store(tid, std::memory_order_relaxed);
-        m->count = 1;
-        return true;
-    }
-    return false;
+    if (!TryTake(m, kHeld)) return false;
+    SetOwner(m, tid, 1);
+    return true;
 }
 
 void UnlockMutex(MutexType* pMutex) {
@@ -97,7 +141,11 @@ void UnlockMutex(MutexType* pMutex) {
     if (--m->count > 0) return;
 
     m->owner.store(0, std::memory_order_relaxed);
-    detail::UnlockWord(&m->state);
+    u32 state = kHeld;
+    while (!m->state.compare_exchange_strong(state, 0, std::memory_order_release, std::memory_order_relaxed)) {
+        if (state & kPromised) return detail::GiveToSignaled(pMutex);
+    }
+    if (state == kHeldWithSleepers) detail::FutexWake(&m->state, 1);
 }
 
 bool IsMutexLockedByCurrentThread(const MutexType* pMutex) {

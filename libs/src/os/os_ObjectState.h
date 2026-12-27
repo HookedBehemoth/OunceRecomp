@@ -22,6 +22,13 @@ MutexState GetState(const MutexType& mutex);
 /// Gives up a mutex however often the calling thread locked it: how often that was, for Relock
 u32 ReleaseAll(MutexType* pMutex);
 void Relock(MutexType* pMutex, u32 count);
+/// For a signalled thread, which locked it `count` times. True: it was free, and is the thread's now. False: its holder calls
+/// GiveToSignaled in place of the unlock
+bool TakeOrPromise(MutexType* pMutex, u32 thread, u32 count);
+/// The calling thread's mutex, which it unlocks, to the first signalled thread that waits for it
+void GiveToSignaled(MutexType* pMutex);
+/// Its holder is another thread from now on; isPromised: and yet another waits for it as that one did
+void Give(MutexType* pMutex, u32 thread, u32 count, bool isPromised);
 
 /// At a thread's end: call(pDestructor, value) for the values of its slots, which are 0 afterwards
 void InvokeTlsDestructors(void (*call)(void (*pDestructor)(u64), u64 value));

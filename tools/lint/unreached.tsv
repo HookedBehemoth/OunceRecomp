@@ -70,7 +70,6 @@ nn::g3d::SkeletalAnimObj::Bind	not looked at yet: g3d, vfx and sead come after t
 nn::g3d::SkeletalAnimObj::BindFast	not looked at yet: g3d, vfx and sead come after the terrain and the shadows
 nn::g3d::SkeletalAnimObj::ClearResult	not looked at yet: g3d, vfx and sead come after the terrain and the shadows
 nn::os::detail::GetSleeperCount	only a libs test looks at it
-nn::os::detail::GetState	only a libs test looks at it
 nn::os::detail::GetWaiterCount	only a libs test looks at it
 nn::vfx::(anonymous namespace)::GetParticleInt	not looked at yet: g3d, vfx and sead come after the terrain and the shadows
 nn::vfx::(anonymous namespace)::TransformVec3	not looked at yet: g3d, vfx and sead come after the terrain and the shadows

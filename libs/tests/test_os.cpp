@@ -649,6 +649,110 @@ void TestWaits() {
     NN_TEST_CHECK(std::memcmp(bytes[0], bytes[1], 16) != 0);
 }
 
+/// A signalled thread has the mutex before any that asks for it after the signaller's unlock, as in the SDK's kernel
+void TestHandOver() {
+    MutexType mutex;
+    ConditionVariableType condition;
+    InitializeMutex(&mutex, true, 0);
+    InitializeConditionVariable(&condition);
+    constexpr int kRounds = 2000;
+    int waits = 0, turns = 0, early = 0;
+    std::thread waiter([&] {
+        LockMutex(&mutex), LockMutex(&mutex);
+        while (turns < kRounds) {
+            ++waits;
+            WaitConditionVariable(&condition, &mutex);
+            ++turns;
+        }
+        UnlockMutex(&mutex), UnlockMutex(&mutex);
+    });
+    for (int round = 0; round < kRounds; ++round) {
+        for (;;) {   // (until it waits)
+            LockMutex(&mutex);
+            if (waits == round + 1) break;
+            UnlockMutex(&mutex);
+        }
+        SignalConditionVariable(&condition);
+        UnlockMutex(&mutex);
+        LockMutex(&mutex);
+        early += turns != round + 1;
+        while (turns != round + 1) UnlockMutex(&mutex), SleepThread(0), LockMutex(&mutex);
+        UnlockMutex(&mutex);
+    }
+    waiter.join();
+    NN_TEST_CHECK(early == 0 && detail::GetState(mutex).state == 0);
+
+    // (all of them, and one that asks for the mutex meanwhile; then a wait whose time is up)
+    constexpr int kWaiters = 4;
+    std::thread waiters[kWaiters];
+    int waiting = 0, back = 0;
+    for (std::thread& thread : waiters) {
+        thread = std::thread([&] {
+            LockMutex(&mutex);
+            ++waiting;
+            NN_TEST_CHECK(TimedWaitConditionVariable(&condition, &mutex, kLong) == ConditionVariableStatus_NoTimeout);
+            ++back;
+            UnlockMutex(&mutex);
+        });
+    }
+    for (bool isWaiting = false; !isWaiting;) {
+        LockMutex(&mutex);
+        isWaiting = waiting == kWaiters;
+        if (isWaiting) BroadcastConditionVariable(&condition);
+        UnlockMutex(&mutex);
+    }
+    LockMutex(&mutex);
+    NN_TEST_CHECK(back == kWaiters);
+    NN_TEST_CHECK(TimedWaitConditionVariable(&condition, &mutex, kMillisecond) == ConditionVariableStatus_Timeout);
+    NN_TEST_CHECK(IsMutexLockedByCurrentThread(&mutex));
+    UnlockMutex(&mutex);
+    for (std::thread& thread : waiters) thread.join();
+    NN_TEST_CHECK(detail::GetState(mutex).state == 0);
+}
+
+/// movie::detail::VideoDecoderEventManager's thread and its last calls: a flush (Pause, Resume), then Stop, which keeps the
+/// mutex while the thread is joined
+void TestMovieStop() {
+    for (int round = 0; round < 500; ++round) {
+        MutexType mutex;
+        ConditionVariableType condition;
+        SemaphoreType pause;
+        EventType stop;
+        MultiWaitType multiWait;
+        MultiWaitHolderType stopHolder, pauseHolder;
+        InitializeMutex(&mutex, true, 0);
+        InitializeConditionVariable(&condition);
+        InitializeSemaphore(&pause, 0, 0x100);
+        InitializeEvent(&stop, false, EventClearMode_ManualClear);
+        InitializeMultiWait(&multiWait);
+        InitializeMultiWaitHolder(&stopHolder, &stop);
+        InitializeMultiWaitHolder(&pauseHolder, &pause);
+        LinkMultiWaitHolder(&multiWait, &stopHolder);
+        LinkMultiWaitHolder(&multiWait, &pauseHolder);
+        std::atomic<bool> isRunning{false};
+        std::thread loop([&] {
+            LockMutex(&mutex);
+            isRunning = true;
+            while (WaitAny(&multiWait) != &stopHolder) WaitConditionVariable(&condition, &mutex);
+            UnlockMutex(&mutex);
+        });
+        while (!isRunning) SleepThread(0);
+        for (int i = 0; i < 2; ++i) {
+            ReleaseSemaphore(&pause);
+            LockMutex(&mutex);
+            AcquireSemaphore(&pause);
+            SignalConditionVariable(&condition);
+            UnlockMutex(&mutex);
+        }
+        SignalEvent(&stop);
+        LockMutex(&mutex);
+        loop.join();
+        UnlockMutex(&mutex);
+        UnlinkAllMultiWaitHolder(&multiWait);
+        FinalizeMultiWait(&multiWait);
+    }
+}
+
 /// The video decoders' fences, as native syncs and as sync point events
 void TestVideoFences() {
     namespace sdk = nn::syncpt::sdk;
@@ -734,6 +838,8 @@ int main() {
     TestMutex();
     TestTimers();
     TestWaits();
+    TestHandOver();
+    TestMovieStop();
     TestVideoFences();
     return nn::test::g_Failures == 0 ? 0 : 1;
 }
