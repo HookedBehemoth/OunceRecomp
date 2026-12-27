@@ -339,7 +339,8 @@ fn table(name: &str, s: &Scene, r: &SceneResult, top: usize) -> String {
 fn run_scene(layout: &Layout, game: &Game, name: &str, s: &Scene, dir: &Path, size: &str, frames: u32, shaders: bool,
              extra: &[(String, String)], superluminal: Option<&Path>) -> PathBuf {
     let config = config();
-    let mut set: Vec<(String, String)> = vec![("window_size".into(), size.into())];
+    // (as the game is played on a PC: the 3D at one and a half times the output)
+    let mut set: Vec<(String, String)> = vec![("window_size".into(), size.into()), ("render_scale".into(), "150%".into()), ("upscaler".into(), "catmull-rom".into())];
     set.extend(extra.iter().cloned());
     if let Some(ov) = overlay(layout, dir, s) {
         set.push(("fs.overlay".into(), ov.to_string_lossy().into_owned()));
@@ -409,7 +410,7 @@ pub fn command(args: &[String]) {
     }
     let size = o.size.clone().unwrap_or_else(|| play_size(&layout, &game.exe));
     let data = config().data_dir().join(&game.name).join("profile");
-    let mut report = format!("ounce profile {}: {} scenes at {size}, {} measured frames each\n", game.name,
+    let mut report = format!("ounce profile {}: {} scenes at {size} (the 3D at 150% but for --set), {} measured frames each\n", game.name,
                              if o.scenes.is_empty() { game.scenes.len() } else { o.scenes.len() }, o.frames);
     let mut rows = Vec::new();
     for (name, s) in game.scenes.iter().filter(|(n, _)| o.scenes.is_empty() || o.scenes.contains(n)) {

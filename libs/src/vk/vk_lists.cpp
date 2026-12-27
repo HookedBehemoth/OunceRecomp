@@ -20,6 +20,7 @@
 #include "vk_dlist.h"
 #include "vk_lists.h"
 #include "vk_pass.h"
+#include "vk_passcount.h"
 #include "vk_query.h"
 
 namespace vk {
@@ -210,7 +211,7 @@ nn::gfx::NativeCommandList* vk::BeginList(const nn::gfx::CommandListInfo& info) 
     l->site = site_note(info);
     l->packet = info.kind == ListKind::Load;
     l->rec = !l->packet && info.kind != ListKind::Job;
-    l->on_compute = info.kind == ListKind::Compute;
+    l->on_compute = info.kind == ListKind::Compute && !passcount_asked();   // (the compute queue has no counters)
     l->dirty = l->on_compute ? (List::DIRTY_COMPUTE | List::DIRTY_XFER) : List::DIRTY_ALL;
     if (info.kind == ListKind::Job) pass_job_begin(l);
     dlist_begin(l);

@@ -157,7 +157,8 @@ paths, kokiri_outdoor four. Two were not enough. `--golden-reset` keeps the old 
 
 ```sh
 ounce run oot --headless --seconds 110 --bench 600 --set fs.overlay=<overlay folder>
-ounce profile oot --exclusive [--scene <name>]... [--shaders]      # CPU by part and GPU by pass, games/oot/profile.toml's scenes
+ounce profile oot [--scene <name>]... [--shaders]      # CPU by part and GPU by pass, games/oot/profile.toml's scenes, the 3D at 150%
+ounce profile oot --set debug.pass_counters=1          # the GPU's hardware counters by pass instead: passcounters.csv in the run's folder
 ```
 
 The game steps exactly 1/60 s a frame and presents as fast as it can; measuring starts once the scene has been settled for

@@ -202,7 +202,13 @@ VkCommandBuffer cmd_raw(List* l) {
     return l->cur;
 }
 
-/// A pass with no target: its area, the viewport's (x + w, y + h)
+/// The open primary command buffer ended
+void end_commands(List* l) {
+    if (!l->cur) return;
+    passtime_bottom(l->cur);
+    vkEndCommandBuffer(l->cur), l->cur = VK_NULL_HANDLE;
+}
+
 /// (passtime) a copy, a texture clear or a task step recorded in the list's command buffer: its stamp
 void work_done(List* l, PassWhat what, uint32_t w, uint32_t h, uint64_t pass_key = 0) {
     PassLabel pl;
@@ -210,6 +216,7 @@ void work_done(List* l, PassWhat what, uint32_t w, uint32_t h, uint64_t pass_key
     passtime_end(l->cur, pl);
 }
 
+/// A pass with no target: its area, the viewport's (x + w, y + h)
 void bare_area(PassRec& p) {
     const uint32_t most = std::min(dev.props.limits.maxFramebufferWidth, dev.props.limits.maxFramebufferHeight);
     p.w = (uint32_t)std::clamp(p.viewport[0] + p.viewport[2], 1.0f, (float)most);
@@ -792,7 +799,7 @@ void pass_call(List* l, const List* callee) {
     if (l->pass.begun) count(S_CUTS);
     suspend(l);
     if (!l->wait.empty() || l->after_dispatch) cmd(l);   // (what waits: before the callee's commands)
-    if (l->cur) vkEndCommandBuffer(l->cur), l->cur = VK_NULL_HANDLE;
+    end_commands(l);
     l->segs.push_back({VK_NULL_HANDLE, callee});
     l->has_cmds = true;
     l->dirty = l->on_compute ? (List::DIRTY_COMPUTE | List::DIRTY_XFER) : List::DIRTY_ALL;
@@ -801,7 +808,7 @@ void pass_call(List* l, const List* callee) {
 void pass_cut(List* l) {
     outside_op(l, "an event");
     suspend(l);
-    if (l->cur) vkEndCommandBuffer(l->cur), l->cur = VK_NULL_HANDLE, count(S_EVENT_CUTS);   // (what waits goes with the next command)
+    if (l->cur) end_commands(l), count(S_EVENT_CUTS);   // (what waits goes with the next command)
 }
 
 VkCommandBuffer pass_outside(List* l) {
@@ -829,7 +836,7 @@ void pass_list_end(List* l) {
     }
     if (records(l)) end_pass(l), query_flush(l, &cmd);
     if (!l->wait.empty() || l->after_dispatch) cmd(l);   // (what waits: before the work of the lists after it)
-    if (l->cur) vkEndCommandBuffer(l->cur), l->cur = VK_NULL_HANDLE;
+    end_commands(l);
 }
 
 bool PassFormats::same(const PassFormats& o) const {

@@ -51,6 +51,7 @@ vk_sources = files(
   'vk_UploadGuard.cpp',
   'vk_precompile.cpp',
   'vk_present.cpp',
+  'vk_passcount.cpp',
   'vk_passtime.cpp',
   'vk_pstats.cpp',
   'vk_memlog.cpp',

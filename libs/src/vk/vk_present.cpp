@@ -561,6 +561,7 @@ void present_run(const vk::Texture& t, const int crop[4]) {   // (vk_sync.cpp's 
         passtime_end(f.cmd, pl);
     }
     if (gputime_on()) gputime_present_end(f.cmd, gt_slot);
+    passtime_bottom(f.cmd);
     vkEndCommandBuffer(f.cmd);
     VkCommandBufferSubmitInfo cb{VK_STRUCTURE_TYPE_COMMAND_BUFFER_SUBMIT_INFO};
     cb.commandBuffer = f.cmd;

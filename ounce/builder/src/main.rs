@@ -183,11 +183,12 @@ const HELP: &str = "ounce <command> ...
                                          limits.run_slots, limits.build_mem)
   tool ...                               the low-level commands (ounce tool help)
 build, run, test, debug, twin, statecmp, coverage, verify, profile and tool also take:
-  --exclusive, --no-exclusive            the PC's lock, on by default in a checkout but for tool, profile and a run in a
+  --exclusive, --no-exclusive            the PC's lock, on by default in a checkout but for tool and a run in a
                                          window: a build, a benchmark, a profile or a test that must run alone
                                          takes the whole PC; a game run (run, test, debug, twin, coverage) one of
                                          limits.run_slots (2) slots; each waits for it (a child ounce of the one
                                          holding it goes on); never wrap ounce in flock
+  --alone                                the whole PC, for a run that measures time
   --mem <size>                           runs in a systemd user scope capped at <size> (MemoryMax, no swap); an
                                          --exclusive build is capped at limits.build_mem (default 18G)";
 
@@ -305,7 +306,7 @@ fn stage(key: &str, what: &str) {
 fn locks_by_default(argv: &[String], checkout: bool) -> bool {
     checkout
         && match argv.first().map(String::as_str) {
-            Some("build" | "test" | "debug" | "twin" | "statecmp" | "coverage" | "verify" | "check") => true,
+            Some("build" | "test" | "debug" | "twin" | "statecmp" | "coverage" | "verify" | "check" | "profile") => true,
             Some("run") => argv.iter().any(|a| a == "--headless"),
             _ => false,
         }
@@ -332,12 +333,16 @@ fn exclusive_flags(argv: &mut Vec<String>) {
     if argv.first().is_some_and(|c| c == "test") && argv.iter().any(|a| a == "--repeat" || a == "--against") {
         return;
     }
-    let (mut exclusive, mut mem) = (false, None::<String>);
+    let (mut exclusive, mut alone, mut mem) = (false, false, None::<String>);
     let mut k = 1;
     while k < argv.len() {
         match argv[k].as_str() {
             "--exclusive" => {
                 exclusive = true;
+                argv.remove(k);
+            }
+            "--alone" => {
+                (exclusive, alone) = (true, true);
                 argv.remove(k);
             }
             "--mem" => {
@@ -355,7 +360,7 @@ fn exclusive_flags(argv: &mut Vec<String>) {
         return;
     }
     if !matches!(cmd, "build" | "run" | "test" | "debug" | "twin" | "coverage" | "profile" | "tool") {
-        fail(format!("{cmd}: --exclusive and --mem go with build, run, test, debug, twin, coverage, profile and tool"));
+        fail(format!("{cmd}: --exclusive, --alone and --mem go with build, run, test, debug, twin, coverage, profile and tool"));
     }
     if mem.is_none() && exclusive && matches!(cmd, "build" | "tool") {
         mem = config().build_mem();
@@ -364,7 +369,7 @@ fn exclusive_flags(argv: &mut Vec<String>) {
         exclusive::in_scope(m);
     }
     if exclusive {
-        exclusive::acquire(need_of(argv));
+        exclusive::acquire(if alone { exclusive::Need::Machine } else { need_of(argv) });
     }
 }
 
@@ -1086,6 +1091,7 @@ mod tests {
         assert_eq!(after("build oot --exclusive", true), "build oot --exclusive");
         assert_eq!(after("build oot --no-exclusive", true), "build oot");
         assert_eq!(after("run oot", true), "run oot");
+        assert_eq!(after("profile oot", true), "profile oot --exclusive");
         assert_eq!(after("tool portable x", true), "tool portable x");
         assert_eq!(after("build oot", false), "build oot");
     }

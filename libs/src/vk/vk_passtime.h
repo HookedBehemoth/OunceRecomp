@@ -32,10 +32,15 @@ struct PassLabel {
     uint64_t prog = 0;          // (the rendering's last drawn program; a dispatch: its code key)
     uint32_t draws = 0, jobs = 0;   // (draws recorded in it, its own and its jobs'; jobs executed)
 };
+/// The units summed under one label have one key
+uint64_t passtime_key(const PassLabel& l);
+const char* passtime_name(PassWhat what);
 /// A primary command buffer's start
 void passtime_top(VkCommandBuffer cb);
 /// After a unit of work
 void passtime_end(VkCommandBuffer cb, const PassLabel& l);
+/// A primary command buffer's end
+void passtime_bottom(VkCommandBuffer cb);
 /// At each present: the window opened or closed, its results read once the GPU is past it
 void passtime_present(uint64_t present);
 /// After vkCreateDevice

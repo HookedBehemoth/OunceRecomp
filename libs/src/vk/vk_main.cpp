@@ -13,6 +13,7 @@
 #include "vk_fault.h"
 #include "vk_marks.h"
 #include "vk_needs.h"
+#include "vk_passcount.h"
 #include "vk_passtime.h"
 #include "vk_pstats.h"
 #include "vk_internal.h"
@@ -174,6 +175,7 @@ void create_device() {
     void* diagnosis = nullptr;
     void** tail = &diagnosis;
     fault_device_extensions(exts, want, tail);   // (debug.fault: binding reports and the driver's fault info)
+    passcount_device_extensions(exts, want, tail);
     const VkPhysicalDeviceFeatures2* f = needs_resolve(exts, want, static_cast<VkBaseOutStructure*>(diagnosis));
     dev.features = f->features;
     VkDeviceCreateInfo ci{VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO};
@@ -211,6 +213,7 @@ void vk::CreateDevice() {
     marks_init();            // (debug.marks; after the draws' functions are loaded)
     pstats_init();   // (debug.pstats=<present>)
     passtime_init();
+    passcount_init();
 }
 
 void vk::StartPresents(bool isWindow) {

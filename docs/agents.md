@@ -9,7 +9,8 @@ you read early stays in your context for the whole task.
 Running things:
 
 - Build, run and test through `ounce` only. In a checkout `build`, `test`, `twin`, `statecmp`, `check`, `coverage`, `debug`,
-  `verify` and headless runs take the PC's lock by themselves; give `profile`, `tool` and a run in a window `--exclusive`.
+  `verify`, `profile` and headless runs take the PC's lock by themselves; give `tool` and a run in a window `--exclusive`. Two
+  game runs may go at once: give a run that measures time `--alone`.
   Never `--no-exclusive`: three games at once took all the memory and ended a session. `ounce` waits for its turn and says
   who holds the PC.
 - Never wrap `ounce` in `flock` or `systemd-run`. A bare `ninja` or `cargo` over the whole tree takes no lock: `-j 4`. Run no

@@ -98,6 +98,7 @@ extern "C" {
     B(DBG_FAULT, "debug.fault", DEV, 0, "the GPU addresses bound and unbound, written down at a lost device")                 \
     B(DBG_MEMLOG, "debug.memlog", DEV, 0, "what the renderer holds, each 300 presents: gpu_memory.tsv in the run folder")     \
     S(DBG_PSTATS, "debug.pstats", DEV, "", "<present>|@<seconds>|bench: every draw's time over one frame (pstats.csv)")       \
+    B(DBG_PASS_COUNTERS, "debug.pass_counters", DEV, 0, "with a benchmark: the GPU's hardware counters by pass (passcounters.csv), in place of its times") \
     S(DBG_DRAWLOG, "debug.drawlog", DEV, "", "draws logged (a value: their filter)")                                          \
     S(DBG_BLOCKDUMP, "debug.blockdump", DEV, "", "<present>: the bytes of every uniform and storage buffer bound per draw and dispatch") \
     S(DBG_SPVDUMP, "debug.spvdump", DEV, "", "<folder>: each graphics stage translated (not read from the program cache) written there as <stage code key>.spv (a diagnosis)") \

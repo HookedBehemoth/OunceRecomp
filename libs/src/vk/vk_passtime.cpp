@@ -6,12 +6,27 @@
 
 #include "vk_CommandList.h"
 #include "vk_internal.h"
+#include "vk_passcount.h"
 #include "vk_passtime.h"
 #include "vk_pstats.h"
 
 namespace vk {
 
 std::atomic<bool> passtime_rec{false};
+
+uint64_t passtime_key(const PassLabel& l) {
+    uint64_t h = 0xcbf29ce484222325ull;
+    auto mix = [&](uint64_t v) { h = (h ^ v) * 0x100000001b3ull; };
+    mix(l.what), mix(l.kind), mix(l.rt), mix(l.w), mix(l.h), mix(l.targets), mix((uint32_t)l.format), mix((uint32_t)l.depth);
+    mix(l.pass_key);
+    if (l.what == PT_DISPATCH) mix(l.prog);
+    return h;
+}
+
+const char* passtime_name(PassWhat what) {
+    static const char* const kNames[PT_KINDS] = {"render", "dispatch", "task", "copy", "clear", "present"};
+    return kNames[what];
+}
 
 namespace {
 
@@ -29,15 +44,6 @@ std::atomic<uint64_t> start_at{0}, frames{0};   // (the window: the present it w
 std::vector<PassLabel> labels;
 std::vector<uint8_t> what_of;
 bool read_done = false;
-
-uint64_t label_key(const PassLabel& l) {
-    uint64_t h = 0xcbf29ce484222325ull;
-    auto mix = [&](uint64_t v) { h = (h ^ v) * 0x100000001b3ull; };
-    mix(l.what), mix(l.kind), mix(l.rt), mix(l.w), mix(l.h), mix(l.targets), mix((uint32_t)l.format), mix((uint32_t)l.depth);
-    mix(l.pass_key);
-    if (l.what == PT_DISPATCH) mix(l.prog);
-    return h;
-}
 
 uint32_t take() {
     const uint32_t i = next.fetch_add(1, std::memory_order_relaxed);
@@ -73,7 +79,7 @@ void read_results(uint64_t presents) {
         const double d = t > cursor ? (double)(t - cursor) * ns_tick : 0;
         cursor = std::max(cursor, t);
         const PassLabel& l = labels[i];
-        Agg& a = agg[label_key(l)];
+        Agg& a = agg[passtime_key(l)];
         if (!a.count) a.l = l;
         a.l.prog = l.prog ? l.prog : a.l.prog;
         a.count++, a.draws += l.draws, a.jobs += l.jobs, a.ns += d;
@@ -87,10 +93,9 @@ void read_results(uint64_t presents) {
     std::fprintf(f, "# presents=%llu busy_ns=%.0f idle_ns=%.0f stamps=%u lost=%u unavailable=%u\n", (unsigned long long)presents, busy, idle, n,
                  lost, unavailable);
     std::fprintf(f, "what,kind,rt,w,h,targets,format,depth,pass_key,prog,count,draws,jobs,ns\n");
-    static const char* const kWhat[PT_KINDS] = {"render", "dispatch", "task", "copy", "clear", "present"};
     for (const Agg* a : rows) {
         const PassLabel& l = a->l;
-        std::fprintf(f, "%s,%u,%u,%u,%u,%u,%d,%d,%#llx,%016llx,%llu,%llu,%llu,%.0f\n", kWhat[l.what], l.kind, l.rt,
+        std::fprintf(f, "%s,%u,%u,%u,%u,%u,%d,%d,%#llx,%016llx,%llu,%llu,%llu,%.0f\n", passtime_name(l.what), l.kind, l.rt,
                      l.w, l.h, l.targets, l.format, l.depth, (unsigned long long)l.pass_key, (unsigned long long)l.prog,
                      (unsigned long long)a->count, (unsigned long long)a->draws, (unsigned long long)a->jobs, a->ns);
     }
@@ -110,13 +115,19 @@ void passtime_init() {
 }
 
 void passtime_top(VkCommandBuffer cb) {
+    if (passcount_asked()) return passcount_top(cb);
     const uint32_t i = take();
     if (i == ~0u) return;
     what_of[i] = kTop;
     pStamp(cb, VK_PIPELINE_STAGE_2_TOP_OF_PIPE_BIT, pool, i);
 }
 
+void passtime_bottom(VkCommandBuffer cb) {
+    if (passcount_asked()) passcount_bottom(cb);
+}
+
 void passtime_end(VkCommandBuffer cb, const PassLabel& l) {
+    if (passcount_asked()) return passcount_end(cb, l);
     const uint32_t i = take();
     if (i == ~0u) return;
     labels[i] = l;
@@ -127,8 +138,9 @@ void passtime_end(VkCommandBuffer cb, const PassLabel& l) {
 void passtime_present(uint64_t present) {
     const uint64_t s = start_at.load(std::memory_order_acquire), n = frames.load(std::memory_order_relaxed);
     if (!s || read_done) return;
+    if (passcount_asked()) passcount_present(present - s);
     if (present == s + n) passtime_rec.store(false, std::memory_order_release);
-    else if (present == s + n + kAfter) read_done = true, read_results(n);
+    else if (present == s + n + kAfter) read_done = true, passcount_asked() ? passcount_write() : read_results(n);
 }
 
 }  // namespace vk
@@ -139,6 +151,7 @@ void vk::MeasurePasses(s32 presents) {
     using namespace vk;
     pstats_arm(present_count() + 2);
     if (!presents || start_at.load() || !pStamp || !pReset || !pResults) return;
+    if (passcount_asked()) presents = static_cast<s32>(passcount_presents());
     VkQueryPoolCreateInfo ci{VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO};
     ci.queryType = VK_QUERY_TYPE_TIMESTAMP, ci.queryCount = kStamps;
     auto create = (PFN_vkCreateQueryPool)vkGetDeviceProcAddr(dev.device, "vkCreateQueryPool");
