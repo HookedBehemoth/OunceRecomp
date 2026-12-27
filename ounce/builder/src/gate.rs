@@ -1,7 +1,8 @@
 //! The memory gate: a compile starts when the memory free, less what the compiles that
 //! started a moment ago may still take, keeps its own need and a reserve (OUNCE_MEM_RESERVE_GB, 1.5) free. At least
 //! one compile always runs. OUNCE_MEM_GATE=0 turns it off. The free memory is the smaller of MemAvailable and the
-//! room under the tightest memory.max of this process's cgroups (a capped scope).
+//! room under the tightest memory.max of this process's cgroups (a capped scope, a container), where files' pages count as free,
+//! as they do in MemAvailable.
 #![cfg_attr(not(feature = "clang"), allow(dead_code))]
 
 use std::sync::{Condvar, Mutex};
@@ -59,6 +60,14 @@ pub fn free_mb() -> Option<u64> {
     Some(cgroup_room_mb().map_or(avail, |r| r.min(avail)))
 }
 
+/// The bytes of files' pages in a cgroup's memory.stat, which the kernel takes back when memory is asked for. memory.current counts
+/// them: after the romfs copy a capped build saw no room and compiled one file at a time
+#[cfg(unix)]
+fn file_bytes(stat: &str) -> u64 {
+    let of = |key: &str| stat.lines().find_map(|l| l.strip_prefix(key)?.strip_prefix(' ')?.parse::<u64>().ok()).unwrap_or(0);
+    of("inactive_file") + of("active_file")
+}
+
 #[cfg(unix)]
 fn cgroup_room_mb() -> Option<u64> {
     let line = std::fs::read_to_string("/proc/self/cgroup").ok()?;
@@ -70,7 +79,8 @@ fn cgroup_room_mb() -> Option<u64> {
         let cur = std::fs::read_to_string(dir.join("memory.current")).ok();
         if let (Some(m), Some(c)) = (max, cur) {
             if let (Ok(m), Ok(c)) = (m.trim().parse::<u64>(), c.trim().parse::<u64>()) {
-                let r = m.saturating_sub(c) >> 20;
+                let stat = std::fs::read_to_string(dir.join("memory.stat")).unwrap_or_default();
+                let r = m.saturating_sub(c.saturating_sub(file_bytes(&stat))) >> 20;
                 room = Some(room.map_or(r, |x| x.min(r)));
             }
         }
@@ -116,4 +126,13 @@ pub fn default_jobs() -> usize {
         .ok()
         .and_then(|v| v.parse().ok())
         .unwrap_or_else(|| std::thread::available_parallelism().map_or(1, |n| n.get()))
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    #[test]
+    fn files_pages_are_free() {
+        assert_eq!(super::file_bytes("anon 500\nfile 90\ninactive_file 70\nactive_file 15\nworkingset_refault_file 9\n"), 85);
+        assert_eq!(super::file_bytes(""), 0);
+    }
 }
