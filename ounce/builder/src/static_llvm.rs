@@ -131,8 +131,9 @@ pub fn command(args: &[String]) {
     }
     let build = dir.join("build");
     let log = std::fs::File::create(dir.join("configure.log")).unwrap_or_else(|e| fail(e));
+    // (--fresh: what an earlier recipe's configure found, with another sysroot, is not this one's)
     let mut c = Command::new("cmake");
-    c.args(["-G", "Ninja", "-S"]).arg(src.join("llvm")).arg("-B").arg(&build).args(CMAKE_OPTIONS.iter().map(|o| format!("-D{o}"))).stdout(log);
+    c.args(["--fresh", "-G", "Ninja", "-S"]).arg(src.join("llvm")).arg("-B").arg(&build).args(CMAKE_OPTIONS.iter().map(|o| format!("-D{o}"))).stdout(log);
     c.arg(format!("-DCMAKE_SYSROOT={}", sysroot.display()));
     run(c, "LLVM's configure (configure.log)");
     let mut c = Command::new("ninja");
@@ -144,7 +145,7 @@ pub fn command(args: &[String]) {
     let rt = dir.join("libcxx-build");
     let log = std::fs::File::create(dir.join("libcxx-configure.log")).unwrap_or_else(|e| fail(e));
     let mut c = Command::new("cmake");
-    c.args(["-G", "Ninja", "-S"]).arg(src.join("runtimes")).arg("-B").arg(&rt).args(LIBCXX_OPTIONS.iter().map(|o| format!("-D{o}"))).stdout(log);
+    c.args(["--fresh", "-G", "Ninja", "-S"]).arg(src.join("runtimes")).arg("-B").arg(&rt).args(LIBCXX_OPTIONS.iter().map(|o| format!("-D{o}"))).stdout(log);
     c.arg(format!("-DCMAKE_SYSROOT={}", sysroot.display())).arg(format!("-DCMAKE_INSTALL_PREFIX={}", dir.join(LIBCXX).display()));
     run(c, "libc++'s configure (libcxx-configure.log)");
     let mut c = Command::new("ninja");
