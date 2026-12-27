@@ -46,7 +46,8 @@ argument, the AppImage is the command line.
 
 `ounce-gui` (`cargo build --profile gui -p ounce-gui`) runs every step as an `ounce` child process, so a step that crashes never
 takes the window down, and reads its `@@` lines (`ounce/gui/src/child.rs`). A PC whose GPU the back end does not start on is offered
-no Build.
+no Build. A finished build's folder is kept in the config (`<game>.folder`): the window then starts at Play, and says when another
+version built the folder.
 
 ## Shaders
 

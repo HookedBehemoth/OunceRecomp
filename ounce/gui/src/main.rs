@@ -44,6 +44,11 @@ impl Paths {
         Paths { builder: s(builder), root: s(root) }
     }
 
+    /// the release's version (its VERSION), empty in a checkout
+    fn version(&self) -> String {
+        std::fs::read_to_string(Path::new(&self.root).join("VERSION")).map(|t| t.trim().to_string()).unwrap_or_default()
+    }
+
     /// the game's title (its game.toml's title)
     fn title(&self, game: &str) -> String {
         ounce_core::games::Game::load(Path::new(&self.root), game).map_or_else(|_| game.to_string(), |g| g.title)
@@ -221,6 +226,8 @@ struct App {
     build: Option<Build>,
     note: String,
     played: Vec<std::process::Child>,
+    /// the version that built the folder, when it is not this one
+    older: Option<String>,
 }
 
 fn stage_name(key: &str) -> &str {
@@ -268,7 +275,7 @@ fn state_color(state: &str) -> Option<Color32> {
 impl App {
     fn new(args: Vec<String>) -> App {
         let paths = Paths::find();
-        App {
+        let mut app = App {
             out: args.get(1).cloned().unwrap_or_default(),
             paths,
             game: String::new(),
@@ -281,6 +288,30 @@ impl App {
             build: None,
             note: String::new(),
             played: Vec::new(),
+            older: None,
+        };
+        if app.dump.is_empty() {
+            app.open_built();
+        }
+        app
+    }
+
+    /// The window starts at Play when a game's last build is still in its folder (the config's `<game>.folder`)
+    fn open_built(&mut self) {
+        let config = match ounce_core::config::Config::load() {
+            Ok(c) => c,
+            Err(e) => {
+                self.note = e;
+                return;
+            }
+        };
+        for game in ounce_core::games::list(Path::new(&self.paths.root)) {
+            let Some(folder) = config.show(&format!("{game}.folder")) else { continue };
+            let Ok(stamp) = std::fs::read_to_string(Path::new(&folder).join("build.txt")) else { continue };
+            self.dump = config.show(&format!("{game}.dump")).unwrap_or_default();
+            self.older = older_version(&stamp, &self.paths.version());
+            (self.game, self.out, self.screen) = (game, folder, Screen::Done);
+            return;
         }
     }
 
@@ -394,6 +425,11 @@ impl App {
                 }
                 if matches!(b.outcome, Some(Outcome::Done)) {
                     self.screen = Screen::Done;
+                    self.older = None;
+                    let folder = std::path::absolute(&self.out).map_or_else(|_| self.out.clone(), |p| p.to_string_lossy().into_owned());
+                    if let Err(e) = ounce_core::config::Config::load().and_then(|mut c| c.set(&format!("{}.folder", self.game), &folder)) {
+                        self.note = e;
+                    }
                 }
             }
         }
@@ -643,6 +679,9 @@ impl App {
                 ui.label(RichText::new(format!("The shaders were not prepared ({why}): the game prepares them while it plays.")).color(YELLOW));
             }
         }
+        if let Some(v) = &self.older {
+            ui.label(RichText::new(format!("It was built by version {v}, and this is {}: build it again to update it.", self.paths.version())).color(YELLOW));
+        }
         ui.add_space(12.0);
         ui.horizontal(|ui| {
             // (the game as `ounce run --build` starts a window run: the folder's romfs, saves and options file)
@@ -660,11 +699,22 @@ impl App {
                     }
                 }
             }
+            if ui.add_enabled(self.played.is_empty(), egui::Button::new("Build again…")).clicked() {
+                self.build = None;
+                self.screen = Screen::Game;
+            }
         });
         if !self.note.is_empty() {
             ui.label(RichText::new(self.note.as_str()).color(RED));
         }
     }
+}
+
+/// The version of a game folder's build.txt (`<commit>\n<version> (source <hash>)`) when it is not `version`; None in a checkout,
+/// which has no version of its own
+fn older_version(stamp: &str, version: &str) -> Option<String> {
+    let built = stamp.lines().nth(1)?.split(" (source ").next()?.trim();
+    (!version.is_empty() && built != version).then(|| built.to_string())
 }
 
 /// The game folder offered for a game: ~/Games/<game>
@@ -721,6 +771,14 @@ mod tests {
         let mut b = Build::new(None);
         b.read(Line::Out("@@shaders skipped vulkan: libvulkan.so.1 is not installed".into()));
         assert_eq!(b.shaders_skipped.as_deref(), Some("vulkan: libvulkan.so.1 is not installed"));
+    }
+
+    #[test]
+    fn knows_an_older_build() {
+        let stamp = "6ee0f1e34\nv0.9 (source f73387f8)\n";
+        assert_eq!(older_version(stamp, "v0.9"), None);
+        assert_eq!(older_version(stamp, "v1.0").as_deref(), Some("v0.9"));
+        assert_eq!(older_version(stamp, ""), None);
     }
 
     #[test]
