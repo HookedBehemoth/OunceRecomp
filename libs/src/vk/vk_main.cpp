@@ -226,7 +226,8 @@ vk::RendererCounts vk::GetRendererCounts() { return {.draws = vk::draws_recorded
 bool vk::WaitShaderJobs(s64 timeoutNs) { return vk::work::wait_all(timeoutNs); }
 vk::VideoMemoryUse vk::GetVideoMemoryUse() {
     return {.textures = vk::vram_textures_now.load(std::memory_order_relaxed), .heap = vk::vram_heap_size.load(std::memory_order_relaxed),
-            .process = vk::vram_usage_now.load(std::memory_order_relaxed), .free = vk::vram_free_now.load(std::memory_order_relaxed)};
+            .process = vk::vram_usage_now.load(std::memory_order_relaxed), .free = vk::vram_free_now.load(std::memory_order_relaxed),
+            .room = vk::vram_room_now.load(std::memory_order_relaxed)};
 }
 
 void vk::Present(NativeQueue* pQueue, const Texture& texture, const s32 (&crop)[4]) { vk::present(pQueue, texture, crop); }

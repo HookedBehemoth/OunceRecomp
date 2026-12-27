@@ -215,6 +215,7 @@ std::atomic<int64_t> vram_free_now{-1};
 /// device-local heaps less those waiting to be destroyed, the largest device-local heap's size, and this process's usage of
 /// it (VK_EXT_memory_budget's heapUsage is the process's own)
 std::atomic<int64_t> vram_textures_now{-1}, vram_heap_size{-1}, vram_usage_now{-1};
+std::atomic<int64_t> vram_room_now{0};   // (of the images' blocks)
 void mem_budget_sample() {
     VkPhysicalDeviceMemoryProperties2 p;
     VkPhysicalDeviceMemoryBudgetPropertiesEXT bp;
@@ -229,6 +230,9 @@ void mem_budget_sample() {
     vram_heap_size.store((int64_t)p.memoryProperties.memoryHeaps[best].size, std::memory_order_relaxed);
     vram_usage_now.store((int64_t)bp.heapUsage[best], std::memory_order_relaxed);
     vram_free_now.store((int64_t)bp.heapBudget[best] - (int64_t)bp.heapUsage[best], std::memory_order_relaxed);
+    VmaBudget ours[VK_MAX_MEMORY_HEAPS];
+    vmaGetHeapBudgets(vma, ours);
+    vram_room_now.store((int64_t)(ours[best].statistics.blockBytes - ours[best].statistics.allocationBytes), std::memory_order_relaxed);
 }
 
 BlockUse mem_block_use() {

@@ -154,7 +154,7 @@ struct TextureDataUnit {
     TexData* pTextureArray = nullptr;            // +0x1d8: the container's one texture
     nn::util::ResDic dic{};                      // +0x1e0: the container's dictionary: the root, then the name
     nn::util::ResDic::Entry nameEntry{};         // +0x1f8
-    u8 reserved208[8] = {};
+    s64 releasedAt = 0;                          // +0x208: DEVIATION(texture-eviction-vram): the present in which it went into the cache
 
     bool SharesMemory() const { return shareLink.isLinked(); }
     /// The name at the end of the ring of holders' names, the oldest dropped when it is full; false for one it has
@@ -512,8 +512,10 @@ bool IsImageKeptByMove();
 /// Into the cache, or out of it
 void OnTextureCached(TextureDataUnit& data, bool cached);
 void OnTextureDestroyed(TextureDataUnit& data);
-/// The heap's free bytes the cache is evicted down to this frame (the threshold, or more when VRAM is short)
-u64 GetTextureEvictionThreshold(u64 heapFree, u64 threshold);
+/// The bytes of images that the cache is to give back this frame, as video memory is short or the textures are over their budget
+s64 GetImageBytesToEvict();
+/// The bytes that go with a texture of the cache; -1: it was released so lately that a recorded list may still draw it
+s64 GetEvictableImageBytes(const TextureDataUnit& data);
 
 // ---- the manager's parts the other sources use (agl_TextureData.cpp) ----
 namespace detail {

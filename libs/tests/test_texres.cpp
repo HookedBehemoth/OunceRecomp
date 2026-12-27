@@ -138,7 +138,8 @@ bool IsImageKeptByMove() {
 }
 void OnTextureCached(TextureDataUnit&, bool) {}
 void OnTextureDestroyed(TextureDataUnit&) { ++g_Evicted; }
-u64 GetTextureEvictionThreshold(u64, u64 threshold) { return threshold; }
+s64 GetImageBytesToEvict() { return 0; }
+s64 GetEvictableImageBytes(const TextureDataUnit&) { return 0; }
 }  // namespace agl
 // sead's heaps and threads: the heap's memory the test's own, no thread
 namespace sead {

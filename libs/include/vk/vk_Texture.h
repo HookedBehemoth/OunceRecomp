@@ -116,6 +116,8 @@ void TextureEnded(const Texture& texture);
 bool ShowsImageOf(const Texture& texture, const Texture& over);
 /// agl let go of the texture into its cache (registered still, its texels kept), or took it back: counted, nothing goes
 void TextureCached(const Texture& texture, bool isCached);
+/// The bytes of the texture's image that go with it: 0 when another texture has the image too
+u64 GetImageBytes(const Texture& texture);
 
 /// Asked before a texture is made, moved or ended (null: nobody): false, it is not. For ounce's twin, whose processes share the GPU
 extern bool (*g_pBeforeTextureWork)();

@@ -594,6 +594,12 @@ void TextureEnded(const vk::Texture& t) {
     }
 }
 
+u64 GetImageBytes(const vk::Texture& t) {
+    std::shared_lock lk(images_mu);
+    const Image* const im = t.GetImage();
+    return im && im->refs == 1 ? mem_size(im->mem) : 0;
+}
+
 void image_hold(Image* im) {
     std::unique_lock lk(images_mu);
     im->refs++;

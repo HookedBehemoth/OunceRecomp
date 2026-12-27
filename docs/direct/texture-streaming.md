@@ -31,11 +31,12 @@ heap, 2,432 MB; an allocation over it evicts the cache's oldest textures, as on 
 
 ## Eviction by a texture budget and by free VRAM
 
-The game evicts by its heap's free bytes, which say nothing about VRAM. The host raises its threshold
-(`GetTextureEvictionThreshold`), and the game then evicts in its own order. Two triggers: the textures' budget
-(three quarters of the VRAM less the process's other use, at least 4,378 MB, what the console's
-heap holds in the store's formats), and less than 1.5 GB of free VRAM, other processes counted. The log line is "assets: VRAM
-eviction".
+The game evicts by its heap's free bytes, which say nothing about VRAM. After that the host evicts too, oldest first
+(`agl::GetImageBytesToEvict`), counted by the images' own bytes. Two triggers: the textures' budget (three quarters of the VRAM
+less the process's other use, at least 4,378 MB, what the console's heap holds in the store's formats), and less than 1.5 GB of
+free VRAM, other processes and the free room in our blocks counted. A texture released in the last 6 presents stays: a recorded
+list may still draw it. A test run has the fixed budget alone, so that other programs do not change its loads. The log line is
+"assets: VRAM eviction".
 
 ## What will surprise you
 

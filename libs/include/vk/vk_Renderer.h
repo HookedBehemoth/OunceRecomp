@@ -38,6 +38,7 @@ struct VideoMemoryUse {
     s64 heap;       ///< the card's memory
     s64 process;    ///< what this process uses of it
     s64 free;       ///< as the driver sees it, other processes counted
+    s64 room;       ///< free in the blocks that we have from it
 };
 VideoMemoryUse GetVideoMemoryUse();
 

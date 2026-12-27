@@ -1,6 +1,6 @@
 // agl's texture manager's textures through its cache, its moves and their end. What frees video memory is the manager's
 // destroying: it finalizes the texture's NVN object, and an image goes with the last texture of it. A texture released to
-// the cache keeps its image, as the game may take it back without a load; so the manager is told to evict more when video
+// the cache keeps its image, as the game may take it back without a load; so the manager evicts more when video
 // memory is short (docs/direct/texture-streaming.md)
 #include <algorithm>
 #include <atomic>
@@ -8,6 +8,7 @@
 #include "agl/agl_TextureData.h"
 #include "game_hooks.h"
 #include "hos.h"
+#include "ounce/ounce_LoadHold.h"
 #include "ounce/ounce_TextureStore.h"
 #include "vk_Texture.h"
 #include "vk_Renderer.h"
@@ -43,11 +44,13 @@ void NoteTextureMade(agl::TextureDataUnit& data, bool isAlias) {
 
 namespace {
 
-/// The bytes that the card can give the textures: three quarters of it less this process's other use (-1: not known yet)
+// (what the console's texture heap holds, in the store's formats: BC7 for ASTC, about 1.8 times)
+constexpr s64 kLeastBudget = 4378ll << 20;
+
+/// The bytes that the card can give the textures: three quarters of it less this process's other use. In a test run a fixed number:
+/// what else runs on the PC does not change what a load has to do
 s64 GetTextureBudget(const vk::VideoMemoryUse& use) {
-    // (what the console's texture heap holds, in the store's formats: BC7 for ASTC, about 1.8 times)
-    constexpr s64 kLeastBudget = 4378ll << 20;
-    return use.textures >= 0 ? std::max(use.heap / 4 * 3 - (use.process - use.textures), kLeastBudget) : -1;
+    return AreLoadsHeld() ? kLeastBudget : std::max(use.heap / 4 * 3 - (use.process - use.textures), kLeastBudget);
 }
 
 }  // namespace
@@ -71,6 +74,7 @@ void OnTextureCached(TextureDataUnit& data, bool cached) {
         s_InCache += cached ? 1 : -1;
     }
     ++(cached ? s_Cached : s_TakenBack);
+    if (cached) data.releasedAt = hos_present_count;
     if (isChanged) SetCached(data, cached);
 }
 
@@ -86,38 +90,43 @@ bool IsImageKeptByMove() {
     return true;
 }
 
-u64 GetTextureEvictionThreshold(u64 heapFree, u64 threshold) {   // DEVIATION(texture-eviction-vram)
+s64 GetImageBytesToEvict() {   // DEVIATION(texture-eviction-vram)
     // what a scene change allocates before the game releases the old scene's textures (measured: 0.6 to 1.4 GB)
     constexpr s64 kLeastFree = 1536ll << 20;
     // under the budget by so much before eviction stops: a scene at the budget does not evict and reload each frame
     constexpr s64 kSlack = 256ll << 20;
     constexpr s64 kLogInterval = 600;   // presents
+    constexpr s64 kSampled = 2;         // presents until what was evicted is no longer in the numbers
     static bool s_IsOverBudget = false;
-    static s64 s_RaisedFrames = 0, s_BudgetFrames = 0, s_LastLog = -1;
+    static s64 s_Frames = 0, s_LastLog = -1, s_EvictedAt = -kSampled;
 
     const vk::VideoMemoryUse memory = vk::GetVideoMemoryUse();
-    const s64 budget = GetTextureBudget(memory);
-    if (budget > 0) {
-        s_IsOverBudget = memory.textures > (s_IsOverBudget ? budget - kSlack : budget);
-    }
-    // the heap's free bytes stand for the card's: so many more, in the manager's own order, while there is one to evict
-    s64 more = 0;
-    if (s_InCache > 0) {
-        if (s_IsOverBudget) more = memory.textures - (budget - kSlack);
-        if (memory.free >= 0) more = std::max(more, kLeastFree - memory.free);
-    }
-    if (hos_present_count / kLogInterval != s_LastLog) {
-        s_LastLog = hos_present_count / kLogInterval;
+    if (memory.textures < 0) return 0;
+    const s64 budget = GetTextureBudget(memory), free = memory.free + memory.room;
+    s_IsOverBudget = memory.textures > (s_IsOverBudget ? budget - kSlack : budget);
+    const s64 present = hos_present_count;
+    if (present / kLogInterval != s_LastLog) {
+        s_LastLog = present / kLogInterval;
         hos_log("assets: VRAM eviction: textures %lld MB of a budget of %lld MB, free VRAM %lld MB (margin %lld MB), textures in agl's "
-                "cache %lld, the threshold raised in %lld frames (%lld of them over the budget)",
-                (long long)(memory.textures >> 20), (long long)(budget >> 20),
-                (long long)(memory.free >> 20), (long long)(kLeastFree >> 20), (long long)s_InCache, (long long)s_RaisedFrames,
-                (long long)s_BudgetFrames);
+                "cache %lld, asked for in %lld frames",
+                (long long)(memory.textures >> 20), (long long)(budget >> 20), (long long)(free >> 20), (long long)(kLeastFree >> 20),
+                (long long)s_InCache, (long long)s_Frames);
     }
-    if (more <= 0 || heapFree + static_cast<u64>(more) <= threshold) return threshold;
-    ++s_RaisedFrames;
-    if (s_IsOverBudget) ++s_BudgetFrames;
-    return heapFree + static_cast<u64>(more);
+    if (s_InCache <= 0 || present < s_EvictedAt + kSampled) return 0;
+    s64 bytes = s_IsOverBudget ? memory.textures - (budget - kSlack) : 0;
+    if (!AreLoadsHeld()) bytes = std::max(bytes, kLeastFree - free);
+    if (bytes <= 0) return 0;
+    ++s_Frames;
+    s_EvictedAt = present;
+    return bytes;
+}
+
+s64 GetEvictableImageBytes(const TextureDataUnit& data) {
+    // a list is sent up to 3 presents after it was begun (kReuseAfter, agl_DynamicTexturePlaces.cpp), and the GPU runs it after that
+    constexpr s64 kDrawn = 6;
+    if (hos_present_count < data.releasedAt + kDrawn) return -1;
+    const vk::Texture* pObject = GetNvnObject(data);
+    return pObject != nullptr ? static_cast<s64>(vk::GetImageBytes(*pObject)) : 0;
 }
 
 }  // namespace agl

@@ -93,7 +93,8 @@ __attribute__((weak)) vk::TextureContent OnTextureRebind(TextureDataUnit&, const
 __attribute__((weak)) bool IsImageKeptByMove() { return true; }
 __attribute__((weak)) void OnTextureCached(TextureDataUnit&, bool) {}
 __attribute__((weak)) void OnTextureDestroyed(TextureDataUnit&) {}
-__attribute__((weak)) u64 GetTextureEvictionThreshold(u64, u64 threshold) { return threshold; }
+__attribute__((weak)) s64 GetImageBytesToEvict() { return 0; }
+__attribute__((weak)) s64 GetEvictableImageBytes(const TextureDataUnit&) { return 0; }
 __attribute__((weak)) void CopyMovedBytes(u64 to, u64 from, u64 size) {
     std::memmove(reinterpret_cast<void*>(to), reinterpret_cast<const void*>(from), size);
 }

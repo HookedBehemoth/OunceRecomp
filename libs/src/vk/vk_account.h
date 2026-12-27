@@ -59,7 +59,7 @@ BlockUse memory_block_use();   // (vk_memory.cpp: the pools' arenas)
 void mem_invalidate(Mem* mem);
 uint64_t mem_size(Mem* mem);
 void mem_budget_sample();   // (free VRAM once a present)
-extern std::atomic<int64_t> vram_textures_now, vram_heap_size, vram_usage_now;   // (vk::GetVideoMemoryUse)
+extern std::atomic<int64_t> vram_textures_now, vram_heap_size, vram_usage_now, vram_room_now;   // (vk::GetVideoMemoryUse)
 extern std::atomic<int64_t> vram_free_now;
 extern std::atomic<int64_t> st_objects;   // (Vulkan objects made since the start: images, views, buffers, pools, command buffers)
 

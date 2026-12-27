@@ -963,11 +963,19 @@ bool TextureDataMgr::Update() {
             replacePending.store(0);
         }
     }
-    // (the host's: more free bytes asked for while VRAM is short) DEVIATION(texture-eviction-vram)
-    const u64 threshold = GetTextureEvictionThreshold(GetFreeMemory(), cacheThreshold);
-    if (GetFreeMemory() < threshold && cache.size() != 0) {
+    if (GetFreeMemory() < cacheThreshold && cache.size() != 0) {
         const ScopedLock scopedLock(mutex);
-        while (GetFreeMemory() < threshold && EvictOldest()) {}
+        while (GetFreeMemory() < cacheThreshold && EvictOldest()) {}
+    }
+    // DEVIATION(texture-eviction-vram)
+    if (s64 left = GetImageBytesToEvict(); left > 0) {
+        const ScopedLock scopedLock(mutex);
+        while (left > 0 && cache.size() != 0) {
+            const s64 bytes = GetEvictableImageBytes(**cache.begin());
+            if (bytes < 0) break;
+            left -= bytes;
+            EvictOldest();
+        }
     }
     return false;
 }
