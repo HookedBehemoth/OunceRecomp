@@ -18,7 +18,6 @@
 #include "vk_cmd.h"
 #include "vk_pool.h"
 #include "vk_image.h"
-#include "vk_fill.h"
 #include "vk_TransientPool.h"
 #include "vk_Texture.h"
 #include "vk_TextureLayout.h"
@@ -98,7 +97,7 @@ uint32_t next_id = 1;
 // (counts since the last line, and since the start)
 std::atomic<int64_t> st_made{0}, st_destroyed{0},
     st_buffer_tex{0}, st_texels{0}, st_bytes{0},
-    st_made_total{0}, st_asset_images{0}, st_asset_bytes{0}, st_asset_shared{0};
+    st_made_total{0}, st_asset_images{0}, st_asset_bytes{0}, st_asset_shared{0}, st_asset_fill_waits{0};
 
 constexpr uint32_t kAssetClass = 0x80000u;
 /// The key of an asset texture's image: its record's content and descriptor, so every texture of that content
@@ -322,7 +321,7 @@ Image* make(const Source& t, const Key& k, const FormatInfo& fi, int bw, int bh,
 }
 
 /// An asset texture's image, in its record's format (images_mu held exclusively); filled by the first texture
-/// that takes it (TextureMade)
+/// that takes it (fill 0 -> 1 there)
 Image* make_asset(const vk::Texture* t, const Key& k, const AssetDesc& d, uint32_t rec) {
     auto x = std::make_unique<Image>();
     Image& im = *x;
@@ -455,10 +454,22 @@ Image* TextureMade(const vk::Texture& t, const char* maker, const vk::TextureCon
     if (!im) return nullptr;
     im->refs++;
     if (im->pooled) claim(im, "initialized");   // (a texture over that storage now: the range is its image's)
-    if (im->asset && !std::exchange(im->filled, true)) {   // (the first texture of an asset image has it filled)
+    if (!im->asset) return im;
+    // the first texture of an asset image fills it, here, before the game can register it; another one that comes
+    // while it is being filled waits for that (the same content in another file, on another loader thread)
+    uint8_t s = 0;
+    if (im->fill.compare_exchange_strong(s, 1)) {
+        lk.unlock();
+        assets_fill(*im, im->asset);
         im->written.fetch_or(W_STORE, std::memory_order_relaxed);
-        im->refs++;   // (the fill's)
-        fill_begin(*im, im->asset);
+        im->fill.store(2, std::memory_order_release);
+        im->fill.notify_all();
+        return im;
+    }
+    if (s == 1) {
+        lk.unlock();
+        st_asset_fill_waits.fetch_add(1, std::memory_order_relaxed);
+        while (im->fill.load(std::memory_order_acquire) == 1) im->fill.wait(1, std::memory_order_acquire);
     }
     return im;
 }

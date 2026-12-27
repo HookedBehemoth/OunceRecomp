@@ -25,7 +25,6 @@
 #include "os.h"
 #include "vk_check.h"
 #include "vk_assets.h"
-#include "vk_fill.h"
 #include "vk_cmd.h"
 #include "vk_dump.h"
 #include "vk_image.h"
@@ -505,7 +504,7 @@ bool read_range(const Rec& r, uint64_t a, uint64_t b, uint8_t* dst, int64_t& zby
 
 }  // namespace
 
-void assets_fill(Image& im, uint32_t rec, std::vector<Upload>& out) {
+void assets_fill(Image& im, uint32_t rec) {
     const int64_t t0 = host::NowNs();
     Rec r;
     rec_at(rec - 1, r);
@@ -530,7 +529,7 @@ void assets_fill(Image& im, uint32_t rec, std::vector<Upload>& out) {
             ok = false;
             break;
         }
-        Upload& u = out.emplace_back(upload_begin_later(b - a));
+        Upload u = upload_begin(b - a);
         for (int64_t m = st_staging_max.load(); (int64_t)(b - a) > m && !st_staging_max.compare_exchange_weak(m, (int64_t)(b - a));) {}
         const int64_t z0 = host::NowNs();
         ok = read_range(r, a, b, u.staging.map, zbytes);
@@ -567,7 +566,7 @@ void assets_fill(Image& im, uint32_t rec, std::vector<Upload>& out) {
                 }
             }
         }
-        upload_end_later(u);
+        upload_end(u);
         uploads++;
         m0 = m1;
     }
@@ -598,7 +597,6 @@ void assets_note_upload(uint8_t source, uint64_t bytes, int64_t ns) {
 
 void assets_present(uint64_t present) {
     if (present == 1) present_tid.store(os_tid(), std::memory_order_relaxed);
-    fills_present();
 }
 
 }  // namespace vk
