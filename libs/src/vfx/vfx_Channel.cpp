@@ -600,43 +600,21 @@ bool InitIndexSpan(IndexSpan* pSpan, Heap& allocator, const AttributeLayout& lay
     if (count == 0) return true;
     auto* pIndices = static_cast<u16*>(allocator.Allocate(static_cast<u64>(count) * sizeof(u16), alignof(u16)));
     if (pIndices == nullptr) return false;
+    // The first of each id, by falling id, as the channel table has them (InitChannels)
+    const auto getId = [&](u16 index) { return layout[index]->id; };
+    u16* pEnd = pIndices;
+    for (s32 i = 0; i < count; ++i) {
+        if (layout[i]->id != 0) *pEnd++ = static_cast<u16>(i);
+    }
+    std::stable_sort(pIndices, pEnd, [&](u16 a, u16 b) { return getId(a) > getId(b); });
+    pEnd = std::unique(pIndices, pEnd, [&](u16 a, u16 b) { return getId(a) == getId(b); });
     // The engine leaves the indices that no id fills as they were
-    std::fill_n(pIndices, count, u16{0});
+    std::fill(pEnd, pIndices + count, u16{0});
     pSpan->pIndices = pIndices;
     pSpan->count = count;
     pSpan->capacity = count;
     pSpan->isFreeNeeded = allocator.IsFreeNeeded() ? 1 : 0;
     pSpan->isSetUp = 1;
-
-    // The ids, as the channel table has them (InitChannels)
-    const u64 tableSize = static_cast<u64>(count) * sizeof(AttributeChannel);
-    auto* pTable = static_cast<AttributeChannel*>(allocator.Allocate(tableSize, alignof(AttributeChannel)));
-    if (pTable == nullptr) return false;
-    std::memset(static_cast<void*>(pTable), 0, tableSize);
-    s32 used = 0;
-    for (s32 i = 0; i < count; ++i) {
-        const AttributeChannelDesc* pDesc = layout[i];
-        if (pDesc->id == 0) continue;
-        AttributeChannel* pEnd = pTable + used;
-        if (std::any_of(pTable, pEnd, [&](const AttributeChannel& channel) { return channel.id == pDesc->id; })) continue;
-        ++used;
-        pEnd->id = pDesc->id;
-        pEnd->pDesc = pDesc;
-    }
-    if (used != 0) {
-        std::sort(pTable, pTable + nn::util::Min(used, count),
-                  [](const AttributeChannel& a, const AttributeChannel& b) { return a.id > b.id; });
-        s32 written = 0;
-        for (s32 i = 0; i < used; ++i) {
-            for (s32 j = 0; j < count; ++j) {
-                if (layout[j]->id == pTable[i].pDesc->id) {
-                    pIndices[written++] = static_cast<u16>(j);
-                    break;
-                }
-            }
-        }
-    }
-    allocator.Free(pTable);
     return true;
 }
 
@@ -739,9 +717,6 @@ bool ParticleAttributeBuffer::InitChannels(Allocator& allocator, const Attribute
             const AttributeChannelDesc* pDesc = layout[i];
             if (pDesc->id == 0) continue;
             AttributeChannel* pEnd = pChannels + channelCount;
-            if (std::any_of(pChannels, pEnd, [&](const AttributeChannel& channel) { return channel.id == pDesc->id; })) {
-                continue;
-            }
             ++channelCount;
             pEnd->id = pDesc->id;
             pEnd->value.pValue = nullptr;
@@ -751,8 +726,12 @@ bool ParticleAttributeBuffer::InitChannels(Allocator& allocator, const Attribute
             pEnd->value.animation.reserved0c = 0;
             pEnd->pDesc = pDesc;
         }
-        std::sort(pChannels, pChannels + nn::util::Min(channelCount, channelCapacity),
-                  [](const AttributeChannel& a, const AttributeChannel& b) { return a.id > b.id; });
+        // (the first of each id)
+        AttributeChannel* pEnd = pChannels + channelCount;
+        std::stable_sort(pChannels, pEnd, [](const AttributeChannel& a, const AttributeChannel& b) { return a.id > b.id; });
+        AttributeChannel* pLast = std::unique(pChannels, pEnd, [](const AttributeChannel& a, const AttributeChannel& b) { return a.id == b.id; });
+        std::memset(static_cast<void*>(pLast), 0, static_cast<usize>(pEnd - pLast) * sizeof(AttributeChannel));
+        channelCount = static_cast<s32>(pLast - pChannels);
         isChannelTableChanging = 0;
     }
     isValid = 1;
