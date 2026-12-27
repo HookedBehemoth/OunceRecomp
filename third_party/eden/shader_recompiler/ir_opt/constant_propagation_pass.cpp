@@ -8,6 +8,7 @@
 #include <functional>
 #include <tuple>
 #include <type_traits>
+#include <utility>
 #include <bit>
 #include <numeric>
 #include "shader_recompiler/environment.h"
@@ -527,25 +528,29 @@ void FoldFPMul32(IR::Inst& inst) {
     if (FoldDerivativeYFromCorrection(inst)) {
         return;
     }
-    IR::Inst* const lhs_op{lhs_value.InstRecursive()};
-    IR::Inst* const rhs_op{rhs_value.InstRecursive()};
-    if (lhs_op->GetOpcode() != IR::Opcode::FPMul32 ||
-        rhs_op->GetOpcode() != IR::Opcode::FPRecip32) {
+    // (fork) (x * attribute) * (1 / attribute) is x, in either order: the game's shaders have the reciprocal first
+    IR::Inst* product{lhs_value.InstRecursive()};
+    IR::Inst* recip{rhs_value.InstRecursive()};
+    if (product->GetOpcode() == IR::Opcode::FPRecip32) {
+        std::swap(product, recip);
+    }
+    if (product->GetOpcode() != IR::Opcode::FPMul32 ||
+        recip->GetOpcode() != IR::Opcode::FPRecip32) {
         return;
     }
-    const IR::Value recip_source{rhs_op->Arg(0)};
-    const IR::Value lhs_mul_source{lhs_op->Arg(1).Resolve()};
-    if (recip_source.IsImmediate() || lhs_mul_source.IsImmediate()) {
+    const IR::Value recip_source{recip->Arg(0)};
+    const IR::Value factor{product->Arg(1).Resolve()};
+    if (recip_source.IsImmediate() || factor.IsImmediate()) {
         return;
     }
     IR::Inst* const attr_a{recip_source.InstRecursive()};
-    IR::Inst* const attr_b{lhs_mul_source.InstRecursive()};
+    IR::Inst* const attr_b{factor.InstRecursive()};
     if (attr_a->GetOpcode() != IR::Opcode::GetAttribute ||
         attr_b->GetOpcode() != IR::Opcode::GetAttribute) {
         return;
     }
     if (attr_a->Arg(0).Attribute() == attr_b->Arg(0).Attribute()) {
-        inst.ReplaceUsesWith(lhs_op->Arg(0));
+        inst.ReplaceUsesWith(product->Arg(0));
     }
 }
 
