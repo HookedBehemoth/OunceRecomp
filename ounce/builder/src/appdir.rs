@@ -4,7 +4,7 @@
 //! - `usr/bin/ounce` (LLVM, lld and clang linked statically, from `tool static-llvm`'s tree) and `usr/bin/ounce-gui`,
 //!   which is `AppRun`; `usr/lib/clang/<major>/include`, clang's resource headers, where the builder looks for them;
 //! - `usr/share/ounce`: the sources a build reads (`games/`, `runtime/` and `libs/include` with the
-//!   headers the patches include, `libs/include/vk`, the parts of `third_party/` the host's C includes, `ounce/lift/data`),
+//!   headers the patches include, `libs/include/vk`, `ounce_Version.cpp`, which each build compiles with its version, the parts of `third_party/` the host's C includes, `ounce/lift/data`),
 //!   `VERSION`, and `prebuilt/`: `link/`, every archive of ours that the game's link names (the renderer, libs, host
 //!   and libc++: commands.rs link_archives; built with Meson against the sysroot, the static libc++ and pinned Vulkan
 //!   headers), `ffmpeg/`, `sdl/` and `sysroot/` (without its C++ library);
@@ -27,7 +27,7 @@ const RUNTIME: Pinned = Pinned {
 };
 
 /// The sources a build reads, under the checkout and the AppDir's usr/share/ounce
-const SOURCES: &[&str] = &["games", "runtime", "libs/include", "third_party/opus", "third_party/a64-kit", "ounce/lift/data", "LICENSE"];
+const SOURCES: &[&str] = &["games", "runtime", "libs/include", "libs/src/ounce/ounce_Version.cpp", "libs/src/ounce/ounce_Version.h", "third_party/opus", "third_party/a64-kit", "ounce/lift/data", "LICENSE"];
 
 /// What a game's link and the host's C never read of the sysroot: its C++ library (the static builds' only)
 const SYSROOT_LEFT_OUT: &[&str] = &["usr/include/c++", "usr/include/x86_64-linux-gnu/c++", "usr/lib/gcc/x86_64-linux-gnu/12/include"];
