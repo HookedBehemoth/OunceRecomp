@@ -85,7 +85,6 @@ vt_stub_model_c	84c78b50	98	0x260	terrain_tera_mgr_init
 vt_stub_model_d	84c78e70	98	0x128	f_80c56600
 vt_effect_model	84c36d70	98	-	-
 vt_pipeline_model	84c2a3e8	98	0x3ca0	f_80c7bbb0
-vt_foliage_drawer	84b41d18	13	0xa0	foliage_drawer_create
 vt_demo_sequence	84c82f20	32	0x568	f_83b5d850
 vt_demo_sequence_a	84b41610	32	-	-
 vt_res_root	84c180f0	6	-	-

@@ -39,17 +39,9 @@ void FoliageSystem::ForEachContext(F dispatch) {
     nn::os::UnlockMutex(&contextMutex);
 }
 
-void FoliageCullContext::CheckObjects() const {
-    constexpr u32 kUsed = 3;
-    for (u32 i = 0; i < objectCount; ++i) {
-        const FoliageCtxObject& object = *ppObjects[i];
-        if ((object.flags & kUsed) != kUsed || object.HasNoDispatch()) continue;
-        engine::Fatal("gsys: a foliage object with a dispatch of its own, which libs does not have");   // DEVIATION(foliage-object-dispatch)
-    }
-}
-
 void FoliageCullContext::DispatchCulling(agl::DrawHolder& holder, RmViewRecord& view) {
-    CheckObjects();
+    // (first the game calls each drawer's dispatch, its slot +0x60: empty in all sixteen classes that foliage_drawer_create
+    // makes)
     const bool hasGridsLater = NN_UTIL_HAS_ANY(flags, FoliageCullFlag::GridInVegetationPass);
     const RecordingMode mode(holder, *this);
     if (NN_UTIL_HAS_ANY(flags, FoliageCullFlag::UnifiedDrawList)) {

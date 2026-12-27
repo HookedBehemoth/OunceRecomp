@@ -87,7 +87,6 @@
 84c78e70 vt_stub_model_d        # another (+0x308 model_stub_draw_nothing_d): gsys::EmptyStubModelD
 84c36d70 vt_effect_model        # a scene's effects as a model (+0x1e8 model_stub_shape_count, +0x308 model_effect_draw): gsys::EffectsAsModel
 84c2a3e8 vt_pipeline_model      # a render pipeline as a model (+0x1e8 model_stub_shape_count, +0x308 gsys::DrawPipelineItem): gsys::PipelineAsModel
-84b41d18 vt_foliage_drawer      # the foliage drawers' base (+0x10, +0x18 pure; +0x60 vegetation_drawer_dispatch_none, which every drawer keeps): gsys::FoliageCtxObject
 84c82f20 vt_demo_sequence       # a demo's sequence (+0x40 whether it ends, gsys::DemoSequence::IsEndingOwn): gsys::DemoSequence
 84b41610 vt_demo_sequence_a     # another demo sequence class (+0x40 gsys::DemoSequence::IsEndingOwn): gsys::DemoSequence
 84c180f0 vt_res_root            # the engine's resource root class (+0x18 delete f_8086a9e0, +0x20 load alignment f_80c76db0): engine::res::Resource

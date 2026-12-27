@@ -1259,13 +1259,10 @@ static_assert(NN_OFFSETOF(FoliageCtxArg, unitDrawDistance) == 0x2c);
 static_assert(NN_OFFSETOF(FoliageCtxArg, flags31) == 0x31);
 
 // An object of the culling context's list: a FoliageDrawer (the update for a view does nothing in any of the classes).
-struct GUEST_CLASS(vt_foliage_drawer) FoliageCtxObject {
+struct FoliageCtxObject {
     const void* pVtable = nullptr;               // +0x00
     u32 reserved08 = 0;
     u32 flags = 0;                               // +0x0c: both bits 0 and 1: in use
-
-    /// Whether its dispatch (+0x60) is the drawers' empty one, which every drawer class keeps
-    GUEST_VIRTUAL_IS(0x60, vegetation_drawer_dispatch_none) bool HasNoDispatch() const;
 };
 static_assert(NN_OFFSETOF(FoliageCtxObject, flags) == 0x0c);
 
@@ -1617,9 +1614,6 @@ struct FoliageCullContext {
 
     // cull_pass_calls_a: the objects' own work, the draw lists, the impostors
     void DispatchCulling(agl::DrawHolder& holder, RmViewRecord& view);
-    // What the context's objects that are ready dispatch
-    /// Stops the game at an object with a dispatch of its own (none has one)
-    void CheckObjects() const;
     // cull_grass_cut_dispatch: the unified draw list's dispatch (foliage_draw_list_unified): every unit set and kind,
     // and with includeGrids the grid records, in one dispatch of a group per 128 units
     void DispatchUnifiedDrawList(agl::DrawHolder& holder, bool includeGrids);
