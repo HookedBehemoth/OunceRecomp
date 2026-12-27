@@ -10,6 +10,7 @@
 #include "vk_check.h"
 #include "vk_compute.h"
 #include "vk_draw.h"
+#include "vk_image.h"
 #include "vk_pass.h"
 #include "vk_passtime.h"
 #include "vk_pool.h"
@@ -70,6 +71,7 @@ void vk::RecordUpscale(nn::gfx::NativeCommandList* l, const Upscale& u) {
     if (u.sourceId >= kPoolNullSlot || u.outputId >= kPoolNullSlot || !u.sourceWidth || !u.sourceHeight || !u.outputWidth || !u.outputHeight)
         refuse("an id or a size out of range", u);
     const VkCommandBuffer cb = pass_dispatch(l, kBeforeUpscale);
+    if (const Image* output = pool_image(u.outputId); output && output->own_format) refuse("its output is made without TextureFlags::Image", u);
     const Push push{u.sourceId, u.outputId, {u.sourceWidth, u.sourceHeight}, {u.outputWidth, u.outputHeight}, (uint32_t)u.filter};
     pool_bind(cb, VK_PIPELINE_BIND_POINT_COMPUTE);
     const VkShaderStageFlagBits st = VK_SHADER_STAGE_COMPUTE_BIT;

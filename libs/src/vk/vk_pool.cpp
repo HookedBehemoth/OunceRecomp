@@ -198,6 +198,8 @@ bool sampled_view(const Image* im, const vk::Texture* t, const vk::TextureView* 
     vi.image = im->image;
     vi.viewType = type;
     vi.format = f;
+    if (im->own_format && f != im->format)
+        host::Fatal("a %ux%u target of format %d is viewed as %d: its texture's flags are those of one with no other views", im->width, im->height, (int)im->format, (int)f);
     // (the game's swizzle names the source texture's channels; a prepared image keeps them where its record's channel map
     // says (BC4 / BC5 / RG8 move them: an ASTC normal map read R,A is stored R,G), so the view reads through that map too)
     const VkComponentMapping game{component(sw[0]), component(sw[1]), component(sw[2]), component(sw[3])};

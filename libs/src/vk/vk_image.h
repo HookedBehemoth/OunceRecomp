@@ -55,6 +55,7 @@ struct Image {
     uint64_t gpu = 0;
     uint32_t id = 0;
     bool compressed = false;
+    bool own_format = false;   // (made for views of its own format alone, which lets the driver compress it)
     bool storage = false;   // (made with STORAGE usage: the pools' storage bindings hold views of it)
     bool block_views = false;   // (a compressed image the GPU writes: uncompressed views of its blocks are attachments)
     std::atomic<uint8_t> written{0};   // (W_* bits: what has written it)

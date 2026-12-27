@@ -22,6 +22,7 @@
 #include <vector>
 
 #include "host/host_Log.h"
+#include "vk_image.h"
 #include "vk_memlog.h"
 #include "vk_marks.h"
 #include "os.h"
@@ -1007,6 +1008,20 @@ void dispatch_impl(List* l, bool indirect, int gx, int gy, int gz, uint64_t args
                     break;
                 }
             entries[i] = memory_address(MU_UNIFORM, b.addr, bsize);
+        }
+    }
+    for (const auto& w : v->info.image_descriptors) {   // (a target without TextureFlags::Image has no storage view: vk_image.cpp's shape)
+        if (!w.is_written || w.cbuf_index != 0) continue;
+        for (uint32_t j = 0; j < std::max<uint32_t>(w.count, 1) && w.cbuf_offset + 8 * j + 4 <= v->bank_bytes; j++) {
+            uint32_t handle;
+            std::memcpy(&handle, map + w.cbuf_offset + 8 * j, 4);
+            const Image* im = pool_image(handle & 0xFFFFF);
+            if (im && im->own_format) {
+                char what[700], texture[600];
+                pool_describe(handle & 0xFFFFF, texture, sizeof texture);
+                std::snprintf(what, sizeof what, "it writes a texture that is made without TextureFlags::Image: %s", texture);
+                refuse(l, what);
+            }
         }
     }
     for (const auto& sb : v->info.storage_buffers_descriptors) {

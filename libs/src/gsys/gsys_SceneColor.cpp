@@ -102,6 +102,7 @@ void BeginAntiAliasingColor(RenderPassConfig& config, agl::DrawHolder& holder, u
     desc.format = entry.preToneColorTarget.GetFormat();
     desc.width = shown.GetWidth();
     desc.height = shown.GetHeight();
+    desc.flags = agl::DynamicTextureDescFlag::Image;   // (the game leaves it out, though SMAA's compute writes it)
     agl::record::FreeTexture(entry.pAntiAliasingTexture);
     const agl::DynamicTexture& texture = agl::record::AllocateTexture(holder, desc, engine::TexturePlace::AntiAliasingColor);
     entry.pAntiAliasingTexture = const_cast<agl::DynamicTexture*>(&texture);
