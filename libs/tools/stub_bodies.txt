@@ -56,6 +56,7 @@ libs/include/nn/gfx/gfx_CommandBuffer.h	SetGeometryMode
 libs/include/nn/gfx/gfx_CommandBuffer.h	SetPointSize
 libs/include/nn/gfx/gfx_CommandBuffer.h	SetRecordingMode
 libs/include/nn/gfx/gfx_CommandBuffer.h	SetShaderScratchMemory
+libs/include/nn/gfx/gfx_CommandBuffer.h	SetShadingRatePaletteMode
 libs/include/nn/gfx/gfx_CommandBuffer.h	SetTiledCacheAction
 libs/include/nn/gfx/gfx_CommandBuffer.h	SetTiledCacheTileSize
 libs/include/nn/gfx/gfx_CommandBuffer.h	ShadingRateImagePalette

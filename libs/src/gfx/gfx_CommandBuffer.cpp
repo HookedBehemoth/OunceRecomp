@@ -162,7 +162,6 @@ void CommandBuffer::SetLineWidth(f32 width) const {
     hos_log("gfx: SetLineWidth %g: lines are one pixel", static_cast<double>(width));
 }
 
-void CommandBuffer::SetShadingRatePaletteMode(u32) const { engine::Fatal("gfx: SetShadingRatePaletteMode is not implemented"); }
 void CommandBuffer::SetConservativeRasterMode(u32, u32) const { engine::Fatal("gfx: SetConservativeRasterMode is not implemented"); }
 
 // ---- Programs, vertices and resources

@@ -159,8 +159,9 @@ public:
     void SetConservativeRasterEnable(bool) const {}
     void BindShadingRateImage(const vk::Texture*, u32) const {}
     void ShadingRateImagePalette(u32, u32, const void*) const {}
-    // Not implemented: each stops the game
-    void SetShadingRatePaletteMode(u32 mode) const;
+    void SetShadingRatePaletteMode(u32) const {}
+    // Not implemented: each stops the game, which reaches neither (agl::RenderManager::SetConservativeRaster is always
+    // asked for mode 0, and the manager's useReport stays its constructor's Counter16)
     void SetConservativeRasterMode(u32 mode, u32 bits) const;
     void ReportValue(u32 value, u64 address) const;
 
