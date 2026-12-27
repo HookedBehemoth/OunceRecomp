@@ -249,15 +249,15 @@ fn shaders_of(dir: &Path, r: &SceneResult) -> Vec<String> {
     let mut rows = Vec::new();
     for l in text.lines().skip(1) {
         let c: Vec<&str> = l.split(',').collect();
-        if c.len() < 27 || c[15] != "1" {
+        if c.len() < 26 || c[14] != "1" {
             continue;
         }
-        let (tb, te): (f64, f64) = (c[24].parse().unwrap_or(-1.0), c[25].parse().unwrap_or(-1.0));
+        let (tb, te): (f64, f64) = (c[23].parse().unwrap_or(-1.0), c[24].parse().unwrap_or(-1.0));
         if tb < 0.0 || te < tb {
             continue;
         }
-        rows.push(Row { what: c[1].into(), key: c[2].into(), kind: c[6].parse().unwrap_or(0), pass: hex(c[26]),
-                        ns: te - tb, fs: c[21].parse().unwrap_or(0) });
+        rows.push(Row { what: c[1].into(), key: c[2].into(), kind: c[6].parse().unwrap_or(0), pass: hex(c[25]),
+                        ns: te - tb, fs: c[20].parse().unwrap_or(0) });
     }
     // (per pick: by program, its time, fragment invocations, commands)
     let mut picks: Vec<(String, Vec<(&Row, f64, u64, u64)>)> = Vec::new();
