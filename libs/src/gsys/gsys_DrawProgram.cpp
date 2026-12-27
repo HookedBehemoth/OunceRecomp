@@ -176,7 +176,7 @@ void DrawProgram::SetupLocations(const ResShaderProgram& program, const DrawProg
                                          })};
     TableSlot<TextureLocations> textures{pTextures, flags, OwnsTextures, MakeTextureTable(program)};
     TableSlot<ProgramLimits> limits{pLimits, flags, OwnsLimits, s_Limits};
-    for (s32 i = 0; i < otherCount; ++i) {
+    for (s32 i = 0; i < otherCount && !(uniforms.isShared && storages.isShared && textures.isShared && limits.isShared); ++i) {
         const DrawProgram& other = *ppOthers[i];
         uniforms.Share(other.pUniforms);
         storages.Share(other.pStorages);
