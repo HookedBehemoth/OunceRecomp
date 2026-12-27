@@ -25,6 +25,7 @@
 #include "os.h"
 #include "vk_check.h"
 #include "vk_assets.h"
+#include "vk_fill.h"
 #include "vk_cmd.h"
 #include "vk_dump.h"
 #include "vk_image.h"
@@ -597,6 +598,7 @@ void assets_note_upload(uint8_t source, uint64_t bytes, int64_t ns) {
 
 void assets_present(uint64_t present) {
     if (present == 1) present_tid.store(os_tid(), std::memory_order_relaxed);
+    fills_present();
 }
 
 }  // namespace vk

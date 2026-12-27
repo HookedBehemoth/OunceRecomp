@@ -33,7 +33,7 @@ uint64_t s_Begun = 0;
 std::map<uint64_t, work::TicketRef>& s_Open = *new std::map<uint64_t, work::TicketRef>;   // by number: not ready yet
 std::vector<Filled>& s_Ready = *new std::vector<Filled>;
 bool s_IsSendAsked = false;
-std::vector<Sent>& s_Sent = *new std::vector<Sent>;   // (the thread that sends) on the GPU, which writes the image
+std::vector<Sent>& s_Sent = *new std::vector<Sent>;   // on the GPU, which writes the image
 
 void Run(Image& im, uint32_t rec, uint64_t number) {
     Filled filled{&im, {}};
@@ -84,11 +84,6 @@ void fills_take(uint64_t count, uint64_t value, std::vector<VkCommandBuffer>& cb
     for (const work::TicketRef& ticket : needed) work::bump(ticket, work::PW);
     for (const work::TicketRef& ticket : needed) work::run_here(ticket);
 
-    std::erase_if(s_Sent, [done = sync_completed()](const Sent& sent) {
-        if (sent.value > done) return false;
-        image_unhold(sent.im);
-        return true;
-    });
     const std::lock_guard lock(s_Mutex);
     for (const Filled& filled : s_Ready) {
         for (const Upload& upload : filled.uploads) {
@@ -99,6 +94,19 @@ void fills_take(uint64_t count, uint64_t value, std::vector<VkCommandBuffer>& cb
     }
     s_Ready.clear();
     s_IsSendAsked = false;
+}
+
+void fills_present() {
+    std::vector<Image*> done;
+    {
+        const std::lock_guard lock(s_Mutex);
+        std::erase_if(s_Sent, [&, value = sync_completed()](const Sent& sent) {
+            if (sent.value > value) return false;
+            done.push_back(sent.im);
+            return true;
+        });
+    }
+    for (Image* im : done) image_unhold(im);
 }
 
 }  // namespace vk

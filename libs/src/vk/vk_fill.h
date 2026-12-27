@@ -19,7 +19,9 @@ uint64_t fills_begun();
 /// Fills that no submission has taken yet
 bool fills_due();
 /// Waits for the first `count` fills, and adds the uploads that are ready to cbs: they are sent with the timeline value (the thread
-/// that sends)
+/// that sends: it takes no lock of the images', whose holder may wait for the GPU)
 void fills_take(uint64_t count, uint64_t value, std::vector<VkCommandBuffer>& cbs);
+/// A present: the images whose fills the GPU is done with are given back. With no lock held
+void fills_present();
 
 }  // namespace vk
