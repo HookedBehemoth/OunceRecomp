@@ -10,7 +10,7 @@ namespace ounce {
 
 namespace {
 
-constexpr f32 kScales[] = {0.5f, 7.0f / 12.0f, 2.0f / 3.0f, 0.75f, 0.8f, 5.0f / 6.0f, 1.0f, 1.5f, 2.0f};   // (render_scale's choices)
+constexpr f32 kScales[] = {0.5f, 7.0f / 12.0f, 2.0f / 3.0f, 0.75f, 0.8f, 5.0f / 6.0f, 1.0f, 1.25f, 1.5f, 1.75f, 2.0f};   // (render_scale's choices)
 constexpr int kDynamicFrames = 30;
 
 constinit std::atomic<int> s_DynamicFrames{0};

@@ -27,7 +27,7 @@ constexpr u32 ButtonSeparator = 3;
 // chosen render scale is at most 100% (ounce::CanUpscale), so the settings never pair it with a frame larger than the
 // output. The row's index is a place in that list; the entry's choice count (+0x10, which the row's step reads each
 // time) follows it
-constexpr int MaxChoices = 9;
+constexpr int MaxChoices = 11;
 enum { RowFrameRate = 0, RowRenderScale, RowUpscaler };
 struct Setting {
     setting_id id;
@@ -39,7 +39,7 @@ constexpr Setting settings[] = {
     {SET_FRAME_RATE, "Frame Rate", "Sets the frame rate cap.\nVSync matches the display's refresh rate.", 4, {"30", "60", "120", "VSync"}},
     {SET_RENDER_SCALE, "Render Resolution",
      "Sets the 3D resolution relative to the output.\nAbove the starting value, applies after a restart.",
-     9, {"50%", "58%", "67%", "75%", "80%", "83%", "100%", "150%", "200%"}},
+     11, {"50%", "58%", "67%", "75%", "80%", "83%", "100%", "125%", "150%", "175%", "200%"}},
     {SET_UPSCALER, "Upscaler", "Sets how the 3D is scaled to the output.\nThe game's own works up to 100%.", 3,
      {"Game", "Bilinear", "Catmull-Rom"}},
     {SET_SHADOW_RESOLUTION, "Shadow Resolution",

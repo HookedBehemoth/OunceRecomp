@@ -19,7 +19,7 @@ extern "C" {
 #define OUNCE_SETTINGS(B, I, F, E, S)                                                                                          \
     /* ---- the picture and the frame rate */                                                                                  \
     E(FRAME_RATE, "frame_rate", USER, 1, "30|60|120|vsync", "frame rate cap; vsync: the display's refresh rate, presented in step with it") \
-    E(RENDER_SCALE, "render_scale", USER, 6, "50%|58%|67%|75%|80%|83%|100%|150%|200%", "the 3D's resolution against the output's; above the boot value it applies at the next start") \
+    E(RENDER_SCALE, "render_scale", USER, 6, "50%|58%|67%|75%|80%|83%|100%|125%|150%|175%|200%", "the 3D's resolution against the output's; above the boot value it applies at the next start") \
     E(UPSCALER, "upscaler", USER, 0, "game|bilinear|catmull-rom", "what takes the 3D to the output: the game's network (only up to 100%), or a host filter") \
     E(SHADOW_RESOLUTION, "shadow_resolution", USER, 1, "50%|100%|200%|400%", "the sun's and moon's shadow resolution against the game's; above the boot value it applies at the next start (the render-target pool grows with it)") \
     E(LOCAL_SHADOW_RESOLUTION, "local_shadow_resolution", USER, 1, "50%|100%|200%|400%", "the shadow resolution of lamps, torches and other lights against the game's (at most 4096); above the boot value it applies at the next start") \
