@@ -972,6 +972,8 @@
 806002e0 gsys::SetupShapeItem::RecordBindingCaches
 80602500 shape_item_name_get  # virtual; the shape resource's name
 80602520 gsys::ProgramTextures::BindMaterialTexture
+8060d3d0 game::NodeFrameCounter::Step
+8060d4e0 game::WaitFramesNode::Calc  # ExecuteGenericWaitFramByPlug
 80621d80 player_game_param_3d0_get  # game::player::PlayerGameParam's struct of floats, own or the parent's
 80622100 game::IsPlayerInDeepWater
 80623ba0 actor_condition_can_start  # (condition, type) false when disabled, active or resisted
@@ -1572,6 +1574,7 @@
 80a86f70 ui_msg_ref_clear  # empties {text, bytes, attribute}
 80a87d30 game::SetBoundText  # (layout, name, ref, 1, 0)
 80a87e50 ui_pickup_window_update  # virtual
+80a887f0 game::UiScreen::IsOpen
 80a8ae50 ui_msg_ref_guide_key_icon  # a button icon's text
 80a8afe0 ui_msg_ref_from_label  # (ref, &file name, &label, 1)
 80a8b060 ui_msg_find_label  # (file name, label) in the archives' .msbt files
@@ -1637,6 +1640,9 @@
 80ba7590 env_block_material_reset
 80ba76a0 env_block_material_reset_get
 80bb6e20 phys_box_shape_half_extents  # clamped
+80bcd270 game::UiScreens::GetLoadingFade
+80bcd3c0 game::UiScreen::IsClosed
+80bcd3e0 game::LoadingFadeScreen::OpenFade
 80bd1820 ui_serialize_capture
 80bd1d00 texdata_serialize_jpg  # agl::utl::TextureDataSerializerJPG
 80bd22b0 agl::utl::CopyTextureToBuffer
@@ -2534,6 +2540,9 @@
 8262bb10 sys_nninit_startup
 82678f80 camera_env_elink_update  # the camera's effects by property: FieldEnvEffect, CloudSet, ...
 826ac770 agl::record::MakeAxisRotation  # (angle, out 3x3, axis)
+826caf30 game::UiScreens::GetEventFade
+8278cd40 game::OpenLoadingFadeNode::Start  # ExecuteOpenLoadingFade
+8278de90 game::OpenScreenNode::Start  # ExecuteOpenScreen
 82849ab0 volume_fog_area_param_load
 8284c6f0 libcxx_bad_variant_access_abort  # noreturn; exceptions are off
 828a6360 gsys::SlerpMatrixRotation
@@ -2766,6 +2775,7 @@
 833eff50 ui_option_toggle_row_setup  # (row, table entry, flag, first)
 833f0290 ui_option_toggle_row_focus
 833f02d0 ui_option_toggle_row_decide  # (row, button) writes OptionData
+833fb8a0 game::EventFadeScreen::GetColor
 833fda00 ui_key_items_refresh  # (screen, key buffer)
 833fdaa0 ui_key_items_cursor
 834210e0 ui_option_screen_dtor

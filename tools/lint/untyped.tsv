@@ -208,7 +208,7 @@ libs/include/nn/vfx/vfx_TemporaryBuffer.h	0	2	0
 libs/include/ounce/ounce_Diagnostics.h	0	2	0
 libs/include/ounce/ounce_FrameWhole.h	0	1	0
 libs/include/ounce/ounce_Texels.h	0	1	0
-libs/include/ounce/ounce_TextureStore.h	1	1	0
+libs/include/ounce/ounce_TextureStore.h	1	0	0
 libs/include/sead/sead_Camera.h	0	1	0
 libs/include/sead/sead_Decompressor.h	3	2	12
 libs/include/sead/sead_FileDevice.h	0	1	0
@@ -524,7 +524,7 @@ libs/src/ounce/ounce_FrameWhole.cpp	0	1	0
 libs/src/ounce/ounce_Mods.cpp	0	2	0
 libs/src/ounce/ounce_Mods.h	0	2	0
 libs/src/ounce/ounce_NvnTexels.cpp	0	1	0
-libs/src/ounce/ounce_TextureEvents.cpp	3	1	0
+libs/src/ounce/ounce_TextureEvents.cpp	3	0	0
 libs/src/ounce/ounce_TextureStore.cpp	1	3	0
 libs/src/ounce/ounce_TwinCore.cpp	0	2	0
 libs/src/ounce/ounce_WriteWatch.cpp	0	1	0

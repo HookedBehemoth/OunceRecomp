@@ -56,6 +56,8 @@ constexpr Setting settings[] = {
     {SET_DEPTH_OF_FIELD, "Depth of Field", "Turns the blur of the distance on or off.", 2, {"Off", "On"}},
     {SET_FIELD_OF_VIEW, "Field of View", "Sets how wide the camera sees.\n100% is the game's.", 7,
      {"80%", "90%", "100%", "110%", "120%", "130%", "140%"}},
+    {SET_LOADING_LOGO, "Loading Logo", "Shows the logo while an area loads.\nOff also saves the wait until it has faded.", 2, {"Off", "On"}},
+    {SET_AREA_FADE, "Area Fade", "Fades to black before another area loads.\nOff goes black at once and loads sooner.", 2, {"Off", "On"}},
 };
 
 constexpr int N = sizeof settings / sizeof *settings;

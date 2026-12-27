@@ -27,6 +27,8 @@ extern "C" {
     E(TEXTURE_LOD_BIAS, "texture_lod_bias", USER, 2, "-1|-0.5|0|+0.5|+1", "added to the textures' mip level: below 0 sharper (and may shimmer), above 0 softer") \
     B(BLOOM, "bloom", USER, 1, "the glow around bright lights")                                                               \
     B(DEPTH_OF_FIELD, "depth_of_field", USER, 1, "the blur of the distance and of what the camera does not focus on")          \
+    B(LOADING_LOGO, "loading_logo", USER, 1, "the logo while an area loads, and the wait until it has faded")                    \
+    B(AREA_FADE, "area_fade", USER, 1, "the fade to black before another area; off: black at once")                            \
     E(FIELD_OF_VIEW, "field_of_view", USER, 2, "80%|90%|100%|110%|120%|130%|140%", "the camera's view against the game's (the width of its picture)") \
     E(OUTPUT_RES, "output_res", USER, 0, "2048x1152|2560x1440|3840x2160|1920x1080|5120x1440", "the game's output size (docked); applies at the next start") \
     B(HANDHELD, "handheld_profile", USER, 0, "the handheld profile: 1080p output and the game's handheld resolutions") \

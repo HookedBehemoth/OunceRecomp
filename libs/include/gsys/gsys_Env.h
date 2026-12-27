@@ -1085,6 +1085,8 @@ struct PlayingEvent : EnvNameString {
 static_assert(NN_OFFSETOF(PlayingEvent, demoCount) == 0xeb0);
 static_assert(NN_OFFSETOF(PlayingEvent, ppDemos) == 0xeb8);
 static_assert(NN_OFFSETOF(PlayingEvent, current) == 0xf18);
+/// The running event's name; empty without one
+const char* GetEventName(const PlayingEvent& event);
 
 /// The event manager *[g_84c9e090]
 struct EventManager {

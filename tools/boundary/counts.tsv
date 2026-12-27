@@ -41,7 +41,7 @@ engine_place	engine_CallList	191
 extra_name	image_symbols	17
 guest_call	agl	31
 guest_call	engine	27
-guest_call	game	41
+guest_call	game	48
 guest_call	gfx	3
 guest_call	gsys	125
 guest_call	image	7
@@ -56,7 +56,7 @@ has_virtuals	engine	1
 has_virtuals	gsys	9
 hook	game	1
 hook	tera	1
-image_alias	image_symbols	622
+image_alias	image_symbols	623
 image_data	image_symbols	37
 image_fn	image_symbols	48
 is_engine_object	agl	2
@@ -67,7 +67,7 @@ replace	agl	384
 replace	engine	107
 replace	font	2
 replace	g3d	14
-replace	game	47
+replace	game	50
 replace	gfx	45
 replace	gsys	341
 replace	mem	5
@@ -106,7 +106,7 @@ virtual_is	gsys	16
 virtual_is	sead	3
 virtual_unchecked	agl	5
 virtual_unchecked	engine	4
-virtual_unchecked	game	55
+virtual_unchecked	game	57
 virtual_unchecked	gsys	27
 virtual_unchecked	sead	2
 virtual_unchecked	tera	22

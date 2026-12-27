@@ -1280,4 +1280,12 @@ void UpdateSceneEnv(RmScene* pScene, const EnvUpdateArg& arg) {
     }
 }
 
+const char* GetEventName(const PlayingEvent& event) {
+    if (event.ppDemos == nullptr || event.demoCount < 1 || static_cast<s32>(event.current) >= event.demoCount) return "";
+    const EnvNameString* pName = event.ppDemos[static_cast<s32>(event.current)];
+    if (pName == nullptr) return "";
+    pName->pBuffer[pName->bufferSize - 1] = '\0';
+    return pName->pBuffer;
+}
+
 }  // namespace gsys

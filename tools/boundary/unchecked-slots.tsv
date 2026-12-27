@@ -64,6 +64,8 @@ game::Proc::MakeParts	0x60	game::MakeProc+0x150
 game::Proc::OnMade	0x58	game::MakeProc+0x1d0
 game::Proc::Prepare	0x48	game::MakeProc+0x44
 game::SceneComponent::Cast	0x0	game::CalcActorPost+0x464,game::CalcActorPost+0x4d4
+game::UiScreen::Open	0x28	game::OpenScreenNode::Start+0x70	# 1 animated, 3 direct
+game::UiScreenIndex::Find	0x50	game::OpenScreenNode::Start+0x44	# the index of a screen by the hash of its name
 gsys::DecalAoItem::BeginDraw	0x18	pass_decal_ao+0x1b8
 gsys::DecalAoItem::Draw	0x20	pass_decal_ao+0x1d4
 gsys::DepthPickItem::SetDepth	0x28	gsys::DepthPicks::ReadItem+0x80

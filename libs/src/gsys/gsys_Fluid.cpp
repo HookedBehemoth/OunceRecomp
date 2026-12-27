@@ -74,15 +74,6 @@ GridMove MoveGrid(FluidView& fluidView, const Float3& centre, s32 gridSize) {
 
 // The event
 
-/// The running event's name; empty without one
-const char* GetEventName(const PlayingEvent& event) {
-    if (event.ppDemos == nullptr || event.demoCount < 1 || static_cast<s32>(event.current) >= event.demoCount) return "";
-    const EnvNameString* pName = event.ppDemos[static_cast<s32>(event.current)];
-    if (pName == nullptr) return "";
-    pName->pBuffer[pName->bufferSize - 1] = '\0';
-    return pName->pBuffer;
-}
-
 /// In the hiding hole's entry the area and the height map's layer stay as they are, for a while
 void UpdateEvent(EnvFluid& fluid) {
     const EventManager* pEvents = s_pEventManager;
