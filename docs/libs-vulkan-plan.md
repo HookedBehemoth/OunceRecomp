@@ -178,8 +178,8 @@ reference never leaves. Our budget replaces the 2,432 MB, so nothing is evicted 
 
 | # | Step | Saves |
 |---|---|---|
-| 1 | The host's eviction by our budget and the images' bytes, and by the age of the release (the rule above) | a correctness fault; up to the cache's 743 MB, only when tight |
-| 2 | Pools for compressible memory (0x80) are `HostOnly` in `ClassifyPool`. A buffer use of one then ends the program. First read who uses the block of `f_80dd9c40` | 501 MB measured, 547 with that block |
+| 1 | (done) The host's eviction by our budget and the images' bytes, and by the age of the release (the rule above) | a correctness fault; up to the cache's 743 MB, only when tight |
+| 2 | (done) Pools for compressible memory (0x80) are `HostOnly` in `ClassifyPool`. A buffer use of one ends the program | 501 MB measured, 547 with the block of `f_80dd9c40` |
 | 3 | Image blocks of 4 MB, an image from 2 MB in memory of its own | about 500 MB at the tour's worst, 320 at its end: a replay of its 55,000 allocations. The same replay gives today's blocks within 2 %. About 1,100 allocations in place of 310: loading times are not measured |
 | 4 | The driver's 570 MB: hook `amdgpu_bo_alloc` in a run and see which are command buffers, scratch or descriptors | not known |
 | 5 | The sun module's 64 MB map, the shadow atlas' size | up to 64; the atlas not known |
