@@ -511,47 +511,54 @@ bool FoldDerivativeYFromCorrection(IR::Inst& inst) {
     return true;
 }
 
+/// (fork) (x * attribute) * (1 / attribute) is x, in either order: how the game's shaders undo the interpolation's product with
+/// 1 / w. The game's products are all no_contraction, which is about fusing them with a sum: nothing is fused here
+bool FoldInterpolation(IR::Inst& inst) {
+    const IR::Value lhs{inst.Arg(0)};
+    const IR::Value rhs{inst.Arg(1)};
+    if (lhs.IsImmediate() || rhs.IsImmediate()) {
+        return false;
+    }
+    IR::Inst* product{lhs.InstRecursive()};
+    IR::Inst* recip{rhs.InstRecursive()};
+    if (product->GetOpcode() == IR::Opcode::FPRecip32) {
+        std::swap(product, recip);
+    }
+    if (product->GetOpcode() != IR::Opcode::FPMul32 ||
+        recip->GetOpcode() != IR::Opcode::FPRecip32) {
+        return false;
+    }
+    const IR::Value recip_source{recip->Arg(0)};
+    const IR::Value factor{product->Arg(1)};
+    if (recip_source.IsImmediate() || factor.IsImmediate()) {
+        return false;
+    }
+    IR::Inst* const attr_a{recip_source.InstRecursive()};
+    IR::Inst* const attr_b{factor.InstRecursive()};
+    if (attr_a->GetOpcode() != IR::Opcode::GetAttribute ||
+        attr_b->GetOpcode() != IR::Opcode::GetAttribute ||
+        attr_a->Arg(0).Attribute() != attr_b->Arg(0).Attribute()) {
+        return false;
+    }
+    inst.ReplaceUsesWith(product->Arg(0));
+    return true;
+}
+
 void FoldFPMul32(IR::Inst& inst) {
     if (FoldWhenAllImmediates(inst, [](f32 a, f32 b) { return a * b; })) {
+        return;
+    }
+    if (FoldInterpolation(inst)) {
         return;
     }
     const auto control{inst.Flags<IR::FpControl>()};
     if (control.no_contraction) {
         return;
     }
-    // Fold interpolation operations
-    const IR::Value lhs_value{inst.Arg(0)};
-    const IR::Value rhs_value{inst.Arg(1)};
-    if (lhs_value.IsImmediate() || rhs_value.IsImmediate()) {
+    if (inst.Arg(0).IsImmediate() || inst.Arg(1).IsImmediate()) {
         return;
     }
-    if (FoldDerivativeYFromCorrection(inst)) {
-        return;
-    }
-    // (fork) (x * attribute) * (1 / attribute) is x, in either order: the game's shaders have the reciprocal first
-    IR::Inst* product{lhs_value.InstRecursive()};
-    IR::Inst* recip{rhs_value.InstRecursive()};
-    if (product->GetOpcode() == IR::Opcode::FPRecip32) {
-        std::swap(product, recip);
-    }
-    if (product->GetOpcode() != IR::Opcode::FPMul32 ||
-        recip->GetOpcode() != IR::Opcode::FPRecip32) {
-        return;
-    }
-    const IR::Value recip_source{recip->Arg(0)};
-    const IR::Value factor{product->Arg(1).Resolve()};
-    if (recip_source.IsImmediate() || factor.IsImmediate()) {
-        return;
-    }
-    IR::Inst* const attr_a{recip_source.InstRecursive()};
-    IR::Inst* const attr_b{factor.InstRecursive()};
-    if (attr_a->GetOpcode() != IR::Opcode::GetAttribute ||
-        attr_b->GetOpcode() != IR::Opcode::GetAttribute) {
-        return;
-    }
-    if (attr_a->Arg(0).Attribute() == attr_b->Arg(0).Attribute()) {
-        inst.ReplaceUsesWith(product->Arg(0));
-    }
+    FoldDerivativeYFromCorrection(inst);
 }
 
 void FoldLogicalAnd(IR::Inst& inst) {
