@@ -93,24 +93,27 @@ struct Arena {
 
     bool valid() const { return mem_type != UINT32_MAX; }
 
-    bool take(uint64_t size, uint64_t align, uint32_t type_bits, uint32_t& bi, uint64_t& off, uint8_t*& map_out) {
-        if (!valid() || !(type_bits >> mem_type & 1)) return false;
+    /// Room for size in the blocks there are (mu held)
+    bool take(uint64_t size, uint64_t align, uint32_t& bi, uint64_t& off) {
         // (the smallest gap it fits, of all blocks)
         uint64_t best = UINT64_MAX, gap = 0;
         for (uint32_t i = 0; i < blocks.size(); i++)
             for (const auto& [o, len] : blocks[i].free)
                 if (len < best && (o + align - 1) / align * align + size <= o + len) best = len, gap = o, bi = i;
-        if (best != UINT64_MAX) {
-            ArenaBlock& b = blocks[bi];
-            const uint64_t end = gap + best;
-            off = (gap + align - 1) / align * align;
-            b.free.erase(gap);
-            if (off > gap) b.free[gap] = off - gap;
-            if (off + size < end) b.free[off + size] = end - (off + size);
-            map_out = b.map ? b.map + off : nullptr;
-            live_bytes += size;
-            return true;
-        }
+        if (best == UINT64_MAX) return false;
+        ArenaBlock& b = blocks[bi];
+        const uint64_t end = gap + best;
+        off = (gap + align - 1) / align * align;
+        b.free.erase(gap);
+        if (off > gap) b.free[gap] = off - gap;
+        if (off + size < end) b.free[off + size] = end - (off + size);
+        live_bytes += size;
+        return true;
+    }
+
+    /// Another block, with room for size, not yet one of the arena's (without mu: the kernel can take a third of a second for a
+    /// large one). No memory: not made
+    ArenaBlock make(uint64_t size, uint64_t align) const {
         VkMemoryAllocateFlagsInfo fl{VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_FLAGS_INFO};
         fl.flags = VK_MEMORY_ALLOCATE_DEVICE_ADDRESS_BIT;
         VkMemoryAllocateInfo ai{VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO};
@@ -118,26 +121,30 @@ struct Arena {
         ai.allocationSize = std::max(block_size, (size + align - 1) / align * align);
         ai.memoryTypeIndex = mem_type;
         VkDeviceMemory m = VK_NULL_HANDLE;
-        if (vkAllocateMemory(dev.device, &ai, nullptr, &m) != VK_SUCCESS) return false;
+        if (vkAllocateMemory(dev.device, &ai, nullptr, &m) != VK_SUCCESS) return {};
         uint8_t* ptr = nullptr;
         if (mapped) {
             void* p = nullptr;
             if (vkMapMemory(dev.device, m, 0, VK_WHOLE_SIZE, 0, &p) != VK_SUCCESS || !p) {
                 vkFreeMemory(dev.device, m, nullptr);
-                return false;
+                return {};
             }
             ptr = (uint8_t*)p;
         }
         mem_account(MO_POOL_MEM, mem_type, (int64_t)ai.allocationSize);
-        block_bytes += ai.allocationSize;
+        return ArenaBlock{m, ptr, ai.allocationSize, {}};
+    }
+
+    /// The block is the arena's, its first bytes taken: the block's number (mu held)
+    uint32_t enter(const ArenaBlock& made, uint64_t size) {
         uint32_t slot = 0;
         while (slot < blocks.size() && blocks[slot].mem) slot++;
         if (slot == blocks.size()) blocks.emplace_back();
-        blocks[slot] = ArenaBlock{m, ptr, ai.allocationSize, {}};
-        if (size < ai.allocationSize) blocks[slot].free[size] = ai.allocationSize - size;
-        bi = slot, off = 0, map_out = ptr;
+        blocks[slot] = made;
+        if (size < made.size) blocks[slot].free[size] = made.size - size;
+        block_bytes += made.size;
         live_bytes += size;
-        return true;
+        return slot;
     }
 
     void give(uint32_t bi, uint64_t off, uint64_t size) {
@@ -201,28 +208,45 @@ VkBuffer make_pool_buffer(uint64_t size) {
     return vkCreateBuffer(dev.device, &bi, nullptr, &b) == VK_SUCCESS ? b : VK_NULL_HANDLE;
 }
 
-bool alloc_memory(MemoryPool& pool) {   // (mu held)
+bool alloc_memory(MemoryPool& pool) {
     PoolMemory& m = pool.GetMemory();
     const VkBuffer buf = make_pool_buffer((pool.GetSize() + kPage - 1) & ~(kPage - 1));
     if (!buf) return false;
     VkMemoryRequirements req{};
     vkGetBufferMemoryRequirements(dev.device, buf, &req);
     Arena& ar = arena_of(m.poolClass);
-    uint8_t* map = nullptr;
-    if (!ar.take(req.size, std::max<uint64_t>(req.alignment, kPage), req.memoryTypeBits, m.block, m.blockOffset, map)) {
+    if (!ar.valid() || !(req.memoryTypeBits >> ar.mem_type & 1)) {
         vkDestroyBuffer(dev.device, buf, nullptr);
         return false;
     }
+    const uint64_t align = std::max<uint64_t>(req.alignment, kPage);
+    VkDeviceMemory memory;
+    uint8_t* map;
+    {
+        std::unique_lock lk(mu);
+        if (!ar.take(req.size, align, m.block, m.blockOffset)) {
+            lk.unlock();
+            const ArenaBlock made = ar.make(req.size, align);
+            if (!made.mem) {
+                vkDestroyBuffer(dev.device, buf, nullptr);
+                return false;
+            }
+            lk.lock();
+            m.block = ar.enter(made, req.size), m.blockOffset = 0;
+        }
+        memory = ar.blocks[m.block].mem, map = ar.blocks[m.block].map;
+    }
     VkBufferDeviceAddressInfo da{VK_STRUCTURE_TYPE_BUFFER_DEVICE_ADDRESS_INFO};
     da.buffer = buf;
-    if (vkBindBufferMemory(dev.device, buf, ar.blocks[m.block].mem, m.blockOffset) == VK_SUCCESS) m.address = vkGetBufferDeviceAddress(dev.device, &da);
+    if (vkBindBufferMemory(dev.device, buf, memory, m.blockOffset) == VK_SUCCESS) m.address = vkGetBufferDeviceAddress(dev.device, &da);
     if (!m.address) {
+        std::lock_guard lk(mu);
         ar.give(m.block, m.blockOffset, req.size);
         vkDestroyBuffer(dev.device, buf, nullptr);
         return false;
     }
     m.pBuffer = buf, m.blockSize = req.size;
-    if (IsOneCopy(m.poolClass)) m.pCpu = map;
+    if (IsOneCopy(m.poolClass)) m.pCpu = map + m.blockOffset;
     {
         std::lock_guard plk(pools_mu);
         pools.emplace(m.address, &pool);
@@ -408,7 +432,6 @@ void memory_pool_create(MemoryPool& pool, const nn::gfx::PoolMaker& maker) {
         m.address = TakeStorageNumbers(size);
         return;
     }
-    std::lock_guard lk(mu);
     if (!alloc_memory(pool))
         fatal_mem("out of %s memory for a pool of %#llx bytes (flags %#x, role %s by %s)", GetPoolClassName(cls), (unsigned long long)size, flags, role, by);
 }
