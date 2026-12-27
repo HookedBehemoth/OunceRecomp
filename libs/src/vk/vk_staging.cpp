@@ -23,7 +23,7 @@ struct StagingBlock {
 namespace {
 
 constexpr uint64_t kBlock = 32ull << 20;
-constexpr size_t kIdleBlocks = 2;     // kept while nothing is copied
+constexpr size_t kIdleBlocks = 4;     // kept while nothing is copied
 constexpr uint64_t kAlignment = 192;  // a multiple of every texel block's size (1 to 16 bytes, 12 too)
 
 std::mutex s_Mutex;
@@ -63,7 +63,24 @@ Staging Cut(StagingBlock& block, uint64_t bytes) {
     return piece;
 }
 
+/// The submission that a block waits for, the first to be done, where there are as many as are kept and each has bytes in it
+uint64_t FindFull(uint64_t bytes) {
+    const std::lock_guard lock(s_Mutex);
+    if (bytes > kBlock || s_Blocks.size() < kIdleBlocks) return 0;
+    if (s_pCurrent != nullptr && s_pCurrent->used + bytes <= s_pCurrent->size) return 0;
+    uint64_t first = UINT64_MAX;
+    for (const auto& block : s_Blocks) {
+        if (block->used == 0) return 0;
+        if (block->open == 0 && block->size == kBlock) first = std::min(first, block->value);
+    }
+    return first != UINT64_MAX ? first : 0;
+}
+
 }  // namespace
+
+void staging_wait(uint64_t bytes) {
+    if (const uint64_t value = FindFull(bytes)) sync_wait_value(value, UINT64_MAX);
+}
 
 Staging staging_take(uint64_t bytes) {
     const std::lock_guard lock(s_Mutex);

@@ -238,6 +238,7 @@ Upload upload_begin(uint64_t bytes) {
         sync_wait_value(u.value, UINT64_MAX);
     }
     if (!u.cb) u.cb = alloc_buffer(t.upload_pool), st_upload_bufs.fetch_add(1, std::memory_order_relaxed);
+    if (bytes) staging_wait(bytes);
     u.staging = bytes ? staging_take(bytes) : Staging{};
     vkResetCommandBuffer(u.cb, 0);
     VkCommandBufferBeginInfo bi{VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};

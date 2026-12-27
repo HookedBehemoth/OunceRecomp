@@ -3,6 +3,8 @@
 // linked into this library) decompressed straight into the upload's staging, mip by mip, by the thread that initializes
 // the texture.
 
+#include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <cmath>
 #include <cstdarg>
@@ -28,6 +30,7 @@
 #include "vk_cmd.h"
 #include "vk_dump.h"
 #include "vk_image.h"
+#include "vk_work.h"
 
 namespace vk {
 namespace {
@@ -464,42 +467,85 @@ const char* assets_name(uint32_t rec, uint32_t* len) {
 namespace {
 thread_local ZSTD_DCtx* tl_dctx = nullptr;
 thread_local std::vector<uint8_t> tl_scratch, tl_z;
-constexpr uint64_t kGroup = 16ull << 20;   // (an upload holds whole mips up to this; a bigger mip is one upload)
+constexpr uint64_t kGroup = 16ull << 20;   // (the most bytes of an upload)
+constexpr uint32_t kUnpackers = 6;         // (the workers that help with one upload's frames, at most)
 
-/// The record's frames that overlap [a, b) of its raw data, into dst (= raw a); false: a pack not readable or a bad frame
-bool read_range(const Rec& r, uint64_t a, uint64_t b, uint8_t* dst, int64_t& zbytes) {
+void grow_scratch(std::vector<uint8_t>& v, size_t size) {
+    if (v.size() >= size) return;
+    const size_t was = v.capacity();
+    v.resize(size);
+    mem_account_main(MO_M_SCRATCH, (int64_t)v.capacity() - (int64_t)was);
+}
+
+/// The part of [a, b) of the record's raw data that a frame holds, into dst (= raw a); false: a pack not readable or a bad frame
+bool read_frame(const Rec& r, const Frame& f, uint64_t a, uint64_t b, uint8_t* dst) {
     if (!tl_dctx && !(tl_dctx = ZSTD_createDCtx())) return false;
+    const uint64_t fa = f.raw_off, fb = f.raw_off + f.raw_size;
+    if (f.pack >= S.packs.size() || !S.packs[f.pack] || f.off + f.csize > S.pack_n[f.pack] || fb > r.raw) return false;
+    grow_scratch(tl_z, std::max<size_t>(f.csize, 1u << 20));
+    os_file* const pack = S.files_open[f.pack];
+    if (!pack || os_file_read_at(pack, tl_z.data(), f.csize, f.off) != (int64_t)f.csize) return false;
+    if (fa >= a && fb <= b) {
+        const size_t n = ZSTD_decompressDCtx(tl_dctx, dst + (fa - a), f.raw_size, tl_z.data(), f.csize);
+        return !ZSTD_isError(n) && n == f.raw_size;
+    }
+    // (a frame across the upload's edge: through host memory)
+    grow_scratch(tl_scratch, f.raw_size);
+    const size_t n = ZSTD_decompressDCtx(tl_dctx, tl_scratch.data(), f.raw_size, tl_z.data(), f.csize);
+    if (ZSTD_isError(n) || n != f.raw_size) return false;
+    const uint64_t lo = std::max(a, fa), hi = std::min(b, fb);
+    std::memcpy(dst + (lo - a), tl_scratch.data() + (lo - fa), hi - lo);
+    return true;
+}
+
+/// The record's raw data [a, b) into dst, by this thread and, where it is in several frames, the workers; false: read_frame's
+bool read_range(const Rec& r, uint64_t a, uint64_t b, uint8_t* dst, int64_t& zbytes) {
+    std::vector<Frame> frames;
     for (uint32_t i = 0; i < r.fr_n; i++) {
         Frame f;
         frame_at(r.fr_first + i, f);
-        const uint64_t fa = f.raw_off, fb = f.raw_off + f.raw_size;
-        if (fb <= a || fa >= b) continue;
-        if (f.pack >= S.packs.size() || !S.packs[f.pack] || f.off + f.csize > S.pack_n[f.pack] || fb > r.raw) return false;
-        if (tl_z.size() < f.csize) {
-            const size_t was = tl_z.capacity();
-            tl_z.resize(std::max<size_t>(f.csize, 1u << 20));
-            mem_account_main(MO_M_SCRATCH, (int64_t)tl_z.capacity() - (int64_t)was);
-        }
-        os_file* const pack = S.files_open[f.pack];
-        if (!pack || os_file_read_at(pack, tl_z.data(), f.csize, f.off) != (int64_t)f.csize) return false;
-        const uint8_t* z = tl_z.data();
+        if (f.raw_off + f.raw_size <= a || f.raw_off >= b) continue;
+        frames.push_back(f);
         zbytes += f.csize;
-        if (fa >= a && fb <= b) {
-            const size_t n = ZSTD_decompressDCtx(tl_dctx, dst + (fa - a), f.raw_size, z, f.csize);
-            if (ZSTD_isError(n) || n != f.raw_size) return false;
-        } else {   // (a frame across the upload's edge: through host memory)
-            if (tl_scratch.size() < f.raw_size) {
-                const size_t was = tl_scratch.capacity();
-                tl_scratch.resize(f.raw_size);
-                mem_account_main(MO_M_SCRATCH, (int64_t)tl_scratch.capacity() - (int64_t)was);
-            }
-            const size_t n = ZSTD_decompressDCtx(tl_dctx, tl_scratch.data(), f.raw_size, z, f.csize);
-            if (ZSTD_isError(n) || n != f.raw_size) return false;
-            const uint64_t lo = std::max(a, fa), hi = std::min(b, fb);
-            std::memcpy(dst + (lo - a), tl_scratch.data() + (lo - fa), hi - lo);
-        }
     }
-    return true;
+    std::atomic<size_t> next{0};
+    std::atomic<bool> ok{true};
+    const auto unpack = [&] {
+        for (size_t i; (i = next.fetch_add(1, std::memory_order_relaxed)) < frames.size();)
+            if (!read_frame(r, frames[i], a, b, dst)) ok.store(false, std::memory_order_relaxed);
+    };
+    work::TicketRef helpers[kUnpackers];
+    const size_t n = std::min<size_t>(frames.empty() ? 0 : frames.size() - 1, kUnpackers);
+    for (size_t i = 0; i < n; i++) helpers[i] = work::run(work::P0, unpack);
+    unpack();
+    for (size_t i = 0; i < n; i++) work::run_here(helpers[i]);   // (one that no worker has taken finds nothing left)
+    return ok.load(std::memory_order_relaxed);
+}
+
+/// Copies whose bytes follow each other in the raw data: whole mips where they are small, else a mip's layers, else rows of
+/// blocks of one layer
+void cut_copies(const Rec& r, std::vector<VkBufferImageCopy>& copies, std::vector<uint64_t>& ends) {
+    uint32_t bpb = 0, bw = 1, bh = 1;
+    block_of(r, bpb, bw, bh);
+    for (uint32_t m = 0; m < r.mips; m++) {
+        uint64_t off;
+        uint32_t layer_bytes;
+        mip_at(r, m, off, layer_bytes);
+        const uint32_t w = std::max(1u, r.w >> m), h = std::max(1u, r.h >> m), layers = std::max(1u, r.layers);
+        const uint32_t rows = (h + bh - 1) / bh;
+        const uint32_t layer_step = (uint32_t)std::clamp<uint64_t>(kGroup / layer_bytes, 1, layers);
+        const uint32_t row_step = (uint32_t)std::clamp<uint64_t>(kGroup / (layer_bytes / rows), 1, rows);
+        for (uint32_t layer = 0; layer < layers; layer += layer_step)
+            for (uint32_t row = 0; row < rows; row += row_step) {
+                const uint32_t n = std::min(layer_step, layers - layer), last = std::min(row + row_step, rows);
+                VkBufferImageCopy& c = copies.emplace_back();
+                c.bufferOffset = off + (uint64_t)layer * layer_bytes + (uint64_t)row * (layer_bytes / rows);
+                c.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, m, layer, n};
+                c.imageOffset = {0, (int32_t)(row * bh), 0};
+                c.imageExtent = {w, std::min(last * bh, h) - row * bh, 1};
+                ends.push_back(last == rows ? off + (uint64_t)(layer + n) * layer_bytes : c.bufferOffset + (uint64_t)(last - row) * (layer_bytes / rows));
+            }
+    }
 }
 
 }  // namespace
@@ -510,21 +556,14 @@ void assets_fill(Image& im, uint32_t rec) {
     rec_at(rec - 1, r);
     int64_t zbytes = 0, zns = 0, uploads = 0;
     bool ok = true, first = true;
-    for (uint32_t m0 = 0; m0 < r.mips && ok;) {
-        // (whole mips into one upload, up to kGroup bytes; the mips' raw ranges are in order)
-        uint64_t a = 0, la = 0;
-        uint32_t lb = 0;
-        mip_at(r, m0, a, lb);
-        uint32_t m1 = m0;
-        uint64_t b = a;
-        while (m1 < r.mips) {
-            uint64_t o;
-            mip_at(r, m1, o, lb);
-            const uint64_t e = o + (uint64_t)lb * r.layers;
-            if (m1 > m0 && e - a > kGroup) break;
-            b = e, m1++;
-        }
-        (void)la;
+    std::vector<VkBufferImageCopy> copies;
+    std::vector<uint64_t> ends;   // (of each copy's bytes in the raw data)
+    cut_copies(r, copies, ends);
+    for (size_t c0 = 0; c0 < copies.size() && ok;) {
+        const uint64_t a = copies[c0].bufferOffset;
+        size_t c1 = c0 + 1;
+        while (c1 < copies.size() && ends[c1] - a <= kGroup) c1++;
+        const uint64_t b = ends[c1 - 1];
         if (b > r.raw || b <= a) {
             ok = false;
             break;
@@ -550,25 +589,12 @@ void assets_fill(Image& im, uint32_t rec) {
             first = false;
         }
         if (ok) {
-            VkBufferImageCopy c[16];
-            uint32_t n = 0;
-            for (uint32_t m = m0; m < m1; m++) {
-                uint64_t o;
-                mip_at(r, m, o, lb);
-                VkBufferImageCopy& x = c[n++];
-                x = VkBufferImageCopy{};
-                x.bufferOffset = u.staging.offset + (o - a);
-                x.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, m, 0, im.layers};
-                x.imageExtent = {std::max(1u, im.width >> m), std::max(1u, im.height >> m), 1};
-                if (n == 16 || m + 1 == m1) {
-                    vkCmdCopyBufferToImage(u.cb, u.staging.buffer, im.image, VK_IMAGE_LAYOUT_GENERAL, n, c);
-                    n = 0;
-                }
-            }
+            for (size_t i = c0; i < c1; i++) copies[i].bufferOffset += u.staging.offset - a;
+            vkCmdCopyBufferToImage(u.cb, u.staging.buffer, im.image, VK_IMAGE_LAYOUT_GENERAL, (uint32_t)(c1 - c0), &copies[c0]);
         }
         upload_end(u);
         uploads++;
-        m0 = m1;
+        c0 = c1;
     }
     const int64_t dt = host::NowNs() - t0;
     if (!ok) host::Fatal("the texels of '%.*s' cannot be read from the texture store", (int)r.name_len, (const char*)S.str + r.name_off);

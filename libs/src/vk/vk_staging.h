@@ -17,6 +17,9 @@ struct Staging {
     uint8_t* map = nullptr;
 };
 
+/// Waits for the GPU where the blocks are full, before a take that would make another: the kernel takes milliseconds for one.
+/// For a thread that no submission waits for
+void staging_wait(uint64_t bytes);
 /// Room for bytes, at an offset that every texel format's copies allow. Any thread
 Staging staging_take(uint64_t bytes);
 /// The CPU has written the piece: before the submission that copies it
