@@ -17,7 +17,8 @@ namespace Shader::Backend::SPIRV::Bda {
 
 using Sirit::Id;
 
-constexpr std::uint64_t kNullEnd = 1ULL << 30;   // (no buffer lies below: address 0 and what a program adds to it)
+constexpr std::uint32_t kNullEndShift = 30;
+constexpr std::uint64_t kNullEnd = 1ULL << kNullEndShift;   // (no buffer lies below: address 0 and what a program adds to it)
 
 /// Why a stage's storage buffers stay on descriptors (Info::bda_why, BdaStage in spirv_emit_context.cpp): one bit for each
 /// condition the stage meets, so that a log names all of them. kWideAllowed: the ones RX_VK_DESC_HEAP_BDA=2 translates
@@ -89,7 +90,10 @@ inline Id PointerAt(Sirit::Module& m, const Types& t, PtrTypes p, Id address) {
 /// Where an access at `address` (u64) goes: there, rounded down to `alignment` (Eden's storage offsets are from the address so
 /// rounded: StorageOffset), or for an address of nothing bound the null window, which begins at null_window
 inline Id Resolve(Sirit::Module& m, const Types& t, Id null_window, Id address, std::uint64_t alignment) {
-    const Id is_null{m.OpULessThan(t.u1, address, m.Constant(t.u64, kNullEnd))};
+    // (address < kNullEnd, as a shift and a comparison of 32 bits: AMD has a 64-bit "less than" in the vector unit alone, at a sixteenth
+    // of its rate, where these two are scalar for an address that is the same for all lanes: 3.5 % of the pixel shaders' time)
+    const Id high{m.OpUConvert(t.u32, m.OpShiftRightLogical(t.u64, address, m.Constant(t.u32, kNullEndShift)))};
+    const Id is_null{m.OpIEqual(t.u1, high, m.Constant(t.u32, 0U))};
     const Id at{m.OpSelect(t.u64, is_null, m.OpIAdd(t.u64, null_window, address), address)};
     return alignment == 1 ? at : m.OpBitwiseAnd(t.u64, at, m.Constant(t.u64, ~(alignment - 1)));
 }
