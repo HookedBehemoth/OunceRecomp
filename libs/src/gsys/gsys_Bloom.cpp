@@ -537,7 +537,7 @@ void Bloom::DrawPass(agl::DrawHolder& holder, u32 viewIndex, const BloomDrawArg&
     WaitForTexture(holder, AsData(view.sampler));
     const bool isDropped = (isKept & 1) == 0;
     if (isDropped && !NN_UTIL_HAS_ANY(flags, BloomFlag::NotDrawn)) DrawResult(holder, view, context, arg);
-    // (a picture of its steps: nothing in the game turns it on)
+    // (a picture of its steps, bloom_debug_draw: the constructor clears the flags and nothing else writes them)
     // DEVIATION(bloom-debug-picture)
     if (NN_UTIL_HAS_ANY(flags, Flags_Debug)) engine::Fatal("the bloom's debug picture is on, which libs does not draw");
     if (!isDropped) return;
