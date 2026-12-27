@@ -85,7 +85,8 @@ constexpr ClassRow kClasses[] = {
     {0x22, PoolRole::Heap, PoolClass::Mapped},   // uniform blocks, vertex streams, reports
     {0x24, PoolRole::Heap, PoolClass::HostCached},   // object blocks: culling lists, GPU results
     {0x12, PoolRole::Heap, PoolClass::HostCached},   // display lists, CPU-uncached shared memory
-    {0xa1, PoolRole::Heap, PoolClass::Vram},   // CPU_NO_ACCESS, compressible
+    {0xa1, PoolRole::Heap, PoolClass::HostOnly},   // CPU_NO_ACCESS, compressible: textures' storage
+    {0x21, PoolRole::Heap, PoolClass::Vram},
     {0x18c, PoolRole::Heap, PoolClass::HostOnly},   // the render-target allocator's physical pool
     {0x64, PoolRole::Heap, PoolClass::Invalid},   // shader code is no heap memory
     {0xa2, PoolRole::Dynamic, PoolClass::Mapped},   // agl's pool allocators (FontWork)
@@ -126,7 +127,7 @@ PoolClass ModelClass(u32 f, PoolRole role) {
     if ((f & 0x100) != 0) return isHeap ? PoolClass::HostOnly : PoolClass::Invalid;
     if (isHeap && (f & 0x40) != 0) return PoolClass::Invalid;
     if (gpu == 8) return PoolClass::HostOnly;
-    if (cpu == 1) return PoolClass::Vram;
+    if (cpu == 1) return isHeap && (f & 0x80) != 0 ? PoolClass::HostOnly : PoolClass::Vram;
     if (isHeap) return cpu == 4 || gpu == 0x10 ? PoolClass::HostCached : PoolClass::Mapped;
     return role == PoolRole::Shared ? PoolClass::HostCached : PoolClass::Uploaded;
 }

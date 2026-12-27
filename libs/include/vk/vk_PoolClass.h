@@ -73,7 +73,8 @@ constexpr PoolClassification ClassifyPool(nn::gfx::NvnMemoryPoolFlags flags, nn:
         if (NN_UTIL_HAS_ANY(flags, Physical)) return {PoolClass::HostOnly};   // (render-target storage: agl's DynamicTextureAllocator)
         if (NN_UTIL_HAS_ANY(flags, ShaderCode)) return {PoolClass::Invalid, "shader code in a CPU-written heap"};
         if (gpu == GpuNoAccess) return {PoolClass::HostOnly};
-        if (cpu == CpuNoAccess) return {PoolClass::Vram};
+        // (texels' storage: the images over it have memory of their own)
+        if (cpu == CpuNoAccess) return {NN_UTIL_HAS_ANY(flags, Compressible) ? PoolClass::HostOnly : PoolClass::Vram};
         // CPU-cached memory is memory the CPU reads back (the GPU's results), and GPU-uncached memory is shared with the CPU
         // without caches: both are the console's bidirectional memory. CPU-uncached, GPU-cached memory is written by the CPU for
         // the GPU to read
