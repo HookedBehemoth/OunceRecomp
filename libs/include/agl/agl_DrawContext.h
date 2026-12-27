@@ -303,6 +303,8 @@ public:
     void AddMember(UniformBlockMemberType type, u32 count) { AddMember(type, count, 0, 1); }
     /// The copies' memory, from the heap's GPU memory: the size, alignment, kind and name are the block's own
     GUEST_REPLACE() void AllocateMemory(sead::Heap* pHeap, s32 copies, s32 elements);
+    /// The same in memory of the attributes (detail::MemoryAttribute) in place of its class's
+    void AllocateMemoryOfKind(u32 kind, sead::Heap* pHeap, s32 copies, s32 elements);
     /// Takes another block's layout and size
     void ShareLayout(const UniformBlock& block) {
         m_pLayout = block.m_pLayout;

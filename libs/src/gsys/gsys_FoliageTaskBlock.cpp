@@ -1,6 +1,8 @@
 // The foliage load's GPU blocks: the unit records' task blocks (filled from the placement files), the grids' blocks,
 // the draw lists' indirect arguments, the mesh placements' results and the gather lists' counters
+#include "agl/agl_GPUMemBlock.h"
 #include "engine/engine_Calls.h"
+#include "engine/engine_Deviation.h"
 #include "engine/engine_Resource.h"
 #include "gsys/gsys_Env.h"
 #include "gsys/gsys_Foliage.h"
@@ -348,7 +350,9 @@ s32 FoliageGridRecord::CreateBlocks(sead::Heap* pHeap, s32 cellCount, s32 extraC
         agl::ShaderStorageBlock& block = *cells.pBlocks;
         DeclareOneMember(block, pHeap);
         AddWordMember(block, static_cast<u32>(words));
-        block.AllocateMemory(pHeap, 1, 1);
+        // DEVIATION(written-blocks-video-memory): the game's is CPU-cached
+        OUNCE_DEVIATION(written-blocks-video-memory);
+        block.AllocateMemoryOfKind(nn::util::ToUnderlying(agl::detail::MemoryAttribute::CpuWritten), pHeap, 1, 1);
         AllocateOtherBlocks(cells, pHeap);
     }
 

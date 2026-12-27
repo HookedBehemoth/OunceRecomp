@@ -69,12 +69,16 @@ GPUMemAddress NewTextureBlock(const GPUMemBlockDesc& desc) {
 }
 
 void UniformBlock::AllocateMemory(sead::Heap* pHeap, s32 copies, s32 elements) {
+    AllocateMemoryOfKind(AskMemoryKind(), pHeap, copies, elements);
+}
+
+void UniformBlock::AllocateMemoryOfKind(u32 kind, sead::Heap* pHeap, s32 copies, s32 elements) {
     GPUMemBlockDesc desc;
     const u32 elementSize = GetAlignedSize();
     desc.size = static_cast<u64>(static_cast<s64>(static_cast<s32>(elementSize + static_cast<u32>(elements * copies - 1) * elementSize)));
     desc.pHeap = pHeap;
     desc.alignment = AskAlignment();
-    desc.kind = AskMemoryKind();
+    desc.kind = kind;
     desc.pName = AskTypeName();
     const GPUMemAddress memory = NewGPUMemBlock(desc);
     m_LayoutFlags |= LayoutFlag_OwnsMemory;

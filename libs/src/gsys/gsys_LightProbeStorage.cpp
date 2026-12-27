@@ -4,6 +4,8 @@
 
 #include <new>
 
+#include "agl/agl_GPUMemBlock.h"
+#include "engine/engine_Deviation.h"
 #include "nn/util/util_Memory.h"
 #include "gsys/gsys_BakeStream.h"
 #include "sead/sead_Delegate1.h"
@@ -18,7 +20,6 @@ constexpr u64 kBlockAlignment = 0x40;
 constexpr u32 kMemberAlignment = 4;
 constexpr u8 kTypeWords = 0x14;
 constexpr u32 kMemoryAlignment = 0x40;
-constexpr u32 kMemoryKind = 0x400;
 constexpr s32 kCellCopies = 2;
 constexpr u32 kSizeWords = sizeof(LightProbeSizes) / sizeof(u32);
 constexpr u32 kHeaderWords = sizeof(LightProbeHeader) / sizeof(u32);
@@ -135,7 +136,9 @@ bool LightProbeStorage::CreateBlocks(sead::Heap* pHeap) {
     desc.size = probeOffset + u64{probeCount} * sizeof(LightProbeData);
     desc.pHeap = pHeap;
     desc.alignment = kMemoryAlignment;
-    desc.kind = kMemoryKind;
+    // DEVIATION(written-blocks-video-memory): the game's is CPU-cached (0x400)
+    OUNCE_DEVIATION(written-blocks-video-memory);
+    desc.kind = nn::util::ToUnderlying(agl::detail::MemoryAttribute::CpuWritten);
     desc.pName = "Unknown";
     auto* pBlock = static_cast<agl::GameGPUMemBlock*>(
         agl::detail::AllocHeapMemory(pHeap, sizeof(agl::GPUMemBlockBase), kAlignment));

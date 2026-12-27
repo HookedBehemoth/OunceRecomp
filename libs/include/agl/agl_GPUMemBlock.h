@@ -50,6 +50,7 @@ struct MemoryPoolRequest {
 /// (the attribute words stay u32: the settings' masks and a block's kind hold bits these do not name)
 enum class MemoryAttribute : u32 {
     None = 0,
+    CpuWritten = 1u << 1,      // the uniform blocks': the CPU writes it uncached, the GPU reads it
     Compressible = 1u << 2,
     CpuCached = 1u << 3,
     GpuTimestamps = 1u << 4,   // the GPU time stamps' reports (agl::perf::GPUTimeStampArray)
