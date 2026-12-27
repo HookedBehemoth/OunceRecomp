@@ -104,8 +104,7 @@ private:
     s32 GetEndOf(const Pane& pane) const;
     s32 GetLastPaneIndex() const { return m_pLastPane != nullptr ? m_pLastPane->GetIndex() : -1; }
     bool IsLastPanesGroup(const Place& group) const { return m_pLastPane->GetParent() == group.pOrder->pOwner; }
-    // DEVIATION(ui2d-last-pane-skipped)
-    /// The order's last pane is left out for now: the index before the one that comes instead
+    /// The layout's last pane is put off until its group's others are drawn: the index before the one that comes instead
     s32 SkipLastPane(Place& group);
     void Advance();
     void AdvanceGroup();
