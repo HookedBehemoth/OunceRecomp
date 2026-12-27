@@ -15,6 +15,17 @@ PC, from your own copy of the game**.
 > need your own copy. Everything the build creates (the game's executable, the generated code, the caches and your saves) comes
 > from your game and stays on your PC. Never share those files.
 
+## Try it: the AppImage
+
+One file for x86-64 Linux (glibc 2.35 or later, AVX2) with everything a build needs: no compiler, no network. The GPU has to be
+an AMD RDNA2 or an NVIDIA RTX 3000 or later, with a current driver; the window checks it before it builds.
+
+1. Make `OunceRecomp-x86_64.AppImage` executable and start it. Without FUSE: set `APPIMAGE_EXTRACT_AND_RUN=1`.
+2. Choose your dump (below: which one) and a folder with about 35 GB free, then **Build**.
+3. **Play**. Your saves and settings are in the game folder. The next start of the window goes straight to Play.
+
+For a report, send `~/.cache/ounce/work/oot/build.log` (a build) or the log that `ounce run` names (the game).
+
 ## Build and run
 
 You need a dump of the game's program `0400486024DEC000`, update v131072, build `e0f3ccfa`; other versions do not work.

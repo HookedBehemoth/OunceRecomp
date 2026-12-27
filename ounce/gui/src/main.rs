@@ -520,7 +520,7 @@ impl App {
             }
         });
         ui.add_space(12.0);
-        path_row(ui, "The game folder: where the game is built (about 30 GB)", &mut self.out, false);
+        path_row(ui, "The game folder: where the game is built (about 35 GB)", &mut self.out, false);
         ui.add_space(12.0);
         egui::CollapsingHeader::new("The builder").show(ui, |ui| {
             egui::Grid::new("paths").num_columns(2).show(ui, |ui| {
