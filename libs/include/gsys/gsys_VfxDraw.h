@@ -509,15 +509,13 @@ struct VfxWaterDrawer {
     u8 reserved000[0x128] = {};
     const VfxWaterScene* pScene = nullptr;        // +0x128
     u8 reserved130[8] = {};
-    // Functions of the game around the draws (0: none). libs knows those two the game sets: an empty one and a wait
+    // Functions of the game around the draws (0: none). A pipeline makes one drawer, and only scene_render_objects_create sets
+    // any: an empty one and a wait
     engine::GuestCode beforeKind3{};              // +0x138
     engine::GuestCode afterKind3{};               // +0x140
     engine::GuestCode beforeKind4{};              // +0x148: the empty one
     engine::GuestCode preDraw{};                  // +0x150: the wait
     engine::GuestCode beforeShadow{};             // +0x158
-
-    /// Stops the game when one of them is another
-    void CheckCallbacks() const;
 };
 static_assert(NN_OFFSETOF(VfxWaterDrawer, beforeKind3) == 0x138);
 static_assert(NN_OFFSETOF(VfxWaterDrawer, pScene) == 0x128);

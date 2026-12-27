@@ -2,8 +2,6 @@
 // the method pairs 0x14 / 0x15 and 0x11 / 0x12, the water depth pass (methods 0xc / 0xd, kind 3) and the pass key
 // entry. The engine keeps DrawVfxViewKindMethod in the gsys effect draw unit with DrawMethodDispatch
 // (gsys_VfxDraw.cpp); it lives here so that the water pass can be checked with the dispatch as a stub.
-#include <cstdio>
-
 #include "agl/agl_GpuEvent.h"
 #include "engine/engine_Calls.h"
 #include "engine/engine_System.h"
@@ -37,22 +35,6 @@ void DrawVfxMethodPair(const VfxViewSetHolder& holder, VfxGfxContext* pGfx, VfxD
 }
 
 }  // namespace
-
-void VfxWaterDrawer::CheckCallbacks() const {
-    const auto check = [](const char* pSlot, engine::GuestCode code, const void* pKnown) {
-        const u64 address = static_cast<u64>(code);
-        if (address == 0 || address == reinterpret_cast<u64>(pKnown)) return;
-        char text[96];
-        std::snprintf(text, sizeof(text), "gsys: the effects' function %s is 0x%llx, which libs does not have", pSlot,
-                      static_cast<unsigned long long>(address));
-        engine::Fatal(text);   // DEVIATION(vfx-water-callbacks)
-    };
-    check("before kind 3", beforeKind3, nullptr);
-    check("after kind 3", afterKind3, nullptr);
-    check("before kind 4", beforeKind4, engine::addresses.pVfxNoCallback);
-    check("before the water", preDraw, engine::addresses.pWaterEffectsWait);
-    check("before a shadow", beforeShadow, nullptr);
-}
 
 void SetVfxColorWritesEnabled(bool enabled, VfxGfxContext* pGfx) {
     if (!pGfx) return;
@@ -157,7 +139,6 @@ void WaitForEffectLists(agl::DrawHolder& holder) {
 
 void DrawVfxWaterPass(const VfxWaterDrawer& drawer, VfxGfxContext* pGfx, const VfxViewSet& views, VfxDrawView& view,
                       u32 index, VfxPassContext* pPassCtx, VfxManager* pMgr, const agl::PrimitiveTextures& prims) {
-    drawer.CheckCallbacks();
     if (drawer.preDraw != engine::GuestCode{}) WaitForEffectLists(*reinterpret_cast<agl::DrawHolder*>(pGfx));
 
     const VfxWaterObject* pWater = views.GetRecord(index).pWater;

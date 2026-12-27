@@ -158,8 +158,6 @@ IMAGE_ALIAS(0x84c20010, engine::pDepthTargetVirtuals);
 IMAGE_ALIAS(0x84ea1470, agl::s_pUniformRing);
 IMAGE_ALIAS(0x84e9fc78, agl::s_pFrameCounter);
 IMAGE_ALIAS(0x84ea17f0, agl::s_DefaultClearValues);
-IMAGE_FN(0x831fa490, f_vfx_callback_nothing);   /* engine::addresses.pVfxNoCallback */
-IMAGE_FN(0x831fa4a0, f_gsys_WaitForEffectLists);   /* engine::addresses.pWaterEffectsWait */
 IMAGE_FN(0x82c01120, f_draw_delegate_gate_slot58);   /* engine::addresses.pFoliageShapeDraw */
 IMAGE_ALIAS(0x84c22bd8, engine::pCylinderQueryVtable);
 IMAGE_ALIAS(0x84c22c58, engine::pBoxQueryVtable);

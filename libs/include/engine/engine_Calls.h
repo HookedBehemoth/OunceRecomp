@@ -310,8 +310,6 @@ struct Addresses {
     void* pGpuTimesItemDraw;   // gsys::DrawGpuTimesItem: the "Perf" layer item's method
     void* pEmptyItemMethod;   // a layer item's method that does nothing
     void* pLayer3dDrawMethod;   // gsys::DrawLayer3D: the 3D layer's item method
-    void* pVfxNoCallback;   // the effects' callback before kind 4 that does nothing
-    void* pWaterEffectsWait;   // gsys::WaitForEffectLists: the effects' callback before the water
     void* pFoliageShapeDraw;   // draw_delegate_gate_slot58: the foliage drawer's shape draw (FoliageDrawer::DrawShape)
     void* pGraphicsAllocate;   // the graphics library's allocator functions (nv::SetGraphicsAllocator's)
     void* pGraphicsFree;

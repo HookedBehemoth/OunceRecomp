@@ -880,7 +880,6 @@ void DrawShadowEffects(const EffectModel& model, JobContext& ctx) {
 
 void DrawEffects(const EffectModel& model, u16 kind, JobContext& ctx) {
     if ((model.enabled & 1u) == 0) return;
-    reinterpret_cast<const VfxWaterDrawer&>(model).CheckCallbacks();
     auto* pViews = *reinterpret_cast<void* const*>(model.pScene + kSceneEffectViews);
     agl::DrawHolder* pHolder = ctx.job;
     const JobPass* pPass = ctx.pPass;
