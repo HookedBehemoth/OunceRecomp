@@ -172,13 +172,13 @@ void RunCompute(NvnCommandBufferObject* pCmd, const ComputeArguments& arguments,
 }
 
 agl::DynamicTexture& Allocate(agl::DrawHolder& holder, const char* pName, TexturePlace place, agl::TextureFormat format,
-                              SmaaRenderer::Size size) {
+                              SmaaRenderer::Size size, agl::DynamicTextureDescFlag flags = agl::DynamicTextureDescFlag::None) {
     agl::DynamicTextureDesc desc;
     desc.pName = pName;
     desc.format = format;
     desc.width = static_cast<u32>(size.width);
     desc.height = static_cast<u32>(size.height);
-    desc.flags = agl::DynamicTextureDescFlag::Image;   // (the game leaves it out, though its compute writes them all)
+    desc.flags = flags;
     return agl::record::AllocateTexture(holder, desc, place);
 }
 

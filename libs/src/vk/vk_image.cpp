@@ -175,21 +175,6 @@ struct Source {
               t.shape.height, t.shape.depth, t.shape.levels, (uint32_t)t.shape.format, (int)t.shape.target, why);
 }
 
-/// The list that names format f alone (a view of an image made with it has that format)
-const VkImageFormatListCreateInfo* only_format(VkFormat f) {
-    constexpr uint32_t kFormats = 256;
-    struct Lists {
-        VkFormat formats[kFormats];
-        VkImageFormatListCreateInfo lists[kFormats];
-    };
-    static const Lists* const all = [] {
-        Lists* l = new Lists;
-        for (uint32_t i = 0; i < kFormats; i++) l->formats[i] = (VkFormat)i, l->lists[i] = {VK_STRUCTURE_TYPE_IMAGE_FORMAT_LIST_CREATE_INFO, nullptr, 1, &l->formats[i]};
-        return l;
-    }();
-    return (uint32_t)f < kFormats ? &all->lists[f] : nullptr;
-}
-
 /// What image a texture of description d is: im's fields and its create info. 0, or why there is none (1 the driver
 /// refuses it)
 int shape(const vk::TextureShape& d, const FormatInfo& fi, Image& im, VkImageCreateInfo& ci) {
@@ -261,16 +246,6 @@ int shape(const vk::TextureShape& d, const FormatInfo& fi, Image& im, VkImageCre
     ci.samples = im.samples;
     ci.tiling = VK_IMAGE_TILING_OPTIMAL;
     ci.usage = usage;
-    // A colour target that compute does not write, by its flags, is for attachments and for sampling in its own format: AMD
-    // compresses no image that may have views of any format, nor these formats' images where they are stored to by an integer
-    // view. RGBA8 is left as it is: the game reads such a target as R32_UINT, and has sRGB views of them
-    const bool is_rgba8 = im.format == VK_FORMAT_R8G8B8A8_UNORM || im.format == VK_FORMAT_B8G8R8A8_UNORM;
-    if (!depth && !im.compressed && !is_rgba8 && im.type == VK_IMAGE_TYPE_2D && im.levels == 1 && (usage & VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT) &&
-        !nn::util::HasAny(d.flags, nvn::TextureFlags::Image | nvn::TextureFlags::Display)) {
-        ci.usage &= ~VK_IMAGE_USAGE_STORAGE_BIT;
-        ci.pNext = only_format(im.format);
-        im.storage = false, im.own_format = ci.pNext != nullptr;
-    }
     return 0;
 }
 

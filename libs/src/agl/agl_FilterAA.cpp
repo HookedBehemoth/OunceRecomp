@@ -348,7 +348,6 @@ void FilterAA::DrawLineMap(DrawHolder& holder, u32 viewSlot, const FilterAADrawA
         desc.format = format;
         desc.width = width;
         desc.height = height;
-        desc.flags = DynamicTextureDescFlag::Image;   // (the game leaves it out, though its compute writes most of them)
         return &record::AllocateTexture(holder, desc, place);
     };
     RenderBufferClearValues clearValues;
