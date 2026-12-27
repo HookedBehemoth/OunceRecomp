@@ -33,9 +33,12 @@ enum class PoolClass : u32 {
 };
 inline constexpr u32 kPoolClassCount = 6;
 
-/// Whether the pool is its Vulkan mapping alone: seeded from the storage, which no one may touch while the pool lives, and which
-/// gets the bytes back at its end
+/// Whether the pool is its Vulkan mapping alone: no one may touch the storage while the pool lives
 constexpr bool IsOneCopy(PoolClass poolClass) { return poolClass == PoolClass::HostCached || poolClass == PoolClass::Mapped; }
+
+/// Whether a one-copy pool starts with its storage's bytes, which go back at its end. A heap's pool does not: its storage is taken
+/// from the heap for it and given back after it, so it starts with what its memory last held, as any memory of a heap does
+constexpr bool KeepsStorageBytes(PoolClass poolClass, nn::gfx::PoolRole role) { return IsOneCopy(poolClass) && role != nn::gfx::PoolRole::Heap; }
 
 constexpr const char* GetPoolClassName(PoolClass poolClass) {
     constexpr const char* kNames[kPoolClassCount] = {"invalid", "host-only", "vram", "uploaded", "host-cached", "mapped"};

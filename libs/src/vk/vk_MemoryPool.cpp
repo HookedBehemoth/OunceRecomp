@@ -47,7 +47,7 @@ void MemoryPool::Initialize(u8* pStorage, u64 size, NvnMemoryPoolFlags flags, co
     if (IsOneCopy(GetClass())) SealStorage(storage);
     memory_pool_fill(*this);
     if (IsOneCopy(GetClass())) {
-        // (the mapping has the storage's bytes: every reader by GPU address goes to it, then the storage goes)
+        // (every reader by GPU address goes to the mapping, then the storage goes)
         RetargetAddresses(m_Memory.address, reinterpret_cast<u64>(m_Memory.pCpu));
         host::DiscardPages(pStorage, size);
         if (host::ProtectPages(pStorage, size, host::Protection::None) != host::Error::None) {
@@ -90,7 +90,7 @@ void MemoryPool::Finalize() {
         // (all that knows the pool by its address forgets it first: another pool may have it once the renderer's record is gone)
         ReleaseAddresses(m_Memory.address);
         if (IsOneCopy(GetClass())) UnsealStorage(*this);
-        memory_pool_destroy(*this);   // (a one-copy pool's bytes back into its storage)
+        memory_pool_destroy(*this);   // (KeepsStorageBytes: the bytes back into the storage)
         if (IsOneCopy(GetClass())) EndStorageWrite(m_pStorage, m_Size);   // (it may lie in an uploaded pool's)
     }
     *this = {};

@@ -53,18 +53,19 @@ void memory_pool_create(MemoryPool& pool, const nn::gfx::PoolMaker& maker) {
     PoolMemory& memory = pool.GetMemory();
     memory.address = s_Next;
     memory.poolClass = ClassifyPool(pool.GetFlags(), maker.role).poolClass;
+    memory.role = maker.role;
     s_Next += (pool.GetSize() + 0xffff) / 0x10000 * 0x10000;
     if (memory.poolClass != PoolClass::Vram) memory.pCpu = pool.GetStorage();
     if (IsOneCopy(memory.poolClass)) memory.pCpu = AllocatePages(pool.GetSize());
 }
 void memory_pool_fill(MemoryPool& pool) {
     if (s_pWhileMade != nullptr) s_pWhileMade();
-    if (IsOneCopy(pool.GetClass())) std::memcpy(pool.GetCpuAddress(), pool.GetStorage(), pool.GetSize());
+    if (KeepsStorageBytes(pool.GetClass(), pool.GetMemory().role)) std::memcpy(pool.GetCpuAddress(), pool.GetStorage(), pool.GetSize());
 }
 void memory_pool_destroy(MemoryPool& pool) {
     --s_Live;
     if (!IsOneCopy(pool.GetClass())) return;
-    std::memcpy(pool.GetStorage(), pool.GetCpuAddress(), pool.GetSize());
+    if (KeepsStorageBytes(pool.GetClass(), pool.GetMemory().role)) std::memcpy(pool.GetStorage(), pool.GetCpuAddress(), pool.GetSize());
     munmap(pool.GetCpuAddress(), pool.GetSize());
 }
 void memory_upload(MemoryPool& pool, u64 offset, u64 size) { s_Uploads.push_back({pool.GetGpuAddress() + offset, size}); }
@@ -147,17 +148,18 @@ void TestClasses() {
     NN_TEST_CHECK(vk::IsOneCopy(PoolClass::Mapped) && vk::IsOneCopy(PoolClass::HostCached) && !vk::IsOneCopy(PoolClass::Uploaded) && !vk::IsOneCopy(PoolClass::Vram));
 }
 
-/// A one-copy pool: its bytes are the mapping's while it lives, for the CPU and by GPU address; the storage is out of reach,
-/// and has them again after the end
-void TestOneCopy() {
+/// A one-copy pool: its bytes are the mapping's while it lives, for the CPU and by GPU address; the storage is out of reach. A
+/// shared pool starts with the storage's bytes, which has them again after the end; a heap's pool does neither
+void TestOneCopy(PoolRole role) {
+    const bool isKept = role != PoolRole::Heap;
     u8* const pStorage = AllocatePages(kSize);
     pStorage[5] = 7;
     vk::MemoryPool pool;
     std::memset(&pool, 0xcc, sizeof pool);   // (the game's heap)
-    pool.Initialize(pStorage, kSize, kCached, {PoolRole::Heap, "test"});
+    pool.Initialize(pStorage, kSize, kCached, {role, "test"});
     u8* const pCpu = pool.GetCpuAddress();
     NN_TEST_CHECK(pool.IsInitialized() && !pool.IsVirtual() && pool.GetSize() == kSize && pool.GetFlags() == kCached);
-    NN_TEST_CHECK(pCpu != nullptr && pCpu != pStorage && pCpu[5] == 7);
+    NN_TEST_CHECK(pCpu != nullptr && pCpu != pStorage && pCpu[5] == (isKept ? 7 : 0));
     vk::AddressRange range;
     NN_TEST_CHECK(vk::GetCpuPointer(pool.GetGpuAddress() + 5) == pCpu + 5);
     NN_TEST_CHECK(vk::FindAddressRange(reinterpret_cast<u64>(pCpu), &range) && range.gpu == pool.GetGpuAddress());
@@ -166,7 +168,7 @@ void TestOneCopy() {
     const u64 gpu = pool.GetGpuAddress();
     pool.Finalize();
     NN_TEST_CHECK(pool.GetGpuAddress() == 0 && pool.GetCpuAddress() == nullptr && pool.GetFlags() == NvnMemoryPoolFlags::None);
-    NN_TEST_CHECK(!pool.IsInitialized() && s_Live == 0 && pStorage[5] == 7 && pStorage[6] == 9 && vk::GetCpuPointer(gpu) == nullptr);
+    NN_TEST_CHECK(!pool.IsInitialized() && s_Live == 0 && pStorage[5] == (isKept ? 7 : 0) && pStorage[6] == (isKept ? 9 : 0) && vk::GetCpuPointer(gpu) == nullptr);
     pool.Finalize();   // (a second end does nothing)
     NN_TEST_CHECK(s_Live == 0);
 }
@@ -241,7 +243,7 @@ void TestFileReadsAndNestedPools() {
     NN_TEST_CHECK(EndsProcess([&] { pStorage[0x1000] = 1; }));
 
     // (a one-copy pool inside: its bytes are the outer one's at its end, whose pages are read-only again)
-    inner.Initialize(pStorage + 0x1000, 0x1000, kCached, {PoolRole::Heap, "test"});
+    inner.Initialize(pStorage + 0x1000, 0x1000, kCached, {PoolRole::Shared, "test"});
     inner.GetCpuAddress()[4] = 8;
     s_Uploads.clear();
     inner.Finalize();
@@ -363,7 +365,8 @@ void TestRefused() {
 
 int main() {
     TestClasses();
-    TestOneCopy();
+    TestOneCopy(PoolRole::Shared);
+    TestOneCopy(PoolRole::Heap);
     TestUploaded();
     TestFileReadsAndNestedPools();
     TestOthers();

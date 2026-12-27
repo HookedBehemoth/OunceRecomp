@@ -11,7 +11,7 @@ namespace vk {
 void memory_pool_create(MemoryPool& pool, const nn::gfx::PoolMaker& maker);
 /// The storage's bytes go to the pool: into its mapping now, into an uploaded pool before the next submission's work
 void memory_pool_fill(MemoryPool& pool);
-/// Its end (a one-copy pool's bytes copied back into its storage first). The address may be another pool's from here on
+/// Its end (where KeepsStorageBytes, the bytes copied back into its storage first). The address may be another pool's from here on
 void memory_pool_destroy(MemoryPool& pool);
 /// A range of an uploaded pool is copied from its storage before the next submission's work
 void memory_upload(MemoryPool& pool, u64 offset, u64 size);

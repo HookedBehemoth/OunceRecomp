@@ -8,8 +8,8 @@
 //     (vk_UploadGuard.cpp): copied whole at the next submission (pages that are zero skipped), then only the ranges named by
 //     memory_upload (a file read into it). The GPU must never write it: a write use is fatal (the pool's class is wrong).
 //   - HOST_CACHED: HOST_VISIBLE | HOST_COHERENT | HOST_CACHED memory, mapped once and given to the game as the pool's CPU
-//     address: one copy, as on the console. Seeded from the storage at creation and copied back at the pool's finalize
-//     (vk::MemoryPool seals the storage in between).
+//     address: one copy, as on the console. Seeded from the storage at creation and copied back at the pool's finalize, but for
+//     a heap's pool (KeepsStorageBytes; vk::MemoryPool seals the storage in between).
 //   - MAPPED: the same, in DEVICE_LOCAL | HOST_VISIBLE | HOST_COHERENT memory (resizable BAR: required, memory_init).
 // Nothing is watched: no submission scans or copies what the CPU may have written.
 // A pool's Vulkan buffer and its place in our memory are in the pool (PoolMemory), and the buffer's device address is the pool's
@@ -415,7 +415,7 @@ void memory_pool_create(MemoryPool& pool, const nn::gfx::PoolMaker& maker) {
 
 void memory_pool_fill(MemoryPool& pool) {
     PoolMemory& m = pool.GetMemory();
-    if (IsOneCopy(m.poolClass)) std::memcpy(m.pCpu, pool.GetStorage(), (size_t)pool.GetSize());
+    if (KeepsStorageBytes(m.poolClass, m.role)) std::memcpy(m.pCpu, pool.GetStorage(), (size_t)pool.GetSize());
     if (m.poolClass != PoolClass::Uploaded) return;
     std::lock_guard lk(mu);
     m.isFirstCopyDue = true;   // (its storage is read-only: vk_UploadGuard.cpp)
@@ -426,7 +426,7 @@ void memory_pool_fill(MemoryPool& pool) {
 void memory_pool_destroy(MemoryPool& pool) {
     PoolMemory& m = pool.GetMemory();
     if (!m.pBuffer) return;
-    if (IsOneCopy(m.poolClass)) std::memcpy(pool.GetStorage(), m.pCpu, (size_t)pool.GetSize());
+    if (KeepsStorageBytes(m.poolClass, m.role)) std::memcpy(pool.GetStorage(), m.pCpu, (size_t)pool.GetSize());
     {
         std::lock_guard plk(pools_mu);
         pools.erase(m.address);
