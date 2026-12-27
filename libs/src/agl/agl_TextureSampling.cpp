@@ -9,7 +9,6 @@
 #include "agl/agl_StageSlots.h"
 #include "agl/agl_TextureRegistry.h"
 #include "engine/engine_Calls.h"
-#include "engine/engine_System.h"
 #include "nn/os/os_Atomic.h"
 #include "nn/os/os_Mutex.h"
 #include "nn/util/util_Hash.h"
@@ -379,10 +378,8 @@ void RenderTarget::TellTextureChanged() {
     if (static_cast<const RenderTargetColor*>(this)->HasOwnTextureChanged()) {
         const bool isMultisample = texture.shape.type == DynamicTextureShape::Type_2dMultisample;
         flags = static_cast<u8>((flags & ~Flag_Multisample) | (isMultisample ? Flag_Multisample : 0));
-    } else if (static_cast<const RenderTargetDepth*>(this)->HasOwnTextureChanged()) {
-        static_cast<RenderTargetDepth*>(this)->MeasureZcull();
     } else {
-        engine::Fatal("a render target of an unknown class");   // DEVIATION(engine-classes-known-only)
+        static_cast<RenderTargetDepth*>(this)->MeasureZcull();
     }
 }
 

@@ -7,7 +7,6 @@
 #include "agl/agl_TextureDraw.h"
 #include "agl/agl_ViewFrustumCluster.h"
 #include "engine/engine_Calls.h"
-#include "engine/engine_System.h"
 #include "gsys/gsys_GameScene.h"
 #include "gsys/gsys_EnvCubeCapture.h"
 #include "gsys/gsys_PassJobs.h"
@@ -179,9 +178,6 @@ void SetFaceCamera(CubeEntry& entry) {
         row[3] = nn::util::math::fma(-pBasis[2], entry.eye[2], -nn::util::math::fma(entry.eye[0], pBasis[0], pBasis[1] * entry.eye[1]));
     }
     // (a camera whose matrix is given)
-    if (!entry.camera.IsDirect()) {
-        engine::Fatal("a cube face's camera of an unknown class");   // DEVIATION(engine-classes-known-only)
-    }
     entry.camera.view = entry.camera.directMatrix;
     entry.cameraFace = entry.face;
 }

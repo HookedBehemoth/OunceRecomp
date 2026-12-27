@@ -69,22 +69,18 @@ public:
     u8 flags = 0;                       // +0xdf: Flag_*, of a color target
 };
 
-/// The class tests (RenderTarget::TellTextureChanged, the draw record's view update) ask the target's slots: the texture
-/// changed (+0x10), the view's update (+0x18); each class's own is ported
 class GUEST_CLASS(vt_render_target_color) RenderTargetColor : public RenderTarget {
 public:
+    /// Whether the target is of this class, by its slot +0x10 (the texture changed); else it is a RenderTargetDepth
     GUEST_VIRTUAL_IS(0x10, render_target_color_texture_changed) bool HasOwnTextureChanged() const;
-    GUEST_VIRTUAL_IS(0x18, agl::RenderTargetColor::UpdateView) bool HasOwnViewUpdate() const;
     /// Its NVN view made again: its level alone and its layer (agl::RenderTargetColor::UpdateView, the class's slot +0x18)
     GUEST_REPLACE() void UpdateView();
 
     // The engine's (f_809ec680): the target's view of the texture at the mip level and layer
     void ApplyTextureData(const TextureData* pData, u32 mipLevel, u32 layer);
 };
-class GUEST_CLASS(vt_render_target_depth) RenderTargetDepth : public RenderTarget {
+class RenderTargetDepth : public RenderTarget {
 public:
-    GUEST_VIRTUAL_IS(0x10, agl::RenderTargetDepth::MeasureZcull) bool HasOwnTextureChanged() const;
-    GUEST_VIRTUAL_IS(0x18, agl::RenderTargetDepth::UpdateView) bool HasOwnViewUpdate() const;
     /// Its NVN view made again: every level from its level on, and its layer (agl::RenderTargetDepth::UpdateView, the
     /// class's slot +0x18)
     GUEST_REPLACE() void UpdateView();

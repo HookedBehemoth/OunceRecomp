@@ -324,7 +324,7 @@ UpscaleNetwork::Kind UpscaleNetwork::GetKind() const {
     constexpr Kind kKinds[KindCount] = {Kind_Fixed, Kind_VariableLight, Kind_Variable};
     constexpr u32 kShift = 4;
     const u32 index = kindBits >> kShift;
-    if (index >= KindCount) engine::Fatal("an upscaling network of an unknown kind");   // DEVIATION(engine-classes-known-only)
+    if (index >= KindCount) engine::Fatal("gsys: an upscaling network's kind is past the last");   // nn::detail::UnexpectedDefaultImpl
     return kKinds[index < KindCount ? index : 0u];
 }
 

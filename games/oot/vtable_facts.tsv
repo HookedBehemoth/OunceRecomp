@@ -31,7 +31,6 @@ vt_window_frame_buffer	84c17078	9	0x30	agl::CreateWindowFrameBuffer
 vt_uniform_block	84c201c0	11	0x88	agl::RenderManager::Initialize,f_80c56600,f_80d032a0
 vt_shader_storage_block	84c1aab0	12	0x90	agl::RenderManager::Initialize
 vt_render_target_color	84c1fff0	4	-	-
-vt_render_target_depth	84c20020	4	-	-
 vt_layer_profiler_listener	84c33918	7	0xb8	agl_layer_profiler_create
 vt_layer_item_delegate	84c2bb18	3	0x20	f_83613cf0
 vt_cube_filter_curve	84c1b2e8	5	-	-
@@ -56,7 +55,6 @@ vt_ui_text_content	8489aec8	6	-	-
 vt_world	84c12040	76	0x1518	f_80fd73a0,f_80fd73e0
 vt_smaa_output_delegate	84baa360	3	0x20	f_831e5230
 vt_local_shadow_light	84baa4c0	29	-	-
-vt_direct_camera	84c18b30	5	-	-
 vt_cube_target_ref	84c203e8	7	-	-
 vt_cube_listener	84c849b0	3	0x20	f_83b741c0
 vt_pipeline_callback_a	84b40340	3	0x20	f_82bf19d0
@@ -72,7 +70,6 @@ vt_view_work_item_c	84c2e4b0	13	-	-
 vt_view_work_item_d	84c2ea98	14	-	-
 vt_view_work_item_e	84c2ec88	13	-	-
 vt_view_work_item_f	84c2ede0	15	-	-
-vt_layer_job	84c227d0	3	-	-
 vt_shape_occlusion_query	84c2a1a8	2	0x38	shape_item_init
 vt_shape_item	84c2a130	13	-	-
 vt_instanced_shape_item	84c324d0	13	-	-

@@ -40,10 +40,8 @@ void BindBlockStage(const UniformBlock& block, NvnCommandBufferObject* pCmd, agl
     const nn::gfx::ShaderStage gfxStage = ToGfxShaderStage(stage);
     if (block.HasUniformBind()) {
         cmd.SetConstantBuffer(slot, gfxStage, nn::gfx::GpuAddress(address), size);
-    } else if (static_cast<const ShaderStorageBlock&>(block).HasStorageBind()) {
-        cmd.SetUnorderedAccessBuffer(slot, gfxStage, nn::gfx::GpuAddress(address), size);
     } else {
-        engine::Fatal("a block of an unknown class");   // DEVIATION(engine-classes-known-only)
+        cmd.SetUnorderedAccessBuffer(slot, gfxStage, nn::gfx::GpuAddress(address), size);
     }
 }
 
@@ -312,14 +310,11 @@ void PushTarget(DrawHolder& holder, RenderBuffer& target, const char* pName) {
 
 namespace {
 
-/// The target's NVN view of its texture's level and layer, made again when it is out of date (the class's update, its
-/// slot +0x18, is the one ported: RenderTargetColor::UpdateView, RenderTargetDepth::UpdateView)
+/// The target's NVN view of its texture's level and layer, made again when it is out of date (the game calls the class's
+/// slot +0x18, and only these two classes have one)
 template <class Target>
 void UpdateView(Target& target) {
-    UpdateDirty(target.GetViewUpdate(), [&](u32) {
-        if (!target.HasOwnViewUpdate()) engine::Fatal("a render target of an unknown class");   // DEVIATION(engine-classes-known-only)
-        target.UpdateView();
-    });
+    UpdateDirty(target.GetViewUpdate(), [&](u32) { target.UpdateView(); });
 }
 void UpdateView(RenderTargetColor& target) { UpdateView<RenderTargetColor>(target); }
 void UpdateView(RenderTargetDepth& target) { UpdateView<RenderTargetDepth>(target); }

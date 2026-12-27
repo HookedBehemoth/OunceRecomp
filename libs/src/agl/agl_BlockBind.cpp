@@ -2,7 +2,6 @@
 
 #include "agl/agl_DrawHolder.h"
 #include "engine/engine_Calls.h"
-#include "engine/engine_System.h"
 #include "nn/gfx/gfx_CommandBuffer.h"
 #include "nn/gfx/gfx_Device.h"
 #include "nn/gfx/gfx_Texture.h"
@@ -34,10 +33,8 @@ bool BindBlockAt(NvnCommandBufferObject* pNvnCommands, const UniformBlock& block
     ForEachLocationStage(location, [&](agl::ShaderStage stage, s32 slot) {
         if (block.HasUniformBind()) {
             cmd.SetConstantBuffer(slot, ToGfxShaderStage(stage), nn::gfx::GpuAddress(address), size);
-        } else if (static_cast<const ShaderStorageBlock&>(block).HasStorageBind()) {
-            cmd.SetUnorderedAccessBuffer(slot, ToGfxShaderStage(stage), nn::gfx::GpuAddress(address), size);
         } else {
-            engine::Fatal("a block of an unknown class");   // DEVIATION(engine-classes-known-only)
+            cmd.SetUnorderedAccessBuffer(slot, ToGfxShaderStage(stage), nn::gfx::GpuAddress(address), size);
         }
     });
     return true;

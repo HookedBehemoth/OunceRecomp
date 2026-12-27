@@ -1702,11 +1702,8 @@ struct GUEST_CLASS(vt_instanced_shape_item) ShapeItemOfInstances {
 struct GUEST_CLASS(vt_delegate_shape_item) ShapeItemOfCallback {
     GUEST_VIRTUAL_IS(0x58, gsys::DrawDelegateItem) bool IsKind() const;
 };
-struct GUEST_CLASS(vt_owner_shape_item) ShapeItemOfOwner {
-    GUEST_VIRTUAL_IS(0x58, gsys::DrawOwnerItem) bool IsKind() const;
-};
 
-// The models of the items their models draw (ShapeItemOfOwner), each by its item draw (+0x308). DrawOwnerItem runs three
+// The models of the items their models draw (OwnerItem), each by its item draw (+0x308). DrawOwnerItem runs three
 // inline, as the game does: the scene's effects, a model whose item draws nothing, a render pipeline
 struct GUEST_CLASS(vt_effect_model) EffectsAsModel {
     GUEST_VIRTUAL_IS(0x308, model_effect_draw) bool IsKind() const;

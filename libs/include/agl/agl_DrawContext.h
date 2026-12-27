@@ -355,8 +355,8 @@ public:
     GUEST_VIRTUAL(0x18) const char* AskTypeName() const;
     GUEST_VIRTUAL(0x38) u32 AskMemoryKind() const;
     u32 AskStorageAlignment() const;   // the block is a ShaderStorageBlock
-    /// An engine block's class, by the functions in its slots (the classes libs knows: AskAlignment, BindBlockStage;
-    /// ShaderStorageBlock's own)
+    /// An engine block's class, by the functions in its slots: a uniform block, else a storage block (the image has two
+    /// classes of those, with the same alignment, bind and barrier)
     GUEST_VIRTUAL_IS(0x28, ubo_alignment_get) bool HasUniformAlignment() const;
     GUEST_VIRTUAL_IS(0x50, agl::UniformBlock::BindStageOfGame) bool HasUniformBind() const;
     /// BeginCpuRead, for a block the game made too (its two kinds' do nothing: ssb_invalidate_none)
@@ -481,10 +481,7 @@ public:
     /// The engine's block made in place, as its inlined constructor makes it: the game's table of virtual functions,
     /// one copy of one element, packed arrays, aligned to 0x40 (the NVN buffer +0x50 left as it was)
     void ConstructOfGame();
-    /// An engine block's class, by its slots (UniformBlock::AskAlignment, BindBlockStage; its own barrier, and flush for
-    /// a read: agl_DrawRecord.cpp)
-    GUEST_VIRTUAL_IS(0x28, ssb_alignment_get) bool HasStorageAlignment() const;
-    GUEST_VIRTUAL_IS(0x50, agl::ShaderStorageBlock::BindStageOfGame) bool HasStorageBind() const;
+    /// An engine block's class, by its slots (its own barrier, and flush for a read: agl_DrawRecord.cpp)
     GUEST_VIRTUAL_IS(0x58, agl::ShaderStorageBlock::RecordBarrier) bool HasOwnBarrier() const;
     GUEST_VIRTUAL_IS(0x10, agl::ShaderStorageBlock::RecordFlushForRead) bool HasOwnFlushForRead() const;
 
@@ -499,9 +496,7 @@ static_assert(sizeof(ShaderStorageBlock) == 0x90);
 inline u32 UniformBlock::AskAlignment() const {
     if (!engine::IsEngineObject(this)) return GetAlignment();
     if (HasUniformAlignment()) return kUniformBlockAlignment;
-    if (static_cast<const ShaderStorageBlock*>(this)->HasStorageAlignment()) return AskStorageAlignment();
-    engine::Fatal("a block of an unknown class");   // DEVIATION(engine-classes-known-only)
-    return 0;
+    return AskStorageAlignment();
 }
 
 inline u32 UniformBlock::AskStorageAlignment() const { return static_cast<const ShaderStorageBlock*>(this)->GetStorageAlignment(); }

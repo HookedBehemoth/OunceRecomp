@@ -78,10 +78,8 @@ void BindSlotBlocks(agl::RenderManager& manager, agl::DrawHolder& holder) {
         for (const nn::gfx::ProgramStage stage : kSlotStages) {
             if (block.HasUniformBind()) {
                 cmd.BindUniformBuffer(stage, slot, address, size);
-            } else if (static_cast<const agl::ShaderStorageBlock&>(block).HasStorageBind()) {
-                cmd.BindStorageBuffer(stage, slot, address, size);
             } else {
-                engine::Fatal("a block of an unknown class");   // DEVIATION(engine-classes-known-only)
+                cmd.BindStorageBuffer(stage, slot, address, size);
             }
         }
     }

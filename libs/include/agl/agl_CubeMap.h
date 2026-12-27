@@ -434,13 +434,10 @@ static_assert(NN_OFFSETOF(CubeTargetRef, faces) == 0x328);
 
 // The entry's face camera (a sead::DirectCamera in the engine, here by its layout: the engine object's virtual table
 // is the engine's)
-struct GUEST_CLASS(vt_direct_camera) CubeFaceCamera {
+struct CubeFaceCamera {
     u64 engineVtable = 0;                          // +0x00
     nn::util::MatrixRowMajor4x3f view{};           // +0x08 (sead::Camera's view matrix)
     nn::util::MatrixRowMajor4x3f directMatrix{};   // +0x38 (the matrix it is set to)
-
-    /// Whether its view is the matrix it is set to (sead::Camera::updateViewMatrix of the class the engine makes)
-    GUEST_VIRTUAL_IS(0x20, cascade_camera_update) bool IsDirect() const;
 };
 static_assert(NN_OFFSETOF(CubeFaceCamera, view) == 0x08);
 static_assert(NN_OFFSETOF(CubeFaceCamera, directMatrix) == 0x38);

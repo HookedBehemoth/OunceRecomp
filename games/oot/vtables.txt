@@ -33,7 +33,6 @@
 84c201c0 vt_uniform_block             # agl::UniformBlock (+0x28 ubo_alignment_get, +0x50 agl::UniformBlock::BindStageOfGame): agl::UniformBlock
 84c1aab0 vt_shader_storage_block      # agl::ShaderStorageBlock (+0x10 agl::ShaderStorageBlock::RecordFlushForRead, +0x28 ssb_alignment_get, +0x50 agl::ShaderStorageBlock::BindStageOfGame, +0x58 agl::ShaderStorageBlock::RecordBarrier): agl::UniformBlock, agl::ShaderStorageBlock
 84c1fff0 vt_render_target_color       # agl::RenderTargetColor (+0x10 render_target_color_texture_changed, +0x18 agl::RenderTargetColor::UpdateView): agl::RenderTarget
-84c20020 vt_render_target_depth       # agl::RenderTargetDepth (+0x10 agl::RenderTargetDepth::MeasureZcull, +0x18 agl::RenderTargetDepth::UpdateView): agl::RenderTarget
 84c33918 vt_layer_profiler_listener   # the layer profiler's listener (every slot returns; +0x8 a worker's section ended, +0x18 a section ended): agl::lyr::LayerProfilerListener
 84c2bb18 vt_layer_item_delegate       # a layer item's delegate (+0 agl::lyr::LayerItemCall::InvokeMethod): agl::lyr::LayerItemCall
 84c1b2e8 vt_cube_filter_curve         # the cube filter's roughness curve (+0 f_834c55c0, +0x8 f_834c55d0 false): agl::CubeFilterCurve
@@ -58,7 +57,6 @@
 84c12040 vt_world                     # the first of the four world types (+0x148 wind_entry_get): gsys::World
 84baa360 vt_smaa_output_delegate      # the anti-aliasing's output (a delegate; +0 f_802abdf0 invoke): gsys::SmaaOutput
 84baa4c0 vt_local_shadow_light  # the local depth shadow light, an env object (+0x98 block data f_8025bcc0): gsys::LocalShadowLight
-84c18b30 vt_direct_camera       # a camera whose matrix is given (+0x20 cascade_camera_update): the sun shadow's cascades, agl::env::CubeFaceCamera
 84c203e8 vt_cube_target_ref     # a cube's target (+0x28 its texture set, f_8086eb30): agl::env::CubeTargetRef
 84c849b0 vt_cube_listener       # a listener of the cube capture, a delegate (+0 its call f_800761f0), the one class the smoke tests saw at the capture's, a face end's and the filter's: agl::env::CubeCaptureListener, CubeFaceEndListener, CubeFilterListener
 84b40340 vt_pipeline_callback_a # a pipeline listener's callback, a delegate (+0 its call f_806af5b0): gsys::PipelineCallback
@@ -74,12 +72,11 @@
 84c2ea98 vt_view_work_item_d    # another (+0x48 f_836211b0): gsys::ViewWorkItem
 84c2ec88 vt_view_work_item_e    # another (+0x48 f_836122d0): gsys::ViewWorkItem
 84c2ede0 vt_view_work_item_f    # another (+0x48 f_836229c0): gsys::ViewWorkItem
-84c227d0 vt_layer_job           # a layer to record (+0x10 its run, gsys::LayerJob::Run): gsys::LayerJob
 84c2a1a8 vt_shape_occlusion_query # a shape's occlusion query (+0x8 its deleting destructor): gsys::ShapeOcclusionQueryOfGame
 84c2a130 vt_shape_item          # a model's shape item (+0x58 its draw, gsys::DrawShapeItem): gsys::ShapeItemOfModel
 84c324d0 vt_instanced_shape_item  # an instanced model's (+0x58 gsys::DrawInstancedItem): gsys::ShapeItemOfInstances
 84c29760 vt_delegate_shape_item # a delegate's item (+0x58 gsys::DrawDelegateItem): gsys::ShapeItemOfCallback
-84c29678 vt_owner_shape_item    # an item its model draws (+0x58 gsys::DrawOwnerItem): gsys::ShapeItemOfOwner
+84c29678 vt_owner_shape_item    # an item its model draws (+0x58 gsys::DrawOwnerItem): gsys::ShapeItemOfGame
 84bab5c0 vt_stub_model_blend    # a model without shapes whose item sets a blend state (+0x1e8 model_stub_shape_count, +0x308 model_stub_blend_draw): gsys::BlendStubModel
 84bab8e0 vt_stub_model_a        # one whose item draws nothing (+0x1e8 model_stub_shape_count, +0x308 model_stub_draw_nothing_a): gsys::EmptyStubModelA
 84b44a90 vt_stub_model_b        # another (+0x308 model_stub_draw_nothing_b): gsys::EmptyStubModelB

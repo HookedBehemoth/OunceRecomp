@@ -224,7 +224,7 @@ void ResetSamples(const JobContext& ctx) {
     nn::gfx::CommandBuffer(CommandBufferOf(ctx)).ResetCounter(nn::gfx::CounterType::SamplesPassed);
 }
 
-/// The item's own draw
+/// The item's own draw (the image has these four classes)
 void DrawItem(const SetupShapeItem& item, JobContext& ctx, u32 lod, u32 drawFlags) {
     if (IsOfKind<ShapeItemOfModel>(&item)) {
         DrawShapeItem(item, ctx, lod, drawFlags);
@@ -232,10 +232,8 @@ void DrawItem(const SetupShapeItem& item, JobContext& ctx, u32 lod, u32 drawFlag
         DrawInstancedItem(item, ctx, lod, drawFlags);
     } else if (IsOfKind<ShapeItemOfCallback>(&item)) {
         DrawDelegateItem(item, ctx, lod, drawFlags);
-    } else if (IsOfKind<ShapeItemOfOwner>(&item)) {
-        DrawOwnerItem(item, ctx);
     } else {
-        engine::Fatal("gsys: a shape item of an unknown class");   // DEVIATION(engine-classes-known-only)
+        DrawOwnerItem(item, ctx);
     }
 }
 

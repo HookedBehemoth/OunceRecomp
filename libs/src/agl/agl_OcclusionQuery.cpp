@@ -6,7 +6,6 @@
 #include "agl/agl_RecordTexture.h"
 #include "agl/agl_TextureSampling.h"
 #include "engine/engine_Calls.h"
-#include "engine/engine_System.h"
 #include "nn/gfx/gfx_Buffer.h"
 #include "nn/gfx/gfx_CommandBuffer.h"
 #include "nn/gfx/gfx_Enum.h"
@@ -21,14 +20,13 @@ constexpr u32 kReportSlotShift = 5;   // 32 bytes a report
 
 enum class QueryShape : u8 { Cylinder, Box, Sphere };
 
-/// The query's class, told by its table of virtual functions
+/// The query's class, told by its table of virtual functions. (The fourth of the image, the models' blocks, is the base
+/// class and in no set: the queries that ask to be in one, UpdateActorModelUnits' and occl_query_job's, are cylinders)
 QueryShape GetShape(const OcclusionQuery& query) {
     const auto* pTable = *reinterpret_cast<u8* const*>(&query) - kVirtualTableHeader;
     if (pTable == engine::pCylinderQueryVtable) return QueryShape::Cylinder;
     if (pTable == engine::pBoxQueryVtable) return QueryShape::Box;
-    if (pTable == engine::pSphereQueryVtable) return QueryShape::Sphere;
-    engine::Fatal("an occlusion query of an unknown class");   // DEVIATION(engine-classes-known-only)
-    return QueryShape::Cylinder;
+    return QueryShape::Sphere;
 }
 
 /// A variation of the queries' program

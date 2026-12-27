@@ -50,11 +50,6 @@ void RecordRenderJobs(RenderPipeline& pipeline) {
     }
 }
 
-void RunLayerJob(LayerJob& job) {
-    if (!job.IsLayerJob()) engine::Fatal("a layer's job of an unknown class");   // DEVIATION(engine-classes-known-only)
-    job.Run();
-}
-
 }  // namespace
 
 void LayerJob::Run() {
@@ -75,11 +70,11 @@ void LayerJob::Run() {
 }
 
 void SystemSettings::RunFirstLayerJobs() {
-    for (s32 i = Take(firstLayersTaken); i < firstLayerCount; i = Take(firstLayersTaken)) RunLayerJob(*ppFirstLayers[i]);
+    for (s32 i = Take(firstLayersTaken); i < firstLayerCount; i = Take(firstLayersTaken)) ppFirstLayers[i]->Run();
 }
 
 void SystemSettings::RunSecondLayerJobs() {
-    for (s32 i = Take(secondLayersTaken); i < secondLayerCount; i = Take(secondLayersTaken)) RunLayerJob(*ppSecondLayers[i]);
+    for (s32 i = Take(secondLayersTaken); i < secondLayerCount; i = Take(secondLayersTaken)) ppSecondLayers[i]->Run();
 }
 
 void SystemSettings::RunLayerJobs() {
