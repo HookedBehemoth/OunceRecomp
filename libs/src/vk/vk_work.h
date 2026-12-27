@@ -36,6 +36,8 @@ bool wait(const TicketRef& t);
 int workers();
 /// Jobs queued and running: 0 when the workers have nothing left to do
 size_t pending();
+/// Those of them that a draw or dispatch waits for
+size_t pending_needed();
 /// Waits until there are none; false when some are left after the time
 bool wait_all(int64_t timeout_ns);
 

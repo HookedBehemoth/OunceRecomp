@@ -225,7 +225,7 @@ void vk::StartPresents(bool isWindow) {
     present_start(isWindow);
 }
 void vk::ResizePresents(s32 width, s32 height) { vk::present_resize(width, height); }
-vk::RendererCounts vk::GetRendererCounts() { return {.draws = vk::draws_recorded(), .shaderJobs = (s64)vk::work::pending()}; }
+vk::RendererCounts vk::GetRendererCounts() { return {.draws = vk::draws_recorded(), .shaderJobs = (s64)vk::work::pending(), .neededShaderJobs = (s64)vk::work::pending_needed()}; }
 bool vk::WaitShaderJobs(s64 timeoutNs) { return vk::work::wait_all(timeoutNs); }
 vk::VideoMemoryUse vk::GetVideoMemoryUse() {
     return {.textures = vk::vram_textures_now.load(std::memory_order_relaxed), .heap = vk::vram_heap_size.load(std::memory_order_relaxed),

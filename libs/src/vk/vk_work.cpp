@@ -19,6 +19,7 @@ struct Ticket {
     std::function<void()> f;
     int cls = -1;        // (the class it is queued in; -1 not queued yet, -2 taken, -3 done; under mu)
     os_thread* worker = nullptr;   // (the background worker running it at the lower priority, which a bump raises; under mu)
+    bool isNeeded = false;         // (a worker runs it and something drawn waits for it; under mu)
 };
 
 namespace {
@@ -28,10 +29,15 @@ std::condition_variable cv_now, cv_bg;   // (the workers that take only P0; the 
 std::condition_variable cv_done;         // (a job finished: run_here's wait for one a worker had taken, and wait's)
 std::deque<TicketRef> q[kClasses];   // (newest at the front; a bumped ticket leaves a stale entry behind, skipped)
 size_t live[kClasses]{};             // (tickets queued in each class, stale entries not counted)
-int running = 0;
+int running = 0, running_needed = 0;
 int64_t bumped = 0;
 std::once_flag once;
 int n_workers = 2, bg_cap = 1;
+
+/// A running job turns out to be one that something drawn waits for (under mu)
+void mark_needed(Ticket& t) {
+    if (!t.isNeeded) t.isNeeded = true, running_needed++;
+}
 
 /// The next job a worker may take: P0 first, then P1 and P2 for a background worker (under mu)
 TicketRef take(bool background, int& cls) {
@@ -60,6 +66,7 @@ void worker(void* arg) {
             std::unique_lock lk(mu);
             (background ? cv_bg : cv_now).wait(lk, [&] { return (t = take(background, cls)) != nullptr; });
             running++;
+            if (cls <= P0) mark_needed(*t);
             if (background) {
                 const bool want = cls > P0;
                 if (want != lowered && os_thread_set_priority(me, want ? OS_PRIO_LOWEST : OS_PRIO_NORMAL)) lowered = want;
@@ -70,6 +77,7 @@ void worker(void* arg) {
         f();
         std::lock_guard lk(mu);
         running--;
+        if (t->isNeeded) running_needed--;
         t->worker = nullptr, t->cls = -3;
         cv_done.notify_all();
         if (background) lowered = os_thread_priority(me) == OS_PRIO_LOWEST;   // (a bump may have raised it)
@@ -112,6 +120,7 @@ bool bump(const TicketRef& t, Class to) {
     {
         std::lock_guard lk(mu);
         if (t->cls == -2 && t->worker) {   // (running at the lower priority: raised to the game's)
+            mark_needed(*t);
             const bool raised = os_thread_set_priority(t->worker, OS_PRIO_NORMAL);
             t->worker = nullptr, bumped += raised;
             return raised;
@@ -131,7 +140,10 @@ bool run_here(const TicketRef& t) {
         std::unique_lock lk(mu);
         if (t->cls == -1) return false;
         if (t->cls == -2) {   // (a worker has it: wait for it, at the game's priority)
-            if (t->worker && os_thread_set_priority(t->worker, OS_PRIO_NORMAL)) t->worker = nullptr;
+            if (t->worker) {
+                mark_needed(*t);
+                if (os_thread_set_priority(t->worker, OS_PRIO_NORMAL)) t->worker = nullptr;
+            }
             cv_done.wait(lk, [&] { return t->cls == -3; });
             return true;
         }
@@ -163,6 +175,11 @@ int workers() {
 size_t pending() {
     std::lock_guard lk(mu);
     return live[PW] + live[P0] + live[P1] + live[P2] + (size_t)running;
+}
+
+size_t pending_needed() {
+    std::lock_guard lk(mu);
+    return live[PW] + live[P0] + (size_t)running_needed;
 }
 
 bool wait_all(int64_t timeout_ns) {

@@ -141,16 +141,21 @@ void Bench::Wait(int64_t present) {
         std::snprintf(when, sizeof(when), "waiting, 60 frames to present %lld", static_cast<long long>(present));
         GetScene().LogMessages(when);
     }
+    // (shaders made ahead of any draw take minutes after a change of the recompiler: the picture does not wait for them)
+    const s64 needed = vk::GetRendererCounts().neededShaderJobs;
+    const bool isReady = (scene.settled | (needed == 0 ? SceneState::ToBit(ScenePart::Shaders) : 0)) == SceneState::kAll;
     for (int i = 0; i < kScenePartCount; ++i) m_Unsettled[i] += !scene.Has(static_cast<ScenePart>(i));
     if (!scene.Has(ScenePart::Play)) m_InPlaySince = -1;
     else if (m_InPlaySince < 0) m_InPlaySince = present;
-    if (m_Ready.Add(scene.IsSettled(), request.readyFrames)) {
+    if (m_Ready.Add(isReady, request.readyFrames)) {
         m_ReadySeconds = host::GetLogSeconds();
         host::Log("bench: ready at %.2f s since the start (present %lld, in play since present %lld; %d frames settled in a row), %d frames to run; "
                   "frames not settled before: in play %lld, textures %lld, shaders %lld, streaming %lld, resources %lld",
                   m_ReadySeconds, static_cast<long long>(present), static_cast<long long>(m_InPlaySince), request.readyFrames, request.frames,
                   static_cast<long long>(m_Unsettled[0]), static_cast<long long>(m_Unsettled[1]), static_cast<long long>(m_Unsettled[2]), static_cast<long long>(m_Unsettled[3]),
                   static_cast<long long>(m_Unsettled[4]));
+        if (scene.shaderJobs != 0)
+            host::Log("bench: %lld shader jobs that no draw waits for are left: they take CPU time from the frames measured", static_cast<long long>(scene.shaderJobs));
         m_Frames.reserve(static_cast<size_t>(request.frames));
         MeasureDrawTime();
         m_CpuBefore = CpuTimes::Take();

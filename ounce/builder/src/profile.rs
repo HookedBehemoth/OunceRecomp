@@ -180,6 +180,9 @@ fn read_log(dir: &Path, r: &mut SceneResult) {
         let l = l.split_once("] ").map_or(l, |x| x.1);
         if l.starts_with("bench: ready at") {
             r.ready = Some(nums_after(l, "ready at", 1).first().map_or("?".into(), |s| format!("{s:.1} s")));
+        } else if l.starts_with("bench: ") && l.contains("shader jobs that no draw waits for") {
+            let jobs = nums_after(l, "bench:", 1).first().copied().unwrap_or(0.0);
+            r.ready = r.ready.take().map(|t| format!("{t}, {jobs:.0} shader jobs left: the CPU times are disturbed"));
         } else if l.starts_with("bench: not ready") {
             r.not_ready = Some(l.trim_start_matches("bench: ").to_string());
         } else if l.starts_with("bench: ") && l.contains(" frames in ") {

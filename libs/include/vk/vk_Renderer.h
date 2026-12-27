@@ -26,7 +26,8 @@ int PrecompileShaders();
 
 struct RendererCounts {
     s64 draws;        ///< recorded since the start
-    s64 shaderJobs;   ///< waiting or at work
+    s64 shaderJobs;         ///< waiting or at work
+    s64 neededShaderJobs;   ///< those that something drawn waits for
 };
 RendererCounts GetRendererCounts();
 /// Until no shader job is waiting or at work; false: some are still, after the time
