@@ -615,6 +615,9 @@ void schedule_late(std::vector<uint32_t>& spirv) {
 
 // </stamp graphics>
 
+/// Which stages are pinned to 32 lanes (finish): a kept program names its objects, so a change of the rule needs another number
+constexpr uint32_t kLaneRule = 3;
+
 /// What translated code depends on besides the translator's source: the device's subgroup answers, the loop cap,
 /// the compiler that built the translator, the record's in-memory layout
 uint64_t device_stamp() {
@@ -622,7 +625,7 @@ uint64_t device_stamp() {
     const auto add = [&h](const void* d, size_t n) { h = hash_bytes(d, n, h); };
     const uint32_t lanes[] = {profile().warp_size_potentially_larger_than_guest ? 1u : 0u, profile().max_subgroup_size,
                               profile().has_broken_spirv_fragment_shuffle ? 1u : 0u, (uint32_t)caps.sg32_stages,
-                              (uint32_t)Settings::values.shader_loop_safety_count};
+                              (uint32_t)Settings::values.shader_loop_safety_count, kLaneRule};
     add(lanes, sizeof lanes);
     add(__VERSION__, sizeof __VERSION__);
     const uint32_t abi[] = {(uint32_t)sizeof(Shader::Info), (uint32_t)sizeof(std::vector<uint32_t>),
@@ -931,7 +934,7 @@ void give_made(DrawProg& d) {
 bool finish(Variant& v) {
     DrawProg& d = v.d;
     for (const VStage& st : v.stages)   // (a kept variant: its objects from this driver's binaries, or it is translated again)
-        if (st.spirv.empty() && st.object && !sobin::has(st.object)) return v.no_binary = true, false;
+        if (st.spirv.empty() && st.object && (shader_parts::spv_dumps() || !sobin::has(st.object))) return v.no_binary = true, false;
     uint32_t slots = 0;
     for (size_t si = 0; si < v.stages.size(); si++) {
         const VStage& st = v.stages[si];
@@ -1056,8 +1059,13 @@ bool finish(Variant& v) {
         ci.codeSize = st.spirv.size() * 4;
         ci.pCode = st.spirv.data();
         ci.pName = "main";
-        if (caps.sg32_stages & st.vk_stage) ci.pNext = &sz;
-        if (!st.spirv.empty()) st.object = sobin::key_of(ci, (caps.sg32_stages & st.vk_stage) != 0);
+        shader_parts::spv_dump(st.vk_stage == VK_SHADER_STAGE_COMPUTE_BIT ? d.task_code : d.codes[st.vk_stage == VK_SHADER_STAGE_FRAGMENT_BIT ? 1 : st.vk_stage == VK_SHADER_STAGE_GEOMETRY_BIT ? 2 : 0], st.spirv);
+        // (a full-screen pass at the driver's own width, 64 on RDNA2: 4 to 25 % faster. Meshes' small triangles are slower so)
+        const bool is_wide = st.vk_stage == VK_SHADER_STAGE_FRAGMENT_BIT && v.stages[0].vk_stage == VK_SHADER_STAGE_VERTEX_BIT &&
+                             shader_parts::is_full_screen(v.stages[0].spirv) && !shader_parts::uses_lanes(st.spirv);
+        const bool is32 = (caps.sg32_stages & st.vk_stage) && !is_wide;
+        if (is32) ci.pNext = &sz;
+        if (!st.spirv.empty()) st.object = sobin::key_of(ci, is32);
         VkShaderEXT& place = st.vk_stage == VK_SHADER_STAGE_VERTEX_BIT ? d.vs : st.vk_stage == VK_SHADER_STAGE_MESH_BIT_EXT ? d.ms
                            : st.vk_stage == VK_SHADER_STAGE_COMPUTE_BIT ? d.ts : st.vk_stage == VK_SHADER_STAGE_GEOMETRY_BIT ? d.gs : d.fs;
         // (no key: nothing to share, and a zero key would join every such stage)
@@ -1159,14 +1167,6 @@ void fs_probe_apply(Shader::IR::Program& fs, uint64_t fs_key, uint64_t first_key
 
 // <stamp graphics>
 // ---- translation (vk_shader.cpp translate_into's graphics half), from the stages' code alone ----
-/// debug.spvdump (diagnosis): a translated stage's SPIR-V written as <folder>/<code key>.spv
-void spv_dump(uint64_t key, const std::vector<uint32_t>& spirv) {
-    static const char* dir = dbg_value(SET_DBG_SPVDUMP);
-    if (!dir || !*dir) return;
-    char path[512];
-    std::snprintf(path, sizeof path, "%s/%016llx.spv", dir, (unsigned long long)key);
-    if (FILE* f = std::fopen(path, "wb")) std::fwrite(spirv.data(), 4, spirv.size(), f), std::fclose(f);
-}
 /// A stage's SPIR-V: its bindings numbered from 0, its own (each stage's shader object has its own mappings, finish()), so a
 /// stage's SPIR-V does not depend on the stages beside it
 std::vector<uint32_t> emit_stage(VkShaderStageFlagBits stage, const Shader::RuntimeInfo& rt, Shader::IR::Program& program) {
@@ -1189,7 +1189,6 @@ bool translate_variant(Variant& v, const Code& vsc, const Code* gsc, const Code*
         VStage& vst = v.stages.emplace_back();
         vst.nvn_stage = 0, vst.vk_stage = VK_SHADER_STAGE_VERTEX_BIT;
         vst.spirv = emit_stage(VK_SHADER_STAGE_VERTEX_BIT, vrt, vs->program);
-        spv_dump(vsc.key, vst.spirv);
         vst.info = vs->program.info;
         vst.c1 = vsc.c1;
         std::unique_ptr<Translation> gs;
@@ -1215,7 +1214,6 @@ bool translate_variant(Variant& v, const Code& vsc, const Code* gsc, const Code*
             VStage& fst = v.stages.emplace_back();
             fst.nvn_stage = 1, fst.vk_stage = VK_SHADER_STAGE_FRAGMENT_BIT;
             fst.spirv = emit_stage(VK_SHADER_STAGE_FRAGMENT_BIT, frt, fs->program);
-            spv_dump(fsc->key, fst.spirv);
             fst.info = fs->program.info;
             fst.c1 = fsc->c1;
         }
@@ -1926,6 +1924,18 @@ VkShaderEXT object_take(uint64_t key) { return objects::take(key); }
 void object_put(uint64_t key, VkShaderEXT object) { objects::put(key, object, 0); }
 void object_give_back(VkShaderEXT object) { objects::give_back(object); }
 bool object_has(uint64_t key) { return sobin::has(key); }
+bool spv_dumps() {
+    static const bool on = dbg_value(SET_DBG_SPVDUMP) && *dbg_value(SET_DBG_SPVDUMP);
+    return on;
+}
+void spv_dump(uint64_t key, const std::vector<uint32_t>& spirv) {
+    if (!spv_dumps()) return;
+    char path[512];
+    std::snprintf(path, sizeof path, "%s/%016llx.spv", dbg_value(SET_DBG_SPVDUMP), (unsigned long long)key);
+    FILE* const f = std::fopen(path, "wb");
+    if (!f) host::Fatal("debug.spvdump: %s cannot be written", path);
+    std::fwrite(spirv.data(), 4, spirv.size(), f), std::fclose(f);
+}
 std::string program_dir() { return exe_dir(); }
 uint8_t answer_of(uint32_t handle) { return live_answer(handle); }
 uint8_t answer_canonical(uint8_t type, bool dim_fixed, uint8_t desc_type, bool depth_float) {

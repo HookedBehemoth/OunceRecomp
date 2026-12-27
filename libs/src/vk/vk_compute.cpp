@@ -513,7 +513,7 @@ void check_bound(const Variant& v, const uint8_t* bank, uint32_t n) {
 /// driver's binary; with none, no_binary: it is translated again
 bool finish(Variant& v, const Layout& lay) {
     const Shader::Info& info = v.info;
-    if (v.spirv.empty() && v.object && !parts::object_has(v.object)) return v.no_binary = true, false;
+    if (v.spirv.empty() && v.object && (parts::spv_dumps() || !parts::object_has(v.object))) return v.no_binary = true, false;
     for (const auto& c : info.constant_buffer_descriptors) {
         if (c.count != 1) v.skip = v.skip ? v.skip : "a uniform buffer array";
         const uint32_t used = c.index < info.constant_buffer_used_sizes.size() ? info.constant_buffer_used_sizes[c.index] : 0;
@@ -543,6 +543,7 @@ bool finish(Variant& v, const Layout& lay) {
     ci.pCode = v.spirv.data();
     ci.pName = "main";
     if (caps.sg32_stages & VK_SHADER_STAGE_COMPUTE_BIT) ci.pNext = &sz;
+    parts::spv_dump(v.key, v.spirv);
     const auto t0 = clk::now();
     if (!v.spirv.empty()) v.object = parts::object_key(ci, (caps.sg32_stages & VK_SHADER_STAGE_COMPUTE_BIT) != 0);
     // (no key: nothing to share, and a zero key would join every such program)

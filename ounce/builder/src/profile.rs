@@ -327,7 +327,7 @@ fn table(name: &str, s: &Scene, r: &SceneResult, top: usize) -> String {
                          r.passes.iter().skip(top).map(|p| p.count).sum::<u64>() as f64 / fr, r.passes.len().saturating_sub(top));
     }
     if !r.shaders.is_empty() {
-        let _ = writeln!(o, "  costliest programs (one frame, debug.pstats: time with every draw bracketed; ACO: VGPRs/SGPRs, waves a SIMD, instructions, latency):");
+        let _ = writeln!(o, "  costliest programs (one frame, debug.pstats: time with every draw bracketed):");
         for l in &r.shaders {
             let _ = writeln!(o, "{l}");
         }

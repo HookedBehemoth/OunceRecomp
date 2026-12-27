@@ -24,6 +24,24 @@ Shader::HostTranslateInfo translate_info();
 VkDeviceAddress put_c1(const std::vector<uint8_t>& bytes, uint32_t used);
 void info_put(std::vector<uint8_t>& o, const Shader::Info& i);
 bool info_get(const uint8_t*& p, const uint8_t* end, Shader::Info& i);
+/// The module works across a subgroup's lanes, of which the console has 32
+inline bool uses_lanes(const std::vector<uint32_t>& spirv) {
+    constexpr uint32_t kCapability = 17, kGroupNonUniform = 61, kGroupNonUniformQuad = 68, kBallotKHR = 4423, kVoteKHR = 4431;
+    for (size_t at = 5; at + 1 < spirv.size() && (spirv[at] & 0xffff) == kCapability; at += 2) {
+        const uint32_t c = spirv[at + 1];
+        if ((c >= kGroupNonUniform && c <= kGroupNonUniformQuad) || c == kBallotKHR || c == kVoteKHR) return true;
+    }
+    return false;
+}
+
+/// The vertex stage of a pass over the whole target: it reads fewer constants than a camera's matrix has
+inline bool is_full_screen(const std::vector<uint32_t>& vertex) {
+    constexpr uint32_t kLoad = 61, kPlainLoadWords = 4, kMatrixWords = 12;
+    uint32_t reads = 0;   // (loads by address: they alone name an alignment)
+    for (size_t at = 5; at < vertex.size() && vertex[at] >> 16; at += vertex[at] >> 16) reads += (vertex[at] & 0xffff) == kLoad && vertex[at] >> 16 > kPlainLoadWords;
+    return reads < kMatrixWords;
+}
+
 /// What translated code depends on besides the translator's own code: the device's subgroup answers, the record layout
 uint64_t device_stamp();
 /// The driver binaries of shader objects (ounce_renderer_shader_objects.bin), by a hash of the create info
@@ -40,6 +58,9 @@ VkShaderEXT object_take(uint64_t key);
 void object_put(uint64_t key, VkShaderEXT object);
 /// Held once less, destroyed with its last holder
 void object_give_back(VkShaderEXT object);
+/// debug.spvdump: the SPIR-V of a stage in use, written as <folder>/<code key>.spv. (A kept program has none: translated again)
+bool spv_dumps();
+void spv_dump(uint64_t key, const std::vector<uint32_t>& spirv);
 std::string program_dir();
 /// A texture handle's answer (pool_answer; not registered: Color2D)
 uint8_t answer_of(uint32_t handle);
