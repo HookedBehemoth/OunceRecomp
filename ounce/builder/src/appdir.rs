@@ -140,6 +140,7 @@ pub fn command(args: &[String]) {
         c.arg("--reconfigure");
     }
     c.arg(format!("-Dsysroot={}", s(&sysroot))).arg(format!("-Dlibcxx={}", s(&libcxx))).arg(format!("-Dvulkan_headers={}", s(&vk))).arg(format!("-Dsdl_headers={}", s(&sdl)));
+    c.arg(format!("-Dffmpeg_headers={}", s(&ffmpeg)));   // (without it libs has no video decoders, and the game's link fails)
     // (the GUEST_CALL bodies: this program's tool boundary, docs/boundary.md)
     c.arg(format!("-Dounce={}", s(&std::env::current_exe().unwrap_or_else(|e| fail(e)))));
     run(c, "the renderer's meson setup", &log);
