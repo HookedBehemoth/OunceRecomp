@@ -41,7 +41,7 @@ engine_place	engine_CallList	191
 extra_name	image_symbols	17
 guest_call	agl	31
 guest_call	engine	27
-guest_call	game	48
+guest_call	game	54
 guest_call	gfx	3
 guest_call	gsys	125
 guest_call	image	7
@@ -50,7 +50,6 @@ guest_call	nv	3
 guest_call	sead	18
 guest_call	tera	18
 guest_call	ui2d	2
-guest_fn	patches	9
 has_virtuals	agl	2
 has_virtuals	engine	1
 has_virtuals	gsys	9

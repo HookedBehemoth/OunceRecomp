@@ -14,7 +14,7 @@ IMAGE_DATA(0x84ea42a8, uint64_t, g_oot_gamedata);       /* GameData (player.cpp;
 IMAGE_DATA(0x84eb0cf8, uint64_t, g_oot_terrain);        /* tera::s_pSystem: +0x80 its stream manager (scenario.cpp) */
 IMAGE_DATA(0x84e9eab0, uint64_t, g_oot_world);          /* the world manager: +0x510 its clock (scenario.cpp; its GOT slot 0x84c9e898) */
 IMAGE_DATA(0x84e98e28, uint64_t, g_oot_player_status);  /* the pouch and PlayerStatus manager (scenario.cpp; its GOT slot 0x84c9e0d0) */
-IMAGE_DATA(0x84c54f10, const uint64_t[], g_cct_vtbl);         /* a character controller's: +0xe8 phys_cct_change_position (scenario.cpp) */
+IMAGE_DATA(0x84c54f10, const uint64_t[], g_cct_vtbl);         /* a character controller's: +0xe8 game::MoveCharacterController (scenario.cpp) */
 IMAGE_DATA(0x84994b20, const uint64_t[], g_event_link_vtbl);  /* an event request's actor link's, as SeqOneShotRequestEvent resets it (scenario.cpp) */
 IMAGE_ALIAS(0x84ea4518, game::s_pUiScreens);     /* (its GOT slot 0x84c9e098) */
 IMAGE_ALIAS(0x84e9cfa8, game::s_pUiSingleton);   /* (its GOT slot 0x84c9e2a8) */

@@ -8,6 +8,6 @@
 template <typename T>
 T& At(uint64_t address) { return *reinterpret_cast<T*>(A64_PTR(address)); }
 
-/* (scenario.cpp) each update of the player: a command that a scenario passed on runs here, `sp` the game's stack */
-void RunScenarioCommands(uint64_t player, uint64_t sp, bool isInPlay);
+/* (scenario.cpp) each update of the player: a command that a scenario passed on runs here */
+void RunScenarioCommands(uint64_t player, bool isInPlay);
 #endif

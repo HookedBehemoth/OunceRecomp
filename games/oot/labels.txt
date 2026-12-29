@@ -765,7 +765,7 @@
 80460e50 elink_container_create  # by type: 0 Switch 1 Random 2 Random2 3 Blend 4 Sequence 5 Grid 6 Jump 7 Asset
 804613c0 elink_switch_start  # the first child whose condition holds
 804614c0 elink_switch_select  # compares with the global or local property
-80464840 gamedata_struct_set_string  # (mgr, &text, &handle, member hash) queued, not written at once
+80464840 game::SetGameDataString
 8046c5d0 game::SetGameDataFloat
 80477250 tera_scene_views_reset
 804773e0 tera_view_reset  # releases the residency, puts the eye far away
@@ -1110,7 +1110,7 @@
 806ae3a0 gsys::LocalShadowManager::DrawStaticBiasPerShape
 806afc40 actor_baseproc_stage_logic  # a worker's step that starts the game logic
 806d1e30 game::FindColliderGroup
-806d2530 phys_cct_change_position  # OneShotPhysicsCctChangePosition; virtual
+806d2530 game::MoveCharacterController  # OneShotPhysicsCctChangePosition; virtual
 806db9c0 agl::TexResMgr::Rollback
 806dc280 layer_step_kind1
 806dc370 gsys::FlipDebugView
@@ -1828,8 +1828,8 @@
 80d7e090 tera::PolishTexture
 80d98ff0 engine::JobEvent::TimedWait
 80d99030 engine::JobTicket::Release
-80d99f10 event_make_arg
-80d9a820 event_request
+80d99f10 game::MakeEventRequestArg
+80d9a820 game::RequestEvent
 80db8770 volume_fog_common_param_ctor
 80dbcd70 thread_module_workers_create  # "ThreadPoolHeap"
 80dbd050 engine::res::MakeThreadContext
@@ -1946,7 +1946,7 @@
 80f04250 sky_param_list_apply  # agl__SkyParam's fields into "sky" by crc32; mode 0 all, 1 compare, 2 one
 80f0e640 gsys::WorldClock::SetTime
 80f26840 occl_query_node_create  # the logic node of occl_query_job
-80f401b0 player_equip_reload  # (status manager, flags) from PlayerStatus; flag bit 0 skips it
+80f401b0 game::ReloadPlayerEquipment
 80f404a0 heap_operator_new_array_size  # operator new[]
 80f46ab0 agl_init_arg_construct
 80f46c30 agl::QueueMemorySettings::SetDefaults
@@ -3337,7 +3337,7 @@
 836f4410 thread_opus_decoder_calc
 836f51d0 thread_audio_framework_calc
 8370bbc0 thread_aal_worker_calc  # aal::PathFindingThread and aal::LowPrioWorkerThread
-83756800 vfx_eset_find_by_name  # (unused, system, name, &resource, &set) 1 when found; exact name
+83756800 game::FindEmitterSet
 83794810 ui_button_set_enabled  # to its animation's end or start
 8379a800 pool_allocator_range_malloc  # (size, heap) a NumberLineAllocator callback
 8379a820 pool_allocator_range_free  # (memory, heap) a NumberLineAllocator callback

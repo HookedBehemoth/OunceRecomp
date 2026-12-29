@@ -27,9 +27,9 @@ bool IsLink(uint64_t actor) {
 int game_loading(void) { return game::IsLoadingMap(); }
 
 // (actor_movement's step, once a frame)
-PATCH_AT(0x82c41728, word(0xf9000bea), after, none, player_update, guest(computed), as(x19, actor), sp) {
+PATCH_AT(0x82c41728, word(0xf9000bea), after, none, player_update, guest(computed), as(x19, actor)) {
     if (!IsLink(actor)) return;
     const bool hasEvent = game::IsEventPlaying(), isLoading = game::IsLoadingMap();
     hos_player_update(isLoading, hasEvent);
-    RunScenarioCommands(actor, sp, !isLoading && !hasEvent);
+    RunScenarioCommands(actor, !isLoading && !hasEvent);
 }
