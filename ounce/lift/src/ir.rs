@@ -71,12 +71,17 @@ pub const fn bit(v: Var) -> u128 {
 /// every variable's bit (regs.rs' masks)
 pub const ALL: u128 = (1u128 << NVARS) - 1;
 
-/// What AAPCS64 lets a call hand over, in the order of every guest function's parameters (emit.rs): x0-x7, x8 (the
-/// memory of a large result), SP, x30 (the return address) and v0-v7. The rest is undefined for the callee: x9-x18 and
+/// What AAPCS64 lets a call hand over, in the order of every guest function's parameters (emit.rs): SP, x30 (the
+/// return address), x0-x7, x8 (the memory of a large result) and v0-v7. What every call has comes first: the host's calls stop
+/// at the callee's last argument. The rest is undefined for the callee: x9-x18 and
 /// the flags are scratch, x19-x29 and v8-v15 are the caller's, which the callee only saves
 pub const ABI_ARGS: [Var; 19] = [
-    0, 1, 2, 3, 4, 5, 6, 7, 8, SP, 30, V0, V0 + 1, V0 + 2, V0 + 3, V0 + 4, V0 + 5, V0 + 6, V0 + 7,
+    SP, 30, 0, 1, 2, 3, 4, 5, 6, 7, 8, V0, V0 + 1, V0 + 2, V0 + 3, V0 + 4, V0 + 5, V0 + 6, V0 + 7,
 ];
+/// where ABI_ARGS has a register
+pub fn abi_place(v: Var) -> usize {
+    ABI_ARGS.iter().position(|&a| a == v).expect("a register that a call hands over")
+}
 /// what it lets a call return: x0, x1 (a composite of 16 bytes or fewer), v0-v3 (a homogeneous aggregate)
 pub const ABI_RESULTS: [Var; 6] = [0, 1, V0, V0 + 1, V0 + 2, V0 + 3];
 /// the registers a call leaves as they were: x19-x29, SP, v8-v15 (AAPCS64 keeps the low halves of those; no code may

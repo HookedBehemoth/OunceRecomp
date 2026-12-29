@@ -247,7 +247,7 @@ struct Context {
         hos_v vs[8];
         std::memcpy(vs, v, sizeof vs);
         const auto run = [&] {
-            return guest::Entry<R>(reinterpret_cast<uint64_t>(pEntry))(x[0], x[1], x[2], x[3], x[4], x[5], x[6], x[7], x[8], x[31], x[30], vs[0], vs[1],
+            return guest::Entry<R>(reinterpret_cast<uint64_t>(pEntry))(x[31], x[30], x[0], x[1], x[2], x[3], x[4], x[5], x[6], x[7], x[8], vs[0], vs[1],
                                                                        vs[2], vs[3], vs[4], vs[5], vs[6], vs[7]);
         };
         if constexpr (std::is_void_v<R>) {

@@ -430,7 +430,7 @@ void TestCalls() {
         std::memcpy(&v, &value, sizeof(value));
         const CallScope call("echo", reinterpret_cast<uint64_t>(&Echo), 16);
         std::memcpy(reinterpret_cast<void*>(call.GetSp()), &stacked, sizeof(stacked));
-        return Entry<WordPair>(reinterpret_cast<uint64_t>(&Echo))(0, 5, 0, 0, 0, 0, 0, 0, 0, call.GetSp(), 0, v, {}, {}, {}, {}, {}, {}, {});
+        return Enter<WordPair>(reinterpret_cast<uint64_t>(&Echo), call.GetSp(), uint64_t{0}, uint64_t{5}, v);
     };
     const WordPair results = echo(0x55);
     NN_TEST_CHECK(results.x0 == 10 && results.x1 == ~uint64_t{10} && g_EchoValue == 1.5 && g_EchoStack == 0x55 && g_EchoSp % 16 == 0);

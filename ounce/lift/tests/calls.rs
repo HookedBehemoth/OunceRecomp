@@ -41,7 +41,7 @@ fn lift() -> (String, Vec<(u64, String)>) {
 
 fn body<'a>(text: &'a str, names: &[(u64, String)], name: &str) -> &'a str {
     let e = names.iter().find(|n| n.1 == name).unwrap().0;
-    let at = text.find(&format!("@f_{e:08x}(i64 %a.x0")).unwrap();
+    let at = text.find(&format!("@f_{e:08x}(i64 %a.sp, i64 %a.x30, i64 %a.x0")).unwrap();
     &text[at..at + text[at..].find("\n}").unwrap()]
 }
 

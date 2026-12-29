@@ -15,21 +15,21 @@ typedef struct HosThread HosThread;
 struct GuestContext;
 
 /* ---- a guest function, as the lifter makes every one (ounce/lift/src/emit.rs) and as the host defines the ones it
-   replaces: AAPCS64's argument registers by value, in host registers: x0-x8, SP, x30 (the address the call returns to),
-   v0-v7. Its result is x0, x1 and v0-v3; one defined here returns the first of them that it has: a uint64_t (x0), a
+   replaces: AAPCS64's argument registers by value, in host registers: SP, x30 (the address the call returns to), x0-x8,
+   v0-v7. A caller may leave out the last of the x and of the v that the callee does not have (guest::Enter). Its result is x0, x1 and v0-v3; one defined here returns the first of them that it has: a uint64_t (x0), a
    guest::WordPair (x0, x1) or a hos_v (v0). Every other register is undefined for it (x9-x18, the flags), or the
    caller's and never seen (x19-x29, v8-v15) */
 typedef uint64_t hos_v __attribute__((vector_size(16)));
 #define HOS_GUEST_CC __attribute__((preserve_none))
 #define HOS_UNUSED_ __attribute__((unused))
 #define HOS_GUEST_PARAMS                                                                                              \
-    HOS_UNUSED_ uint64_t x0, HOS_UNUSED_ uint64_t x1, HOS_UNUSED_ uint64_t x2,                         \
+    HOS_UNUSED_ uint64_t sp, HOS_UNUSED_ uint64_t lr, HOS_UNUSED_ uint64_t x0, HOS_UNUSED_ uint64_t x1, HOS_UNUSED_ uint64_t x2,                         \
         HOS_UNUSED_ uint64_t x3, HOS_UNUSED_ uint64_t x4, HOS_UNUSED_ uint64_t x5,                     \
         HOS_UNUSED_ uint64_t x6, HOS_UNUSED_ uint64_t x7, HOS_UNUSED_ uint64_t x8,                     \
-        HOS_UNUSED_ uint64_t sp, HOS_UNUSED_ uint64_t lr, HOS_UNUSED_ hos_v v0,                        \
+        HOS_UNUSED_ hos_v v0,                                                                         \
         HOS_UNUSED_ hos_v v1, HOS_UNUSED_ hos_v v2, HOS_UNUSED_ hos_v v3, HOS_UNUSED_ hos_v v4,   \
         HOS_UNUSED_ hos_v v5, HOS_UNUSED_ hos_v v6, HOS_UNUSED_ hos_v v7
-#define HOS_GUEST_ARGS x0, x1, x2, x3, x4, x5, x6, x7, x8, sp, lr, v0, v1, v2, v3, v4, v5, v6, v7
+#define HOS_GUEST_ARGS sp, lr, x0, x1, x2, x3, x4, x5, x6, x7, x8, v0, v1, v2, v3, v4, v5, v6, v7
 
 /* Where the guest's code last called the host on this thread: SP and x30 there (0: it has not), the top of the stack's part
    that SP is on, and the call of the host's that this part runs below. The host's next call of the guest runs below SP, so every

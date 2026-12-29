@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <span>
+#include <type_traits>
 
 #include "guest/hos_guest.h"
 
@@ -33,6 +34,14 @@ template <typename R>
 using EntryOf = R(HOS_GUEST_CC*)(HOS_GUEST_PARAMS);
 template <typename R>
 EntryOf<R> Entry(uint64_t code) { return reinterpret_cast<EntryOf<R>>(code); }
+
+/// The code called at `sp` with its arguments: x0 on, then v0 on, each to the last that the callee has. A register after those is
+/// undefined for it, as AAPCS64 leaves it. x30 is 0, which ends the guest's frames
+template <typename R, typename... Args>
+[[gnu::always_inline]] inline R Enter(uint64_t code, uint64_t sp, Args... args) {
+    static_assert(((std::is_same_v<Args, uint64_t> || std::is_same_v<Args, hos_v>) && ...), "whole registers only");
+    return reinterpret_cast<R(HOS_GUEST_CC*)(uint64_t, uint64_t, Args...)>(code)(sp, 0, args...);
+}
 
 /// Runs the function `code` with x0 the argument; its x0
 uint64_t Run(const char* pLabel, uint64_t code, uint64_t argument);

@@ -64,7 +64,7 @@ HOS_GUEST_CC void GuestLarge(HOS_GUEST_PARAMS) { FillMemory(x8, Large(Whole<cons
 HOS_GUEST_CC f64 GuestFour(HOS_GUEST_PARAMS) { return Four(Fractions<F4>(4, v0, v1, v2, v3), Fractions<D3>(8, v4, v5, v6)); }
 HOS_GUEST_CC uint64_t GuestBack(HOS_GUEST_PARAMS) {
     // (a call from below the guest's frames: its code gets the stack below the call's SP)
-    const auto run = [&](u64 a, f64 b) { return Entry<uint64_t>(x0)(a, 0, 0, 0, 0, 0, 0, 0, 0, sp, 0, ToFraction(b), {}, {}, {}, {}, {}, {}, {}); };
+    const auto run = [&](u64 a, f64 b) { return Enter<uint64_t>(x0, sp, uint64_t{a}, ToFraction(b)); };
     const u64 first = run(x1, 0.5);
     return first + run(x1 + 1, 9.0);
 }
@@ -105,7 +105,7 @@ void CallLifted() {
         uint64_t xs[9] = {};
         hos_v vs[8] = {};
         std::copy(x.begin(), x.end(), xs), std::copy(v.begin(), v.end(), vs);
-        return entry(xs[0], xs[1], xs[2], xs[3], xs[4], xs[5], xs[6], xs[7], xs[8], GetSp(), 0x80007770, vs[0], vs[1], vs[2], vs[3], vs[4], vs[5], vs[6], vs[7]);
+        return entry(GetSp(), 0x80007770, xs[0], xs[1], xs[2], xs[3], xs[4], xs[5], xs[6], xs[7], xs[8], vs[0], vs[1], vs[2], vs[3], vs[4], vs[5], vs[6], vs[7]);
     };
     PutOnStack(GetSp(), 0, u8{250}), PutOnStack(GetSp(), 8, u16{65000}), PutOnStack(GetSp(), 16, s32{-9}), PutOnStack(GetSp(), 24, u64{12});
     PutOnStack(GetSp(), 32, Q1{13, 14}), PutOnStack(GetSp(), 48, u8{15});
@@ -149,7 +149,7 @@ int main(int count, char** ppArguments) {
         std::memset(s_Out, 0, sizeof s_Out);
         pGuestOut = s_Out[0];
         Restart();
-        Entry<void>(c.lifted)(Word(s_Guest), 0, 0, 0, 0, 0, 0, 0, 0, GetSp(), 0, {}, {}, {}, {}, {}, {}, {}, {});
+        Enter<void>(c.lifted, GetSp(), Word(s_Guest));
         g_pOut = s_Out[1];
         c.pNative(kNative);
         Compare(c.pName, static_cast<u64>(pGuestOut - s_Out[0]), static_cast<u64>(g_pOut - s_Out[1]));

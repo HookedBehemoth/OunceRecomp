@@ -40,13 +40,13 @@ constinit thread_local IssuerStack t_Issuers{};
 
 uint64_t Run(const char* pLabel, uint64_t code, uint64_t argument) {
     const CallScope call(pLabel, code);
-    return Entry<uint64_t>(code)(argument, 0, 0, 0, 0, 0, 0, 0, 0, call.GetSp(), 0, {}, {}, {}, {}, {}, {}, {}, {});
+    return Enter<uint64_t>(code, call.GetSp(), argument);
 }
 
 uint64_t RunFromTop(uint64_t code, uint64_t argument, uint64_t top) {
     CheckCode("a thread's start", code);
     SetSite({0, 0, top, nullptr});
-    const uint64_t result = Entry<uint64_t>(code)(argument, 0, 0, 0, 0, 0, 0, 0, 0, top, 0, {}, {}, {}, {}, {}, {}, {}, {});
+    const uint64_t result = Enter<uint64_t>(code, top, argument);
     SetSite({0, 0, top, nullptr});   // (its frames are gone)
     return result;
 }

@@ -1028,12 +1028,13 @@ pub fn body(d: &Decl) -> String {
 /// them, and its result returned as the declaration's
 fn call(d: &Decl, code: &str, label: &str, object: &str) -> String {
     let ti = |t: &str| format!("std::type_identity_t<{t}>");
-    let mut x: Vec<String> = vec!["0".into(); 9];
-    let mut v: Vec<String> = vec!["{}".into(); 8];
+    // (None: not the callee's)
+    let mut x: [Option<String>; 9] = Default::default();
+    let mut v: [Option<String>; 8] = Default::default();
     let mut s = String::new();
     let _ = writeln!(s, "    const ::guest::CallScope call(\"{label}\", {code}, {});", d.stack);
     if d.method != Method::None {
-        x[0] = format!("::guest::ToWhole({object})");
+        x[0] = Some(format!("::guest::ToWhole({object})"));
     }
     for (i, (p, (t, sh))) in d.places.iter().zip(&d.params).enumerate() {
         // (a reference is passed as the address of what it names)
@@ -1048,13 +1049,13 @@ fn call(d: &Decl, code: &str, label: &str, object: &str) -> String {
             );
         }
         match *p {
-            Place::X(r) => x[r as usize] = format!("::guest::ToWhole({value})"),
-            Place::V(r) => v[r as usize] = format!("::guest::ToFraction({value})"),
-            Place::Hfa(r, c) => (0..c).for_each(|k| v[(r + k) as usize] = format!("::guest::Part<hos_v>({value}, {}, {})", k * sh.elem, sh.elem)),
-            Place::Words(r, n) => (0..n).for_each(|k| x[(r + k) as usize] = format!("::guest::Part<uint64_t>({value}, {}, {})", k * 8, (sh.size - k * 8).min(8))),
+            Place::X(r) => x[r as usize] = Some(format!("::guest::ToWhole({value})")),
+            Place::V(r) => v[r as usize] = Some(format!("::guest::ToFraction({value})")),
+            Place::Hfa(r, c) => (0..c).for_each(|k| v[(r + k) as usize] = Some(format!("::guest::Part<hos_v>({value}, {}, {})", k * sh.elem, sh.elem))),
+            Place::Words(r, n) => (0..n).for_each(|k| x[(r + k) as usize] = Some(format!("::guest::Part<uint64_t>({value}, {}, {})", k * 8, (sh.size - k * 8).min(8)))),
             Place::CopyX(r) => {
                 let _ = writeln!(s, "    {} copy{i} = a{i};", ti(t));
-                x[r as usize] = format!("::guest::ToWhole(&copy{i})");
+                x[r as usize] = Some(format!("::guest::ToWhole(&copy{i})"));
             }
             Place::CopyStack(o) => {
                 let _ = writeln!(s, "    {} copy{i} = a{i};\n    ::guest::PutOnStack(call.GetSp(), {o}, &copy{i});", ti(t));
@@ -1069,7 +1070,7 @@ fn call(d: &Decl, code: &str, label: &str, object: &str) -> String {
         None => ("void".to_string(), None),
         Some((r, _)) if d.indirect => {
             let _ = writeln!(s, "    ::guest::ResultMemory<{r}> result;");
-            x[8] = "::guest::ToWhole(result.Get())".into();
+            x[8] = Some("::guest::ToWhole(result.Get())".into());
             ("void".into(), None)
         }
         Some((r, sh)) => match sh.kind {
@@ -1084,7 +1085,12 @@ fn call(d: &Decl, code: &str, label: &str, object: &str) -> String {
     if let Some((r, sh)) = d.result.as_ref().filter(|r| matches!(r.1.kind, Kind::Composite | Kind::Hfa)) {
         let _ = writeln!(s, "    static_assert(sizeof({r}) == {} && ::guest::IsPlain<{r}>, \"{}: the result is not what the boundary was made for\");", sh.size, d.label);
     }
-    let run = format!("::guest::Entry<{entry}>({code})({}, call.GetSp(), 0, {})", x.join(", "), v.join(", "));
+    // (each kind to the callee's last one)
+    let upto = |rs: &[Option<String>], none: &str| {
+        let n = rs.iter().rposition(Option::is_some).map_or(0, |k| k + 1);
+        rs[..n].iter().map(|r| format!(", {}", r.as_deref().unwrap_or(none))).collect::<String>()
+    };
+    let run = format!("::guest::Enter<{entry}>({code}, call.GetSp(){}{})", upto(&x, "uint64_t{0}"), upto(&v, "hos_v{}"));
     let _ = match read {
         Some(read) => writeln!(s, "    return {read}({run});"),
         None if d.indirect => writeln!(s, "    {run};\n    return result.Take();"),
@@ -1485,7 +1491,7 @@ mod tests {
         assert!(inventory(&d).contains("guest_call\tgsys::Get\t0x80001000\tw0\tx0,s0,x1\t0\tgsys::Get\tbool(float, agl::DrawHolder &) const\tlibs/include/a.h:12"));
         let b = body(&d[0]);
         assert!(b.contains("auto gsys::Get(std::type_identity_t<float> a0, std::type_identity_t<agl::DrawHolder &> a1) const -> std::type_identity_t<bool> {"), "{b}");
-        assert!(b.contains("const ::guest::CallScope call(\"gsys::Get\", reinterpret_cast<uint64_t>(&f_80001000), 0);\n    return ::guest::Whole<std::type_identity_t<bool>>(::guest::Entry<uint64_t>(reinterpret_cast<uint64_t>(&f_80001000))(::guest::ToWhole(this), ::guest::ToWhole(&a1), 0, 0, 0, 0, 0, 0, 0, call.GetSp(), 0, ::guest::ToFraction(a0), {}, {}, {}, {}, {}, {}, {}));"), "{b}");
+        assert!(b.contains("const ::guest::CallScope call(\"gsys::Get\", reinterpret_cast<uint64_t>(&f_80001000), 0);\n    return ::guest::Whole<std::type_identity_t<bool>>(::guest::Enter<uint64_t>(reinterpret_cast<uint64_t>(&f_80001000), call.GetSp(), ::guest::ToWhole(this), ::guest::ToWhole(&a1), ::guest::ToFraction(a0)));"), "{b}");
         let e = parse_scan(&text.replace("const\t0", "virtual\t0"), root).unwrap_err();
         assert!(e.contains("a virtual function"), "{e}");
         let e = parse_scan(&text.replace("param\tfloat\tfp\t4\t4\t0\t0", "param\tlong double\trefused\tits size differs"), root).unwrap_err();
@@ -1528,7 +1534,7 @@ mod tests {
         let b = body(&d[0]);
         assert!(b.starts_with("// slot 0x100 of vt_owner, vt_other: x0, w1 -> x0"), "{b}");
         assert!(b.contains("const uint64_t code = ::guest::VirtualCode(this, 0x100);\n    const ::guest::CallScope call(\"gsys::Owner::GetModel\", code, 0);"), "{b}");
-        assert!(b.contains("return ::guest::Whole<std::type_identity_t<const gsys::Model *>>(::guest::Entry<uint64_t>(code)(::guest::ToWhole(this), ::guest::ToWhole(a0), 0,"), "{b}");
+        assert!(b.contains("return ::guest::Whole<std::type_identity_t<const gsys::Model *>>(::guest::Enter<uint64_t>(code, call.GetSp(), ::guest::ToWhole(this), ::guest::ToWhole(a0)));"), "{b}");
         let inv = inventory(&d);
         assert!(inv.contains("virtual\tvt_owner+0x100\t0x84c81020\tx0\tx0,w1\t0\tgsys::Owner::GetModel\tconst gsys::Model *(int) const\tlibs/include/a.h:7"), "{inv}");
         assert!(inv.contains("virtual\tvt_other+0x100\t0x84c81100\t"), "{inv}");
@@ -1557,7 +1563,7 @@ mod tests {
         let d = resolve(d, None, Some(&vt)).unwrap();
         let b = body(&d[0]);
         assert!(b.starts_with("// slot 0x100 of a class of no known vtable (GUEST_CLASS(), unchecked): x0, w1 -> x0"), "{b}");
-        assert!(b.contains("const uint64_t code = ::guest::VirtualCode(this, 0x100);") && b.contains("::guest::Entry<uint64_t>(code)("), "{b}");
+        assert!(b.contains("const uint64_t code = ::guest::VirtualCode(this, 0x100);") && b.contains("::guest::Enter<uint64_t>(code, call.GetSp(), "), "{b}");
         let inv = inventory(&d);
         assert!(inv.contains("virtual\t-+0x100\t0x00000000\tx0\tx0,w1\t0\tgsys::Owner::GetModel\t"), "{inv}");
         assert_eq!(inv.matches("\nvirtual\t").count(), 1, "{inv}");
@@ -1577,7 +1583,7 @@ mod tests {
         assert!(resolve(d.clone(), Some(&[]), None).unwrap_err().contains("no vfx_key_a in the label file"));
         let b = body(&d[0]);
         assert!(b.contains("auto nn::vfx::CallKey(std::type_identity_t<engine::GuestCode> code, std::type_identity_t<void *> a0) -> std::type_identity_t<float> {"), "{b}");
-        assert!(b.contains("return ::guest::Fraction<std::type_identity_t<float>>(::guest::Entry<hos_v>(static_cast<uint64_t>(code))(::guest::ToWhole(a0), 0,"), "{b}");
+        assert!(b.contains("return ::guest::Fraction<std::type_identity_t<float>>(::guest::Enter<hos_v>(static_cast<uint64_t>(code), call.GetSp(), ::guest::ToWhole(a0)"), "{b}");
         let inv = inventory(&d);
         assert!(inv.contains("code\tvfx_key_a\t0x80001000\ts0\tx0\t") && inv.contains("code\tvfx_key_b\t0x80002000\t"), "{inv}");
         assert!(inventory(&parse_scan(&code.replace("vfx_key_a, vfx_key_b", ""), root).unwrap()).contains("code\t-\t0x00000000\t"));
@@ -1721,7 +1727,7 @@ mod tests {
         let w = resolve(parse_scan(wrap, root).unwrap(), Some(&labels::parse("80003000 gsys::Movie::Play").unwrap()), None).unwrap();
         assert_eq!((w[0].registers(), w[0].result_regs.as_str(), w[0].entry()), (vec!["x0".to_string(), "x1".into(), "s0".into()], "w0", "hos_wrap_80003000".to_string()));
         let e = patch_entry(&w[0], false);
-        assert!(e.contains("static auto hos_original_80003000(std::type_identity_t<gsys::Movie *> self, std::type_identity_t<const char *> a0, std::type_identity_t<float> a1) -> std::type_identity_t<bool> {\n    const ::guest::CallScope call(\"gsys::Movie::Play\", reinterpret_cast<uint64_t>(&hos_orig_80003000), 0);\n    return ::guest::Whole<std::type_identity_t<bool>>(::guest::Entry<uint64_t>(reinterpret_cast<uint64_t>(&hos_orig_80003000))(::guest::ToWhole(self), ::guest::ToWhole(a0), 0, 0, 0, 0, 0, 0, 0, call.GetSp(), 0, ::guest::ToFraction(a1), {}, {}, {}, {}, {}, {}, {}));\n}"), "{e}");
+        assert!(e.contains("static auto hos_original_80003000(std::type_identity_t<gsys::Movie *> self, std::type_identity_t<const char *> a0, std::type_identity_t<float> a1) -> std::type_identity_t<bool> {\n    const ::guest::CallScope call(\"gsys::Movie::Play\", reinterpret_cast<uint64_t>(&hos_orig_80003000), 0);\n    return ::guest::Whole<std::type_identity_t<bool>>(::guest::Enter<uint64_t>(reinterpret_cast<uint64_t>(&hos_orig_80003000), call.GetSp(), ::guest::ToWhole(self), ::guest::ToWhole(a0), ::guest::ToFraction(a1)));\n}"), "{e}");
         assert!(e.contains("static_assert(std::is_same_v<engine::Original<bool (gsys::Movie *, const char *, float)>, engine::Original<bool(gsys::Movie *, const char *, float)>>"), "{e}");
         assert!(e.contains("return ::guest::ToWhole<std::type_identity_t<bool>>(::guest::Whole<gsys::Movie*>(x0)->gsys::Movie::Play(::guest::Whole<std::type_identity_t<const char *>>(x1), ::guest::Fraction<std::type_identity_t<float>>(v0), engine::Original<bool (gsys::Movie *, const char *, float)>(&hos_original_80003000)));"), "{e}");
         assert!(inventory(&w).contains("wrap\tgsys::Movie::Play\t0x80003000\tw0\tx0,x1,s0\t0\tgsys::Movie::Play\tbool(const char *, float, engine::Original<bool (gsys::Movie *, const char *, float)>)\tlibs/p.h:5"));

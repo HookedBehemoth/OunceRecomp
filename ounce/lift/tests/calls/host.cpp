@@ -46,7 +46,7 @@ template <typename R = uint64_t>
 R Call(uint64_t fn, const Arguments& a, uint64_t word = 0) {
     const uint64_t sp = reinterpret_cast<uint64_t>(s_Stack + sizeof s_Stack - 64);
     std::memcpy(reinterpret_cast<void*>(sp), &word, sizeof word);
-    return reinterpret_cast<R(HOS_GUEST_CC*)(HOS_GUEST_PARAMS)>(fn)(a.x[0], a.x[1], a.x[2], a.x[3], a.x[4], a.x[5], a.x[6], a.x[7], a.x[8], sp, 0x80007770,
+    return reinterpret_cast<R(HOS_GUEST_CC*)(HOS_GUEST_PARAMS)>(fn)(sp, 0x80007770, a.x[0], a.x[1], a.x[2], a.x[3], a.x[4], a.x[5], a.x[6], a.x[7], a.x[8],
                                                                      a.v[0], a.v[1], a.v[2], a.v[3], a.v[4], a.v[5], a.v[6], a.v[7]);
 }
 struct WholeAndFraction {

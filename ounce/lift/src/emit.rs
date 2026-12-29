@@ -899,7 +899,7 @@ fn emit_function(f: &Function, name: Sym, m: &mut Module) {
             Term::IJump(j) if j.longjmp => {
                 // (longjmp's BR to a setjmp return address: the host's longjmp into the owner, x0 the value)
                 e.m.declare(Decl::Fixed(LONGJMP));
-                e.l().s("call void @hos_longjmp(").t(j.target).s(", i64 ").n(j.pc).s(", ").t(j.args[0]).s(") noreturn").call_nl();
+                e.l().s("call void @hos_longjmp(").t(j.target).s(", i64 ").n(j.pc).s(", ").t(j.args[abi_place(0)]).s(") noreturn").call_nl();
                 e.l().s("unreachable").nl();
             }
             Term::IJump(j) => {

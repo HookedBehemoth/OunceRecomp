@@ -10,7 +10,7 @@ it. A register is always in the same place, so nothing asks what a callee reads.
 
 | Guest | LLVM (`preserve_nonecc`; C++ `HOS_GUEST_CC`, `libs/include/guest/hos_guest.h`) |
 |---|---|
-| `x0`-`x8`, SP, `x30`, `v0`-`v7` | The parameters |
+| SP, `x30`, `x0`-`x8`, `v0`-`v7` | The parameters, in this order |
 | `x0`, `x1`, `v0`-`v3` | The result |
 | `x19`-`x29`, `v8`-`v15` | Values of the function that has them: a call leaves them as they were. The game's own code saves and restores them on the guest's stack |
 | `x9`-`x18`, `v16`-`v31`, the flags | Undefined at a function's entry and after a call |
@@ -23,8 +23,9 @@ Undefined is LLVM's `undef`, not `poison`: code that writes a part of such a reg
 what it wrote.
 
 **From C++:** both sides are one LLVM's, whose versions may change `preserve_none`. The host calls a lifted function by its
-pointer, with SP from `hos_call_begin` (the thread's guest stack, below the frame that called the host), and its own guest functions are called the same way. The function type names the result
-that is read:
+pointer, with SP from `hos_call_begin` (the thread's guest stack, below the frame that called the host), and its own guest functions are called the same way. It passes SP, `x30` and the
+callee's own arguments, each as a whole register (`guest::Enter`): the registers after the last are undefined for the callee, as on
+the console. The function type names the result that is read:
 
 | Result | C++ type |
 |---|---|
