@@ -20,6 +20,7 @@
 #include "gsys/gsys_SunShadow.h"
 #include "gsys/gsys_VfxCallback.h"
 #include "gsys/gsys_View.h"
+#include "gsys/gsys_World.h"
 #include "gpu_recorder.h"
 #include "test_harness.h"
 #include <cstdlib>
@@ -513,6 +514,19 @@ void TestUniformBlockLayout() {
 }
 
 /// A group that ends is out of the manager's lists, and an off group stands for it in its pipeline's lists of the frame
+void TestWorldWeatherColors() {
+    static gsys::World world;
+    for (u32 i = 0; i < gsys::World::WindCount; ++i) {
+        const f32 first = static_cast<f32>(i * 4);
+        world.wind[i] = {first + 1, first + 2, first + 3, first + 4};
+    }
+    const auto is = [](s32 index, f32 x, f32 y, f32 z, f32 w) {
+        const nn::util::Float4 color = world.GetWeatherColor(index);
+        return color.x == x && color.y == y && color.z == z && color.w == w;
+    };
+    NN_TEST_CHECK(is(4, 1, 2, 3, 4) && is(5, 5, 6, 7, 8) && is(9, 21, 22, 23, 24));
+    for (const s32 index : {-1, 0, 3, 10, 0x7fffffff}) NN_TEST_CHECK(is(index, 0, 0, 0, 0));
+}
 void TestGroupEnd() {
     static gsys::RenderPipelineManager s_Manager;
     static gsys::RenderPipeline s_Pipeline;
@@ -541,6 +555,7 @@ void TestGroupEnd() {
 
 int main() {
     TestGroupEnd();
+    TestWorldWeatherColors();
     TestLensFlarePoints();
     TestUniformBlockLayout();
     TestDegree();

@@ -90,9 +90,13 @@ NN_UTIL_ENUM_FLAGS(WorldFlag)
 /// A world: the game has a class for each of the four types
 struct GUEST_CLASS(vt_world) World {
     static constexpr u32 WindCount = 6;
+    static constexpr u32 FirstWindColor = 4;   ///< GetWeatherColor's
 
-    /// A word of the weather, by index
-    GUEST_VIRTUAL(0x118) nn::util::Float4 GetWeatherColor(s32 index) const;
+    /// A color of the weather, by index: 4 to 9 are the winds, the others 0 (f_803ebdd0, slot 0x118 of each of the four types)
+    nn::util::Float4 GetWeatherColor(s32 index) const {
+        const u32 entry = static_cast<u32>(index) - FirstWindColor;
+        return entry < WindCount ? wind[entry] : nn::util::Float4{};
+    }
     GUEST_VIRTUAL(0x120) u64 GetWeatherPair(s32 index) const;
     // A wind's words (the class's own, wind_entry_get: the words at +0x12bc, the first for an index past them)
     GUEST_VIRTUAL(0x148) const nn::util::Float4& GetWind(s32 index) const;
