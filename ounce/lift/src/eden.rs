@@ -346,12 +346,12 @@ pub fn sdk_version(mods: &[Nso]) -> Result<(u32, u32, u32), String> {
     }
 }
 
-/// (HLE'd symbols, stubbed symbols) (standalone.hle_set); implemented: the host's HLE and PATCH_ANSWER symbols
+/// (HLE'd symbols, stubbed symbols) (standalone.hle_set); implemented: the symbols the host replaces or answers
 pub fn hle_set(mods: &[Nso], implemented: &BTreeSet<String>, namespaces: &[String]) -> Result<(BTreeSet<String>, BTreeSet<String>), String> {
     let known: HashSet<&str> = mods.iter().flat_map(|m| m.symbols.iter().filter(|s| !s.name.is_empty()).map(|s| s.name.as_str())).collect();
     let missing: Vec<&String> = implemented.iter().filter(|s| !known.contains(s.as_str())).collect();
     if !missing.is_empty() {
-        return Err(format!("the host replaces {} functions no module of this image has (HLE, PATCH_ANSWER, GUEST_REPLACE_SDK, GUEST_ANSWER_SDK: a declaration's name and parameter types make its symbol): {:?}", missing.len(), missing));
+        return Err(format!("the host replaces {} functions no module of this image has (GUEST_REPLACE_SDK, GUEST_ANSWER_SDK: a declaration's name and parameter types make its symbol): {:?}", missing.len(), missing));
     }
     let mut kind: HashMap<&str, u8> = HashMap::new();
     for m in mods {

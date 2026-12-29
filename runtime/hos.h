@@ -1,6 +1,6 @@
 /* Horizon OS layer (HLE of the Nintendo SDK at the nn:: boundary) for a64-kit games.
 
-   An import or SDK function the game calls is a guest function `imp_<mangled name>` (HLE(...), runtime/patch.h; the form:
+   An import or SDK function the game calls is a guest function `imp_<mangled name>` (GUEST_REPLACE_SDK, docs/boundary.md; the form:
    libs/include/guest/hos_guest.h): arguments in x0..x7, the result returned. A symbol with such a definition is hooked both where the game
    imports it and at the sdk's own definition, so lifted SDK code reaching it lands here too (nx_image.py).
    Everything without a definition gets a generated stub that logs its first call and returns 0.
@@ -34,8 +34,7 @@ uint64_t a64_guest_of(uint64_t v);
 
 #define CODE_PTR(f) ((uint64_t)(uintptr_t)(f))   /* (a lifted function, f_<address>, as the game sees it) */
 /* At rows and replaced functions (PATCH_AT, runtime/patch.h; libs' GUEST_REPLACE): host functions of plain values; a 16-byte vector
-   register ("qN") is a hos_q. They call guest code through the typed
-   calls (GUEST_FN, GUEST_FN_PTR, runtime/patch.h) */
+   register ("qN") is a hos_q. They call guest code through GUEST_CALL declarations */
 typedef uint64_t hos_q __attribute__((vector_size(16)));
 #define GP(a) ((void *)A64_PTR(a))           /* host pointer of a guest address (identity) */
 #define G64(a) (*(uint64_t *)GP(a))
@@ -88,7 +87,7 @@ int movie_reader_frame(MovieReader *r, uint8_t *dst, int64_t *time_us);
 void movie_reader_close(MovieReader *r);
 uint32_t movie_reader_codec(MovieReader *r);   /* the stream's FourCC: 'VP90', 'VP80', 'H264', ... */
 
-#include "patch.h"   /* (the patch declarations: PATCH_AT, HLE, NV, ...) */
+#include "patch.h"   /* (the patch declarations: PATCH_AT, PATCH_REDIRECT, IMAGE_*) */
 #ifdef __cplusplus
 }
 #endif

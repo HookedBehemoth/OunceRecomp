@@ -12,12 +12,12 @@ pub struct Meta {
     #[serde(default)]
     pub commit: String,
     pub verify: bool,
-    /// [symbol, value] of the answered functions (PATCH_ANSWER): the answers module
+    /// [symbol, value] of the answered functions (GUEST_ANSWER_SDK): the answers module
     pub answers: Vec<(String, u64)>,
     /// the lift's image.bin's sha256 (the image the Rust side builds must be the same)
     pub image_sha256: String,
     // ---- the patch scan's results the image stage reads (format 5)
-    /// the symbols the host's HLE(...) and PATCH_ANSWER(...) replace
+    /// the symbols the host replaces
     pub hle_symbols: Vec<String>,
     /// an import of a free function of one is stubbed
     pub os_namespaces: Vec<String>,

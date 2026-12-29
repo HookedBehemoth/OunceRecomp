@@ -6,18 +6,15 @@ the top of `runtime/patch.h` describes every macro, mode and operand. To run an 
 
 | To do this | Declare |
 |---|---|
-| Run host code after, before, or instead of one instruction, including an indirect call | `PATCH_AT`, plus `PATCH_AT_SITE` for further sites |
+| Run host code after, before, or instead of one instruction, including an indirect call | `PATCH_AT` |
 | Watch every call of a function | `PATCH_AT` at its entry with mode `before` and result `none` |
-| Implement an SDK function the game imports, answer it with a constant, implement an NVN proc | `HLE`, `PATCH_ANSWER`, `NV` |
+| Implement an SDK function the game imports, or answer it with a constant | `GUEST_REPLACE_SDK`, `GUEST_ANSWER_SDK` ([the typed boundary](boundary.md#the-sdks-functions-and-the-supervisor-calls)) |
 | Send the guest's accesses of an image variable through a thread-local address | `PATCH_REDIRECT` |
-| Replace an instruction word, no-op it, or branch over a range | `PATCH_WORD`, `PATCH_NOP`, `PATCH_SKIP` |
 | Name the image's data or a lifted function | `IMAGE_DATA`, `IMAGE_FN` |
-| Call a guest function, or a code pointer, from C | `GUEST_FN`, `GUEST_FN_PTR` |
+| Call a guest function, or a code pointer | `GUEST_CALL`, `GUEST_CODE` ([calls](boundary.md#calls)) |
 
 ```c
 PATCH_AT(0x80032f24, word(0x94f0bfaf), instead, none, hos_oot_banc_sleep, as(x0, ns), as(k(0x80032f28), lr)) { ... }
-PATCH_ANSWER(_ZN2nn3aoc17CountAddOnContentEv, 0, "0: no add-on content");
-GUEST_FN(0x834722d0, none, world_set_time, as(x0, uint64_t, world), as(w1, uint32_t, seconds));
 ```
 
 ## Write the declaration
@@ -44,16 +41,12 @@ GUEST_FN(0x834722d0, none, world_set_time, as(x0, uint64_t, world), as(w1, uint3
 - An `instead` row on a BL or BLR makes no call; on another instruction its result is that instruction's destination.
 - A row never changes what its function preserves: its result and `io(...)` registers are caller-saved or written by the
   instruction itself.
-- **A word patch checks no liveness:** a register or memory word that the removed code wrote and later code reads keeps
-  whatever it held. One word patch per address; a `PATCH_AT` there must be `before`.
 - **To change an indirect call,** put an `instead` row on the BLR, pass the target register, assert that it is the proc you
-  expect, and call it through a `GUEST_FN_PTR` stub with `guest(computed)`.
+  expect, and call it through a `GUEST_CODE` with `guest(computed)`.
 - **Host functions take plain values and guest addresses,** never the guest context. Define a struct of the fields you use,
   with a `_Static_assert` for each offset. A frame slot is an operand, `ld(sp, K)`.
 - A `PATCH_AT` names the guest functions its body calls in `guest(...)`; `host_reads` (`cargo test`) fails one that does not, and one that
   reads registers it does not declare.
-- An `HLE` is a guest function ([lifter-output.md](lifter-output.md), "The calling convention"): `x0`-`x8`, `sp`, `lr` and `v0`-`v7`
-  are its parameters, `x0` its return value. No other register reaches it. One whose symbol only some SDKs have declares `sdk(...)`.
 
 ### Name the image
 
@@ -64,4 +57,4 @@ uses `#pragma once`: a declaration never stands inside `#if`.
 ## Calls that stop the game
 
 A call of an SDK import or NVN proc that the host neither implements nor answers stops the game and names it. Implement it,
-or add a `PATCH_ANSWER` with the reason the constant is enough.
+or add a `GUEST_ANSWER_SDK` with the reason the constant is enough.

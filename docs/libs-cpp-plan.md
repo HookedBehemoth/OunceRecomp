@@ -58,9 +58,8 @@ From the bottom up. **A part calls only parts above it in this table**, and the 
    where there is one implementation.
 3. **One implementation.** libs has classes that `runtime` has as well: `nn::os`' mutexes, events and semaphores exist in
    both. Compare them, keep one, and prove that it serves the game's objects.
-4. **Each C declaration has a typed form** ([boundary.md](boundary.md#the-sdks-functions-and-the-supervisor-calls)): `HLE(symbol)` is `GUEST_REPLACE_SDK()`, `PATCH_ANSWER` is `GUEST_ANSWER_SDK(value, "why")`, `SVC` is
-   `GUEST_SVC(number)`. An `HLE` that reads the caller's address takes a last
-   parameter `guest::ReturnAddress` (`x30`).
+4. **The SDK's functions and the supervisor calls are typed declarations only** ([boundary.md](boundary.md#the-sdks-functions-and-the-supervisor-calls)):
+   the C macros for them are gone.
 5. **`PATCH_AT` (a patch inside a function of the game) ends where libs owns the function.** Port the function, then the
    patch is a line of its code. One that stays has a reason, as a `GUEST_CALL` has.
 6. **Not converted, because it goes:** what a stage of the Vulkan plan removes. What is left of it at the end is converted.

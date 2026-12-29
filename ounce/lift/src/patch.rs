@@ -8,10 +8,7 @@ use crate::export::{MetaAt, MetaValue};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::Path;
 
-pub const KINDS: [&str; 14] = [
-    "PATCH_AT", "PATCH_AT_SITE", "HLE", "PATCH_ANSWER", "SVC", "PATCH_WORD", "PATCH_NOP",
-    "PATCH_SKIP", "IMAGE_DATA", "IMAGE_ALIAS", "IMAGE_FN", "GUEST_FN", "GUEST_FN_PTR", "PATCH_REDIRECT",
-];
+pub const KINDS: [&str; 5] = ["PATCH_AT", "PATCH_REDIRECT", "IMAGE_DATA", "IMAGE_ALIAS", "IMAGE_FN"];
 /// the kinds of the image header (Game::image_symbols): no record in the objects (a header's declaration is in every
 /// file that includes it); the link checks them (each names a symbol the lift defines)
 pub const HEADER_KINDS: [&str; 3] = ["IMAGE_DATA", "IMAGE_ALIAS", "IMAGE_FN"];
@@ -546,7 +543,7 @@ fn operand(arg: &[Tok], at: &Where) -> Res<Operand> {
     Ok(Operand::Arg(r))
 }
 
-/// a PATCH_AT / PATCH_AT_SITE, parsed
+/// a PATCH_AT, parsed
 #[derive(Clone, Debug)]
 pub struct Site {
     pub kind: &'static str,
@@ -607,9 +604,6 @@ impl Site {
                     if k != nops - 1 {
                         return fail(at, "io(...) comes last");
                     }
-                    if d.kind == "PATCH_AT_SITE" {
-                        return fail(at, "io(...) only in the PATCH_AT of its function");
-                    }
                     s.io = r;
                 }
                 Operand::Arg(v) => s.args.push(v),
@@ -633,10 +627,6 @@ fn ctype(a: Option<&str>) -> &'static str {
         };
     }
     "uint64_t"
-}
-
-fn signature(s: &Site) -> (&'static str, bool, Vec<&'static str>, Vec<String>) {
-    (ctype(s.result.as_deref()), s.guest.is_some(), s.args.iter().map(|a| ctype(Some(a))).collect(), s.io.clone())
 }
 
 /// the SDK majors a declaration belongs to, sdk(min) or sdk(min, max), both inclusive: on an image of another SDK the
@@ -685,7 +675,7 @@ pub struct Func {
     pub args: Vec<String>,
 }
 
-/// an HLE
+/// a function of the SDK's that the host replaces (GUEST_REPLACE_SDK)
 #[derive(Clone, Debug)]
 pub struct Replaced {
     pub kind: &'static str,
@@ -694,26 +684,7 @@ pub struct Replaced {
     pub sdk: SdkRange,
 }
 
-impl Replaced {
-    fn new(d: &Decl) -> Res<Replaced> {
-        let (a, at) = (&d.args, &d.at);
-        if a.is_empty() || a[0].is_empty() {
-            return fail(at, format!("{}(symbol, [sdk(min[, max])])", d.kind));
-        }
-        let symbol = ident(&a[0], at, "the symbol")?;
-        let mut sdk: Option<SdkRange> = None;
-        for x in a[1..].iter().filter(|x| !x.is_empty()) {
-            match sdk_range(x, at) {
-                Some(_) if sdk.is_some() => return fail(at, "sdk(...) twice"),
-                Some(r) => sdk = Some(r?),
-                None => return fail(at, format!("after the symbol sdk(min[, max]), not {}", py_repr(&joined(x)))),
-            }
-        }
-        Ok(Replaced { kind: d.kind, at: at.clone(), symbol, sdk: sdk.unwrap_or(SdkRange::ANY) })
-    }
-}
-
-/// a PATCH_ANSWER
+/// a function of the SDK's answered with a constant (GUEST_ANSWER_SDK)
 #[derive(Clone, Debug)]
 pub struct Answer {
     pub at: Where,
@@ -722,27 +693,7 @@ pub struct Answer {
     pub sdk: SdkRange,
 }
 
-impl Answer {
-    fn new(d: &Decl) -> Res<Answer> {
-        let (a, at) = (&d.args, &d.at);
-        let sdk = match a.get(3).map(|x| sdk_range(x, at)) {
-            None => SdkRange::ANY,
-            Some(Some(r)) if a.len() == 4 => r?,
-            _ => return fail(at, "PATCH_ANSWER(symbol, value, \"why\", [sdk(...)])"),
-        };
-        if a.len() != 3 && a.len() != 4 {
-            return fail(at, "PATCH_ANSWER(symbol, value, \"why\", [sdk(...)])");
-        }
-        let symbol = ident(&a[0], at, "the symbol")?;
-        let value = num(&a[1], at, "the answer")?;
-        if a[2].len() != 1 || a[2][0].kind != TK::Str || a[2][0].text.chars().count() <= 2 {
-            return fail(at, "PATCH_ANSWER(symbol, value, \"why\"): the reason as a string");
-        }
-        Ok(Answer { at: at.clone(), symbol, value, sdk })
-    }
-}
-
-/// an SVC: the host's answer to `svc #number`, hos_svc_<number>(ctx, x0..x7, pc) -> x0 | x1 << 64 (runtime/patch.h)
+/// the host's answer to `svc #number` (GUEST_SVC): hos_svc_<number>(x0..x7, pc, more) -> x0 | x1 << 64 (guest::SvcEntry)
 #[derive(Clone, Debug)]
 pub struct Svc {
     pub at: Where,
@@ -752,92 +703,6 @@ pub struct Svc {
     pub inputs: u32,
     /// the registers it writes, x0 up (x0 and x1 returned, any further one in an array)
     pub results: u32,
-}
-
-impl Svc {
-    fn new(d: &Decl) -> Res<Svc> {
-        let (a, at) = (&d.args, &d.at);
-        if a.len() != 4 {
-            return fail(at, "SVC(number, name, inputs, results)");
-        }
-        let n = num(&a[0], at, "the svc number")?;
-        if !(0..0x100).contains(&n) || a[0][0].text != format!("0x{n:02X}") {
-            return fail(at, format!("the svc number: two upper-case hex digits, 0x{:02X} (its host function's name)", n.clamp(0, 0xFF)));
-        }
-        let name = ident(&a[1], at, "the name")?;
-        let inputs = num(&a[2], at, "the inputs")?;
-        let results = num(&a[3], at, "the results")?;
-        if !(0..=8).contains(&inputs) || !(0..=8).contains(&results) {
-            return fail(at, "SVC's inputs and results: registers x0 up, 0 to 8");
-        }
-        Ok(Svc { at: at.clone(), number: n as u32, name, inputs: inputs as u32, results: results as u32 })
-    }
-}
-
-/// AArch64 NOP, a PATCH_NOP's word
-pub const NOP: u32 = 0xd503_201f;
-
-/// a PATCH_WORD, PATCH_NOP or PATCH_SKIP: the instruction at pc, `word` in the game, is `new` in the image the lift
-/// decodes and the run loads (a NOP; a SKIP's B to `to`)
-#[derive(Clone, Debug)]
-pub struct WordPatch {
-    pub kind: &'static str,
-    pub at: Where,
-    pub pc: u64,
-    pub word: u32,
-    pub new: u32,
-    /// a SKIP's target
-    pub to: Option<u64>,
-}
-
-impl WordPatch {
-    fn new(d: &Decl) -> Res<WordPatch> {
-        let (a, at) = (&d.args, &d.at);
-        let (form, n) = match d.kind {
-            "PATCH_WORD" => ("PATCH_WORD(pc, word(W), new, \"why\")", 4),
-            "PATCH_NOP" => ("PATCH_NOP(pc, word(W), \"why\")", 3),
-            _ => ("PATCH_SKIP(pc, word(W), to, \"why\")", 4),
-        };
-        if a.len() != n {
-            return fail(at, form);
-        }
-        if a[n - 1].len() != 1 || a[n - 1][0].kind != TK::Str || a[n - 1][0].text.chars().count() <= 2 {
-            return fail(at, format!("{form}: the reason as a string"));
-        }
-        let pc = num(&a[0], at, "pc")?;
-        if pc & 3 != 0 || !(0..1 << 64).contains(&pc) {
-            return fail(at, format!("{}: {pc:#x} is no instruction's address", d.kind));
-        }
-        let word = match call(&a[1], "word") {
-            Some(w) if w.len() == 1 => num(&owned(&w[0]), at, "word")? as u32,
-            _ => return fail(at, format!("the instruction word is written word(0x...), not {}", py_repr(&joined(&a[1])))),
-        };
-        let (new, to) = match d.kind {
-            "PATCH_NOP" => (NOP, None),
-            "PATCH_WORD" => {
-                let v = num(&a[2], at, "the new word")?;
-                if !(0..1 << 32).contains(&v) {
-                    return fail(at, format!("PATCH_WORD: the new word {v:#x} is not 32 bits"));
-                }
-                (v as u32, None)
-            }
-            _ => {
-                let to = num(&a[2], at, "the target")?;
-                let off = to - pc;
-                if to & 3 != 0 || off == 0 || !(-(1 << 27)..1 << 27).contains(&off) {
-                    return fail(at, format!("PATCH_SKIP from {pc:#x} to {to:#x}: a B reaches another word within 128 MiB"));
-                }
-                (0x1400_0000 | ((off >> 2) as u32 & 0x03ff_ffff), Some(to as u64))
-            }
-        };
-        if new == word {
-            return fail(at, format!("{} at {pc:#x}: the word is {word:#010x} already", d.kind));
-        }
-        if ounce_decode::decode(new).is_none() {
-            return fail(at, format!("{} at {pc:#x}: {new:#010x} is no instruction the lift decodes", d.kind));
-        }
-        Ok(WordPatch { kind: d.kind, at: at.clone(), pc: pc as u64, word, new, to })
-    }
 }
 
 /// a PATCH_REDIRECT: the guest's accesses of [addr, addr + size) whose address the lift knows, and its 8-byte loads of
@@ -895,16 +760,7 @@ pub struct ImageFn {
     pub name: String,
 }
 
-/// a typed call's operand, as(reg, type, name)
-#[derive(Clone, Debug, PartialEq)]
-pub struct GuestOp {
-    pub reg: String,
-    pub ty: String,
-    pub name: String,
-}
-
-/// a GUEST_FN (addr: the function), a GUEST_FN_PTR (none: a code pointer the caller gives), or one of the boundary's
-/// (addr: the function; GUEST_VIRTUAL: its slot's offset)
+/// one of the boundary's functions (addr: the function; GUEST_VIRTUAL: the vtable)
 #[derive(Clone, Debug)]
 pub struct GuestFnDecl {
     pub kind: &'static str,
@@ -914,87 +770,12 @@ pub struct GuestFnDecl {
     /// composite or homogeneous result); None: none
     pub result: Option<String>,
     pub name: String,
-    pub ops: Vec<GuestOp>,
+    /// its arguments' registers
+    pub ops: Vec<String>,
 }
 
 fn is_guest_reg(r: &str) -> bool {
     reg_in(r, 'x', 9) || reg_in(r, 'w', 9) || reg_in(r, 's', 8) || reg_in(r, 'd', 8) || reg_in(r, 'q', 8)
-}
-
-/// a typed call's operands and result: (result, operands)
-fn guest_sig(res: &[Tok], ops: &[Vec<Tok>], at: &Where) -> Res<(Option<String>, Vec<GuestOp>)> {
-    let r = ident(res, at, "result")?;
-    let results = ["none", "x0", "w0", "s0", "d0", "q0"];
-    if !results.contains(&r.as_str()) {
-        return fail(at, format!("a typed call's result: {}, not {r}", results.join(", ")));
-    }
-    let mut out: Vec<GuestOp> = Vec::new();
-    for a in ops.iter().filter(|a| !a.is_empty()) {
-        let Some(inner) = call(a, "as").filter(|i| i.len() == 3) else {
-            return fail(at, format!("a typed call's operand is as(reg, type, name), not {}", py_repr(&joined(a))));
-        };
-        let reg = ident(&owned(&inner[0]), at, "the operand's register")?;
-        if !is_guest_reg(&reg) {
-            return fail(at, format!("a typed call's register: x0-x8, w0-w8, s0-s7, d0-d7 or q0-q7, not {reg}"));
-        }
-        if out.iter().any(|o| var(&o.reg) == var(&reg)) {
-            return fail(at, format!("{reg}: a register given twice"));
-        }
-        if inner[1].is_empty() {
-            return fail(at, format!("{reg}: the operand's type is missing"));
-        }
-        let name = ident(&owned(&inner[2]), at, "the operand's name")?;
-        out.push(GuestOp { reg, ty: inner[1].iter().map(|t| t.text.as_str()).collect::<Vec<_>>().join(" "), name });
-    }
-    if out.len() > 16 {
-        return fail(at, format!("{} operands: runtime/patch.h takes at most 16", out.len()));
-    }
-    Ok(((r != "none").then_some(r), out))
-}
-
-impl GuestFnDecl {
-    fn new(d: &Decl) -> Res<GuestFnDecl> {
-        let (a, at) = (&d.args, &d.at);
-        if d.kind == "GUEST_FN" {
-            if a.len() < 3 {
-                return fail(at, "GUEST_FN(addr, result, fn, as(reg, type, name)...)");
-            }
-            let addr = num(&a[0], at, "the function's address")? as u64;
-            // (its host symbol hos_guest_<addr> is pasted from the text: one spelling)
-            if a[0][0].text != format!("0x{addr:08x}") {
-                return fail(at, format!("the function's address is written 0x{addr:08x} (eight lower-case hex digits)"));
-            }
-            let name = ident(&a[2], at, "the stub")?;
-            let (result, ops) = guest_sig(&a[1], &a[3..], at)?;
-            Ok(GuestFnDecl { kind: d.kind, at: at.clone(), addr: Some(addr), result, name, ops })
-        } else {
-            if a.len() < 2 {
-                return fail(at, "GUEST_FN_PTR(fn, result, as(reg, type, name)...)");
-            }
-            let name = ident(&a[0], at, "the stub")?;
-            let (result, ops) = guest_sig(&a[1], &a[2..], at)?;
-            Ok(GuestFnDecl { kind: d.kind, at: at.clone(), addr: None, result, name, ops })
-        }
-    }
-}
-
-/// the word patches applied to the image, before anything reads its code: {pc: the game's word}. A pc outside the code
-/// or holding another word than the declared one stops (another game version)
-pub fn apply_words(img: &mut crate::image::Image, words: &[WordPatch]) -> Res<BTreeMap<u64, u32>> {
-    let mut original = BTreeMap::new();
-    for w in words {
-        if !img.in_code(w.pc) {
-            return fail(&w.at, format!("{} at {:#x}: not in the image's code", w.kind, w.pc));
-        }
-        let got = img.word(w.pc);
-        if got != w.word {
-            return fail(&w.at, format!("{} at {:#x} holds {got:08x}, not {:08x} (another game version?)", w.kind, w.pc, w.word));
-        }
-        let o = (w.pc - img.base) as usize;
-        img.mem[o..o + 4].copy_from_slice(&w.new.to_le_bytes());
-        original.insert(w.pc, got);
-    }
-    Ok(original)
 }
 
 /// the scan's result (patch_scan.PatchSet)
@@ -1006,12 +787,9 @@ pub struct PatchSet {
     pub answers: BTreeMap<String, Answer>,
     /// by number
     pub svcs: BTreeMap<u32, Svc>,
-    /// the word patches, in declaration order (one per pc)
-    pub words: Vec<WordPatch>,
-    /// the image header's names, the typed calls (GUEST_FN, GUEST_FN_PTR)
+    /// the image header's names
     pub data: Vec<ImageData>,
     pub image_fns: Vec<ImageFn>,
-    pub guest_fns: Vec<GuestFnDecl>,
     /// the boundary's guest calls (game.toml boundary, boundary_rows) and its patches' registers (each is one of funcs
     /// too)
     pub game_fns: Vec<GuestFnDecl>,
@@ -1026,16 +804,16 @@ pub struct PatchSet {
 }
 
 /// the boundary's inventory (game.toml boundary; ounce tool boundary writes it, docs/boundary.md): a guest_call row is a
-/// call the module makes of the game's function f_<address>, checked as a GUEST_FN; a replace or
+/// call the module makes of the game's function f_<address>, its registers checked; a replace or
 /// a hook or a wrap row is a patch of libs' (GUEST_REPLACE, GUEST_HOOK, GUEST_WRAP): every call of the function is a call
 /// of the entry hos_<kind>_<address> the generator wrote (a hook's and a wrap's with orig:
-/// hos_orig_<address>, the game's body, runs after the hook unless it replaced it, and where the wrap calls it), its registers checked as a GUEST_FN's. A call of a patched function runs the patch. A virtual
+/// hos_orig_<address>, the game's body, runs after the hook unless it replaced it, and where the wrap calls it), its registers checked too. A call of a patched function runs the patch. A virtual
 /// row is a virtual function of a game class (GUEST_VIRTUAL), labelled <vtable>+0x<slot> at the address of the vtable its
 /// class names (GUEST_CLASS): the function in that slot of that vtable and of the vtables derived from it is checked as a
 /// GUEST_FN's; a virtual_default row is the game's function such a slot holds by default, which the body compares the
-/// slot with (checked as a guest_call's). An sdk row (GUEST_REPLACE_SDK) is an HLE of the symbol its label starts
-/// with, an answer row (GUEST_ANSWER_SDK, <symbol>=0x<value>) a PATCH_ANSWER, each with sdk(...) after a space
-/// when declared; a svc row (GUEST_SVC) an SVC, its label the number. Columns: kind, label, address, result, registers, stack, symbol,
+/// slot with (checked as a guest_call's). An sdk row (GUEST_REPLACE_SDK) replaces the symbol its label starts
+/// with, an answer row (GUEST_ANSWER_SDK, <symbol>=0x<value>) answers it, each with sdk(...) after a space
+/// when declared; a svc row (GUEST_SVC) answers a supervisor call, its label the number. Columns: kind, label, address, result, registers, stack, symbol,
 /// signature, declared
 pub fn boundary_rows(text: &str, rel: &str) -> Res<BoundaryRows> {
     let mut out: Vec<GuestFnDecl> = Vec::new();
@@ -1081,7 +859,7 @@ pub fn boundary_rows(text: &str, rel: &str) -> Res<BoundaryRows> {
             }
             let symbol = symbol.to_string();
             match (c[0], value) {
-                ("sdk", None) => hle.push(Replaced { kind: "HLE", at, symbol, sdk }),
+                ("sdk", None) => hle.push(Replaced { kind: "GUEST_REPLACE_SDK", at, symbol, sdk }),
                 ("answer", Some(value)) => answers.push(Answer { at, symbol, value, sdk }),
                 _ => return fail(&at, format!("{label}: an answer row's label is <symbol>=0x<value>, an sdk row's a symbol")),
             }
@@ -1109,7 +887,7 @@ pub fn boundary_rows(text: &str, rel: &str) -> Res<BoundaryRows> {
         if !run(result) {
             return fail(&at, format!("{label}: the result {result}"));
         }
-        let mut ops: Vec<GuestOp> = Vec::new();
+        let mut ops: Vec<String> = Vec::new();
         // (x30, last: the entry reads its caller's address, which no argument of the function is)
         let is_patch = matches!(c[0], "replace" | "hook" | "wrap");
         let (registers, caller) = match c[4].strip_suffix("x30") {
@@ -1117,10 +895,10 @@ pub fn boundary_rows(text: &str, rel: &str) -> Res<BoundaryRows> {
             _ => (c[4], false),
         };
         for reg in registers.split(',').filter(|r| !matches!(*r, "-" | "")) {
-            if !is_guest_reg(reg) || ops.iter().any(|o| var(&o.reg) == var(reg)) {
+            if !is_guest_reg(reg) || ops.iter().any(|o| var(o) == var(reg)) {
                 return fail(&at, format!("{label}: {reg}: no argument's register, or given twice"));
             }
-            ops.push(GuestOp { reg: reg.to_string(), ty: String::new(), name: String::new() });
+            ops.push(reg.to_string());
         }
         let result = (result != "none").then(|| result.to_string());
         if c[0] == "virtual" || c[0] == "virtual_is" {
@@ -1159,7 +937,7 @@ pub fn boundary_rows(text: &str, rel: &str) -> Res<BoundaryRows> {
             }
             // (arguments on the stack: the entry reads them at the call's SP, so the function reads SP)
             let Ok(stack) = c[5].parse::<u32>() else { return fail(&at, format!("{label}: the stack {}", c[5])) };
-            let mut args: Vec<String> = ops.iter().map(|o| o.reg.clone()).collect();
+            let mut args = ops.clone();
             if stack > 0 {
                 args.push("sp".into());
             }
@@ -1221,9 +999,8 @@ fn is_header(rel: &str) -> bool {
 pub fn scan_texts(texts: &[(String, String)]) -> Res<PatchSet> {
     let (mut sites, mut replaced, mut funcs, mut answers) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
     let mut svcs: BTreeMap<u32, Svc> = BTreeMap::new();
-    let mut words: Vec<WordPatch> = Vec::new();
     let mut redirects: Vec<Redirect> = Vec::new();
-    let (mut data, mut image_fns, mut guest_fns, mut game_fns) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
+    let (mut data, mut image_fns, mut game_fns) = (Vec::new(), Vec::new(), Vec::new());
     let mut virtual_slots: Vec<(GuestFnDecl, u64)> = Vec::new();
     let mut slot_holds: Vec<(GuestFnDecl, u64, u64)> = Vec::new();
     let mut header: Option<&str> = None;
@@ -1288,16 +1065,10 @@ pub fn scan_texts(texts: &[(String, String)]) -> Res<PatchSet> {
                     image_fns.push(ImageFn { at: at.clone(), addr, name });
                     continue;
                 }
-                "GUEST_FN" | "GUEST_FN_PTR" => {
-                    guest_fns.push(GuestFnDecl::new(&d)?);
-                    continue;
-                }
                 _ => {}
             }
             match d.kind {
-                "PATCH_AT" | "PATCH_AT_SITE" => sites.push(Site::new(&d)?),
-                "PATCH_ANSWER" => answers.push(Answer::new(&d)?),
-                "PATCH_WORD" | "PATCH_NOP" | "PATCH_SKIP" => words.push(WordPatch::new(&d)?),
+                "PATCH_AT" => sites.push(Site::new(&d)?),
                 "PATCH_REDIRECT" => {
                     let r = Redirect::new(&d)?;
                     for o in &redirects {
@@ -1310,31 +1081,16 @@ pub fn scan_texts(texts: &[(String, String)]) -> Res<PatchSet> {
                     }
                     redirects.push(r);
                 }
-                "SVC" => add_svc(&mut svcs, Svc::new(&d)?)?,
-                _ => replaced.push(Replaced::new(&d)?),
+                _ => unreachable!("{}", d.kind),
             }
         }
     }
     let mut first: HashMap<&str, &Site> = HashMap::new();
     for s in &sites {
-        if s.kind == "PATCH_AT" {
-            if let Some(f) = first.get(s.fname.as_str()) {
-                return fail(&s.at, format!("a second PATCH_AT of {} (the first at {}:{}): further sites are PATCH_AT_SITE", s.fname, f.at.0, f.at.1));
-            }
-            first.insert(&s.fname, s);
+        if let Some(f) = first.get(s.fname.as_str()) {
+            return fail(&s.at, format!("a second PATCH_AT of {} (the first at {}:{})", s.fname, f.at.0, f.at.1));
         }
-    }
-    for s in &sites {
-        if s.kind == "PATCH_AT_SITE" {
-            let f = first.get(s.fname.as_str());
-            let f = match f {
-                Some(f) if !(f.at.0 == s.at.0 && f.at.1 > s.at.1) => f,
-                _ => return fail(&s.at, format!("PATCH_AT_SITE of {} before or without its PATCH_AT", s.fname)),
-            };
-            if signature(f) != signature(s) {
-                return fail(&s.at, format!("PATCH_AT_SITE of {}: its result or operands differ from the PATCH_AT at {}:{}", s.fname, f.at.0, f.at.1));
-            }
-        }
+        first.insert(&s.fname, s);
     }
     type SiteKey<'a> = (u64, &'a str, &'a str, &'a [String], Option<&'a str>);
     let mut seen: HashMap<SiteKey, &Where> = HashMap::new();
@@ -1345,20 +1101,6 @@ pub fn scan_texts(texts: &[(String, String)]) -> Res<PatchSet> {
         }
         seen.insert(k, &s.at);
     }
-    // (one word patch per pc; a row at a patched pc runs before it, the only place a row of the game's instruction is
-    // still one)
-    let mut patched: HashMap<u64, &WordPatch> = HashMap::new();
-    for w in &words {
-        if let Some(o) = patched.get(&w.pc) {
-            return fail(&w.at, format!("a second word patch at {:#x} (the first at {}:{})", w.pc, o.at.0, o.at.1));
-        }
-        patched.insert(w.pc, w);
-    }
-    for s in &sites {
-        if let Some(w) = patched.get(&s.pc).filter(|_| s.mode != "before") {
-            return fail(&s.at, format!("{} {} at {:#x}: {} at {}:{} replaces that instruction; only a before row shares its address", s.kind, s.mode, s.pc, w.kind, w.at.0, w.at.1));
-        }
-    }
     let mut seen: HashMap<(&str, &str), &Where> = HashMap::new();
     for r in &replaced {
         if let Some(w) = seen.get(&(r.kind, r.symbol.as_str())) {
@@ -1366,19 +1108,18 @@ pub fn scan_texts(texts: &[(String, String)]) -> Res<PatchSet> {
         }
         seen.insert((r.kind, &r.symbol), &r.at);
     }
-    let hle: HashMap<&str, &Replaced> = replaced.iter().filter(|r| r.kind == "HLE").map(|r| (r.symbol.as_str(), r)).collect();
+    let hle: HashMap<&str, &Replaced> = replaced.iter().map(|r| (r.symbol.as_str(), r)).collect();
     let mut seen: HashMap<&str, &Where> = HashMap::new();
     for a in &answers {
         if let Some(w) = seen.get(a.symbol.as_str()) {
-            return fail(&a.at, format!("PATCH_ANSWER of {} again (the first at {}:{})", a.symbol, w.0, w.1));
+            return fail(&a.at, format!("GUEST_ANSWER_SDK of {} again (the first at {}:{})", a.symbol, w.0, w.1));
         }
         seen.insert(&a.symbol, &a.at);
         if let Some(o) = hle.get(a.symbol.as_str()) {
-            return fail(&a.at, format!("PATCH_ANSWER of {}, which {} declares at {}:{}", a.symbol, o.kind, o.at.0, o.at.1));
+            return fail(&a.at, format!("GUEST_ANSWER_SDK of {}, which {} declares at {}:{}", a.symbol, o.kind, o.at.0, o.at.1));
         }
     }
-    // (one symbol per name: the header's names (the data's and functions' aliases) in the whole
-    // host, a stub (static) in its file and apart from the header's; one stub per function in a file)
+    // (one symbol per name: the data's and the functions' aliases)
     let mut names: HashMap<String, &Where> = HashMap::new();
     let all = data.iter().map(|d| (d.name.clone(), &d.at)).chain(image_fns.iter().map(|f| (f.name.clone(), &f.at)));
     for (n, w) in all {
@@ -1387,21 +1128,7 @@ pub fn scan_texts(texts: &[(String, String)]) -> Res<PatchSet> {
         }
         names.insert(n, w);
     }
-    let mut stubs: HashMap<(&str, &str), &Where> = HashMap::new();
-    let mut fns: HashMap<(&str, u64), &Where> = HashMap::new();
-    for g in &guest_fns {
-        if let Some(o) = names.get(&g.name).or_else(|| stubs.get(&(g.at.0.as_str(), g.name.as_str()))) {
-            return fail(&g.at, format!("{} declared again (the first at {}:{})", g.name, o.0, o.1));
-        }
-        stubs.insert((&g.at.0, &g.name), &g.at);
-        if let Some(a) = g.addr {
-            if let Some(o) = fns.get(&(g.at.0.as_str(), a)) {
-                return fail(&g.at, format!("a second GUEST_FN of {a:#x} in its file (the first at {}:{})", o.0, o.1));
-            }
-            fns.insert((&g.at.0, a), &g.at);
-        }
-    }
-    let mut ps = PatchSet { sites, funcs, svcs, words, data, image_fns, guest_fns, game_fns, virtual_slots, slot_holds, redirects, ..Default::default() };
+    let mut ps = PatchSet { sites, funcs, svcs, data, image_fns, game_fns, virtual_slots, slot_holds, redirects, ..Default::default() };
     // (dict by symbol: a later declaration of one kind would replace an earlier, but the checks above refuse those)
     for r in replaced {
         ps.hle.insert(r.symbol.clone(), r);
@@ -1424,7 +1151,7 @@ pub fn scan(root: &Path, files: &[std::path::PathBuf]) -> Res<PatchSet> {
 
 
 impl PatchSet {
-    /// the set without the HLE and PATCH_ANSWER declarations of other SDK majors than the image's;
+    /// the set without the GUEST_REPLACE_SDK and GUEST_ANSWER_SDK declarations of other SDK majors than the image's;
     /// (the number left out)
     pub fn for_sdk(&mut self, major: u32) -> usize {
         let n = self.hle.len() + self.answers.len();
@@ -1432,7 +1159,7 @@ impl PatchSet {
         self.answers.retain(|_, a| a.sdk.has(major));
         n - (self.hle.len() + self.answers.len())
     }
-    /// the symbols HLE(...) and PATCH_ANSWER(...) replace
+    /// the symbols that GUEST_REPLACE_SDK and GUEST_ANSWER_SDK replace
     pub fn hle_symbols(&self) -> BTreeSet<String> {
         self.hle.keys().chain(self.answers.keys()).cloned().collect()
     }
@@ -1635,12 +1362,11 @@ fn written(w: u32) -> Res<BTreeSet<String>> {
 }
 
 /// what is wrong with one row against its function (probes.errors); jt and entries as the lift passes them
-/// one resolved row's errors over its function's (pcs, words); `original`: the game's word at the row's pc when a word
-/// patch replaced it (word(...) asserts the game's code)
-pub fn errors(r: &Row, pcs: &[u64], words: &[u32], original: Option<u32>, jt: Option<&HashMap<u64, Vec<u64>>>, entries: Option<&HashSet<u64>>) -> Res<Vec<String>> {
+/// one resolved row's errors over its function's (pcs, words)
+pub fn errors(r: &Row, pcs: &[u64], words: &[u32], jt: Option<&HashMap<u64, Vec<u64>>>, entries: Option<&HashSet<u64>>) -> Res<Vec<String>> {
     let word = |pc: u64| pcs.binary_search(&pc).ok().map(|k| words[k]);
     let kind = if r.value { "Value" } else { "At" };
-    match word(r.pc).and(original).or(word(r.pc)) {
+    match word(r.pc) {
         Some(w) if w == r.word => {}
         got => {
             return Ok(vec![format!(
@@ -1768,7 +1494,7 @@ mod tests {
     use super::*;
 
     fn regs(d: &GuestFnDecl) -> Vec<&str> {
-        d.ops.iter().map(|o| o.reg.as_str()).collect()
+        d.ops.iter().map(|o| o.as_str()).collect()
     }
 
     fn err(text: &str) -> String {
@@ -1776,31 +1502,14 @@ mod tests {
     }
 
     #[test]
-    fn scans_a_site_and_a_replacement() {
+    fn scans_a_site() {
         let ps = scan_texts(&[(
             "t.c".into(),
-            "/* x */ PATCH_AT(0x80001000, word(0x94000010), after, none, f, x0, ld(sp, 0x10), k(3)) { }\n\
-             HLE(_ZN2nn2oe1fEv) { }\nPATCH_ANSWER(g, 1, \"why\");"
+            "/* x */ PATCH_AT(0x80001000, word(0x94000010), after, none, f, x0, ld(sp, 0x10), k(3)) { }"
                 .into(),
         )])
         .unwrap();
         assert_eq!(ps.sites[0].args, vec!["x0", "[sp+0x10]", "#3"]);
-        assert_eq!(ps.hle_symbols().len(), 2);
-    }
-
-    #[test]
-    fn a_declaration_of_other_sdks_is_left_out() {
-        let mut ps = scan_texts(&[(
-            "t.c".into(),
-            "HLE(a, sdk(22)) { }\nHLE(b, sdk(19, 20)) { }\nPATCH_ANSWER(c, 1, \"why\", sdk(22));\nHLE(d) { }".into(),
-        )])
-        .unwrap();
-        assert_eq!(ps.hle["b"].sdk, SdkRange(19, 20));
-        assert_eq!(ps.clone().for_sdk(22), 1);
-        assert_eq!(ps.for_sdk(20), 2);
-        assert_eq!(ps.hle_symbols().into_iter().collect::<Vec<_>>(), vec!["b", "d"]);
-        assert_eq!(err("HLE(a, sdk(22, 20)) { }"), "patch declarations: t.c:1: sdk(min) or sdk(min, max): the SDK majors the declaration belongs to");
-        assert_eq!(err("PATCH_ANSWER(c, 1, \"why\", 22);"), "patch declarations: t.c:1: PATCH_ANSWER(symbol, value, \"why\", [sdk(...)])");
     }
 
     #[test]
@@ -1828,26 +1537,27 @@ mod tests {
         // (digit separators, raw strings, namespaces and extern "C" blocks; a class and a function are no file scope)
         let ps = scan_texts(&[(
             "t.cpp".into(),
-            "constexpr int kA = 1'000'000, kB = 0xFF'FF;\nconst char* kText = R\"x(HLE(no) \"{\n)\" )x\";\nnamespace a::b {\nstruct S { int v{1}; };\n\
-             namespace {\nHLE(f) { if (kA) { } }\n}  // namespace\nextern \"C\" {\nHLE(g) { }\n}\n}\nPATCH_ANSWER(h, 1, \"why\");"
+            "constexpr int kA = 1'000'000, kB = 0xFF'FF;\nconst char* kText = R\"x(PATCH_AT(no) \"{\n)\" )x\";\nnamespace a::b {\nstruct S { int v{1}; };\n\
+             namespace {\nPATCH_AT(4, word(1), after, none, f) { if (kA) { } }\n}  // namespace\nextern \"C\" {\nPATCH_AT(8, word(1), after, none, g) { }\n}\n}\n\
+             PATCH_REDIRECT(16, 8, h, slots(), \"why\");"
                 .into(),
         )])
         .unwrap();
-        assert_eq!(ps.hle_symbols().into_iter().collect::<Vec<_>>(), vec!["f", "g", "h"]);
-        assert_eq!((ps.hle["f"].at.1, ps.answers["h"].at.1), (7, 13));
-        assert!(err("namespace a { struct S { HLE(f) }; }").contains("stand at file scope"));
-        assert!(err("namespace a { }\nvoid f() { HLE(g) }").contains("stand at file scope"));
+        assert_eq!(ps.sites.iter().map(|s| (s.fname.as_str(), s.at.1)).collect::<Vec<_>>(), vec![("f", 7), ("g", 10)]);
+        assert_eq!((ps.redirects[0].cell.as_str(), ps.redirects[0].at.1), ("h", 13));
+        assert!(err("namespace a { struct S { PATCH_AT(f) }; }").contains("stand at file scope"));
+        assert!(err("namespace a { }\nvoid f() { PATCH_AT(g) }").contains("stand at file scope"));
         assert!(err("auto s = R\"(x\";").contains("a raw string that does not end"));
-        assert!(scan_texts(&[("a.hpp".into(), "HLE(f) { }".into())]).unwrap_err().contains("in a header"));
+        assert!(scan_texts(&[("a.hpp".into(), "PATCH_AT(f) { }".into())]).unwrap_err().contains("in a header"));
     }
 
     #[test]
     fn directives_after_a_comment() {
         // (a comment is one space (C's phase 3): a # after one that began a line starts a directive, after one that
         // follows a token on its line not, its newlines notwithstanding; as cpp)
-        assert_eq!(err("/* a\n */ #if X\nHLE(f) {}\n#endif"), "patch declarations: t.c:3: HLE inside conditional compilation (#if at line 2)");
-        let ps = scan_texts(&[("t.c".into(), "int a; /* a\n */ #if X\nHLE(f) {}".into())]).unwrap();
-        assert!(ps.hle.contains_key("f"));
+        assert_eq!(err("/* a\n */ #if X\nPATCH_AT(f) {}\n#endif"), "patch declarations: t.c:3: PATCH_AT inside conditional compilation (#if at line 2)");
+        let ps = scan_texts(&[("t.c".into(), "int a; /* a\n */ #if X\nPATCH_AT(4, word(1), after, none, f) {}".into())]).unwrap();
+        assert_eq!(ps.sites[0].fname, "f");
     }
 
     #[test]
@@ -1859,11 +1569,9 @@ mod tests {
 
     #[test]
     fn errors_name_file_and_line() {
-        assert_eq!(err("\n#if X\nHLE(f) {}\n#endif"), "patch declarations: t.c:3: HLE inside conditional compilation (#if at line 2)");
-        assert_eq!(err("void g(void) { HLE(f); }"), "patch declarations: t.c:1: HLE inside a function or an initializer: declarations stand at file scope");
-        assert_eq!(err("HLE /* open"), "patch declarations: t.c:1: a comment that does not end");
-        assert_eq!(err("PATCH_ANSWER(f, 1, \"why\");\nPATCH_ANSWER(f, 2, \"why\");"), "patch declarations: t.c:2: PATCH_ANSWER of f again (the first at t.c:1)");
-        assert_eq!(err("HLE(f, clobbers(\"why\")) {}"), "patch declarations: t.c:1: after the symbol sdk(min[, max]), not 'clobbers ( \"why\" )'");
+        assert_eq!(err("\n#if X\nPATCH_AT(f) {}\n#endif"), "patch declarations: t.c:3: PATCH_AT inside conditional compilation (#if at line 2)");
+        assert_eq!(err("void g(void) { PATCH_AT(f); }"), "patch declarations: t.c:1: PATCH_AT inside a function or an initializer: declarations stand at file scope");
+        assert_eq!(err("PATCH_AT /* open"), "patch declarations: t.c:1: a comment that does not end");
         assert_eq!(
             err("PATCH_AT(1, word(2), sideways, none, f);"),
             "patch declarations: t.c:1: mode: after, before or instead, not sideways"
@@ -1871,27 +1579,10 @@ mod tests {
         assert_eq!(err("PATCH_AT(1, 2, after, none, f);"), "patch declarations: t.c:1: the instruction word is written word(0x...), not '2'");
         assert_eq!(err("PATCH_AT(1, word(2), after, none, f, x31);"), "patch declarations: t.c:1: unknown operand x31");
         assert_eq!(
-            err("PATCH_AT_SITE(1, word(2), after, none, f, x0);"),
-            "patch declarations: t.c:1: PATCH_AT_SITE of f before or without its PATCH_AT"
+            err("PATCH_AT(4, word(2), after, none, f);\nPATCH_AT(8, word(2), after, none, f);"),
+            "patch declarations: t.c:2: a second PATCH_AT of f (the first at t.c:1)"
         );
-        assert_eq!(err("#define MINE(x) HLE(x)"), "patch declarations: t.c:1: a declaration made by another macro (#define MINE)");
-    }
-
-    #[test]
-    fn svcs_by_number() {
-        let ps = scan_texts(&[("t.c".into(), "SVC(0x01, SetHeapSize, 2, 2) { } SVC(0x2A, Flush, 0, 1) { }".into())]).unwrap();
-        assert_eq!(ps.svcs.keys().copied().collect::<Vec<_>>(), vec![0x01, 0x2A]);
-        assert_eq!((ps.svcs[&1].name.as_str(), ps.svcs[&1].inputs, ps.svcs[&1].results), ("SetHeapSize", 2, 2));
-        for (text, msg) in [
-            ("SVC(0x1, A, 0, 1) { }", "two upper-case hex digits, 0x01"),
-            ("SVC(0x2a, A, 0, 1) { }", "two upper-case hex digits, 0x2A"),
-            ("SVC(0x01, A, 9, 1) { }", "0 to 8"),
-            ("SVC(0x01, A, 0) { }", "SVC(number, name, inputs, results)"),
-            ("SVC(0x01, A, 0, 1) { } SVC(0x01, B, 0, 1) { }", "svc 0x01 declared again (the first at t.c:1)"),
-        ] {
-            let err = scan_texts(&[("t.c".into(), text.into())]).unwrap_err();
-            assert!(err.contains(msg), "{text}: {err}");
-        }
+        assert_eq!(err("#define MINE(x) PATCH_AT(x)"), "patch declarations: t.c:1: a declaration made by another macro (#define MINE)");
     }
 
     #[test]
@@ -1904,22 +1595,21 @@ mod tests {
                     svc\t0x0E\t0x00000000\tx0_x2\tw2\t0\tguest::GetThreadCoreMask\tunsigned int()\tlibs/include/guest/svc.h:6\n\
                     svc\t0x2A\t0x00000000\tnone\t-\t0\tguest::Flush\tvoid()\tlibs/include/guest/svc.h:7\n";
         let mut ps = scan_texts(&[inv(text)]).unwrap();
-        // (the same facts as the declarations in a source give)
-        let c = "HLE(_ZN2nn2oe3GetEv) {}\nHLE(_ZN2nn2oe3SetEv, sdk(19, 20)) {}\nPATCH_ANSWER(_ZN2nn2oe2IsEv, 1, \"why\", sdk(22));\n\
-                 SVC(0x0E, GetThreadCoreMask, 3, 3) {}\nSVC(0x2A, Flush, 0, 0) {}";
-        let mut same = scan_texts(&[("t.c".into(), c.into())]).unwrap();
         for major in [22, 20] {
             let mut other = ps.clone();
             assert_eq!(other.for_sdk(major), 1);
         }
-        assert_eq!((ps.for_sdk(22), same.for_sdk(22)), (1, 1));
-        assert_eq!((ps.hle_symbols(), ps.answers()), (same.hle_symbols(), same.answers()));
-        let svcs = |p: &PatchSet| p.svcs.values().map(|s| (s.number, s.inputs, s.results)).collect::<Vec<_>>();
-        assert_eq!(svcs(&ps), svcs(&same));
-        // (one declaration a function, in a header or in a source)
-        assert!(scan_texts(&[inv(text), ("t.c".into(), "HLE(_ZN2nn2oe3GetEv) {}".into())]).unwrap_err().contains("_ZN2nn2oe3GetEv declared again"));
-        assert!(scan_texts(&[inv(text), ("t.c".into(), "SVC(0x2A, F, 0, 0) {}".into())]).unwrap_err().contains("svc 0x2A declared again"));
+        assert_eq!((ps.hle["_ZN2nn2oe3SetEv"].sdk, ps.for_sdk(22)), (SdkRange(19, 20), 1));
+        assert_eq!(ps.hle_symbols().into_iter().collect::<Vec<_>>(), ["_ZN2nn2oe2IsEv", "_ZN2nn2oe3GetEv"]);
+        assert_eq!(ps.answers(), [("_ZN2nn2oe2IsEv".to_string(), 1)]);
+        assert_eq!(ps.svcs.values().map(|s| (s.number, s.inputs, s.results)).collect::<Vec<_>>(), [(0x0E, 3, 3), (0x2A, 0, 0)]);
+        // (one declaration a function)
+        let again = |row: &str| scan_texts(&[inv(&format!("{text}{row}"))]).unwrap_err();
+        assert!(again("sdk\t_ZN2nn2oe3GetEv\t0\tnone\t-\t0\ta\tb\tc:1").contains("_ZN2nn2oe3GetEv declared again"));
+        assert!(again("svc\t0x2A\t0\tnone\t-\t0\ta\tb\tc:1").contains("svc 0x2A declared again"));
         assert!(scan_texts(&[inv("sdk\ta=0x1\t0\tnone\t-\t0\ta\tb\tc:1")]).unwrap_err().contains("an answer row's label"));
+        assert!(again("answer\t_ZN2nn2oe3GetEv=0x1\t0\tw0\t-\t0\ta\tb\tc:1").contains("GUEST_ANSWER_SDK of _ZN2nn2oe3GetEv, which"));
+        assert!(scan_texts(&[inv("sdk\ta sdk(22,20)\t0\tnone\t-\t0\ta\tb\tc:1")]).unwrap_err().contains("sdk(min) or sdk(min, max)"));
         assert!(scan_texts(&[inv("sdk\ta other\t0\tnone\t-\t0\ta\tb\tc:1")]).unwrap_err().contains("a symbol, then"));
         // (a caller's address: x30 after the arguments of a patch)
         let ps = scan_texts(&[inv("replace\tt_a\t0x80000010\tnone\tx1,x30\t0\ta\tvoid()\tc.h:1\nreplace\tt_b\t0x80000020\tw0\tx30\t16\tb\tint()\tc.h:2\nsdk\tt_c sdk(22)\t0\tnone\t-\t0\tc\tvoid()\tc.h:3\n")]).unwrap();
@@ -1966,10 +1656,10 @@ mod tests {
     fn a_word_or_an_instruction_that_differs_stops() {
         let r = row("PATCH_AT(0x80001004, word(0x8b020020), after, x0, f, x0, x1)", 0x8000_1000);
         let (pcs, words) = (vec![0x8000_1000, 0x8000_1004], vec![0xd503_201f, 0x8b02_0020]);
-        assert!(errors(&r, &pcs, &words, None, None, None).unwrap().is_empty());
-        let e = errors(&r, &pcs, &[0xd503_201f, 0x8b02_0021], None, None, None).unwrap();
+        assert!(errors(&r, &pcs, &words, None, None).unwrap().is_empty());
+        let e = errors(&r, &pcs, &[0xd503_201f, 0x8b02_0021], None, None).unwrap();
         assert!(e[0].contains("another game version"), "{e:?}");
-        let e = errors(&r, &pcs[..1], &words[..1], None, None, None).unwrap();
+        let e = errors(&r, &pcs[..1], &words[..1], None, None).unwrap();
         assert!(e[0].contains("holds nothing"), "{e:?}");
     }
 
@@ -1978,22 +1668,22 @@ mod tests {
         // cbz w0, +8; nop; ret
         let (pcs, words) = (vec![0x8000_3000, 0x8000_3004, 0x8000_3008], vec![0x3400_0040, 0xd503_201f, 0xd65f_03c0]);
         let r = row("PATCH_AT(0x80003004, word(0xd503201f), before, none, t_none, x0)", 0x8000_3000);
-        assert!(errors(&r, &pcs, &words, None, Some(&HashMap::new()), Some(&HashSet::new())).unwrap().is_empty());
+        assert!(errors(&r, &pcs, &words, Some(&HashMap::new()), Some(&HashSet::new())).unwrap().is_empty());
         let r = row("PATCH_AT(0x80003008, word(0xd65f03c0), before, none, t_none, x0)", 0x8000_3000);
-        let e = errors(&r, &pcs, &words, None, Some(&HashMap::new()), Some(&HashSet::new())).unwrap();
+        let e = errors(&r, &pcs, &words, Some(&HashMap::new()), Some(&HashSet::new())).unwrap();
         assert!(e[0].contains("a branch target"), "{e:?}");
         // br x16; nop; ret
         let (pcs, words) = (vec![0x8000_4000, 0x8000_4004, 0x8000_4008], vec![0xd61f_0200, 0xd503_201f, 0xd65f_03c0]);
         let r = row("PATCH_AT(0x80004004, word(0xd503201f), before, none, t_none, x0)", 0x8000_4000);
         let entry = HashSet::from([0x8000_4000]);
-        assert!(errors(&r, &pcs, &words, None, Some(&HashMap::new()), Some(&entry)).unwrap().is_empty());
+        assert!(errors(&r, &pcs, &words, Some(&HashMap::new()), Some(&entry)).unwrap().is_empty());
         let jt = HashMap::from([(0x8000_4000, vec![0x8000_4004, 0x8000_4008])]);
-        let e = errors(&r, &pcs, &words, None, Some(&jt), Some(&entry)).unwrap();
+        let e = errors(&r, &pcs, &words, Some(&jt), Some(&entry)).unwrap();
         assert!(e[0].contains("jump-table target"), "{e:?}");
-        let e = errors(&r, &pcs, &words, None, Some(&HashMap::new()), Some(&HashSet::from([0x8000_4000, 0x8000_4004]))).unwrap();
+        let e = errors(&r, &pcs, &words, Some(&HashMap::new()), Some(&HashSet::from([0x8000_4000, 0x8000_4004]))).unwrap();
         assert!(e[0].contains("another function's entry"), "{e:?}");
         let r = row("PATCH_AT(0x80004000, word(0xd61f0200), before, none, t_none, x0)", 0x8000_4000);
-        assert!(errors(&r, &pcs, &words, None, Some(&HashMap::new()), Some(&entry)).unwrap().is_empty());
+        assert!(errors(&r, &pcs, &words, Some(&HashMap::new()), Some(&entry)).unwrap().is_empty());
     }
 
     #[test]
@@ -2010,23 +1700,20 @@ mod tests {
         for (res, ok) in [("w12", true), ("x12", false), ("w13", false)] {
             let r = row(&format!("PATCH_AT(0x1000, word(0x1e38000c), instead, {res}, t_v, s0)"), 0x1000);
             assert!(r.value);
-            assert_eq!(errors(&r, &pcs, &words, None, None, None).unwrap().is_empty(), ok, "{res}");
+            assert_eq!(errors(&r, &pcs, &words, None, None).unwrap().is_empty(), ok, "{res}");
         }
         let r = row("PATCH_AT(0x1000, word(0x1e38000c), instead, w12, t_v, w1)", 0x1000);
-        assert!(errors(&r, &pcs, &words, None, None, None).unwrap()[0].contains("operands"));
+        assert!(errors(&r, &pcs, &words, None, None).unwrap()[0].contains("operands"));
         let r = row("PATCH_AT(0x1000, word(0xf9000020), instead, w0, t_v, x1)", 0x1000);
-        assert!(errors(&r, &pcs, &[0xf900_0020], None, None, None).unwrap()[0].contains("no single general register"));
+        assert!(errors(&r, &pcs, &[0xf900_0020], None, None).unwrap()[0].contains("no single general register"));
     }
 
     #[test]
-    fn image_names_and_typed_calls() {
+    fn image_names_and_the_boundarys_functions() {
         let h = "IMAGE_DATA(0x84e5e258, uint64_t, g_a);\nIMAGE_FN(0x8002a580, f_b);\nIMAGE_DATA(0x84c227d0, const T, t_b);";
-        let c = "GUEST_FN(0x831cd830, x0, len_a, as(x0, uint64_t, p));\nGUEST_FN_PTR(proc, q0, as(w2, uint32_t, n));";
-        let ps = scan_texts(&[("g/image.h".into(), h.into()), ("g/p.c".into(), c.into())]).unwrap();
-        assert_eq!((ps.data.len(), ps.image_fns.len(), ps.guest_fns.len()), (2, 1, 2));
+        let ps = scan_texts(&[("g/image.h".into(), h.into())]).unwrap();
+        assert_eq!((ps.data.len(), ps.image_fns.len()), (2, 1));
         assert_eq!(ps.data[1].ty, "const T");
-        assert_eq!(regs(&ps.guest_fns[0]), ["x0"]);
-        assert_eq!(ps.guest_fns[1].result.as_deref(), Some("q0"));
         let e = |files: &[(&str, &str)]| scan_texts(&files.iter().map(|(a, b)| (a.to_string(), b.to_string())).collect::<Vec<_>>()).unwrap_err();
         // (the boundary's inventory: a guest call has its registers checked; its results a run of registers)
         let inv = "# x\nkind\tlabel\taddress\tresult\tregisters\tstack\tsymbol\tsignature\tdeclared\n\
@@ -2066,16 +1753,9 @@ mod tests {
         assert!(bad("replace\tb\t0x8002a580\tnone\tx0\tsome\tB\tv()\tb.h:1").contains("the stack some"));
         assert!(e(&[("p.c", "IMAGE_FN(0x80001000, f_x);")]).contains("one image header"));
         assert!(e(&[("a.h", "IMAGE_FN(0x80001000, f_x);"), ("b.h", "IMAGE_FN(0x80001004, f_y);")]).contains("image_symbols), a.h"));
-        assert!(e(&[("a.h", "GUEST_FN(0x80001000, x0, f, as(x0, uint64_t, a));")]).contains("in a header"));
+        assert!(e(&[("a.h", "PATCH_AT(0x80001000, word(1), after, none, f) {}")]).contains("in a header"));
         assert!(e(&[("a.h", "IMAGE_FN(0x80001000, f_80001000);")]).contains("f_<label>, not f_<address>"));
-        assert!(e(&[("p.c", "GUEST_FN(0x80001000ull, x0, f);")]).contains("eight lower-case hex digits"));
-        assert!(e(&[("p.c", "GUEST_FN(0x80001000, x1, f);")]).contains("result: none, x0"));
-        assert!(e(&[("p.c", "GUEST_FN(0x80001000, x0, f, x0);")]).contains("as(reg, type, name)"));
-        assert!(e(&[("p.c", "GUEST_FN(0x80001000, x0, f, as(x9, uint64_t, a));")]).contains("x0-x8"));
-        assert!(e(&[("p.c", "GUEST_FN(0x80001000, x0, f, as(x0, uint64_t, a), as(w0, uint32_t, b));")]).contains("twice"));
-        assert!(e(&[("p.c", "GUEST_FN(0x80001000, x0, f);\nGUEST_FN(0x80001000, x0, g);")]).contains("a second GUEST_FN of 0x80001000 in its file"));
-        scan_texts(&[("p.c".into(), "GUEST_FN(0x80001000, x0, f);".into()), ("q.c".into(), "GUEST_FN(0x80001000, x0, f);".into())]).unwrap();
-        assert!(e(&[("a.h", "IMAGE_FN(0x80001000, f_x);"), ("p.c", "GUEST_FN_PTR(f_x, none);")]).contains("f_x declared again"));
+        assert!(e(&[("a.h", "IMAGE_FN(0x80001000, f_x);\nIMAGE_FN(0x80001004, f_x);")]).contains("f_x declared again"));
         scan_texts(&[("p.c".into(), "PATCH_AT(0x80001000, word(0x1), before, none, f, guest(computed), x0) {}".into())]).unwrap();
         let cxx = scan_texts(&[(
             "g/image.h".into(),

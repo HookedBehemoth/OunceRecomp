@@ -131,7 +131,7 @@ impl CastOp {
 #[derive(Copy, Clone, PartialEq, Eq, Hash, Debug, PartialOrd, Ord)]
 pub enum Sym {
     Entry(u64),
-    /// a declared SVC's host function, `hos_svc_0x<NN>` (runtime/patch.h SVC)
+    /// a declared SVC's host function, `hos_svc_0x<NN>` (GUEST_SVC)
     Svc(u32),
     Name(u32),
 }

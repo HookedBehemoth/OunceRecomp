@@ -21,31 +21,8 @@
        ld(xN or sp, K) (uint64_t: the guest word at reg + K, loaded by the lifted code), add(xN, K) (uint64_t: reg + K),
        k(K) (uint32_t: the constant), as(operand, name) (that operand, its parameter named name; else named after it:
        x8, ld_sp_192, k_3). guest(A, ...) or guest(computed), first: the function calls those guest functions (or any)
-       through a typed call (GUEST_FN, below); the lifted code then keeps nothing of the context across the row. io(r, ...), last: those registers (x and w as 8-byte
+       through a GUEST_CALL (docs/boundary.md). io(r, ...), last: those registers (x and w as 8-byte
        slots, q as 16) in a struct the function gets as io (tagged hos_io_<line>) and leaves their new values in.
-     PATCH_AT_SITE(pc, word(W), mode, result, fn, operand...);
-       another site of fn (after its PATCH_AT): the operands' types must be fn's parameters' (a compile error else).
-     HLE(symbol, [sdk(min[, max])]) { body }
-       a function the image replaces: the guest function imp_<symbol> (hooked where the game imports it and at the SDK's
-       definition), of the form libs/include/guest/hos_guest.h gives one: HOS_GUEST_PARAMS name the call's registers
-       (x0..x8, sp, lr, v0..v7: what AAPCS64 lets a caller pass), and it returns x0 (return 0 for a function without a
-       result). sdk(min) or sdk(min, max): the SDK majors the symbol exists in: on an image of another
-       SDK (its sdk module's nnSdk-..._<major>_... string) the declaration is left out, on one of these a missing symbol
-       stops the lift as for any other.
-     PATCH_ANSWER(symbol, value, "why", [sdk(min[, max])]);
-       a function the image replaces with a constant answer: x0 is value and nothing else is written (any other result
-       register keeps what it held). No host function: at a direct call (BL, or a tail branch) the lifter writes value to
-       x0 and x30 as the BL would, and makes no call; the function's generic entry f_<addr> (a code pointer, a BLR) is
-       lifted IR doing the same (ounce/lift answers_ir). An import the game calls that the host neither
-       implements nor answers stops the game, naming it (ounce/lift/src/gen.rs gen_stubs; a direct call of it is noreturn):
-       each answer is one the game was seen to need, with the reason it is enough.
-     PATCH_WORD(pc, word(W), new, "why");   PATCH_NOP(pc, word(W), "why");   PATCH_SKIP(pc, word(W), to, "why");
-       the instruction at pc (W in the game, checked at the build) is another one in the image the lifter decodes and the
-       run loads, as if the binary had been edited: the word new; a NOP (0xd503201f); a B to `to`, an address of the same
-       function within 128 MiB. No host function. What the replaced or skipped code computed is the declaration's
-       author's to keep. One word patch per pc; a PATCH_AT at a patched pc runs before it (mode before) and asserts the
-       game's word; word(...) of every declaration asserts the game's word; a function with a word patch
-       is lifted unless libs replaces it (an error).
      PATCH_REDIRECT(addr, size, cell, slots(slot, ...), "why");
        the guest's plain and atomic loads and stores of [addr, addr + size) in the image's writable data whose address the
        lift knows (an ADRP, ADR or literal address, plus or minus constants, through block parameters every predecessor
@@ -56,13 +33,6 @@
        know (loaded from memory, or in a register a call left) is not redirected: the lift prints the accesses and
        slot loads it rewrote and writes the functions to work/<game>/lift/redirects.tsv. Exclusive accesses (LDXR,
        STXR) are not redirected.
-     SVC(number, name, inputs, results) { body }
-       the host's answer to the guest's `svc #number` (number: 0x and two upper-case hex digits), unsigned __int128
-       hos_svc_<number>(x0..x7, pc, uint64_t *more), which the lifter calls with the registers x0 up to inputs as
-       values and takes x0 up to results back (x0 and x1 returned, x2 up in more, which holds their values before);
-       every other register keeps its value. No context: an SVC sees no register but its inputs. An SVC no declaration
-       answers is lifted as a stop (hos_svc_stop). The body gets a SvcCall *c: c->x[n] the registers, c->pc the svc's
-       address.
 
    The image's names, in the game's one image header (game.toml image_symbols; C and C++ include it; no record: the
    link checks them, each naming a symbol the lift defines; the header has no include guard but #pragma once):
@@ -74,41 +44,23 @@
        f_label, the lifted function at addr (an alias of f_<addr>, beside it in its partition): a code
        pointer the game holds compares equal to CODE_PTR(f_label). addr is a lifted function's entry; f_<its
        name in the label file, as an identifier> when that has it (f_agl_DrawHolder_Submit).
-   Typed calls of guest code, in a patch file (the record as for the declarations above):
-     GUEST_FN(addr, result, fn, as(reg, type, name)...);
-       static R fn(type name...) and fn_sp(uint64_t sp, type name...): the function at addr (an entry, written
-       0x<8 lower-case hex digits>; the label's name when the label file has one), called directly (through its alias
-       hos_guest_<addr>) on the thread's context: the registers as declared (x0-x8 uint64_t-convertible, w0-w8
-       zero-extended, s0-s7, d0-d7, q0-q7), the others 0, SP a stack of the call's own (fn_sp: sp, a frame below a
-       guest object the caller places on the stack), LR 0; every register as it was afterwards. result:
-       none, x0, w0, s0, d0, q0. Checked against the function's summary: the result written on
-       every path, and a function that does not return has none; the argument registers it reads beyond the declared
-       ones are the lift's notes (an HLE'd or an indirect callee's facts take every argument register).
-     GUEST_FN_PTR(fn, result, as(reg, type, name)...);
-       the same through a code pointer the caller gives, fn(uint64_t code, ...) and fn_sp(uint64_t sp, uint64_t code,
-       ...): a host function pointer (one the image holds; an NVN proc), called directly (anything else stops the
-       game, naming the stub).
-     A stub is static: its name is its file's (one GUEST_FN of a function in a file), apart from the header's names.
-     A stub called on a host thread (it has no guest context) stops the game, naming the stub. A PATCH_AT declares the
-     functions it calls in guest(...) (host_reads). */
+   A PATCH_AT declares the guest functions its body calls in guest(...) (host_reads). */
 #ifndef HOS_PATCH_H
 #define HOS_PATCH_H
 #include <stdint.h>
 
 /* what C and C++ write differently: a function's C linkage, on a declaration that is no definition too (HOS_EXTERN_C)
-   or on a definition (HOS_C_LINKAGE); the assertions; whether a function has a type */
+   or on a definition (HOS_C_LINKAGE); the assertions */
 #ifdef __cplusplus
 #define HOS_EXTERN_C extern "C"
 #define HOS_C_LINKAGE extern "C"
 #define HOS_SASSERT static_assert
 #define HOS_ALIGNOF alignof
-#define HOS_SAME_FN(fn, ...) __is_same(decltype(&fn), __VA_ARGS__)
 #else
 #define HOS_EXTERN_C extern
 #define HOS_C_LINKAGE
 #define HOS_SASSERT _Static_assert
 #define HOS_ALIGNOF _Alignof
-#define HOS_SAME_FN(fn, ...) __builtin_types_compatible_p(__typeof__(&fn), __VA_ARGS__)
 #endif
 
 #define HOS_CAT_(a, b) a##b
@@ -127,9 +79,7 @@
 #define HOS_P_add(r, k) uint64_t add_##r##_##k
 #define HOS_T_k(n) uint32_t
 #define HOS_P_k(n) uint32_t k_##n
-#define HOS_T_as(op, name) HOS_T_##op
 #define HOS_P_as(op, name) HOS_T_##op name
-#define HOS_T_guest(...) struct GuestContext *
 #define HOS_P_guest(...) struct GuestContext *g
 #define HOS_P_io(...) struct HOS_CAT(hos_io_, __LINE__) *io
 /* (what an operand declares before the function: io's struct, tagged by the declaration's line; nothing else) */
@@ -778,14 +728,8 @@
 #define HOS_IE_N(_1, _2, _3, _4, _5, _6, _7, _8, _9, _10, _11, _12, n, ...) HOS_IE_##n
 #define HOS_IO_EACH(...) HOS_IE_N(__VA_ARGS__, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0)(__VA_ARGS__)
 #define HOS_PARAMS(...) __VA_OPT__(HOS_FOR_EACH(HOS_P_, HOS_COMMA, __VA_ARGS__))
-#define HOS_TYPES(...) __VA_OPT__(HOS_FOR_EACH(HOS_T_, HOS_COMMA, __VA_ARGS__))
 
-/* ---- the image's names and typed guest calls (IMAGE_DATA, IMAGE_FN in the game's image header; GUEST_FN, GUEST_FN_PTR
-   in its patch files; C++ calls a game function or a virtual one by a GUEST_CALL or GUEST_VIRTUAL declaration,
-   docs/boundary.md). C and C++ */
-/* (a typed call: HOS_GUEST_CC, hos_call_begin) */
-#include "guest/hos_guest.h"
-
+/* ---- the image's names, in the game's image header. C and C++ */
 /* IMAGE_DATA(addr, type, name);  IMAGE_FN(addr, name); */
 #define IMAGE_DATA(addr, type, name)                                                                                  \
     HOS_EXTERN_C __typeof__(type) name;                                                                               \
@@ -796,137 +740,11 @@
     HOS_EXTERN_C void name(void);                                                                                     \
     HOS_SASSERT(((addr) & 3) == 0, "IMAGE_FN " #name ": " #addr " is no instruction's address")
 
-/* (a typed call's operands, as(reg, type, name): its parameter (HOS_GP_), its name (HOS_GN_), its register's write
-   (HOS_GS_); the registers: x0-x8, w0-w8, s0-s7, d0-d7, q0-q7) */
-#define HOS_GP_as(r, t, n) t n
-#define HOS_GN_as(r, t, n) n
-#define HOS_GS_as(r, t, n) HOS_GSET_##r(n)
-#define HOS_GSET_V_(k_, t_, val_)                                                                                       \
-    { t_ hos_val_ = (val_); __builtin_memcpy(&v_[k_], &hos_val_, sizeof hos_val_); }
-#define HOS_GSET_x0(v) x_[0] = (uint64_t)(uintptr_t)(v);
-#define HOS_GSET_w0(v) x_[0] = (uint32_t)(uintptr_t)(v);
-#define HOS_GSET_x1(v) x_[1] = (uint64_t)(uintptr_t)(v);
-#define HOS_GSET_w1(v) x_[1] = (uint32_t)(uintptr_t)(v);
-#define HOS_GSET_x2(v) x_[2] = (uint64_t)(uintptr_t)(v);
-#define HOS_GSET_w2(v) x_[2] = (uint32_t)(uintptr_t)(v);
-#define HOS_GSET_x3(v) x_[3] = (uint64_t)(uintptr_t)(v);
-#define HOS_GSET_w3(v) x_[3] = (uint32_t)(uintptr_t)(v);
-#define HOS_GSET_x4(v) x_[4] = (uint64_t)(uintptr_t)(v);
-#define HOS_GSET_w4(v) x_[4] = (uint32_t)(uintptr_t)(v);
-#define HOS_GSET_x5(v) x_[5] = (uint64_t)(uintptr_t)(v);
-#define HOS_GSET_w5(v) x_[5] = (uint32_t)(uintptr_t)(v);
-#define HOS_GSET_x6(v) x_[6] = (uint64_t)(uintptr_t)(v);
-#define HOS_GSET_w6(v) x_[6] = (uint32_t)(uintptr_t)(v);
-#define HOS_GSET_x7(v) x_[7] = (uint64_t)(uintptr_t)(v);
-#define HOS_GSET_w7(v) x_[7] = (uint32_t)(uintptr_t)(v);
-#define HOS_GSET_x8(v) x_[8] = (uint64_t)(uintptr_t)(v);
-#define HOS_GSET_w8(v) x_[8] = (uint32_t)(uintptr_t)(v);
-#define HOS_GSET_s0(v) HOS_GSET_V_(0, float, v)
-#define HOS_GSET_d0(v) HOS_GSET_V_(0, double, v)
-#define HOS_GSET_q0(v) HOS_GSET_V_(0, hos_q, v)
-#define HOS_GSET_s1(v) HOS_GSET_V_(1, float, v)
-#define HOS_GSET_d1(v) HOS_GSET_V_(1, double, v)
-#define HOS_GSET_q1(v) HOS_GSET_V_(1, hos_q, v)
-#define HOS_GSET_s2(v) HOS_GSET_V_(2, float, v)
-#define HOS_GSET_d2(v) HOS_GSET_V_(2, double, v)
-#define HOS_GSET_q2(v) HOS_GSET_V_(2, hos_q, v)
-#define HOS_GSET_s3(v) HOS_GSET_V_(3, float, v)
-#define HOS_GSET_d3(v) HOS_GSET_V_(3, double, v)
-#define HOS_GSET_q3(v) HOS_GSET_V_(3, hos_q, v)
-#define HOS_GSET_s4(v) HOS_GSET_V_(4, float, v)
-#define HOS_GSET_d4(v) HOS_GSET_V_(4, double, v)
-#define HOS_GSET_q4(v) HOS_GSET_V_(4, hos_q, v)
-#define HOS_GSET_s5(v) HOS_GSET_V_(5, float, v)
-#define HOS_GSET_d5(v) HOS_GSET_V_(5, double, v)
-#define HOS_GSET_q5(v) HOS_GSET_V_(5, hos_q, v)
-#define HOS_GSET_s6(v) HOS_GSET_V_(6, float, v)
-#define HOS_GSET_d6(v) HOS_GSET_V_(6, double, v)
-#define HOS_GSET_q6(v) HOS_GSET_V_(6, hos_q, v)
-#define HOS_GSET_s7(v) HOS_GSET_V_(7, float, v)
-#define HOS_GSET_d7(v) HOS_GSET_V_(7, double, v)
-#define HOS_GSET_q7(v) HOS_GSET_V_(7, hos_q, v)
-#define HOS_GLIST(...) __VA_OPT__(HOS_FOR_EACH(HOS_GP_, HOS_COMMA, __VA_ARGS__))
-#define HOS_GLIST_AFTER(...) __VA_OPT__(, HOS_FOR_EACH(HOS_GP_, HOS_COMMA, __VA_ARGS__))
-#define HOS_GNAMES_AFTER(...) __VA_OPT__(, HOS_FOR_EACH(HOS_GN_, HOS_COMMA, __VA_ARGS__))
-/* (the results: none, x0, w0, s0, d0, q0; HOS_GC_: the register as the function returns it) */
-#define HOS_GR_none void
-#define HOS_GR_x0 uint64_t
-#define HOS_GR_w0 uint32_t
-#define HOS_GR_s0 float
-#define HOS_GR_d0 double
-#define HOS_GR_q0 hos_q
-#define HOS_GC_none void
-#define HOS_GC_x0 uint64_t
-#define HOS_GC_w0 uint64_t
-#define HOS_GC_s0 hos_v
-#define HOS_GC_d0 hos_v
-#define HOS_GC_q0 hos_v
-#define HOS_GRET_none(call, end) call; end;
-#define HOS_GRET_x0(call, end) const uint64_t r_ = call; end; return r_;
-#define HOS_GRET_w0(call, end) const uint64_t r_ = call; end; return (uint32_t)r_;
-#define HOS_GRET_V_(t_, call, end) const hos_v r_ = call; end; t_ o_; __builtin_memcpy(&o_, &r_, sizeof o_); return o_;
-#define HOS_GRET_s0(call, end) HOS_GRET_V_(float, call, end)
-#define HOS_GRET_d0(call, end) HOS_GRET_V_(double, call, end)
-#define HOS_GRET_q0(call, end) HOS_GRET_V_(hos_q, call, end)
-/* (one stub: name params, setting the operands' registers and calling target, on the stack at sp or, for 0, its own) */
-#define HOS_GSTUB_(name, params, who, sp, target, result, ...)                                                        \
-    static inline __attribute__((unused)) HOS_GR_##result name params {                                                \
-        uint64_t x_[9] = {0};                                                                                         \
-        hos_v v_[8] = {{0, 0}};                                                                                       \
-        HosCall call_;                                                                                                \
-        __VA_OPT__(HOS_FOR_EACH(HOS_GS_, HOS_NOSEP, __VA_ARGS__))                                                     \
-        const uint64_t sp_ = hos_call_begin(&call_, who, target, sp, 0);                                              \
-        HOS_GRET_##result(((HOS_GC_##result(HOS_GUEST_CC *)(HOS_GUEST_PARAMS))(uintptr_t)(target))(                    \
-                              x_[0], x_[1], x_[2], x_[3], x_[4], x_[5], x_[6], x_[7], x_[8], sp_, 0, v_[0], v_[1],     \
-                              v_[2], v_[3], v_[4], v_[5], v_[6], v_[7]),                                              \
-                          hos_call_end(&call_))                                                                       \
-    }
-/* GUEST_FN(addr, result, fn, as(reg, type, name)...);  GUEST_FN_PTR(fn, result, as(reg, type, name)...); */
-#define GUEST_FN(addr, result, fn, ...)                                                                               \
-    HOS_PATCH_RECORD("GUEST_FN", #addr "," #result "," #fn "," #__VA_ARGS__)                                         \
-    HOS_EXTERN_C void HOS_CAT(hos_guest_, addr)(void);                                                                \
-    HOS_GSTUB_(fn, (HOS_GLIST(__VA_ARGS__)), #fn, 0, (uint64_t)(uintptr_t)HOS_CAT(hos_guest_, addr), result, __VA_ARGS__) \
-    HOS_GSTUB_(HOS_CAT(fn, _sp), (uint64_t sp HOS_GLIST_AFTER(__VA_ARGS__)), #fn, sp,                                 \
-               (uint64_t)(uintptr_t)HOS_CAT(hos_guest_, addr), result, __VA_ARGS__)                                   \
-    HOS_SASSERT(1, #fn)
-#define GUEST_FN_PTR(fn, result, ...)                                                                                 \
-    HOS_PATCH_RECORD("GUEST_FN_PTR", #fn "," #result "," #__VA_ARGS__)                                                \
-    HOS_GSTUB_(fn, (uint64_t code HOS_GLIST_AFTER(__VA_ARGS__)), #fn, 0, code, result, __VA_ARGS__)                    \
-    HOS_GSTUB_(HOS_CAT(fn, _sp), (uint64_t sp, uint64_t code HOS_GLIST_AFTER(__VA_ARGS__)), #fn, sp, code, result, __VA_ARGS__) \
-    HOS_SASSERT(1, #fn)
-
 /* the declarations (word(W) is checked by the lifter, not the compiler: it expands to nothing here) */
 #define PATCH_AT(pc, word, mode, result, fn, ...)                                                                     \
     HOS_PATCH_RECORD("PATCH_AT", #pc "," #word "," #mode "," #result "," #fn "," #__VA_ARGS__)                     \
     __VA_OPT__(HOS_FOR_EACH(HOS_D_, HOS_NOSEP, __VA_ARGS__))                                                         \
     HOS_C_LINKAGE HOS_R_##result fn(HOS_PARAMS(__VA_ARGS__))
-#define HLE(sym, ...) HOS_PATCH_RECORD("HLE", #sym "," #__VA_ARGS__)                                          \
-    HOS_C_LINKAGE HOS_GUEST_CC uint64_t imp_##sym(HOS_GUEST_PARAMS)
-#define HOS_SVC_PARAMS                                                                                                \
-    uint64_t a0_, uint64_t a1_, uint64_t a2_, uint64_t a3_, uint64_t a4_, uint64_t a5_, uint64_t a6_, uint64_t a7_,  \
-        uint64_t pc_
-/* An SVC's call: its registers x0-x7 (beyond its inputs unspecified; its results written here), the svc's address */
-typedef struct SvcCall {
-    uint64_t x[8];
-    uint64_t pc;
-} SvcCall;
-#define SVC(number, name, inputs, results)                                                                            \
-    HOS_PATCH_RECORD("SVC", #number "," #name "," #inputs "," #results)                                               \
-    HOS_SASSERT((inputs) >= 0 && (inputs) <= 8 && (results) >= 0 && (results) <= 8, "SVC " #name);                   \
-    static inline __attribute__((always_inline)) void svc_##name(SvcCall *c);                                       \
-    HOS_C_LINKAGE unsigned __int128 hos_svc_##number(HOS_SVC_PARAMS, uint64_t *more_);                               \
-    HOS_C_LINKAGE unsigned __int128 hos_svc_##number(HOS_SVC_PARAMS, uint64_t *more_) {                              \
-        SvcCall s_ = {{a0_, a1_, a2_, a3_, a4_, a5_, a6_, a7_}, pc_};                                                 \
-        for (int i_ = 2; i_ < (results); i_++) s_.x[i_] = more_[i_ - 2];                                              \
-        svc_##name(&s_);                                                                                              \
-        for (int i_ = 2; i_ < (results); i_++) more_[i_ - 2] = s_.x[i_];                                              \
-        return ((results) > 0 ? s_.x[0] : 0) | (unsigned __int128)((results) > 1 ? s_.x[1] : 0) << 64;                \
-    }                                                                                                                 \
-    static inline __attribute__((always_inline)) void svc_##name(SvcCall *c)
-#define PATCH_ANSWER(sym, value, why, ...)                                                                            \
-    HOS_PATCH_RECORD("PATCH_ANSWER", #sym "," #value "," #why "," #__VA_ARGS__) HOS_SASSERT(1, #sym)
-#define PATCH_WORD(pc, word, new, why) HOS_PATCH_RECORD("PATCH_WORD", #pc "," #word "," #new "," #why) HOS_SASSERT(1, #pc)
-#define PATCH_NOP(pc, word, why) HOS_PATCH_RECORD("PATCH_NOP", #pc "," #word "," #why) HOS_SASSERT(1, #pc)
 /* (the cell's definition: extern "C" on a variable without a value declares it only) */
 #ifdef __cplusplus
 #define HOS_THREAD_CELL(cell) extern "C" __thread uint64_t cell; __thread uint64_t cell
@@ -935,9 +753,4 @@ typedef struct SvcCall {
 #endif
 #define PATCH_REDIRECT(addr, size, cell, slots, why)                                                                   \
     HOS_PATCH_RECORD("PATCH_REDIRECT", #addr "," #size "," #cell "," #slots "," #why) HOS_THREAD_CELL(cell)
-#define PATCH_SKIP(pc, word, to, why) HOS_PATCH_RECORD("PATCH_SKIP", #pc "," #word "," #to "," #why) HOS_SASSERT(1, #pc)
-#define PATCH_AT_SITE(pc, word, mode, result, fn, ...)                                                                \
-    HOS_PATCH_RECORD("PATCH_AT_SITE", #pc "," #word "," #mode "," #result "," #fn "," #__VA_ARGS__)                \
-    HOS_SASSERT(HOS_SAME_FN(fn, HOS_R_##result (*)(HOS_TYPES(__VA_ARGS__))),                                          \
-                   "PATCH_AT_SITE " #pc ": its operands differ from " #fn "'s parameters")
 #endif

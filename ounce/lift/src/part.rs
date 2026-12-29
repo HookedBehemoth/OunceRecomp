@@ -41,7 +41,7 @@ fn host_tail(own: &str, host: &str) -> String {
     format!("define {CC} {RET} @{own}({}) {{\n{}}}", params(), tail_to(host))
 }
 
-/// `aliases`: {entry: names} of the lifted functions (runtime/patch.h IMAGE_FN, GUEST_FN), each defined beside its
+/// `aliases`: {entry: names} of the lifted functions (runtime/patch.h IMAGE_FN), each defined beside its
 /// function as an alias of f_<entry>. `wrap`: the entries of a statecmp build (Opts::wrap), each function's own
 /// f_<entry> named hos_statecmp_body_<entry> and f_<entry> a call of it between hos_statecmp_enter and
 /// hos_statecmp_leave (libs/src/ounce/ounce_StateCompare.cpp), so every call that reaches f_<entry> (a BL, a tail branch, a code pointer, a

@@ -200,7 +200,7 @@ void FillMemory(uint64_t x8, const T& value) {
     std::memcpy(reinterpret_cast<void*>(x8), &value, sizeof value);
 }
 /// A supervisor call's entry (GUEST_SVC): the registers the lifted code hands over as values, x0 and x1 returned as one
-/// 16-byte number, the results after them written to pMore (runtime/patch.h SVC). A register it does not set keeps its value
+/// 16-byte number, the results after them written to pMore. A register it does not set keeps its value
 class SvcEntry {
 public:
     SvcEntry(const uint64_t (&registers)[8], uint64_t* pMore) : m_pMore(pMore) { std::memcpy(m_Registers, registers, sizeof m_Registers); }

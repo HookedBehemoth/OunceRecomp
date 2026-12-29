@@ -30,7 +30,7 @@ void FatalAt(uint64_t address, const char* pFormat, ...) {
 
 extern "C" {
 
-/// An OS-facing import that the host neither replaces (GUEST_REPLACE_SDK, HLE) nor answers (GUEST_ANSWER_SDK, PATCH_ANSWER):
+/// An OS-facing import that the host neither replaces (GUEST_REPLACE_SDK) nor answers (GUEST_ANSWER_SDK):
 /// the generated stub (ounce/lift/src/gen.rs) comes here
 [[noreturn]] void hos_import_stop(const char* pSymbol, const char* pName) {
     host::Fatal("the game called %s (%s), which the host neither implements nor answers", pName, pSymbol);

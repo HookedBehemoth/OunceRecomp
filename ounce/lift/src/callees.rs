@@ -9,7 +9,7 @@ pub struct Callees {
     pub plt: Vec<(u64, u64)>,
     /// the entries of the lifted and the hooked functions, sorted
     pub entries: Vec<u64>,
-    /// PATCH_ANSWER: {function: the constant x0 is answered with}
+    /// GUEST_ANSWER_SDK: {function: the constant x0 is answered with}
     pub answers: HashMap<u64, u64>,
     /// (number, inputs, results) of the declared SVCs (libs/include/guest/guest_SupervisorCalls.h), by number
     pub svcs: Vec<(u32, u32, u32)>,

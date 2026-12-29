@@ -72,21 +72,18 @@ pub struct Base {
     /// the host's declarations
     pub ps: PatchSet,
     pub horizon: Horizon,
-    /// the symbols the host replaces (HLE, PATCH_ANSWER)
+    /// the symbols the host replaces (GUEST_REPLACE_SDK, GUEST_ANSWER_SDK)
     pub implemented: BTreeSet<String>,
     pub hle: BTreeSet<String>,
     pub stubbed: BTreeSet<String>,
     /// the image's SDK version, and how many declarations of other SDKs the scan's set left out
     pub sdk: ((u32, u32, u32), usize),
-    /// the image, the word patches applied
     pub img: Image,
-    /// {pc: the game's word} of the word patches applied to img
-    pub original: BTreeMap<u64, u32>,
     pub facts: Facts,
     /// the image's entries and those ADR / ADRP+ADD form outside unwind-covered code
     pub entries: Vec<u64>,
     pub plan: Plan,
-    /// {address: label} of the game's label file (GUEST_FN and IMAGE_FN names)
+    /// {address: label} of the game's label file (IMAGE_FN names)
     pub labels: BTreeMap<u64, String>,
     /// discovery counts for the lift's report: (functions, jump tables, on their index, PLT stubs, setjmp owners,
     /// rounds)
@@ -134,8 +131,7 @@ impl Base {
         let implemented: BTreeSet<String> = ps.hle_symbols();
         let (hle, stubbed) = eden::hle_set(&mods, &implemented, &horizon.os_namespaces)?;
         times.load = t0.elapsed().as_secs_f64() - times.scan;
-        let (mut img, facts) = eden::build(mods, &hle, &stubbed)?;
-        let original = patch::apply_words(&mut img, &ps.words)?;
+        let (img, facts) = eden::build(mods, &hle, &stubbed)?;
         times.build = t0.elapsed().as_secs_f64() - times.load - times.scan;
         let spans = img.fde_spans(&facts.eh_frame_hdr);
         let mut entries = facts.entries.clone();
@@ -144,7 +140,7 @@ impl Base {
         times.image = t0.elapsed().as_secs_f64();
         let hot: HashSet<u64> = game.hot_list()?.into_iter().collect();
         let labels = game.labels()?;
-        let parts = Inputs { game, npdm, ps, horizon, implemented, hle, stubbed, sdk, img, original, facts, entries, hot, labels };
+        let parts = Inputs { game, npdm, ps, horizon, implemented, hle, stubbed, sdk, img, facts, entries, hot, labels };
         Ok(Base::of(parts, o, times))
     }
 
@@ -165,8 +161,8 @@ impl Base {
             plan.setjmp.dedup();
             (plan, found)
         };
-        let Inputs { game, npdm, ps, horizon, implemented, hle, stubbed, sdk, img, original, facts, entries, labels, .. } = i;
-        Base { game, opts: o.clone(), npdm, ps, horizon, implemented, hle, stubbed, sdk, img, original, facts, entries, plan, labels, found, times }
+        let Inputs { game, npdm, ps, horizon, implemented, hle, stubbed, sdk, img, facts, entries, labels, .. } = i;
+        Base { game, opts: o.clone(), npdm, ps, horizon, implemented, hle, stubbed, sdk, img, facts, entries, plan, labels, found, times }
     }
 
     /// a base of synthetic code: (entry, words) functions in one module, the declarations of texts, no hooks (the
@@ -209,8 +205,7 @@ impl Base {
         let code = vec![(segments[0].addr, segments[0].addr + segments[0].size)];
         let module = Module { name: "main".into(), base: lo, size: hi - lo, build_id: String::new(), init: 0, fini: 0, segments, bss: [0, 0] };
         let ps = patch::scan_texts(texts)?;
-        let mut img = Image { base: lo, end: hi, mem, modules: vec![module], hooks: Vec::new(), code };
-        let original = patch::apply_words(&mut img, &ps.words)?;
+        let img = Image { base: lo, end: hi, mem, modules: vec![module], hooks: Vec::new(), code };
         entries.sort_unstable();
         let facts = Facts {
             entries: entries.clone(),
@@ -248,7 +243,6 @@ impl Base {
             stubbed: BTreeSet::new(),
             sdk: ((0, 0, 0), 0),
             img,
-            original,
             facts,
             entries,
             hot: HashSet::new(),
@@ -303,7 +297,6 @@ impl Base {
         let (found, ferrs) = patch::func_errors(ps, &|a| self.is_entry(a));
         out.extend(ferrs);
         out.extend(site_errors(&resolved, &found));
-        out.extend(self.word_errors(ps, &found));
         out.extend(self.image_names(ps).1);
         out.extend(self.redirect_errors(ps));
         Ok(out)
@@ -346,33 +339,7 @@ impl Base {
             (false, "instead") => (Some(&self.plan.jt), None),
             _ => (None, None),
         };
-        patch::errors(r, &b.pcs, &b.words, self.original.get(&r.pc).copied(), jt, ents)
-    }
-
-    /// the word patches' errors against the plan: each in one lifted function, a skip's target in the same one, and
-    /// that function's body run (no GUEST_REPLACE replaces it). A set other than the one this base's image
-    /// was patched with is an error too: a word patch needs a new base
-    fn word_errors(&self, ps: &PatchSet, funcs: &BTreeMap<u64, &patch::Func>) -> Vec<(Where, String)> {
-        let mut out = Vec::new();
-        for w in &ps.words {
-            if !self.ps.words.iter().any(|a| a.pc == w.pc && a.new == w.new) {
-                out.push((w.at.clone(), format!("{} at {:#x}: not in the image this lift was built with", w.kind, w.pc)));
-                continue;
-            }
-            let hits = self.containing(w.pc);
-            if hits.len() != 1 {
-                out.push((w.at.clone(), format!("{} at {:#x}: in {} lifted functions, not one", w.kind, w.pc, hits.len())));
-                continue;
-            }
-            let f = hits[0];
-            if let Some(to) = w.to.filter(|&t| !self.containing(t).contains(&f)) {
-                out.push((w.at.clone(), format!("PATCH_SKIP at {:#x}: {to:#x} is not in its function f_{f:08x}", w.pc)));
-            }
-            if let Some(p) = funcs.get(&f).filter(|p| !p.orig) {
-                out.push((w.at.clone(), format!("{} at {:#x}: f_{f:08x} is replaced by {} at {}:{} without orig: its body never runs", w.kind, w.pc, p.kind, p.at.0, p.at.1)));
-            }
-        }
-        out
+        patch::errors(r, &b.pcs, &b.words, jt, ents)
     }
 
     /// the patches of ps as the lift reads them; the first error stops (Base::errors lists them all)
@@ -393,9 +360,6 @@ impl Base {
         }
         let found = patch::check_funcs(ps, &|a| self.is_entry(a))?;
         if let Some((w, m)) = site_errors(&rows, &found).first() {
-            return patch::fail(w, m);
-        }
-        if let Some((w, m)) = self.word_errors(ps, &found).first() {
             return patch::fail(w, m);
         }
         let (names, errs) = self.image_names(ps);
@@ -441,7 +405,7 @@ impl Base {
 
     /// the image header's names, the typed calls and the vtables against the image, the plan and the labels: (what the
     /// lift defines and checks, the errors). A data name lies in the image (its alignment is the compiler's check); a
-    /// function's name (IMAGE_FN, GUEST_FN) is a lifted function's entry, and the label file's where that has one, as an
+    /// function's name (IMAGE_FN) is a lifted function's entry, and the label file's where that has one, as an
     /// identifier (IMAGE_FN: f_<name>)
     pub fn image_names(&self, ps: &PatchSet) -> (ImageNames, Vec<(Where, String)>) {
         let mut n = ImageNames::default();
@@ -469,20 +433,6 @@ impl Base {
                 errs.push((f.at.clone(), format!("IMAGE_FN {} at {:#x}: the label file names it f_{l}", f.name, f.addr)));
             } else {
                 n.fns.entry(f.addr).or_default().push(f.name.clone());
-            }
-        }
-        for g in ps.guest_fns.iter().filter(|g| g.addr.is_some()) {
-            let a = g.addr.unwrap();
-            if !lifted(a) {
-                errs.push((g.at.clone(), format!("GUEST_FN {} at {a:#x}: no lifted function's entry", g.name)));
-            } else if let Some(l) = self.labels.get(&a).map(|l| identifier(l)).filter(|l| *l != g.name) {
-                errs.push((g.at.clone(), format!("GUEST_FN {} at {a:#x}: the label file names it {l}", g.name)));
-            } else {
-                let alias = format!("hos_guest_0x{a:08x}");
-                let names = n.fns.entry(a).or_default();
-                if !names.contains(&alias) {
-                    names.push(alias);
-                }
             }
         }
         for g in &ps.game_fns {
@@ -606,7 +556,7 @@ pub struct Patches {
 pub struct ImageNames {
     /// (name, offset in the image): hos_image.ll's aliases
     pub data: Vec<(String, u64)>,
-    /// {entry: names}: aliases of f_<entry> in its partition (IMAGE_FN's f_<label>, GUEST_FN's hos_guest_0x<entry>)
+    /// {entry: names}: aliases of f_<entry> in its partition (IMAGE_FN's f_<label>)
     pub fns: BTreeMap<u64, Vec<String>>,
 }
 
@@ -633,7 +583,6 @@ struct Inputs {
     stubbed: BTreeSet<String>,
     sdk: ((u32, u32, u32), usize),
     img: Image,
-    original: BTreeMap<u64, u32>,
     facts: Facts,
     entries: Vec<u64>,
     hot: HashSet<u64>,
@@ -671,18 +620,16 @@ mod tests {
     fn image_names_against_the_image_and_the_labels() {
         let b = base(&[
             ("g/i.h", "IMAGE_DATA(0x80001004, uint32_t, g_w);\nIMAGE_FN(0x80001000, f_t_get);\nIMAGE_DATA(0x80001000, const uint64_t, t_vtbl);"),
-            ("g/p.c", "GUEST_FN(0x80001000, w0, t_get);"),
         ]);
         let (n, errs) = b.image_names(&b.ps);
         assert_eq!(n.data, vec![("g_w".to_string(), 4), ("t_vtbl".to_string(), 0)]);
-        assert_eq!(n.fns[&F], vec!["f_t_get".to_string(), "hos_guest_0x80001000".to_string()]);
+        assert_eq!(n.fns[&F], vec!["f_t_get".to_string()]);
         assert!(errs.is_empty(), "{errs:?}");
-        let b = base(&[("g/i.h", "IMAGE_DATA(0x90000000, uint32_t, g_w);\nIMAGE_FN(0x80001000, f_other);\nIMAGE_FN(0x80001004, f_mid);"), ("g/p.c", "GUEST_FN(0x80001000, w0, other);")]);
+        let b = base(&[("g/i.h", "IMAGE_DATA(0x90000000, uint32_t, g_w);\nIMAGE_FN(0x80001000, f_other);\nIMAGE_FN(0x80001004, f_mid);")]);
         let errs: Vec<String> = b.image_names(&b.ps).1.into_iter().map(|e| e.1).collect();
         assert!(errs[0].contains("outside the image"), "{errs:?}");
         assert!(errs[1].contains("the label file names it f_t_get"), "{errs:?}");
         assert!(errs[2].contains("no lifted function's entry"), "{errs:?}");
-        assert!(errs[3].contains("GUEST_FN other at 0x80001000: the label file names it t_get"), "{errs:?}");
         // (an untyped alias of a function's entry is an error; of data inside the image, or typed at the entry, not)
         let b = base(&[("g/i.h", "IMAGE_ALIAS(0x80001000, s_code);\nIMAGE_ALIAS(0x80001004, s_mid);\nIMAGE_DATA(0x80001000, const uint64_t, t_vtbl);")]);
         let (n, errs) = b.image_names(&b.ps);

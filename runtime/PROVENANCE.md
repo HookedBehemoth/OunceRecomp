@@ -5,7 +5,7 @@ it with its upstreams or applying a fix from them.
 
 The runtime is a fork of the Horizon OS layer of NotRexed's a64-kit (`hos/`, from TOTKPort commit `e88744a`), the
 runtime that runs Tears of the Kingdom natively, as adapted by mkw-recomp for Mario Kart World. It replaces the
-Nintendo SDK at the `nn::` boundary: an `HLE(<mangled name>)` function stands in for that SDK function wherever the game
+Nintendo SDK at the `nn::` boundary: a `GUEST_REPLACE_SDK` function stands in for that SDK function wherever the game
 calls it. The rest of the SDK runs as lifted code.
 
 Taken from a64-kit, changed since: `hos.h`, the boot (`libs/src/ounce/ounce_Boot.cpp`) and `libs/src/guest` (C++ now),

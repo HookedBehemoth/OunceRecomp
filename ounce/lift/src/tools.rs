@@ -359,12 +359,11 @@ fn declared_at(ps: &PatchSet, w: &Where) -> Option<&'static str> {
         .map(|d| d.kind)
         .or_else(|| ps.funcs.iter().find(|d| d.at == *w).map(|d| d.kind))
         .or_else(|| ps.hle.values().find(|d| d.at == *w).map(|d| d.kind))
-        .or_else(|| ps.answers.values().find(|d| d.at == *w).map(|_| "PATCH_ANSWER"))
-        .or_else(|| ps.words.iter().find(|d| d.at == *w).map(|d| d.kind))
+        .or_else(|| ps.answers.values().find(|d| d.at == *w).map(|_| "GUEST_ANSWER_SDK"))
 }
 
 fn count(ps: &PatchSet) -> usize {
-    ps.sites.len() + ps.funcs.len() + ps.hle.len() + ps.words.len()
+    ps.sites.len() + ps.funcs.len() + ps.hle.len()
 }
 
 /// `ounce-lift check [<file:line> | - | --all] OPTS`
@@ -629,70 +628,15 @@ PATCH_AT(0x80001004, word(0x8b020020), after, x19, t_x19, x1) { return x1; }
     }
 
     #[test]
-    fn a_word_patch_asserts_the_games_word() {
-        let e = Base::synthetic(&code(), &[("runtime/t.c".into(), "PATCH_NOP(0x80001004, word(0x8b020021), \"t\");".into())], &root()).err().unwrap();
-        assert!(e.contains("runtime/t.c:1: PATCH_NOP at 0x80001004 holds 8b020020, not 8b020021 (another game version?)"), "{e}");
-    }
-
-    #[test]
-    fn a_nop_is_lifted_and_word_keeps_the_games_word() {
-        // (the add no-op'd: the image holds a NOP there; a before row at it asserts the game's word)
-        let b = base(
-            "PATCH_NOP(0x80001004, word(0x8b020020), \"t\");
-PATCH_AT(0x80001004, word(0x8b020020), before, none, t_before, x1) {}
-",
-        );
-        assert_eq!(b.img.word(0x8000_1004), patch::NOP);
-        assert_eq!(b.body(F).unwrap().words[1], patch::NOP);
-        assert_eq!(b.original.get(&0x8000_1004), Some(&0x8b02_0020));
-        assert!(errs(&b).is_empty(), "{:?}", errs(&b));
-        assert!(b.patches(&b.ps).is_ok());
-    }
-
-    #[test]
-    fn a_skip_is_a_branch_the_discovery_follows() {
-        // (cbz skipped to the ret: the add and the BL are no longer in F's body, and the ret is a branch target)
-        let b = base("PATCH_SKIP(0x80001000, word(0xb4000040), 0x8000100c, \"t\");\n");
-        assert_eq!(b.img.word(F), 0x1400_0003);
-        assert_eq!(b.body(F).unwrap().pcs, vec![F, F + 12]);
-        assert!(errs(&b).is_empty(), "{:?}", errs(&b));
-        let b = base("PATCH_SKIP(0x80001000, word(0xb4000040), 0x8000100c, \"t\");\nPATCH_AT(0x8000100c, word(0xd65f03c0), before, none, t_b, x0) {}\n");
-        assert!(errs(&b)[0].contains("a branch target (from 0x80001000)"), "{:?}", errs(&b));
-        // (a skip out of its function: C's entry is a tail call's target, not F's)
-        let b = base("PATCH_SKIP(0x80001008, word(0x940003fe), 0x80002000, \"t\");\n");
-        assert!(errs(&b)[0].contains("PATCH_SKIP at 0x80001008: 0x80002000 is not in its function f_80001000"), "{:?}", errs(&b));
-        let e = patch::scan_texts(&[("t.c".into(), "PATCH_SKIP(0x80001000, word(0xb4000040), 0x90001000, \"t\");".into())]).unwrap_err();
-        assert!(e.contains("a B reaches another word within 128 MiB"), "{e}");
-        let e = patch::scan_texts(&[("t.c".into(), "PATCH_WORD(0x80001000, word(0xb4000040), 0xffffffff, \"t\");".into())]).unwrap_err();
-        assert!(e.contains("no instruction the lift decodes"), "{e}");
-    }
-
-    #[test]
-    fn word_patches_that_conflict_stop() {
-        let scan = |t: &str| patch::scan_texts(&[("t.c".into(), t.into())]).unwrap_err();
-        let e = scan("PATCH_NOP(0x80001004, word(0x8b020020), \"a\");\nPATCH_WORD(0x80001004, word(0x8b020020), 0x8b020021, \"b\");");
-        assert!(e.contains("t.c:2: a second word patch at 0x80001004 (the first at t.c:1)"), "{e}");
-        for mode in ["after", "instead"] {
-            let e = scan(&format!("PATCH_NOP(0x80001004, word(0x8b020020), \"a\");\nPATCH_AT(0x80001004, word(0x8b020020), {mode}, x0, t_a, x1) {{ return x1; }}"));
-            assert!(e.contains(&format!("t.c:2: PATCH_AT {mode} at 0x80001004: PATCH_NOP at t.c:1 replaces that instruction")), "{e}");
-        }
-        let e = scan("PATCH_NOP(0x80001004, word(0xd503201f), \"a\");");
-        assert!(e.contains("the word is 0xd503201f already"), "{e}");
+    fn a_site_in_a_replaced_function_stops() {
         // (in a function that libs replaces: its body never runs)
         let replaced = |decls: &str| {
             let rows = "kind\tlabel\taddress\tresult\tregisters\tstack\tsymbol\tsignature\tdeclared\nreplace\tt_f\t0x80001000\tx0\tx0\t0\tT\tu64(u64)\tt.h:1\n";
             Base::synthetic(&code(), &[("runtime/t.c".into(), decls.into()), ("boundary.tsv".into(), rows.into())], &root()).unwrap()
         };
-        let b = replaced("PATCH_NOP(0x80001004, word(0x8b020020), \"t\");\n");
-        assert!(errs(&b)[0].contains("f_80001000 is replaced by GUEST_REPLACE at boundary.tsv (t.h:1):2 without orig"), "{:?}", errs(&b));
-        assert!(b.patches(&b.ps).is_err());
-        // (a site there likewise)
         let b = replaced("PATCH_AT(0x80001004, word(0x8b020020), after, x0, t_a, x1) { return x1; }\n");
         assert!(errs(&b).iter().any(|e| e.contains("0x80001004: f_80001000 is replaced by GUEST_REPLACE at boundary.tsv (t.h:1):2 without orig")), "{:?}", errs(&b));
         assert!(b.patches(&b.ps).err().is_some_and(|e| e.contains("its body never runs, nor this patch")));
-        // (a set the base was not built with)
-        let other = patch::scan_texts(&[("runtime/u.c".into(), "PATCH_NOP(0x80002000, word(0x8b010000), \"t\");".into())]).unwrap();
-        assert!(b.errors(&other).unwrap()[0].1.contains("not in the image this lift was built with"));
     }
 
     #[test]

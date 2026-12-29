@@ -2,9 +2,8 @@
 //! the lifter scans them; the rules in ounce/lift/src/patch.rs): runtime/*.c and the game's patches
 //! compiled to LLVM IR (-O1, no inlining), every way into guest code followed through the host's calls.
 //!
-//! Guest code is entered after hos_call_begin, which is given it (the typed calls' stubs: GUEST_FN,
-//! GUEST_FN_PTR), or by a call of an f_<addr> / body_<addr>; a guest function's host
-//! pointer (CODE_PTR(f_<addr>), a GUEST_FN's hos_guest_0x<addr>) is a constant target. A guest function
+//! Guest code is entered after hos_call_begin, which is given it, or by a call of an f_<addr> / body_<addr>; a
+//! guest function's host pointer (CODE_PTR(f_<addr>)) is a constant target. A guest function
 //! reaches host code by its name, and no
 //! static holds one (checked), so any other indirect call is of host code.
 
@@ -191,7 +190,7 @@ fn guest_entries(funcs: &HashMap<Key, Node>, root: &Key) -> Vec<(String, Option<
         funcs,
         seen: HashSet::new(),
         out: vec![],
-        guest_fn: re(r"@(?:(?:f|body)_|hos_guest_0x)([0-9a-f]{8})\b"),
+        guest_fn: re(r"@(?:f|body)_([0-9a-f]{8})\b"),
         int: re(r"^-?\d+$"),
         body: re(r"^(f|body)_[0-9a-f]{8}$"),
     };

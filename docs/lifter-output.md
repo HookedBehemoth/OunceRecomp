@@ -61,7 +61,7 @@ flag keeps working. YIELD and WFE become `pause`.
 - **BL** calls `f_<callee>`. **B to another function** is a `musttail` call. A trap follows a call that ends a function's code.
 - **After a call of `setjmp`** its caller calls a setjmp of the PC's; the guest `longjmp`'s BR becomes `hos_longjmp`, which goes back
   there (`libs/src/guest/guest_Jump.cpp`).
-- **An answered function** (`PATCH_ANSWER`) makes no call; **an import the host lacks** stops the game, naming it.
+- **An answered function** (`GUEST_ANSWER_SDK`) makes no call; **an import the host lacks** stops the game, naming it.
 
 ## Indirect calls and jumps
 

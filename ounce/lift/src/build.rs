@@ -68,7 +68,7 @@ impl<'a> Prog<'a> {
     fn callee(&self, t: u64) -> u64 {
         self.callees.callee(t)
     }
-    /// PATCH_ANSWER: the constant a call of c is answered with
+    /// GUEST_ANSWER_SDK: the constant a call of c is answered with
     fn answer(&self, c: u64) -> Option<u64> {
         self.callees.answers.get(&c).copied()
     }
@@ -186,7 +186,7 @@ pub fn build(f: &Func, prog: &Prog, fun: &mut Function, sc: &mut Scratch) {
     fun.block(BKey::Pc(entry));
 
     // the block a branch to t goes to: one of the function's, or a tail-call exit
-    // (an answered callee, PATCH_ANSWER: a return with x0 the answer)
+    // (an answered callee, GUEST_ANSWER_SDK: a return with x0 the answer)
     fn goto(b: &mut Builder, prog: &Prog, exits: &mut Vec<BlockId>, t: u64) -> BlockId {
         if prog.inside(t) {
             return b.f.block(BKey::Pc(t));
@@ -321,7 +321,7 @@ pub fn build(f: &Func, prog: &Prog, fun: &mut Function, sc: &mut Scratch) {
         if is_bl {
             let callee = prog.callee(target(i, pc).unwrap());
             if let Some(answer) = prog.answer(callee) {
-                // (PATCH_ANSWER: no call; x0 the answer, x30 the BL's, everything else as it was)
+                // (GUEST_ANSWER_SDK: no call; x0 the answer, x30 the BL's, everything else as it was)
                 let ra = b.c64(pc as i128 + 4);
                 b.set(x(30), ra);
                 let v = b.c64(answer as i128);

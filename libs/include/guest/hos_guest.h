@@ -41,8 +41,8 @@ extern _Thread_local HosCallSite hos_call_site __attribute__((tls_model("initial
 #endif
 
 /* ---- calls of the game's functions: a call of a HOS_GUEST_CC pointer, whose type has the one result that the caller reads
-   (as above), with hos_call_begin's SP and LR 0. The typed stubs of runtime/patch.h (GUEST_FN, GUEST_FN_PTR) and the bodies
-   of the GUEST_CALL declarations (guest_BoundaryCode.h, docs/boundary.md) make them */
+   (as above), with hos_call_begin's SP and LR 0. The bodies of the GUEST_CALL declarations
+   (guest_BoundaryCode.h, docs/boundary.md) make them */
 typedef struct HosCall { uint64_t top; int is_own; HosCallSite outer; } HosCall;
 /* from anywhere on a guest thread, before the call of code (a host function pointer; anything else stops the game, who
    naming the call): the SP for it, that of the caller's stack (sp) or, for 0, of one of the call's own, with stack_size
