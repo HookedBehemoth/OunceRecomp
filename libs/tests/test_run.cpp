@@ -39,8 +39,8 @@ static std::string g_Folder;
 extern "C" {
 alignas(16) uint8_t hos_image_mem[0x1000];
 extern const uint64_t hos_image_base = 0x80000000, hos_image_end = 0x80001000, hos_program_id = 0x0123456789abcdef;
-void hos_statecmp_enter(guest::Context* pContext, uint64_t entry);
-void hos_statecmp_leave(guest::Context* pContext, uint64_t entry);
+void hos_statecmp_enter(uint64_t entry, uint64_t lr, const uint64_t* pArguments);
+void hos_statecmp_leave(uint64_t entry, uint64_t result);
 /// (one function of the game's)
 uint64_t a64_guest_of(uint64_t value) { return value == 0x123456789 ? 0x80000500 : value; }
 }
@@ -376,19 +376,16 @@ void TestStateCompare() {
     };
     // Two calls, one in the other: the inner one ends first. Its object leads to another, that to the pool and back to the first
     const ChildEnd end = run("calls 2; follow 2 0x10;obj x0,0x10 0x18;obj ret 8;obj x7 8", [&] {
-        guest::Context context{};
-        context.x[0] = address, context.x[30] = 0x80000100;
+        const uint64_t arguments[8] = {address};
+        constexpr uint64_t kCaller = 0x80000100;
         pObjects[2] = address + 0x40;
         pObjects[8] = 0xAB, pObjects[9] = address + 0x80, pObjects[10] = 0x123456789;
         pObjects[16] = reinterpret_cast<uint64_t>(g_Pool + 1), pObjects[17] = address + 0x40;
-        hos_statecmp_enter(&context, 0x80000200);
-        guest::Context inner = context;
-        hos_statecmp_enter(&inner, 0x80000300);
-        inner.x[0] = 5;
-        hos_statecmp_leave(&inner, 0x80000300);
-        context.x[0] = reinterpret_cast<uint64_t>(hos_image_mem);
-        hos_statecmp_leave(&context, 0x80000200);
-        hos_statecmp_enter(&context, 0x80000200), hos_statecmp_leave(&context, 0x80000200);   // (past the two)
+        hos_statecmp_enter(0x80000200, kCaller, arguments);
+        hos_statecmp_enter(0x80000300, kCaller, arguments);
+        hos_statecmp_leave(0x80000300, 5);
+        hos_statecmp_leave(0x80000200, reinterpret_cast<uint64_t>(hos_image_mem));
+        hos_statecmp_enter(0x80000200, kCaller, arguments), hos_statecmp_leave(0x80000200, 0);   // (past the two)
     });
     std::ifstream in(file);
     const std::string text{std::istreambuf_iterator<char>(in), {}};
@@ -404,13 +401,13 @@ void TestStateCompare() {
     NN_TEST_CHECK(has("obj x0,0x10+0x8->+0x0-> " + hex(reinterpret_cast<uint64_t>(g_Pool + 1)) + " 0x10 02000000000000000300000000000000\n") && has("obj ret "));
     NN_TEST_CHECK(has("code 0x123456789 0x80000500\n") && text.find("obj x7") == text.npos && text.find("->+0x8->") == text.npos);   // (each object once)
     NN_TEST_CHECK(run("obj x0 8", [] {
-        guest::Context context{};
-        hos_statecmp_enter(&context, 1), hos_statecmp_leave(&context, 2);
+        const uint64_t arguments[8] = {};
+        hos_statecmp_enter(1, 0, arguments), hos_statecmp_leave(2, 0);
     }).HasSaid("which was not the thread's last call"));
     for (const char* pBad : {"calls", "calls x", "obj x8 8", "obj y 8", "obj x0", "obj x0,", "follow 1", "obj x0 8 8", "all"}) {
         const ChildEnd stopped = run(pBad, [&] {
-            guest::Context context{};
-            hos_statecmp_enter(&context, 1);
+            const uint64_t arguments[8] = {};
+            hos_statecmp_enter(1, 0, arguments);
         });
         NN_TEST_CHECK(!stopped.HasExited(0) && stopped.HasSaid("statecmp: debug.statecmp:"));
     }

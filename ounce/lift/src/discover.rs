@@ -356,15 +356,6 @@ impl<'a> Discovery<'a> {
                 }
             }
         }
-        for (_, rets) in owners.clone() {
-            for r in rets {
-                if !self.funcs.contains_key(&r) {
-                    self.entries.insert(r);
-                    let b = self.walk(r).body;
-                    self.set_func(r, b);
-                }
-            }
-        }
         self.setjmp_owner = owners;
     }
 

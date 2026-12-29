@@ -1,16 +1,15 @@
-//! The patch tools and the per-function dump: what a patch site is, whether the host's declarations fit the plan and
-//! what each costs, and a function's guest code, IR and LLVM IR. Each runs the lift's analysis from the dump
+//! The patch tools and the per-function dump: what a patch site is, whether the host's declarations fit the plan,
+//! and a function's guest code, IR and LLVM IR. Each runs the lift's analysis from the dump
 //! (session::Base, ~6 s) instead of reading a saved plan; nothing is written beside the lift. `scan` writes the host's
 //! declarations as the lift reads them, as JSON, for the host's tests.
 
-use ounce_lift::bounds::{Records, KEEP_ALL};
 use ounce_lift::build::target;
-use ounce_lift::export::{Bound, Part};
-use ounce_lift::ir::ALL;
+use ounce_lift::callees::Callees;
+use ounce_lift::export::Part;
 use ounce_lift::part::{lift_part, Worker};
-use ounce_lift::patch::{self, Guest, PatchSet, Row, Where};
+use ounce_lift::patch::{self, Guest, PatchSet, Where};
+use ounce_lift::regs::{def_use, regs};
 use ounce_lift::session::{host_texts, Base, Opts, Patches};
-use ounce_lift::summary::{self, analyse_alone, def_use, flow_of, live_in_out, regs, rows_from, summarise, Plain, Program, Summary, K};
 use serde_json::json;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::PathBuf;
@@ -131,63 +130,20 @@ fn imm26_target(pc: u64, w: u32) -> u64 {
 }
 
 /// {callee: BL sites to it} over every body
-fn callers(b: &Base, prog: &Program) -> HashMap<u64, u64> {
+fn callers(b: &Base, callees: &Callees) -> HashMap<u64, u64> {
     let mut n = HashMap::new();
     for body in &b.plan.bodies {
         for (&pc, &w) in body.pcs.iter().zip(&body.words) {
             if w & 0xFC00_0000 == 0x9400_0000 {
-                *n.entry(prog.callee(imm26_target(pc, w))).or_insert(0) += 1;
+                *n.entry(callees.callee(imm26_target(pc, w))).or_insert(0) += 1;
             }
         }
     }
     n
-}
-
-/// {callee: tail branches (B out of the body) to it} over every body
-fn tail_sites(b: &Base, prog: &Program) -> HashMap<u64, u64> {
-    let entries: HashSet<u64> = b.plan.entries.iter().copied().collect();
-    let mut n = HashMap::new();
-    for body in &b.plan.bodies {
-        for (&pc, &w) in body.pcs.iter().zip(&body.words) {
-            if w & 0xFC00_0000 == 0x1400_0000 {
-                let t = imm26_target(pc, w);
-                if body.pcs.binary_search(&t).is_err() || (t != body.entry && entries.contains(&t)) {
-                    *n.entry(prog.callee(t)).or_insert(0) += 1;
-                }
-            }
-        }
-    }
-    n
-}
-
-fn record(b: &Bound) -> String {
-    format!(
-        "{}: reads {} | clobbers {} | keeps {} | must {} | results {}{}",
-        b.kind.name(),
-        regs(b.reads),
-        regs(b.clobbers),
-        regs(b.keeps),
-        regs(b.must),
-        regs(b.results),
-        if b.noreturn { " | noreturn" } else { "" }
-    )
-}
-
-/// a summary with every fact known and no demotion, of a function that returns (bounds.full)
-fn full(s: Option<&Summary>) -> bool {
-    s.is_some_and(|s| s.demote == 0 && !s.unknown && s.returns)
 }
 
 fn wh(w: &Where) -> String {
     format!("{}:{}", w.0, w.1)
-}
-
-/// the analysis of one set of declarations, built on the caller's stack
-macro_rules! analysis {
-    ($b:expr, $pa:expr, $prog:ident, $sums:ident) => {
-        let mut $prog = Program::new(&$pa.meta, &$b.plan, &$pa.parts.parts, &$pa.hle_at, &$pa.svcs, &$b.facts.names);
-        let ($sums, _) = summarise(&mut $prog);
-    };
 }
 
 struct Names<'a>(&'a BTreeMap<u64, String>);
@@ -232,14 +188,14 @@ pub fn scan(argv: Vec<String>) {
         .collect();
     let replaced = |m: &BTreeMap<String, patch::Replaced>| -> serde_json::Value {
         m.values()
-            .map(|r| (r.symbol.clone(), json!({"where": [r.at.0, r.at.1], "kind": r.kind, "reads": r.reads, "clobbers": r.clobbers})))
+            .map(|r| (r.symbol.clone(), json!({"where": [r.at.0, r.at.1], "kind": r.kind})))
             .collect::<serde_json::Map<_, _>>()
             .into()
     };
     let answers: serde_json::Map<_, _> =
         ps.answers.values().map(|x| (x.symbol.clone(), json!({"where": [x.at.0, x.at.1], "value": x.value.to_string()}))).collect();
     let out = json!({"rows": rows, "funcs": funcs, "hle": replaced(&ps.hle),
-                     "declared": replaced(&ps.declared), "answers": answers});
+                     "answers": answers});
     let text = serde_json::to_string_pretty(&out).unwrap();
     match a.pos.first() {
         Some(p) => std::fs::write(p, text).unwrap_or_else(|e| fail(e)),
@@ -249,50 +205,26 @@ pub fn scan(argv: Vec<String>) {
 
 // ---- site
 
-/// (mode, result, operands, why) of a PATCH_AT suggested at instruction k of the function (patch.suggest)
-fn suggest(w: u32, pc: u64, li: u128, lo: u128, rec: &Records, prog: &Program, n: &Names) -> (String, String, Vec<String>, String) {
-    let gpr = |m: u128| (0..31u32).filter(move |r| m >> r & 1 != 0);
+/// (mode, result, operands, why) of a PATCH_AT suggested at the instruction
+fn suggest(w: u32) -> (String, String, Vec<String>, String) {
     if patch::is_call(w) {
         let i = ounce_decode::decode(w).unwrap();
-        if i.enc.template == "b" {
-            let c = prog.callee(target(&i, pc).unwrap());
-            let b = rec.bound(c);
-            let args: Vec<u32> = if b.reads != ALL { gpr(b.reads).filter(|&r| r < 8).collect() } else { (0..8).filter(|r| li >> r & 1 != 0).collect() };
-            let res = gpr(b.results & lo).find(|&r| r < 8).map_or("none".to_string(), |r| format!("x{r}"));
-            let why = if b.reads != ALL {
-                format!("the callee {}: reads {}, results {}", n.of(c), regs(b.reads), regs(b.results))
-            } else {
-                format!("the callee {}: {}, its record unknown: the live arguments", n.of(c), b.kind.name())
-            };
-            return ("instead".into(), res, args.iter().take(8).map(|r| format!("x{r}")).collect(), why);
-        }
-        let rn = i.f(ounce_decode::Fld::Rn);
-        let mut args: Vec<u32> = (0..8).filter(|r| li >> r & 1 != 0).collect();
+        let mut args: Vec<u32> = (0..8).collect();
+        let rn = if i.enc.template == "b" { 0 } else { i.f(ounce_decode::Fld::Rn) };
         if (8..31).contains(&rn) {
-            args.push(rn);
+            args[7] = rn;
         }
-        let res = if lo & 1 != 0 { "x0" } else { "none" };
-        return (
-            "instead".into(),
-            res.into(),
-            args.iter().take(8).map(|r| format!("x{r}")).collect(),
-            format!("an indirect call (x{rn}): the AAPCS arguments live into it and its target"),
-        );
+        let why = "a call: take the arguments that its callee has (a BLR's target the last), and x0 if it has a result";
+        return ("instead".into(), "x0".into(), args.iter().map(|r| format!("x{r}")).collect(), why.into());
     }
     let (us, df) = def_use(w);
     let (mut res, mut order) = ("none".to_string(), Vec::new());
     if let Some((r, bits)) = patch::dest(w) {
-        if lo >> r & 1 != 0 {
-            res = format!("{}{r}", if bits == 32 { "w" } else { "x" });
-            order.push(r);
-        }
+        res = format!("{}{r}", if bits == 32 { "w" } else { "x" });
+        order.push(r);
     }
-    for r in gpr(us | df).chain(gpr(li)) {
-        if !order.contains(&r) {
-            order.push(r);
-        }
-    }
-    ("after".into(), res, order.iter().take(6).map(|r| format!("x{r}")).collect(), "the instruction's registers, then those live into it".into())
+    order.extend((0..31u32).filter(|r| (us | df) >> r & 1 != 0 && !order.contains(r)).collect::<Vec<_>>());
+    ("after".into(), res, order.iter().take(6).map(|r| format!("x{r}")).collect(), "the instruction's registers".into())
 }
 
 /// the build's checks of one declaration's text at its function e
@@ -336,11 +268,7 @@ fn site_text(b: &Base, lab: &BTreeMap<u64, String>, pcs: &[u64]) -> Result<Strin
     let mut o = String::new();
     let n = Names(lab);
     let pa = b.patches(&b.usable(&b.ps)?)?;
-    analysis!(b, pa, prog, sums);
-    let rec = Records::new(&prog, &sums, &b.plan.sj_rets);
-    let plain = Plain::new(prog.fns.len());
-    let s = plain.sums(&prog, &sums);
-    let calls = callers(b, &prog);
+    let calls = callers(b, &pa.callees);
     for (q, &pc) in pcs.iter().enumerate() {
         if q > 0 {
             p!(o);
@@ -357,7 +285,7 @@ fn site_text(b: &Base, lab: &BTreeMap<u64, String>, pcs: &[u64]) -> Result<Strin
         let hi_k = (k + 4).min(body.pcs.len());
         let text = disasm(&body.pcs[lo_k..hi_k], &body.words[lo_k..hi_k]);
         let to = ounce_decode::decode(w).and_then(|i| target(&i, pc)).map(|t| {
-            let c = prog.callee(t);
+            let c = pa.callees.callee(t);
             if b.plan.entries.binary_search(&c).is_ok() { format!("   (to {})", n.of(c)) } else { String::new() }
         });
         p!(o, "{pc:#x}  {w:08x}  {}{}", text[k - lo_k], to.unwrap_or_default());
@@ -390,35 +318,9 @@ fn site_text(b: &Base, lab: &BTreeMap<u64, String>, pcs: &[u64]) -> Result<Strin
             into.push(format!("the code of {} functions (split or shared: rows here run in each)", hits.len()));
         }
         p!(o, "paths into it other than from the instruction before: {}", if into.is_empty() { "none".into() } else { into.join("; ") });
-        let fid = prog.fn_id(e);
-        let sum = fid.map(|f| sums[f as usize]);
-        let (mut li, mut lo) = (ALL, ALL);
-        let mut is_call = false;
-        if let Some(f) = fid {
-            let flow = flow_of(&prog, f);
-            let pcs = &prog.bodies[f as usize].pcs;
-            if let Ok(kk) = pcs.binary_search(&pc) {
-                let (lin, lout) = live_in_out(&flow, &s, sum.map_or(summary::ABI_RESULTS, |s| s.results));
-                li = lin[kk];
-                lo = lout[kk];
-                is_call = matches!(flow.kind[kk], K::Call);
-            }
-        }
         let (us, df) = def_use(w);
-        p!(o, "live in:  {}", regs(li));
-        p!(o, "live out: {}", regs(lo));
-        p!(o, "reads {}; writes {}{}", regs(us), regs(df), if is_call { " (a call: and the callee's clobbers)" } else { "" });
-        let bd = rec.bound(e);
-        let nc = calls.get(&e).copied().unwrap_or(0);
-        if bd.keeps == 0 && bd.reads == ALL {
-            let why = match sum {
-                Some(s) if s.demote != 0 => format!("demoted ({})", summary::reason_names(s.demote).join(", ")),
-                _ => bd.kind.name().to_string(),
-            };
-            p!(o, "record of {}: {why}: callers reload everything; a row here cannot make it worse ({nc} BL sites)", n.of(e));
-        } else {
-            p!(o, "record of {} ({} summary, {nc} BL sites): {}", n.of(e), if full(sum.as_ref()) { "full" } else { "no full" }, record(&bd));
-        }
+        p!(o, "reads {}; writes {}", regs(us), regs(df));
+        p!(o, "{} BL sites of {}", calls.get(&e).copied().unwrap_or(0), n.of(e));
         let mut near = 0;
         for d in b.ps.sites.iter().filter(|d| body.pcs.binary_search(&d.pc).is_ok()) {
             near += 1;
@@ -431,7 +333,7 @@ fn site_text(b: &Base, lab: &BTreeMap<u64, String>, pcs: &[u64]) -> Result<Strin
         if near == 0 {
             p!(o, "declared: nothing in {}", n.of(e));
         }
-        let (mode, res, ops, why) = suggest(w, pc, li, lo, &rec, &prog, &n);
+        let (mode, res, ops, why) = suggest(w);
         let decl = format!("PATCH_AT({pc:#x}, word({w:#010x}), {mode}, {res}, my_fn{})", ops.iter().map(|o| format!(", {o}")).collect::<String>());
         let errs = verdict(b, e, &decl);
         p!(o);
@@ -450,105 +352,30 @@ fn site_text(b: &Base, lab: &BTreeMap<u64, String>, pcs: &[u64]) -> Result<Strin
 
 // ---- check
 
-/// the summaries with `after` against those with `before`: functions whose record fields change, demotions, call
-/// sites whose kept registers or reads change (patch.diff)
-fn cost(b: &Base, before: &PatchSet, after: &PatchSet, n: &Names, o: &mut String) -> Result<(usize, u64), String> {
-    let (pa, pb) = (b.patches(before)?, b.patches(after)?);
-    analysis!(b, pa, prog_a, sums_a);
-    analysis!(b, pb, prog_b, sums_b);
-    let (ra, rb) = (Records::new(&prog_a, &sums_a, &b.plan.sj_rets), Records::new(&prog_b, &sums_b, &b.plan.sj_rets));
-    let calls = callers(b, &prog_a);
-    let mut changed: BTreeMap<&str, u64> = BTreeMap::new();
-    let mut rows: Vec<(u64, Vec<String>)> = Vec::new();
-    for (k, &e) in prog_a.fns.iter().enumerate() {
-        let x = sums_a[k];
-        let Some(y) = prog_b.fn_id(e).map(|f| sums_b[f as usize]) else { continue };
-        if x == y {
-            continue;
-        }
-        let mut what = Vec::new();
-        for (name, va, vb) in [("inputs", x.inputs, y.inputs), ("clobbers", x.clobbers, y.clobbers), ("must", x.mustdef, y.mustdef), ("results", x.results, y.results)] {
-            if va != vb {
-                *changed.entry(name).or_insert(0) += 1;
-                let (plus, minus) = (vb & !va, va & !vb);
-                what.push(format!(
-                    "{name}{}{}",
-                    if plus != 0 { format!(" +{}", regs(plus)) } else { String::new() },
-                    if minus != 0 { format!(" -{}", regs(minus)) } else { String::new() }
-                ));
-            }
-        }
-        let (fa, fb) = (full(Some(&x)), full(Some(&y)));
-        if fa && !fb {
-            *changed.entry("demoted").or_insert(0) += 1;
-            what.push(if y.demote != 0 { format!("demoted ({})", summary::reason_names(y.demote).join(", ")) } else { "demoted".into() });
-        } else if fb && !fa {
-            *changed.entry("promoted").or_insert(0) += 1;
-            what.push("now full".into());
-        }
-        if !what.is_empty() {
-            rows.push((e, what));
-        }
-    }
-    let fset = |p: &Patches| p.funcs.iter().copied().collect::<HashSet<u64>>();
-    let mut cands: HashSet<u64> = rows.iter().map(|r| r.0).collect();
-    cands.extend(fset(&pa).symmetric_difference(&fset(&pb)));
-    let (mut sites, mut funcs) = (0, 0);
-    for c in cands {
-        let (x, y) = (ra.bound(c), rb.bound(c));
-        if x.keeps != y.keeps || x.reads != y.reads {
-            sites += calls.get(&c).copied().unwrap_or(0);
-            funcs += 1;
-        }
-    }
-    let ch: Vec<String> = changed.iter().map(|(k, v)| format!("{k} {v}")).collect();
-    p!(o, "functions whose summary changes: {} ({})", rows.len(), if ch.is_empty() { "-".into() } else { ch.join(", ") });
-    p!(o, "call sites whose kept registers or reads change: {sites} (calls of {funcs} functions)");
-    rows.sort_by_key(|r| std::cmp::Reverse(calls.get(&r.0).copied().unwrap_or(0)));
-    for (e, what) in rows.iter().take(20) {
-        p!(o, "  {} ({} BL sites): {}", n.of(*e), calls.get(e).copied().unwrap_or(0), what.join("; "));
-    }
-    Ok((rows.len(), sites))
-}
-
-/// the PatchSet of the image's SDK without the declaration at w
-fn without(texts: &[(String, String)], sdk: u32, w: &Where) -> PatchSet {
-    let mut ps = patch::scan_texts(texts).unwrap_or_else(|e| fail(e));
-    ps.for_sdk(sdk);
-    ps.sites.retain(|d| d.at != *w);
-    ps.funcs.retain(|d| d.at != *w);
-    for m in [&mut ps.hle, &mut ps.declared] {
-        m.retain(|_, d| d.at != *w);
-    }
-    ps.answers.retain(|_, d| d.at != *w);
-    ps
-}
-
 fn declared_at(ps: &PatchSet, w: &Where) -> Option<&'static str> {
     ps.sites
         .iter()
         .find(|d| d.at == *w)
         .map(|d| d.kind)
         .or_else(|| ps.funcs.iter().find(|d| d.at == *w).map(|d| d.kind))
-        .or_else(|| [&ps.hle, &ps.declared].iter().flat_map(|m| m.values()).find(|d| d.at == *w).map(|d| d.kind))
+        .or_else(|| ps.hle.values().find(|d| d.at == *w).map(|d| d.kind))
         .or_else(|| ps.answers.values().find(|d| d.at == *w).map(|_| "PATCH_ANSWER"))
         .or_else(|| ps.words.iter().find(|d| d.at == *w).map(|d| d.kind))
 }
 
 fn count(ps: &PatchSet) -> usize {
-    ps.sites.len() + ps.funcs.len() + ps.hle.len() + ps.declared.len() + ps.words.len()
+    ps.sites.len() + ps.funcs.len() + ps.hle.len() + ps.words.len()
 }
 
 /// `ounce-lift check [<file:line> | - | --all] OPTS`
 pub fn check(argv: Vec<String>) {
     let a = args(argv, &["--all", "-"], &[], "ounce-lift check [<file:line> | - | --all]");
     let b = base(&a.o);
-    let n = Names(&b.labels);
     let texts = host_texts(&a.o.root, &b.game).unwrap_or_else(|e| fail(e));
     if a.flags.contains("-") {
         let mut stdin = String::new();
         std::io::Read::read_to_string(&mut std::io::stdin(), &mut stdin).unwrap_or_else(|e| fail(e));
-        let mut all = texts.clone();
+        let mut all = texts;
         all.push(("<stdin>".into(), stdin));
         let mut after = patch::scan_texts(&all).unwrap_or_else(|e| fail(e));
         after.for_sdk(b.sdk.0 .0);
@@ -560,9 +387,6 @@ pub fn check(argv: Vec<String>) {
             std::process::exit(1);
         }
         println!("proposed: {} declarations, no error the build would stop on", count(&after) - count(&b.ps) + after.answers.len() - b.ps.answers.len());
-        let mut o = String::new();
-        cost(&b, &b.ps, &after, &n, &mut o).unwrap_or_else(|e| fail(e));
-        print!("{o}");
         return;
     }
     let only = match a.pos.first() {
@@ -590,190 +414,9 @@ pub fn check(argv: Vec<String>) {
             "; a guest function a host function calls without declaring it is not checkable here (the check host_reads compiles the host for that)"
         }
     );
-    if let Some(w) = only.as_ref().filter(|w| errs.is_empty() && b.ps.words.iter().any(|d| d.at == **w)) {
-        println!("{}: a word patch changes the image the plan is made from; its cost is not computed here", wh(w));
-    } else if let (Some(w), true) = (&only, errs.is_empty()) {
-        println!("cost of {} {} (the summaries computed again without it):", declared_at(&b.ps, w).unwrap(), wh(w));
-        let mut o = String::new();
-        cost(&b, &without(&texts, b.sdk.0 .0, w), &b.ps, &n, &mut o).unwrap_or_else(|e| fail(e));
-        print!("{o}");
-    }
     if !errs.is_empty() {
         std::process::exit(1);
     }
-}
-
-// ---- report
-
-/// (what a BL keeps, what it reads) of a callee with that local summary: bounds' rule for a lifted callee
-fn kept(s: &Summary) -> (u128, u128) {
-    if s.returns && s.demote == 0 && !s.unknown {
-        (s.preserved & KEEP_ALL, s.inputs)
-    } else {
-        (0, ALL)
-    }
-}
-
-/// `ounce-lift report OPTS`: one line per declaration with its local cost, costliest first
-pub fn report(argv: Vec<String>) {
-    let a = args(argv, &[], &[], "ounce-lift report");
-    let b = base(&a.o);
-    let lines = report_lines(&b, &b.labels).unwrap_or_else(|e| fail(e));
-    println!("{:<34} {:<22} {:<11} {:<40} {:>7}  cost", "declaration", "kind", "site", "function", "sites");
-    for (sites, _, _, w, kind, at, name, what) in &lines {
-        println!("{:<34} {:<22} {:<11} {:<40} {:>7}  {}", wh(w), kind, at, name.chars().take(40).collect::<String>(), sites, what);
-    }
-    println!(
-        "(sites: BL sites whose call record (keeps, reads) differs from the function's without the declaration; record: its \
-         function's summary analysed again without it, the callees' summaries the plan's; `check <file:line>` gives the whole \
-         program's difference. Context stores kept by a declaration are not measured here)"
-    );
-}
-
-/// (sites, fields changed, extra registers, where, kind, at, function, what) of a report line
-type Line = (u64, usize, u32, Where, String, String, String, String);
-
-/// every declaration's line, costliest first
-fn report_lines(b: &Base, lab: &BTreeMap<u64, String>) -> Result<Vec<Line>, String> {
-    let n = Names(lab);
-    let ps = &b.ps;
-    let pa = b.patches(&b.usable(ps)?)?;
-    analysis!(b, pa, prog, sums);
-    let calls = callers(b, &prog);
-    let plain = Plain::new(prog.fns.len());
-    let mut lines: Vec<Line> = Vec::new();
-    for (w, m) in b.errors(ps)? {
-        lines.push((1 << 30, 0, 0, w, "error".into(), "-".into(), "?".into(), format!("{m}: check")));
-    }
-    // the rows: the function analysed alone with all of them and without each (its callees' summaries the plan's)
-    let all_rows: Vec<Row> = pa.rows.clone();
-    let mut base_local: HashMap<u64, Summary> = HashMap::new();
-    for r in &all_rows {
-        let e = r.func;
-        let Some(fid) = prog.fn_id(e) else {
-            lines.push((1 << 30, 0, 0, r.at.clone(), "site".into(), format!("{:#x}", r.pc), "?".into(), "not in one function: check".into()));
-            continue;
-        };
-        let (us, df) = def_use(r.word);
-        let (rd, wr) = r.effects();
-        let m = |s: &std::collections::BTreeSet<String>| s.iter().map(|v| patch::var_bit(v)).fold(0u128, |a, x| a | x);
-        let mut extra_r = m(&rd) & !us;
-        let extra_w = m(&wr) & !df;
-        if !r.value && r.mode == "after" && !patch::is_call(r.word) {
-            extra_r &= !df; // (an after row's reads of what its instruction wrote)
-        }
-        let bl = *base_local.entry(e).or_insert_with(|| {
-            let s = plain.sums(&prog, &sums);
-            analyse_alone(&flow_of(&prog, fid), &s)
-        });
-        let rest: Vec<Row> = all_rows.iter().filter(|x| x.at != r.at).cloned().collect();
-        let saved = std::mem::replace(&mut prog.rows, rows_from(&patch::row_effects(&rest)));
-        let alone = {
-            let s = plain.sums(&prog, &sums);
-            analyse_alone(&flow_of(&prog, fid), &s)
-        };
-        prog.rows = saved;
-        let mut what = Vec::new();
-        for (name, x, y) in [("inputs", bl.inputs, alone.inputs), ("clobbers", bl.clobbers, alone.clobbers), ("must", bl.mustdef, alone.mustdef)] {
-            if x != y {
-                what.push(format!("{name} {}", regs(x ^ y)));
-            }
-        }
-        if alone.demote != bl.demote {
-            what.push(format!("demotion {}", summary::reason_names(bl.demote).join(",")));
-        }
-        let sites = if kept(&bl) != kept(&alone) { calls.get(&e).copied().unwrap_or(0) } else { 0 };
-        let mode = if r.value { "instead" } else { r.mode.as_str() };
-        lines.push((
-            sites,
-            what.len(),
-            (extra_r | extra_w).count_ones(),
-            r.at.clone(),
-            format!("PATCH_AT {mode}"),
-            format!("{:#x}", r.pc),
-            n.of(e),
-            format!(
-                "reads {}, writes {} beyond the instruction; record: {}",
-                if extra_r != 0 { regs(extra_r) } else { "-".into() },
-                if extra_w != 0 { regs(extra_w) } else { "-".into() },
-                if what.is_empty() { "the same without it".into() } else { what.join("; ") }
-            ),
-        ));
-    }
-    let rec = Records::new(&prog, &sums, &b.plan.sj_rets);
-    for f in &ps.funcs {
-        let e = f.addr;
-        if b.body(e).is_none() {
-            lines.push((0, 0, 0, f.at.clone(), f.kind.into(), format!("{e:#x}"), "?".into(), "no lifted function: check".into()));
-            continue;
-        }
-        let (bd, own) = (rec.bound(e), rec.own(e));
-        let nc = calls.get(&e).copied().unwrap_or(0);
-        let sites = if (bd.keeps, bd.reads) != (own.keeps, own.reads) { nc } else { 0 };
-        lines.push((
-            sites,
-            0,
-            f.args.len() as u32,
-            f.at.clone(),
-            f.kind.into(),
-            format!("{e:#x}"),
-            n.of(e),
-            format!(
-                "record {} reads {}, keeps {} at {nc} BL sites; the body's own: {} reads {}, keeps {}",
-                bd.kind.name(),
-                regs(bd.reads),
-                regs(bd.keeps),
-                own.kind.name(),
-                regs(own.reads),
-                regs(own.keeps)
-            ),
-        ));
-    }
-    let mut by_sym: HashMap<&str, Vec<u64>> = HashMap::new();
-    for h in &b.img.hooks {
-        if let Some(s) = h.c.strip_prefix("imp_") {
-            by_sym.entry(s).or_default().push(h.addr);
-        }
-    }
-    for r in ps.hle.values().chain(ps.declared.values()) {
-        if r.reads.is_empty() && r.clobbers.is_none() {
-            continue;
-        }
-        let addrs = by_sym.get(r.symbol.as_str()).cloned().unwrap_or_default();
-        let nc: u64 = addrs.iter().map(|x| calls.get(x).copied().unwrap_or(0)).sum();
-        let fns: Vec<String> = addrs.iter().take(2).map(|x| n.of(*x)).collect();
-        lines.push((
-            if r.clobbers.is_some() { nc } else { 0 },
-            0,
-            r.reads.len() as u32,
-            r.at.clone(),
-            r.kind.into(),
-            r.symbol.clone(),
-            if fns.is_empty() { "-".into() } else { fns.join(", ") },
-            if r.clobbers.is_some() { format!("clobbers: {nc} BL sites keep nothing") } else { format!("reads {} at {nc} BL sites", r.reads.join(",")) },
-        ));
-    }
-    let tails = tail_sites(b, &prog);
-    let mut answers: Vec<_> = ps.answers.values().collect();
-    answers.sort_by(|x, y| (&x.at.0, x.at.1).cmp(&(&y.at.0, y.at.1)));
-    for x in answers {
-        let addrs = by_sym.get(x.symbol.as_str()).cloned().unwrap_or_default();
-        let nc: u64 = addrs.iter().map(|a| calls.get(a).copied().unwrap_or(0)).sum();
-        let nt: u64 = addrs.iter().map(|a| tails.get(a).copied().unwrap_or(0)).sum();
-        let rc = addrs.first().map_or("no hooked address".to_string(), |a| record(&rec.bound(*a)));
-        lines.push((
-            0,
-            0,
-            0,
-            x.at.clone(),
-            "PATCH_ANSWER".into(),
-            x.symbol.chars().take(22).collect(),
-            addrs.first().map_or("-".into(), |a| n.of(*a)),
-            format!("x0 = {:#x} at {nc} BL and {nt} tail-branch sites (no call); {rc}", x.value),
-        ));
-    }
-    lines.sort_by(|x, y| (std::cmp::Reverse(x.0), std::cmp::Reverse(x.1), std::cmp::Reverse(x.2), (&x.3 .0, x.3 .1)).cmp(&(std::cmp::Reverse(y.0), std::cmp::Reverse(y.1), std::cmp::Reverse(y.2), (&y.3 .0, y.3 .1))));
-    Ok(lines)
 }
 
 // ---- dump
@@ -790,15 +433,13 @@ pub fn dump(argv: Vec<String>) {
     let b = base(&a.o);
     let n = Names(&b.labels);
     let pa = patches(&b, &b.usable(&b.ps).unwrap_or_else(|e| fail(e)));
-    analysis!(b, pa, prog, sums);
-    let rec = Records::new(&prog, &sums, &b.plan.sj_rets);
     let mut want: Vec<u64> = a.pos.iter().map(|x| resolve_addr(x, &b)).collect();
     if a.flags.contains("--tree") {
         for e in want.clone() {
             if let Some(body) = b.body(e) {
                 for (&pc, &w) in body.pcs.iter().zip(&body.words) {
                     if w & 0x7C00_0000 == 0x1400_0000 {
-                        let t = prog.callee(imm26_target(pc, w));
+                        let t = pa.callees.callee(imm26_target(pc, w));
                         if (w >> 31 == 1 || body.pcs.binary_search(&t).is_err()) && b.body(t).is_some() && !want.contains(&t) {
                             want.push(t);
                         }
@@ -817,7 +458,7 @@ pub fn dump(argv: Vec<String>) {
         };
         let f = part.functions.iter().find(|f| f.entry == e).unwrap().clone();
         let one = Part { name: format!("f_{e:08x}"), functions: vec![f.clone()], names: part.names.clone() };
-        let l = lift_part(&mut w, &pa.meta, b.img.base, &b.plan.sj_rets, &targets, &rec, &one, false, &pa.names.fns, &[]);
+        let l = lift_part(&mut w, &pa.meta, b.img.base, &targets, &pa.callees, &one, false, &pa.names.fns, &[]);
         let out = dir.join(format!("{e:08x}"));
         std::fs::create_dir_all(&out).unwrap_or_else(|x| fail(x));
         let guest: Vec<String> = disasm(&f.pcs, &f.words).into_iter().zip(f.pcs.iter().zip(&f.words)).map(|(t, (p, w))| format!("{p:#x}  {w:08x}  {t}")).collect();
@@ -842,24 +483,7 @@ pub fn dump(argv: Vec<String>) {
         if a.flags.contains("--asm") {
             clang(&[&format!("-{}", level.unwrap_or("O1")), "-S"], "lift.s");
         }
-        let s = prog.fn_id(e).map(|k| sums[k as usize]);
-        println!(
-            "{}: {} instructions -> {}{}",
-            n.of(e),
-            f.pcs.len(),
-            out.display(),
-            match s {
-                Some(s) => format!(
-                    "; inputs {}, clobbers {}, preserved {}, results {}{}",
-                    regs(s.inputs),
-                    regs(s.clobbers),
-                    regs(s.preserved),
-                    regs(s.results),
-                    if s.demote != 0 { format!(", demoted ({})", summary::reason_names(s.demote).join(", ")) } else { String::new() }
-                ),
-                None => String::new(),
-            }
-        );
+        println!("{}: {} instructions -> {}", n.of(e), f.pcs.len(), out.display());
     }
 }
 
@@ -934,7 +558,7 @@ pub fn re_export(argv: Vec<String>) {
 
 #[cfg(test)]
 mod tests {
-    //! the tools on a small program of their own (no game): site, check, report, the summaries' difference, live-out
+    //! the tools on a small program of their own (no game): site, check, redirects
 
     use super::*;
 
@@ -975,12 +599,11 @@ PATCH_AT(0x80001004, word(0x8b020020), after, x19, t_x19, x1) { return x1; }
         assert!(t.contains("in f_80001000 (t_function)"), "{t}");
         assert!(t.contains("a branch at 0x80001000"), "{t}");
         assert!(t.contains("(to f_80002000)"), "{t}");
-        assert!(t.contains("instead, x0, my_fn, x0, x1)"), "{t}"); // (the callee's reads and result)
+        assert!(t.contains("instead, x0, my_fn, x0, x1, x2, x3, x4, x5, x6, x7)"), "{t}");
         assert!(t.contains("runtime/t.c:2 PATCH_AT 0x80001008 before t_before  <- this instruction"), "{t}");
         let t = site_text(&b, &labels(), &[0x8000_1004]).unwrap();
         assert!(t.contains("paths into it other than from the instruction before: none"), "{t}");
-        assert!(t.contains("live in:  x1-x2"), "{t}"); // (the add reads x1, x2; the row t_after its x0)
-        assert!(t.contains("live out: x0-x1"), "{t}");
+        assert!(t.contains("reads x1-x2; writes x0"), "{t}");
         assert!(t.contains("PATCH_AT(0x80001004, word(0x8b020020), after, x0, my_fn, x0, x1, x2) {"), "{t}");
         assert!(t.contains("generates: uint64_t my_fn(uint64_t x0, uint64_t x1, uint64_t x2)"), "{t}");
         assert!(t.contains("the build's checks: it passes"), "{t}");
@@ -999,84 +622,6 @@ PATCH_AT(0x80001004, word(0x8b020020), after, x19, t_x19, x1) { return x1; }
         assert!(errs[2].starts_with("runtime/t.c:4: ") && errs[2].contains("no lifted function"), "{}", errs[2]);
         assert!(errs[3].starts_with("runtime/t.c:5: ") && errs[3].contains("x19"), "{}", errs[3]);
         assert_eq!(b.usable(&b.ps).unwrap().sites.len(), 1);
-    }
-
-    #[test]
-    fn report() {
-        let b = base(DECLS);
-        let lines = report_lines(&b, &labels()).unwrap();
-        let first = lines.iter().find(|l| l.3 == Where("runtime/t.c".into(), 1)).unwrap();
-        assert!(first.7.contains("reads -, writes - beyond the instruction"), "{}", first.7); // (it reads the add's x0 and x1)
-        assert_eq!(lines.iter().filter(|l| l.4 == "error").count(), 4);
-    }
-
-    #[test]
-    fn diff() {
-        // (a row at C's add that reads x5: C, and F that calls it, read x5; C's one BL site keeps other registers)
-        let b = base("");
-        let after = patch::scan_texts(&[("runtime/t.c".into(), "PATCH_AT(0x80002000, word(0x8b010000), after, none, t_c, x5) {}\n".into())]).unwrap();
-        let mut o = String::new();
-        let (n, sites) = cost(&b, &b.ps, &after, &Names(&labels()), &mut o).unwrap();
-        assert!(n >= 1 && sites == 1, "{n} {sites}\n{o}");
-        assert!(o.contains("inputs +x5"), "{o}");
-    }
-
-    #[test]
-    fn a_replaced_functions_code_without_its_rows() {
-        // (a diagnosis row at F's entry that takes x9 and v16: F's code reads x0
-        // (the cbz), x1 and x2 (the add, and C's x1); with its rows x9 and v16 too, at the entry, a patch row's)
-        let b = base("PATCH_AT(0x80001000, word(0xb4000040), before, none, t_snap, x0, x9, q16) {}\n");
-        let pa = b.patches(&b.ps).unwrap();
-        analysis!(b, pa, prog, _sums);
-        let f = prog.fn_id(F).unwrap();
-        let (written, mut memo) = (summary::WrittenAt::default(), HashMap::new());
-        let (x9, v16) = (1u128 << 9, 1u128 << (36 + 16));
-        let with = summary::entry_reads(&prog, f, 4, &mut memo, &written);
-        let code = summary::code_entry_reads(&prog, f, 4, &mut memo, &written);
-        assert_eq!(with, 0b111 | x9 | v16, "{}", regs(with));
-        assert_eq!(code, 0b111, "{}", regs(code));
-        // (the code alone is not kept for entry_reads: the callers' checks and the callees' reads keep the rows)
-        assert_eq!(summary::entry_reads(&prog, f, 4, &mut memo, &written), with);
-        assert_eq!(summary::entry_read_sites(&prog, f, x9 | 0b10, 4, &mut memo, &written, true), vec!["x1 at 0x80001004, 0x80001008 (f_80002000)".to_string(), "x9 at 0x80001000 (a patch row)".to_string()]);
-        assert_eq!(summary::entry_read_sites(&prog, f, x9, 4, &mut memo, &written, false), vec!["x9 at ".to_string()]);
-    }
-
-    #[test]
-    fn results_that_callers_read() {
-        const A: u64 = 0x8000_1000;
-        const RET: u32 = 0xd65f_03c0;
-        let code = [
-            (A, vec![0x5280_0020 /* mov w0, #1 */, RET]),
-            (A + 0x1000, vec![0x17ff_fc00 /* b A */]),
-            (A + 0x2000, vec![0x97ff_fc00 /* bl A + 0x1000 */, 0x3500_0040 /* cbnz w0 */, RET, RET]),
-            (A + 0x3000, vec![0x97ff_f400 /* bl A */, 0x5280_0040 /* mov w0, #2 */, RET]),
-            (A + 0x4000, vec![0x97ff_f000 /* bl A */, RET]),
-        ];
-        let b = Base::synthetic(&code, &[], &root()).unwrap();
-        let pa = b.patches(&b.ps).unwrap();
-        analysis!(b, pa, prog, sums);
-        let plain = summary::Plain::new(sums.len());
-        // (the jump passes A's result on to the reader; a write and a return that nobody reads read nothing)
-        let read = summary::ResultRead { bit: 1, call: A + 0x2000 };
-        let all = summary::result_reads(&prog, &plain.sums(&prog, &sums));
-        assert_eq!(all, vec![vec![read], vec![read], vec![], vec![], vec![]]);
-    }
-
-    #[test]
-    fn live_out() {
-        let b = base("");
-        let pa = b.patches(&b.ps).unwrap();
-        analysis!(b, pa, prog, sums);
-        let plain = Plain::new(prog.fns.len());
-        let s = plain.sums(&prog, &sums);
-        let flow = flow_of(&prog, prog.fn_id(F).unwrap());
-        let (li, lo) = live_in_out(&flow, &s, 0);
-        for k in 0..flow.n {
-            if matches!(flow.kind[k], K::Op) {
-                // (live-in = what it reads, and what is live after it that it does not write)
-                assert_eq!(li[k], flow.use_[k] | (lo[k] & !flow.dfn[k]), "at {k}");
-            }
-        }
     }
 
     fn errs(b: &Base) -> Vec<String> {
@@ -1179,12 +724,10 @@ PATCH_AT(0x80001004, word(0x8b020020), before, none, t_before, x1) {}
 
     fn lift_one(b: &Base) -> (ounce_lift::part::Lifted, String) {
         let pa = b.patches(&b.ps).unwrap();
-        analysis!(b, pa, prog, sums);
-        let rec = Records::new(&prog, &sums, &b.plan.sj_rets);
         let targets: HashSet<u64> = pa.parts.code_targets.iter().copied().collect();
         let part = pa.parts.parts.iter().find(|p| p.functions.iter().any(|f| f.entry == F)).unwrap();
         let mut w = Worker::default();
-        let l = lift_part(&mut w, &pa.meta, b.img.base, &b.plan.sj_rets, &targets, &rec, part, false, &pa.names.fns, &[]);
+        let l = lift_part(&mut w, &pa.meta, b.img.base, &targets, &pa.callees, part, false, &pa.names.fns, &[]);
         let text = String::from_utf8(l.head.iter().chain(w.body.iter()).copied().collect()).unwrap();
         (l, text)
     }

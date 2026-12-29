@@ -28,8 +28,7 @@ extern "C" const int hos_coverage = 1;
 
 namespace {
 
-// Who calls NVN (ounce nvn reads it): each proc call's guest return address (x30 of the
-// context the proc gets) and proc, counted, written into the run folder as nvn_calls.tsv beside the profile. A game
+// Who calls NVN (ounce nvn reads it): each proc call's guest return address (x30) and proc, counted, written into the run folder as nvn_calls.tsv beside the profile. A game
 // function's call through a proc pointer (BLR) leaves its return address there. A site a slot of an open-addressed table, its key the
 // return address and the proc together; a full table drops the new sites and says so in the file
 struct NvnSite {
@@ -43,9 +42,8 @@ uint64_t g_NvnDropped;
 char g_NvnPath[4096];
 char g_NvnPartPath[4096 + 8];
 
-bool CountNvnCall(const char* pProc, guest::Context* pContext) {
-    // (the context's x30: HOS_CTX_X 0, eight bytes a register, libs/include/guest/hos_guest.h)
-    const uint64_t lr = reinterpret_cast<const uint64_t*>(pContext)[30];
+bool CountNvnCall(const char* pProc, ounce::NvnProcCall& call) {
+    const uint64_t lr = call.lr;
     const uint64_t key = lr ^ reinterpret_cast<uintptr_t>(pProc);
     uint32_t k = static_cast<uint32_t>((key * 0x9e3779b97f4a7c15ull) >> 48) & (kNvnSites - 1);
     for (uint32_t probe = 0; probe < kNvnSites; probe++, k = (k + 1) & (kNvnSites - 1)) {

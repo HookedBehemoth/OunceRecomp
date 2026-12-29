@@ -4,9 +4,11 @@
 #include <cstring>
 #include <utility>
 
+#include "guest/guest_Call.h"
 #include "guest/guest_FloatingPoint.h"
 #include "guest/guest_Memory.h"
 #include "guest/guest_Trace.h"
+#include "guest/hos_guest.h"
 #include "guest_CallStacks.h"
 #include "guest_Image.h"
 #include "guest_Lifted.h"
@@ -153,11 +155,6 @@ Context* Thread::CurrentContext() {
     return pSelf ? pSelf->m_pContext.load(std::memory_order_relaxed) : nullptr;
 }
 
-int Thread::CopyCallFrames(uint64_t* pOut, int capacity) {
-    const Context* pContext = CurrentContext();
-    return pContext ? GetCallFrames(*pContext).Copy(pOut, capacity) : 0;
-}
-
 Thread* Thread::Find(const nn::os::ThreadType* pType) {
     return s_Threads.Find([&](const Thread& thread) { return thread.m_pType == pType; });
 }
@@ -219,7 +216,7 @@ Thread* Thread::BecomeMain(uint64_t stackSize) {
     pThread->m_HostThread->SetName(pThread->m_Name);
     PinThread(*pThread->m_HostThread, pThread->m_Name);
     pThread->SetUp();
-    pThread->m_pOwnContext->x[31] = pThread->GetStackTop();
+    hos_call_site.top = pThread->GetStackTop();
     t_pCurrent = pThread;
     pThread->m_HostThreadId = host::CurrentThreadId();
     t_pCorePlacement = &pThread->m_Placement;
@@ -233,8 +230,7 @@ Thread* Thread::BecomeMain(uint64_t stackSize) {
 void Thread::CallHook(uint64_t hookAddress) {
     const uint64_t hook = hookAddress != 0 ? ImageWord(hookAddress) : 0;
     if (hook == 0) return;
-    m_pOwnContext->x[0] = reinterpret_cast<uint64_t>(m_pType);
-    a64_call_received(m_pOwnContext, hook);
+    RunFromTop(hook, reinterpret_cast<uint64_t>(m_pType), GetStackTop());
 }
 
 void Thread::Main(void* pThread) {
@@ -244,9 +240,7 @@ void Thread::Main(void* pThread) {
     self.m_HostThreadId = host::CurrentThreadId();
     t_pCorePlacement = &self.m_Placement;
     Context* pContext = self.m_pOwnContext;
-    pContext->x[31] = self.GetStackTop();
-    const Code entry = a64_fn_of(self.m_Entry);
-    if (!entry) host::Fatal("thread %s: entry %#llx is not a function", self.m_Name, static_cast<Hex>(a64_guest_of(self.m_Entry)));
+    if (self.m_Entry >> 32 == 0) host::Fatal("thread %s: entry %#llx is not a function", self.m_Name, static_cast<Hex>(a64_guest_of(self.m_Entry)));
     a64_fpcr_sync(pContext);   // (a new thread of the PC's may inherit its creator's MXCSR)
     if (IsTracing()) Log("thread start: entry %#llx arg %#llx", static_cast<Hex>(a64_guest_of(self.m_Entry)), static_cast<Hex>(self.m_Argument));
     self.CallHook(hos_thread_start_hook);
@@ -257,10 +251,7 @@ void Thread::Main(void* pThread) {
             static_cast<Hex>(pContext->tpidr_el0), static_cast<Hex>(At<uint64_t>(pContext->tpidr_el0 + 8)), self.GetPlacement().GetIdealCore(),
             static_cast<Hex>(self.GetPlacement().GetMask()), self.m_Priority);
     }
-    pContext->x[31] = self.GetStackTop();
-    pContext->x[0] = self.m_Argument;
-    pContext->x[30] = 0;
-    entry(pContext);
+    RunFromTop(self.m_Entry, self.m_Argument, self.GetStackTop());
     if (self.m_pOnEnd) self.m_pOnEnd(self);
     self.CallHook(hos_thread_exit_hook);
     detail::FreeCallStacks();

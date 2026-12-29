@@ -749,8 +749,10 @@ fn t_stg(b: &mut Builder, i: &Insn, _pc: u64) {
     }
 }
 
-const CTX_TPIDR: u32 = 0x310;
-const CTX_TPIDRRO: u32 = 0x318;
+const CTX_TPIDR: u32 = 0x00;
+const CTX_TPIDRRO: u32 = 0x08;
+const CTX_EXCL_HI: u32 = 0x30;
+const CTX_EXCL_VALID: u32 = 0x3C;
 
 /// enc.SYSREGS: (o0, op1, CRn, CRm, op2) -> name
 fn sysreg_name(k: (u32, u32, u32, u32, u32)) -> &'static str {
@@ -959,7 +961,7 @@ fn t_ldstexp(b: &mut Builder, i: &Insn, _pc: u64) {
     if i.f(Fld::L) != 0 {
         let c = Call::ctx(Callee::Helper(crate::emit::H_LDXP_LO), false);
         let lo = b.call(c, I64, &[addr, n]);
-        let hi = b.op(Op::CtxLoad(0x340), I64, &[]);
+        let hi = b.op(Op::CtxLoad(CTX_EXCL_HI), I64, &[]);
         setx(b, rt, lo, false);
         setx(b, i.f(Fld::Rt2), hi, false);
     } else {
@@ -973,7 +975,7 @@ fn t_ldstexp(b: &mut Builder, i: &Insn, _pc: u64) {
 fn t_fence(b: &mut Builder, i: &Insn, _pc: u64) {
     if i.f(Fld::op2) == 2 {
         let z = b.c(0, I32);
-        b.op(Op::CtxStore32(0x34C), Ty::Void, &[z]);
+        b.op(Op::CtxStore32(CTX_EXCL_VALID), Ty::Void, &[z]);
         return;
     }
     let full = i.f(Fld::CRm) & 3 == 3;

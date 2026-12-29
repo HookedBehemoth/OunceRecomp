@@ -1,7 +1,7 @@
 //! ounce-lift: the lifter. AArch64 functions -> typed SSA IR (ir) through the semantic
 //! templates (sem) -> textual LLVM IR (emit), byte for byte the Python lifter's text.
 
-pub mod bounds;
+pub mod callees;
 pub mod build;
 pub mod discover;
 pub mod eden;
@@ -14,16 +14,17 @@ pub mod gen;
 pub mod image;
 pub mod input;
 pub mod ir;
+pub mod merge;
 pub mod nso;
 pub mod part;
 pub mod patch;
 pub mod pipeline;
 pub mod plan;
 pub mod redirect;
+pub mod regs;
 pub mod reuse;
 pub mod session;
 pub mod sem;
-pub mod summary;
 pub mod ty;
 
 /// nanoseconds the parallel stages' tasks ran (their busy time: the process CPU less the pool's idle spinning)

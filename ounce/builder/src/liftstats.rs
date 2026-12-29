@@ -15,7 +15,6 @@ pub fn metrics(d: &crate::lift::Done, wall_s: f64, cpu_s: f64, peak_mb: f64) -> 
         ("lift.image_s", "time", l.image_s),
         ("lift.discovery_s", "time", l.discovery_s),
         ("lift.plan_s", "time", l.plan_s),
-        ("lift.summaries_s", "time", l.summaries_s),
         ("lift.partitions_s", "time", l.lift_s),
         ("lift.wall_s", "time", l.wall_s),
         ("lift.cpu_s", "time", l.cpu_s),

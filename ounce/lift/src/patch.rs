@@ -4,12 +4,12 @@
 //! probes.At) resolved to their functions over the plan with the lift's checks (probes.resolve, errors); the HLE'd
 //! functions' declared effects (host_effects); the replaced functions against the plan (check_funcs).
 
-use crate::export::{GuestCalls, HleFact, MetaAt, MetaValue, PatchDecl, RowEffect};
+use crate::export::{MetaAt, MetaValue};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::Path;
 
-pub const KINDS: [&str; 15] = [
-    "PATCH_AT", "PATCH_AT_SITE", "HLE", "HLE_EFFECTS", "PATCH_ANSWER", "SVC", "PATCH_WORD", "PATCH_NOP",
+pub const KINDS: [&str; 14] = [
+    "PATCH_AT", "PATCH_AT_SITE", "HLE", "PATCH_ANSWER", "SVC", "PATCH_WORD", "PATCH_NOP",
     "PATCH_SKIP", "IMAGE_DATA", "IMAGE_ALIAS", "IMAGE_FN", "GUEST_FN", "GUEST_FN_PTR", "PATCH_REDIRECT",
 ];
 /// the kinds of the image header (Game::image_symbols): no record in the objects (a header's declaration is in every
@@ -461,10 +461,6 @@ fn is_s(r: &str) -> bool {
 fn is_q(r: &str) -> bool {
     reg_in(r, 'q', 32)
 }
-fn is_v(r: &str) -> bool {
-    reg_in(r, 'v', 32)
-}
-
 #[derive(Clone, Debug, PartialEq)]
 pub enum Guest {
     Computed,
@@ -643,7 +639,6 @@ fn signature(s: &Site) -> (&'static str, bool, Vec<&'static str>, Vec<String>) {
     (ctype(s.result.as_deref()), s.guest.is_some(), s.args.iter().map(|a| ctype(Some(a))).collect(), s.io.clone())
 }
 
-/// (reads, clobbers) of a declaration's effect clauses (patch_scan._effects, allowed: reads, clobbers)
 /// the SDK majors a declaration belongs to, sdk(min) or sdk(min, max), both inclusive: on an image of another SDK the
 /// declaration is left out (PatchSet::for_sdk), on one of these its symbol must exist
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -675,55 +670,6 @@ fn sdk_range(a: &[Tok], at: &Where) -> Option<Res<SdkRange>> {
     Some(if r.0 > r.1 { bad() } else { Ok(r) })
 }
 
-/// (reads, clobbers, sdk)
-fn effects(args: &[&Vec<Tok>], at: &Where) -> Res<(Vec<String>, Option<String>, SdkRange)> {
-    let allowed = ["reads", "clobbers"];
-    let mut reads: Option<Vec<String>> = None;
-    let mut clobbers: Option<String> = None;
-    let mut sdk: Option<SdkRange> = None;
-    for a in args {
-        if let Some(r) = sdk_range(a, at) {
-            if sdk.is_some() {
-                return fail(at, "sdk(...) twice");
-            }
-            sdk = Some(r?);
-            continue;
-        }
-        let name = a.first().filter(|t| t.kind == TK::Id).map(|t| t.text.clone());
-        let inner = name.as_ref().and_then(|n| call(a, n));
-        let (Some(name), Some(inner)) = (name, inner) else {
-            return fail(at, format!("an effect: reads(...), clobbers(...) or sdk(...), not {}", py_repr(&joined(a))));
-        };
-        if !allowed.contains(&name.as_str()) {
-            return fail(at, format!("an effect: reads(...), clobbers(...) or sdk(...), not {}", py_repr(&joined(a))));
-        }
-        if (name == "reads" && reads.is_some()) || (name == "clobbers" && clobbers.is_some()) {
-            return fail(at, format!("{name}(...) twice"));
-        }
-        if name == "reads" {
-            let last = inner.last().unwrap();
-            if inner.len() < 2 || last.len() != 1 || last[0].kind != TK::Str {
-                return fail(at, "reads(reg..., \"why\"): the registers, then the reason as a string");
-            }
-            let mut regs = Vec::new();
-            for r in &inner[..inner.len() - 1] {
-                regs.push(ident(&owned(r), at, "a register read")?);
-            }
-            let bad: Vec<&String> = regs.iter().filter(|r| !(is_x(r) || is_v(r) || *r == "sp")).collect();
-            if !bad.is_empty() {
-                return fail(at, format!("reads: xN, vN or sp, not {}", bad.iter().map(|s| s.as_str()).collect::<Vec<_>>().join(", ")));
-            }
-            reads = Some(regs);
-        } else {
-            if inner.len() != 1 || inner[0].len() != 1 || inner[0][0].kind != TK::Str {
-                return fail(at, "clobbers(\"why\"): the reason as a string");
-            }
-            clobbers = Some(inner[0][0].text.clone());
-        }
-    }
-    Ok((reads.unwrap_or_default(), clobbers, sdk.unwrap_or(SdkRange::ANY)))
-}
-
 /// a function of the game replaced by an entry of libs' (GUEST_REPLACE, GUEST_HOOK, GUEST_WRAP), from the boundary's inventory
 #[derive(Clone, Debug)]
 pub struct Func {
@@ -739,14 +685,12 @@ pub struct Func {
     pub args: Vec<String>,
 }
 
-/// an HLE / NV / HLE_EFFECTS
+/// an HLE
 #[derive(Clone, Debug)]
 pub struct Replaced {
     pub kind: &'static str,
     pub at: Where,
     pub symbol: String,
-    pub reads: Vec<String>,
-    pub clobbers: Option<String>,
     pub sdk: SdkRange,
 }
 
@@ -754,15 +698,18 @@ impl Replaced {
     fn new(d: &Decl) -> Res<Replaced> {
         let (a, at) = (&d.args, &d.at);
         if a.is_empty() || a[0].is_empty() {
-            return fail(at, format!("{}(symbol, effect...)", d.kind));
+            return fail(at, format!("{}(symbol, [sdk(min[, max])])", d.kind));
         }
         let symbol = ident(&a[0], at, "the symbol")?;
-        let eff: Vec<&Vec<Tok>> = a[1..].iter().filter(|x| !x.is_empty()).collect();
-        let (reads, clobbers, sdk) = effects(&eff, at)?;
-        if d.kind == "HLE_EFFECTS" && reads.is_empty() && clobbers.is_none() {
-            return fail(at, "HLE_EFFECTS without an effect");
+        let mut sdk: Option<SdkRange> = None;
+        for x in a[1..].iter().filter(|x| !x.is_empty()) {
+            match sdk_range(x, at) {
+                Some(_) if sdk.is_some() => return fail(at, "sdk(...) twice"),
+                Some(r) => sdk = Some(r?),
+                None => return fail(at, format!("after the symbol sdk(min[, max]), not {}", py_repr(&joined(x)))),
+            }
         }
-        Ok(Replaced { kind: d.kind, at: at.clone(), symbol, reads, clobbers, sdk })
+        Ok(Replaced { kind: d.kind, at: at.clone(), symbol, sdk: sdk.unwrap_or(SdkRange::ANY) })
     }
 }
 
@@ -803,7 +750,7 @@ pub struct Svc {
     pub name: String,
     /// the argument registers it reads, x0 up
     pub inputs: u32,
-    /// the registers it writes, x0 up (x0 and x1 returned, any further one through the context)
+    /// the registers it writes, x0 up (x0 and x1 returned, any further one in an array)
     pub results: u32,
 }
 
@@ -963,33 +910,11 @@ pub struct GuestFnDecl {
     pub kind: &'static str,
     pub at: Where,
     pub addr: Option<u64>,
-    /// x0, w0, s0, d0, q0, or a run of registers from 0 (s0_s3: four floats; x0_x1, s0_s2, d0_d3: a GUEST_CALL's
+    /// x0, w0, s0, d0, q0, or a run of registers from 0 (x0_x1, s0_s2, d0_d3: a GUEST_CALL's
     /// composite or homogeneous result); None: none
     pub result: Option<String>,
     pub name: String,
     pub ops: Vec<GuestOp>,
-}
-
-impl GuestFnDecl {
-    /// the summary bits of its argument registers
-    pub fn reads(&self) -> u128 {
-        self.ops.iter().map(|o| var_bit(&var(&o.reg))).sum()
-    }
-    /// the summary bits of its result registers
-    pub fn writes(&self) -> u128 {
-        self.result.as_deref().map_or(0, result_bits)
-    }
-}
-
-/// the summary bits of a result: one register (x0) or a run of them from 0 (x0_x1)
-fn result_bits(r: &str) -> u128 {
-    match r.split_once('_') {
-        Some((a, b)) => {
-            let last: u32 = b[1..].parse().unwrap_or(0);
-            (0..=last).map(|n| var_bit(&var(&format!("{}{n}", &a[..1])))).sum()
-        }
-        None => var_bit(&var(r)),
-    }
 }
 
 fn is_guest_reg(r: &str) -> bool {
@@ -999,7 +924,7 @@ fn is_guest_reg(r: &str) -> bool {
 /// a typed call's operands and result: (result, operands)
 fn guest_sig(res: &[Tok], ops: &[Vec<Tok>], at: &Where) -> Res<(Option<String>, Vec<GuestOp>)> {
     let r = ident(res, at, "result")?;
-    let results = ["none", "x0", "w0", "s0", "d0", "q0", "s0_s3"];
+    let results = ["none", "x0", "w0", "s0", "d0", "q0"];
     if !results.contains(&r.as_str()) {
         return fail(at, format!("a typed call's result: {}, not {r}", results.join(", ")));
     }
@@ -1078,7 +1003,6 @@ pub struct PatchSet {
     pub sites: Vec<Site>,
     pub funcs: Vec<Func>,
     pub hle: BTreeMap<String, Replaced>,
-    pub declared: BTreeMap<String, Replaced>,
     pub answers: BTreeMap<String, Answer>,
     /// by number
     pub svcs: BTreeMap<u32, Svc>,
@@ -1089,7 +1013,7 @@ pub struct PatchSet {
     pub image_fns: Vec<ImageFn>,
     pub guest_fns: Vec<GuestFnDecl>,
     /// the boundary's guest calls (game.toml boundary, boundary_rows) and its patches' registers (each is one of funcs
-    /// too), checked against the summaries
+    /// too)
     pub game_fns: Vec<GuestFnDecl>,
     /// the boundary's virtual functions (GUEST_VIRTUAL): (the declaration, its addr the vtable GUEST_CLASS names; the
     /// slot's offset), checked in that vtable and in the image's vtables derived from it (Session::image_names)
@@ -1110,8 +1034,8 @@ pub struct PatchSet {
 /// class names (GUEST_CLASS): the function in that slot of that vtable and of the vtables derived from it is checked as a
 /// GUEST_FN's; a virtual_default row is the game's function such a slot holds by default, which the body compares the
 /// slot with (checked as a guest_call's). An sdk row (GUEST_REPLACE_SDK) is an HLE of the symbol its label starts
-/// with, an answer row (GUEST_ANSWER_SDK, <symbol>=0x<value>) a PATCH_ANSWER, each with sdk(...) and clobbers after a space
-/// when declared, an sdk row reads(x29) too when it walks its callers' frames; a svc row (GUEST_SVC) an SVC, its label the number. Columns: kind, label, address, result, registers, stack, symbol,
+/// with, an answer row (GUEST_ANSWER_SDK, <symbol>=0x<value>) a PATCH_ANSWER, each with sdk(...) after a space
+/// when declared; a svc row (GUEST_SVC) an SVC, its label the number. Columns: kind, label, address, result, registers, stack, symbol,
 /// signature, declared
 pub fn boundary_rows(text: &str, rel: &str) -> Res<BoundaryRows> {
     let mut out: Vec<GuestFnDecl> = Vec::new();
@@ -1148,18 +1072,16 @@ pub fn boundary_rows(text: &str, rel: &str) -> Res<BoundaryRows> {
             let mut w = label.split(' ');
             let first = w.next().unwrap();
             let (symbol, value) = first.split_once('=').map_or((first, None), |(s, v)| (s, py_int(v)));
-            let (mut sdk, mut clobbers, mut reads) = (SdkRange::ANY, None, Vec::new());
+            let mut sdk = SdkRange::ANY;
             for x in w {
-                match (x, sdk_range(&tokens(x, rel)?, &at)) {
-                    (_, Some(r)) => sdk = r?,
-                    ("clobbers", _) => clobbers = Some(String::new()),
-                    ("reads(x29)", _) => reads.push("x29".to_string()),
-                    _ => return fail(&at, format!("{label}: a symbol, then sdk(...), clobbers and reads(x29)")),
+                match sdk_range(&tokens(x, rel)?, &at) {
+                    Some(r) => sdk = r?,
+                    None => return fail(&at, format!("{label}: a symbol, then sdk(...)")),
                 }
             }
             let symbol = symbol.to_string();
             match (c[0], value) {
-                ("sdk", None) => hle.push(Replaced { kind: "HLE", at, symbol, reads, clobbers, sdk }),
+                ("sdk", None) => hle.push(Replaced { kind: "HLE", at, symbol, sdk }),
                 ("answer", Some(value)) => answers.push(Answer { at, symbol, value, sdk }),
                 _ => return fail(&at, format!("{label}: an answer row's label is <symbol>=0x<value>, an sdk row's a symbol")),
             }
@@ -1235,8 +1157,7 @@ pub fn boundary_rows(text: &str, rel: &str) -> Res<BoundaryRows> {
             if patches.iter().any(|p| p.1.addr == addr) {
                 return fail(&at, format!("{label}: patched twice (the generator refuses it)"));
             }
-            // (arguments on the stack: the entry reads them at the call's SP, so the function reads SP, which its
-            // callers keep in the context for it)
+            // (arguments on the stack: the entry reads them at the call's SP, so the function reads SP)
             let Ok(stack) = c[5].parse::<u32>() else { return fail(&at, format!("{label}: the stack {}", c[5])) };
             let mut args: Vec<String> = ops.iter().map(|o| o.reg.clone()).collect();
             if stack > 0 {
@@ -1446,21 +1367,13 @@ pub fn scan_texts(texts: &[(String, String)]) -> Res<PatchSet> {
         seen.insert((r.kind, &r.symbol), &r.at);
     }
     let hle: HashMap<&str, &Replaced> = replaced.iter().filter(|r| r.kind == "HLE").map(|r| (r.symbol.as_str(), r)).collect();
-    for r in &replaced {
-        if r.kind == "HLE_EFFECTS" {
-            if let Some(h) = hle.get(r.symbol.as_str()) {
-                return fail(&r.at, format!("HLE_EFFECTS of {}, which HLE declares at {}:{}: its effects go there", r.symbol, h.at.0, h.at.1));
-            }
-        }
-    }
     let mut seen: HashMap<&str, &Where> = HashMap::new();
     for a in &answers {
         if let Some(w) = seen.get(a.symbol.as_str()) {
             return fail(&a.at, format!("PATCH_ANSWER of {} again (the first at {}:{})", a.symbol, w.0, w.1));
         }
         seen.insert(&a.symbol, &a.at);
-        let other = hle.get(a.symbol.as_str()).copied().or_else(|| replaced.iter().find(|r| r.kind == "HLE_EFFECTS" && r.symbol == a.symbol));
-        if let Some(o) = other {
+        if let Some(o) = hle.get(a.symbol.as_str()) {
             return fail(&a.at, format!("PATCH_ANSWER of {}, which {} declares at {}:{}", a.symbol, o.kind, o.at.0, o.at.1));
         }
     }
@@ -1491,11 +1404,7 @@ pub fn scan_texts(texts: &[(String, String)]) -> Res<PatchSet> {
     let mut ps = PatchSet { sites, funcs, svcs, words, data, image_fns, guest_fns, game_fns, virtual_slots, slot_holds, redirects, ..Default::default() };
     // (dict by symbol: a later declaration of one kind would replace an earlier, but the checks above refuse those)
     for r in replaced {
-        let m = match r.kind {
-            "HLE" => &mut ps.hle,
-            _ => &mut ps.declared,
-        };
-        m.insert(r.symbol.clone(), r);
+        ps.hle.insert(r.symbol.clone(), r);
     }
     for a in answers {
         ps.answers.insert(a.symbol.clone(), a);
@@ -1513,40 +1422,19 @@ pub fn scan(root: &Path, files: &[std::path::PathBuf]) -> Res<PatchSet> {
     scan_texts(&texts)
 }
 
-/// host_effects.HLE_ARGS: what an HLE'd function reads besides its declared reads (x0-x8, v0-v7, SP, x30)
-const HLE_ARGS: u128 = 0x1FF | (0xFF << 36) | (1 << 31) | (1 << 30);
 
 impl PatchSet {
-    /// the set without the HLE, HLE_EFFECTS and PATCH_ANSWER declarations of other SDK majors than the image's;
+    /// the set without the HLE and PATCH_ANSWER declarations of other SDK majors than the image's;
     /// (the number left out)
     pub fn for_sdk(&mut self, major: u32) -> usize {
-        let n = self.hle.len() + self.declared.len() + self.answers.len();
+        let n = self.hle.len() + self.answers.len();
         self.hle.retain(|_, r| r.sdk.has(major));
-        self.declared.retain(|_, r| r.sdk.has(major));
         self.answers.retain(|_, a| a.sdk.has(major));
-        n - (self.hle.len() + self.declared.len() + self.answers.len())
+        n - (self.hle.len() + self.answers.len())
     }
     /// the symbols HLE(...) and PATCH_ANSWER(...) replace
     pub fn hle_symbols(&self) -> BTreeSet<String> {
         self.hle.keys().chain(self.answers.keys()).cloned().collect()
-    }
-    /// the declaration of a hooked symbol's effects: its HLE, or its declared effects
-    fn effects_of(&self, symbol: &str) -> Option<&Replaced> {
-        self.hle.get(symbol).or_else(|| self.declared.get(symbol))
-    }
-    /// host_effects' facts of a hooked symbol (stops, answer, clobbers, hle_reads)
-    pub fn hle_fact(&self, symbol: &str) -> HleFact {
-        let stops = !(self.hle.contains_key(symbol) || self.answers.contains_key(symbol) || self.declared.contains_key(symbol));
-        let answer = self.answers.get(symbol).map(|a| (a.value & 0xFFFF_FFFF_FFFF_FFFF) as u64);
-        let d = self.effects_of(symbol);
-        // (host_effects.HLE_ARGS: x0-x8, v0-v7, SP, x30, and the declared reads)
-        let mut reads: u128 = HLE_ARGS;
-        if let Some(d) = d {
-            for r in &d.reads {
-                reads |= var_bit(r);
-            }
-        }
-        HleFact(symbol.to_string(), stops, answer, d.is_some_and(|d| d.clobbers.is_some()), reads)
     }
     /// [symbol, value] of the answers
     pub fn answers(&self) -> Vec<(String, u64)> {
@@ -1563,7 +1451,7 @@ pub fn var(a: &str) -> String {
     format!("{}{rest}", if f == "x" || f == "w" { "x" } else { "v" })
 }
 
-/// a guest variable's summary bit: xN N, sp 31, vN 36+N
+/// a guest variable's bit: xN N, sp 31, vN 36+N
 pub fn var_bit(v: &str) -> u128 {
     if v == "sp" {
         return 1 << 31;
@@ -1848,50 +1736,7 @@ pub fn meta_rows(rows: &[Row]) -> (Vec<MetaValue>, Vec<MetaAt>) {
     (v, a)
 }
 
-/// summary.rows: each pc's rows' declared reads and writes before and after its instruction (Value probes first, then
-/// At rows, each in declaration order)
-pub fn row_effects(rows: &[Row]) -> Vec<RowEffect> {
-    // (before reads, after reads, before writes, after writes, guest calls (None: computed), replace, any)
-    type Acc = (u128, u128, u128, u128, Option<Vec<u64>>, bool, bool);
-    let mut by: BTreeMap<u64, Acc> = BTreeMap::new();
-    let order = rows.iter().filter(|r| r.value).chain(rows.iter().filter(|r| !r.value));
-    for r in order {
-        let e = by.entry(r.pc).or_insert((0, 0, 0, 0, Some(Vec::new()), false, false));
-        let (rd, wr) = r.effects();
-        let (rm, wm) = (rd.iter().map(|v| var_bit(v)).sum::<u128>(), wr.iter().map(|v| var_bit(v)).sum::<u128>());
-        if !r.value && r.mode == "after" {
-            e.1 |= rm;
-            e.3 |= wm;
-        } else {
-            e.0 |= rm;
-            e.2 |= wm;
-        }
-        // (calls: the tuple of guest callees, or "computed" (None here) once any row's is)
-        let guest = if r.value { None } else { r.guest.clone() };
-        let computed_now = e.4.is_none();
-        if matches!(guest, Some(Guest::Computed)) || computed_now {
-            if guest.is_some() {
-                e.4 = None;
-            }
-        } else if let Some(Guest::List(l)) = guest {
-            if let Some(c) = &mut e.4 {
-                c.extend(l);
-            }
-        }
-        e.5 = e.5 || (!r.value && r.mode == "instead");
-        e.6 = true;
-    }
-    by.into_iter()
-        .map(|(pc, (bu, au, bd, ad, calls, repl, _))| {
-            RowEffect(pc, bu, au, bd, ad, match calls {
-                None => GuestCalls::Computed("computed".into()),
-                Some(l) => GuestCalls::List(l),
-            }, repl)
-        })
-        .collect()
-}
-
-// ---- the replaced functions (patch_scan.funcs, check_funcs, summary.func_facts)
+// ---- the replaced functions (patch_scan.funcs, check_funcs, func_names)
 
 /// {address: Func} of the replaced functions, each a lifted one's entry: the first error stops with file:line
 pub fn check_funcs<'a>(ps: &'a PatchSet, is_entry: &dyn Fn(u64) -> bool) -> Res<BTreeMap<u64, &'a Func>> {
@@ -1913,22 +1758,18 @@ pub fn func_errors<'a>(ps: &'a PatchSet, is_entry: &dyn Fn(u64) -> bool) -> (BTr
     (found, errs)
 }
 
-/// the replaced functions' facts as the summaries take them (summary.func_facts) and their names
-pub fn func_facts(found: &BTreeMap<u64, &Func>) -> (Vec<PatchDecl>, Vec<(u64, String, String)>) {
-    let decls = found
-        .iter()
-        .map(|(&e, f)| {
-            let reads: BTreeSet<String> = f.args.iter().map(|a| var(a)).collect();
-            PatchDecl(e, reads.iter().map(|v| var_bit(v)).sum(), f.result.as_deref().map_or(0, result_bits), f.orig)
-        })
-        .collect();
-    let names = found.iter().map(|(&e, f)| (e, f.name.clone(), f.orig_name.clone())).collect();
-    (decls, names)
+/// the replaced functions' names, by entry: (entry, the host's, the game's body's)
+pub fn func_names(found: &BTreeMap<u64, &Func>) -> Vec<(u64, String, String)> {
+    found.iter().map(|(&e, f)| (e, f.name.clone(), f.orig_name.clone())).collect()
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn regs(d: &GuestFnDecl) -> Vec<&str> {
+        d.ops.iter().map(|o| o.reg.as_str()).collect()
+    }
 
     fn err(text: &str) -> String {
         scan_texts(&[("t.c".into(), text.into())]).unwrap_err()
@@ -1939,12 +1780,11 @@ mod tests {
         let ps = scan_texts(&[(
             "t.c".into(),
             "/* x */ PATCH_AT(0x80001000, word(0x94000010), after, none, f, x0, ld(sp, 0x10), k(3)) { }\n\
-             HLE(_ZN2nn2oe1fEv, reads(x9, \"why\")) { }\nPATCH_ANSWER(g, 1, \"why\");"
+             HLE(_ZN2nn2oe1fEv) { }\nPATCH_ANSWER(g, 1, \"why\");"
                 .into(),
         )])
         .unwrap();
         assert_eq!(ps.sites[0].args, vec!["x0", "[sp+0x10]", "#3"]);
-        assert_eq!(ps.hle["_ZN2nn2oe1fEv"].reads, vec!["x9"]);
         assert_eq!(ps.hle_symbols().len(), 2);
     }
 
@@ -1952,7 +1792,7 @@ mod tests {
     fn a_declaration_of_other_sdks_is_left_out() {
         let mut ps = scan_texts(&[(
             "t.c".into(),
-            "HLE(a, sdk(22)) { }\nHLE(b, reads(x9, \"why\"), sdk(19, 20)) { }\nPATCH_ANSWER(c, 1, \"why\", sdk(22));\nHLE(d) { }".into(),
+            "HLE(a, sdk(22)) { }\nHLE(b, sdk(19, 20)) { }\nPATCH_ANSWER(c, 1, \"why\", sdk(22));\nHLE(d) { }".into(),
         )])
         .unwrap();
         assert_eq!(ps.hle["b"].sdk, SdkRange(19, 20));
@@ -2023,7 +1863,7 @@ mod tests {
         assert_eq!(err("void g(void) { HLE(f); }"), "patch declarations: t.c:1: HLE inside a function or an initializer: declarations stand at file scope");
         assert_eq!(err("HLE /* open"), "patch declarations: t.c:1: a comment that does not end");
         assert_eq!(err("PATCH_ANSWER(f, 1, \"why\");\nPATCH_ANSWER(f, 2, \"why\");"), "patch declarations: t.c:2: PATCH_ANSWER of f again (the first at t.c:1)");
-        assert_eq!(err("HLE_EFFECTS(f);"), "patch declarations: t.c:1: HLE_EFFECTS without an effect");
+        assert_eq!(err("HLE(f, clobbers(\"why\")) {}"), "patch declarations: t.c:1: after the symbol sdk(min[, max]), not 'clobbers ( \"why\" )'");
         assert_eq!(
             err("PATCH_AT(1, word(2), sideways, none, f);"),
             "patch declarations: t.c:1: mode: after, before or instead, not sideways"
@@ -2035,13 +1875,6 @@ mod tests {
             "patch declarations: t.c:1: PATCH_AT_SITE of f before or without its PATCH_AT"
         );
         assert_eq!(err("#define MINE(x) HLE(x)"), "patch declarations: t.c:1: a declaration made by another macro (#define MINE)");
-    }
-
-    #[test]
-    fn hle_reads_are_a_union() {
-        // (a declared read of an argument register is the argument register, not a carry into the next bit)
-        let ps = scan_texts(&[("t.c".into(), "HLE(f, reads(x0, x9, \"why\")) { }".into())]).unwrap();
-        assert_eq!(ps.hle_fact("f").4, HLE_ARGS | 1 << 9);
     }
 
     #[test]
@@ -2066,19 +1899,16 @@ mod tests {
         let h = "kind\tlabel\taddress\tresult\tregisters\tstack\tsymbol\tsignature\tdeclared\n";
         let inv = |rows: &str| ("b.tsv".to_string(), format!("{h}{rows}"));
         let text = "sdk\t_ZN2nn2oe3GetEv\t0x00000000\tw0\t-\t0\tnn::oe::Get\tint()\tlibs/include/nn/oe.h:3\n\
-                    sdk\t_ZN2nn2oe3SetEv sdk(19,20) clobbers\t0x00000000\tnone\tx0\t0\tnn::oe::Set\tvoid(void *)\tlibs/include/nn/oe.h:4\n\
+                    sdk\t_ZN2nn2oe3SetEv sdk(19,20)\t0x00000000\tnone\tx0\t0\tnn::oe::Set\tvoid(void *)\tlibs/include/nn/oe.h:4\n\
                     answer\t_ZN2nn2oe2IsEv=0x1 sdk(22)\t0x00000000\tw0\t-\t0\tnn::oe::Is\tbool()\tlibs/include/nn/oe.h:5\n\
                     svc\t0x0E\t0x00000000\tx0_x2\tw2\t0\tguest::GetThreadCoreMask\tunsigned int()\tlibs/include/guest/svc.h:6\n\
                     svc\t0x2A\t0x00000000\tnone\t-\t0\tguest::Flush\tvoid()\tlibs/include/guest/svc.h:7\n";
         let mut ps = scan_texts(&[inv(text)]).unwrap();
         // (the same facts as the declarations in a source give)
-        let c = "HLE(_ZN2nn2oe3GetEv) {}\nHLE(_ZN2nn2oe3SetEv, sdk(19, 20), clobbers(\"why\")) {}\nPATCH_ANSWER(_ZN2nn2oe2IsEv, 1, \"why\", sdk(22));\n\
+        let c = "HLE(_ZN2nn2oe3GetEv) {}\nHLE(_ZN2nn2oe3SetEv, sdk(19, 20)) {}\nPATCH_ANSWER(_ZN2nn2oe2IsEv, 1, \"why\", sdk(22));\n\
                  SVC(0x0E, GetThreadCoreMask, 3, 3) {}\nSVC(0x2A, Flush, 0, 0) {}";
         let mut same = scan_texts(&[("t.c".into(), c.into())]).unwrap();
         for major in [22, 20] {
-            for s in ["_ZN2nn2oe3GetEv", "_ZN2nn2oe3SetEv", "_ZN2nn2oe2IsEv"] {
-                assert_eq!(format!("{:?}", ps.hle_fact(s)), format!("{:?}", same.hle_fact(s)), "{s}");
-            }
             let mut other = ps.clone();
             assert_eq!(other.for_sdk(major), 1);
         }
@@ -2091,10 +1921,10 @@ mod tests {
         assert!(scan_texts(&[inv(text), ("t.c".into(), "SVC(0x2A, F, 0, 0) {}".into())]).unwrap_err().contains("svc 0x2A declared again"));
         assert!(scan_texts(&[inv("sdk\ta=0x1\t0\tnone\t-\t0\ta\tb\tc:1")]).unwrap_err().contains("an answer row's label"));
         assert!(scan_texts(&[inv("sdk\ta other\t0\tnone\t-\t0\ta\tb\tc:1")]).unwrap_err().contains("a symbol, then"));
-        // (a caller's address: x30 after the arguments of a patch; an SDK function that walks the frames reads x29)
-        let ps = scan_texts(&[inv("replace\tt_a\t0x80000010\tnone\tx1,x30\t0\ta\tvoid()\tc.h:1\nreplace\tt_b\t0x80000020\tw0\tx30\t16\tb\tint()\tc.h:2\nsdk\tt_c clobbers reads(x29)\t0\tnone\t-\t0\tc\tvoid()\tc.h:3\n")]).unwrap();
+        // (a caller's address: x30 after the arguments of a patch)
+        let ps = scan_texts(&[inv("replace\tt_a\t0x80000010\tnone\tx1,x30\t0\ta\tvoid()\tc.h:1\nreplace\tt_b\t0x80000020\tw0\tx30\t16\tb\tint()\tc.h:2\nsdk\tt_c sdk(22)\t0\tnone\t-\t0\tc\tvoid()\tc.h:3\n")]).unwrap();
         assert_eq!(ps.funcs.iter().map(|f| f.args.join(",")).collect::<Vec<_>>(), ["x1,x30", "sp,x30"]);
-        assert_eq!((ps.hle["t_c"].reads.clone(), ps.hle["t_c"].clobbers.is_some()), (vec!["x29".to_string()], true));
+        assert_eq!(ps.hle["t_c"].sdk, SdkRange(22, u32::MAX));
         assert!(scan_texts(&[inv("guest_call\tt_a\t0x80000010\tnone\tx1,x30\t0\ta\tvoid()\tc.h:1")]).unwrap_err().contains("no argument's register"));
         assert!(scan_texts(&[inv("svc\t0x01\t0\tnone\ts0\t0\ta\tb\tc:1")]).unwrap_err().contains("registers x0 to x7"));
     }
@@ -2191,20 +2021,20 @@ mod tests {
     #[test]
     fn image_names_and_typed_calls() {
         let h = "IMAGE_DATA(0x84e5e258, uint64_t, g_a);\nIMAGE_FN(0x8002a580, f_b);\nIMAGE_DATA(0x84c227d0, const T, t_b);";
-        let c = "GUEST_FN(0x831cd830, x0, len_a, as(x0, uint64_t, p));\nGUEST_FN_PTR(proc, s0_s3, as(w2, uint32_t, n));";
+        let c = "GUEST_FN(0x831cd830, x0, len_a, as(x0, uint64_t, p));\nGUEST_FN_PTR(proc, q0, as(w2, uint32_t, n));";
         let ps = scan_texts(&[("g/image.h".into(), h.into()), ("g/p.c".into(), c.into())]).unwrap();
         assert_eq!((ps.data.len(), ps.image_fns.len(), ps.guest_fns.len()), (2, 1, 2));
         assert_eq!(ps.data[1].ty, "const T");
-        assert_eq!(ps.guest_fns[0].reads(), 1);
-        assert_eq!(ps.guest_fns[1].writes(), 0xF << 36);
+        assert_eq!(regs(&ps.guest_fns[0]), ["x0"]);
+        assert_eq!(ps.guest_fns[1].result.as_deref(), Some("q0"));
         let e = |files: &[(&str, &str)]| scan_texts(&files.iter().map(|(a, b)| (a.to_string(), b.to_string())).collect::<Vec<_>>()).unwrap_err();
         // (the boundary's inventory: a guest call has its registers checked; its results a run of registers)
         let inv = "# x\nkind\tlabel\taddress\tresult\tregisters\tstack\tsymbol\tsignature\tdeclared\n\
                    guest_call\tb\t0x8002a580\ts0_s2\tx0,w1,s0\t0\tgsys::B\tV(void *, u32, float)\tlibs/include/b.h:3\n\
                    guest_call\tc\t0x8002a590\tnone x8\tx0,x8\t16\tgsys::C\tBig(void *)\tlibs/include/b.h:4\n";
         let g = scan_texts(&[("games/g/boundary.tsv".into(), inv.into())]).unwrap();
-        assert_eq!((g.game_fns.len(), g.game_fns[0].name.as_str(), g.game_fns[0].reads(), g.game_fns[0].writes()), (2, "b", 1 | 2 | 1 << 36, 7 << 36));
-        assert_eq!((g.game_fns[1].result.as_deref(), g.game_fns[1].reads(), g.game_fns[1].writes()), (None, 1 | 1 << 8, 0));
+        assert_eq!((g.game_fns.len(), g.game_fns[0].name.as_str(), regs(&g.game_fns[0]), g.game_fns[0].result.as_deref()), (2, "b", vec!["x0", "w1", "s0"], Some("s0_s2")));
+        assert_eq!((g.game_fns[1].result.as_deref(), regs(&g.game_fns[1])), (None, vec!["x0", "x8"]));
         assert!(g.game_fns[0].at.0.contains("libs/include/b.h:3"), "{:?}", g.game_fns[0].at);
         // (a patch's rows: the function by its entry, a hook's with the game's body as orig)
         let inv = "kind\tlabel\taddress\tresult\tregisters\tstack\tsymbol\tsignature\tdeclared\n\
@@ -2218,17 +2048,16 @@ mod tests {
         let (r, h) = (&g.funcs[0], &g.funcs[1]);
         assert_eq!((r.kind, r.addr, r.name.as_str(), r.result.as_deref(), r.orig, r.args.join(",")), ("GUEST_REPLACE", 0x8002a580, "hos_replace_8002a580", Some("w0"), false, "x0,s0".into()));
         assert_eq!((h.kind, h.name.as_str(), h.orig_name.as_str(), h.result.as_deref(), h.orig), ("GUEST_HOOK", "hos_hook_8002a590", "hos_orig_8002a590", None, true));
-        // (a patch with arguments on the stack reads SP: its callers keep it in the context)
+        // (a patch with arguments on the stack reads SP)
         let inv = "kind\tlabel\taddress\tresult\tregisters\tstack\tsymbol\tsignature\tdeclared\n\
                    replace\tm\t0x8002a580\tw0\tx0,x1,x2,x3,x4,x5,x6,x7\t16\tgame::M\tbool(u64, u64, u64, u64, u64, u64, u64, u64, u64)\tlibs/b.h:6\n";
         let g = scan_texts(&[("games/g/boundary.tsv".into(), inv.into())]).unwrap();
         assert_eq!(g.funcs[0].args.join(","), "x0,x1,x2,x3,x4,x5,x6,x7,sp");
-        assert_eq!(g.game_fns[0].reads(), 0xff);
+        assert_eq!(regs(&g.game_fns[0]).len(), 8);
         let bad = |row: &str| e(&[("b.tsv", &format!("kind\tlabel\taddress\tresult\tregisters\tstack\tsymbol\tsignature\tdeclared\n{row}"))]);
         // (a replacement's pair x0_x1: both written; another run, or a hook's pair, is refused)
         let pair = scan_texts(&[("b.tsv".into(), "kind\tlabel\taddress\tresult\tregisters\tstack\tsymbol\tsignature\tdeclared\nreplace\tb\t0x8002a580\tx0_x1\tx0\t0\tB\tv()\tb.h:1".into())]).unwrap();
-        assert_eq!(pair.game_fns[0].writes(), 3);
-        assert_eq!(func_facts(&pair.funcs.iter().map(|f| (f.addr, f)).collect()).0[0].2, 3);
+        assert_eq!(pair.game_fns[0].result.as_deref(), Some("x0_x1"));
         assert!(bad("replace\tb\t0x8002a580\ts0_s1\tx0\t0\tB\tv()\tb.h:1").contains("one register"));
         assert!(bad("hook\tb\t0x8002a580\tx0_x1\tx0\t0\tB\tv()\tb.h:1").contains("one register"));
         assert!(bad("replace\tb\t0x8002a580\tnone\tx0\t0\tB\tv()\tb.h:1\nhook\tc\t0x8002a580\tnone\tx0\t0\tC\tv()\tb.h:2").contains("patched twice"));
@@ -2270,8 +2099,6 @@ pub struct Horizon {
     pub setjmp_names: Vec<String>,
     #[serde(default)]
     pub longjmp_names: Vec<String>,
-    pub noreturn_names: Vec<String>,
-    pub noreturn_parts: Vec<String>,
     pub os_namespaces: Vec<String>,
 }
 

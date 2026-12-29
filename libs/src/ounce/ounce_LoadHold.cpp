@@ -250,7 +250,7 @@ Slot& MakeThisThreadsSlot(const char* pName) {
     while (index < kMaxThreads && s_Slots[index].isUsed) ++index;
     if (index == kMaxThreads) {
         lock.unlock();
-        hos_fatal(nullptr, "load hold: more than %d threads take messages", kMaxThreads);
+        hos_fatal("load hold: more than %d threads take messages", kMaxThreads);
     }
     Slot& slot = s_Slots[index];
     std::snprintf(slot.name, sizeof(slot.name), "%s", pName);
@@ -295,7 +295,7 @@ void OnThreadStart(const char* pName) {
         std::snprintf(names + used, sizeof(names) - used, "%s%s (%u messages in 100 ms)", used != 0 ? ", " : "", slot.name, took);
     }
     lock.unlock();
-    hos_fatal(nullptr, "load hold: still at work after a minute: %s", names);
+    hos_fatal("load hold: still at work after a minute: %s", names);
     std::abort();
 }
 
@@ -410,7 +410,7 @@ void HoldForLoads() {
     }
     // (the programs' making, which the frames since the load asked for, on the renderer's own threads: whether a scene has
     // settled (wait_until settled) counts it, and so came at a present that followed the PC)
-    if (!vk::WaitShaderJobs(kShaderJobsStuckNs)) hos_fatal(nullptr, "load hold: shader jobs still at work after ten minutes");
+    if (!vk::WaitShaderJobs(kShaderJobsStuckNs)) hos_fatal("load hold: shader jobs still at work after ten minutes");
     // (whether the scene has settled, looked at here: the loaders' work that this frame asked for is counted whole)
     if (Scene::IsWatched()) GetScene().OnPresent(GetPresentNumber());
 }

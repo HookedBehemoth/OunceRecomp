@@ -12,8 +12,8 @@
 #include "sead/sead_SafeString.h"
 
 // the game's two texture callbacks (the image's code: the networks' textures hold their pointers)
-extern "C" void f_ndsr_texture_register_cb(struct GuestContext*);
-extern "C" void f_ndsr_texture_release_cb(struct GuestContext*);
+extern "C" void f_ndsr_texture_register_cb();
+extern "C" void f_ndsr_texture_release_cb();
 
 namespace gsys {
 

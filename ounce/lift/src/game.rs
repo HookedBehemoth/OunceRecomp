@@ -17,58 +17,6 @@ struct Continuation {
     word: u32,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
-#[serde(deny_unknown_fields)]
-struct WrittenRaw {
-    pc: u64,
-    word: u32,
-    regs: Vec<String>,
-    why: String,
-}
-
-/// An exception of the typed declarations' register check (`[[boundary_written]]`, docs/boundary.md): at pc (the game's
-/// word there checked), the check takes regs as written just before the instruction, so their values there are no
-/// input of the function. Each names why the game never uses the value it would read (e.g. a conditional select that
-/// keeps its own register only on the way back into the loop that sets it)
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Written {
-    pub pc: u64,
-    pub word: u32,
-    /// the registers (summary bits: x0-x30 0-30, v0-v31 36-67)
-    pub regs: u128,
-    pub why: String,
-}
-
-/// a register list's bits: "x3", "w3", "v16", "q16", or a range "v16-v31"
-fn reg_bits(names: &[String]) -> Result<u128, String> {
-    let one = |s: &str| -> Result<u32, String> {
-        let (base, max) = match s.as_bytes().first() {
-            Some(b'x' | b'w') => (0, 30),
-            Some(b'v' | b'q' | b'd' | b's') => (36, 31),
-            _ => return Err(format!("{s:?} is no register")),
-        };
-        let n: u32 = s[1..].parse().map_err(|_| format!("{s:?} is no register"))?;
-        if n > max {
-            return Err(format!("{s:?} is no register"));
-        }
-        Ok(base + n)
-    };
-    let mut m = 0u128;
-    for s in names {
-        let (a, b) = match s.split_once('-') {
-            Some((a, b)) => (one(a)?, one(b)?),
-            None => (one(s)?, one(s)?),
-        };
-        if b < a || (a < 36) != (b < 36) {
-            return Err(format!("{s:?} is no register range"));
-        }
-        for k in a..=b {
-            m |= 1 << k;
-        }
-    }
-    Ok(m)
-}
-
 /// What the prepared assets take from the romfs (`[assets]`).
 #[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
 pub struct Assets {
@@ -103,8 +51,6 @@ struct Raw {
     #[serde(default)]
     local_continuations: Vec<Continuation>,
     #[serde(default)]
-    boundary_written: Vec<WrittenRaw>,
-    #[serde(default)]
     assets: Assets,
 }
 
@@ -133,8 +79,6 @@ pub struct Game {
     pub boundary: Option<PathBuf>,
     /// `adr xN, <label>` ... `br xN` inside one function: (pc, word)
     pub local_continuations: Vec<(u64, u32)>,
-    /// the typed declarations' check's exceptions, one instruction each
-    pub boundary_written: Vec<Written>,
     pub assets: Assets,
 }
 
@@ -170,17 +114,6 @@ impl Game {
             hot: folder.join(raw.hot),
             identity: Identity { build_id: raw.identity.build_id.to_lowercase(), main_sha256: raw.identity.main_sha256.to_lowercase() },
             local_continuations: raw.local_continuations.into_iter().map(|c| (c.pc, c.word)).collect(),
-            boundary_written: raw
-                .boundary_written
-                .into_iter()
-                .map(|w| {
-                    let regs = reg_bits(&w.regs).map_err(|e| format!("{}: boundary_written {:#x}: {e}", file.display(), w.pc))?;
-                    if regs == 0 || w.why.trim().is_empty() {
-                        return Err(format!("{}: boundary_written {:#x}: names no register or no why", file.display(), w.pc));
-                    }
-                    Ok(Written { pc: w.pc, word: w.word, regs, why: w.why })
-                })
-                .collect::<Result<_, String>>()?,
             assets: raw.assets,
         })
     }
@@ -251,15 +184,6 @@ fn hex(b: &[u8]) -> String {
 mod tests {
     use super::*;
 
-    #[test]
-    fn register_lists() {
-        let s = |v: &[&str]| reg_bits(&v.iter().map(|s| s.to_string()).collect::<Vec<_>>());
-        assert_eq!(s(&["x3", "w18"]), Ok(1 << 3 | 1 << 18));
-        assert_eq!(s(&["v16-v17", "q0"]), Ok(1 << 52 | 1 << 53 | 1 << 36));
-        assert!(s(&["x31"]).is_err() && s(&["v32"]).is_err() && s(&["sp"]).is_err());
-        assert!(s(&["v3-v1"]).is_err() && s(&["x30-v0"]).is_err());
-    }
-
     fn repo() -> PathBuf {
         Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
     }
@@ -285,7 +209,6 @@ mod tests {
         assert!(g.title.contains("Ocarina of Time"));
         assert_eq!(g.exe, "Ocarina of Time");
         assert_eq!(g.local_continuations, vec![(0x8011060C, 0x10FFFCA7), (0x80110694, 0x10000047)]);
-        assert!(g.boundary_written.iter().any(|w| w.pc == 0x83A6AF68 && w.regs == (0b111u128 << 37 | 0b11u128 << 41)), "{:?}", g.boundary_written);
         let s = g.sources(&repo()).unwrap();
         assert!(s.iter().all(|p| p.is_file()), "{s:?}");
         assert!(s[0].starts_with(repo().join("games/oot/patches")), "{s:?}");

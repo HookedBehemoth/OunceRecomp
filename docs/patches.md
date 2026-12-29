@@ -28,15 +28,14 @@ GUEST_FN(0x834722d0, none, world_set_time, as(x0, uint64_t, world), as(w1, uint3
    ounce/target/release/ounce-lift site --game games/oot <address or name>
    ```
 
-2. Declare only the operands the body uses: each one widens what the function's callers must keep in the context.
+2. Declare only the operands the body uses.
 3. Add a new file to the `patches` list in `games/oot/game.toml`. A patch file holds the game's addresses; the runtime holds none: where
    its own work needs the game, it calls a hook point of `runtime/game_hooks.h`, which `patches/*.cpp` fills.
 4. Check it, then build:
 
    ```sh
    ounce/target/release/ounce-lift check --game games/oot --all          # as the build does: each error with its file:line
-   ounce/target/release/ounce-lift check --game games/oot <file:line>    # what it costs its callers (2 minutes, several GB)
-   ounce/target/release/ounce-lift report --game games/oot               # every declaration's local cost, costliest first
+   ounce/target/release/ounce-lift check --game games/oot <file:line>    # one declaration
    ```
 
 ## Rules
@@ -48,14 +47,13 @@ GUEST_FN(0x834722d0, none, world_set_time, as(x0, uint64_t, world), as(w1, uint3
 - **A word patch checks no liveness:** a register or memory word that the removed code wrote and later code reads keeps
   whatever it held. One word patch per address; a `PATCH_AT` there must be `before`.
 - **To change an indirect call,** put an `instead` row on the BLR, pass the target register, assert that it is the proc you
-  expect, and call it through a `GUEST_FN_PTR` stub with `guest(computed)`. `guest(computed)` counts as reading
-  every register, so it costs more than named callees.
+  expect, and call it through a `GUEST_FN_PTR` stub with `guest(computed)`.
 - **Host functions take plain values and guest addresses,** never the guest context. Define a struct of the fields you use,
   with a `_Static_assert` for each offset. A frame slot is an operand, `ld(sp, K)`.
 - A `PATCH_AT` names the guest functions its body calls in `guest(...)`; `host_reads` (`cargo test`) fails one that does not, and one that
   reads registers it does not declare.
-- An `HLE` that reads registers beyond the AAPCS64 arguments declares `reads(...)`, one that does not preserve the callee-saved
-  registers `clobbers(...)`, one whose symbol only some SDKs have `sdk(...)`.
+- An `HLE` is a guest function ([lifter-output.md](lifter-output.md), "The calling convention"): `x0`-`x8`, `sp`, `lr` and `v0`-`v7`
+  are its parameters, `x0` its return value. No other register reaches it. One whose symbol only some SDKs have declares `sdk(...)`.
 
 ### Name the image
 

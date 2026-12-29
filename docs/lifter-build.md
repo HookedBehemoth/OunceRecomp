@@ -22,5 +22,5 @@ of the lifter that touches every partition takes up to three minutes.
 ounce/target/release/ounce-lift dump --game games/oot <address or name> [--tree] [--opt O1|O2] [--asm] [-o <dir>]
 ```
 
-It writes the guest code, the lifter's IR, the LLVM IR and, with the options, the optimized IR and the x86 assembly, and
-prints the function's summary. `--tree` includes the callees.
+It writes the guest code, the lifter's IR, the LLVM IR and, with the options, the optimized IR and the x86 assembly.
+`--tree` includes the callees.

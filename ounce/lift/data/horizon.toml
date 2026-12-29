@@ -6,9 +6,5 @@ setjmp_names = ["__setjmp", "setjmp", "_setjmp"]
 # longjmp: its BR to the setjmp return address is lifted as the host's hos_longjmp (libs/src/guest/guest_Jump.cpp)
 longjmp_names = ["longjmp", "_longjmp"]
 
-# functions that do not return whatever their code says: seeds of the noreturn fixed point (summary), by symbol name
-noreturn_names = ["abort", "__assert_fail", "_Exit", "exit", "__cxa_throw", "__cxa_rethrow", "_Unwind_RaiseException", "_Unwind_ForcedUnwind", "_Unwind_Resume", "png_error", "png_chunk_error", "png_fixed_error"]
-noreturn_parts = ["AbortImpl", "UnexpectedDefaultImpl", "ExitProcess", "QuickExit", "terminateEv", "__throw_", "CriticalSectionAbort"]
-
 # the SDK's OS-facing namespaces: an imported free function of one is stubbed (standalone.hle_set)
 os_namespaces = ["account", "album", "aoc", "apm", "applet", "audio", "bcat", "camera", "capture", "chat", "codec", "detail", "diag", "ec", "err", "fatal", "friends", "gs", "hid", "irsensor", "lbl", "ldn", "movie", "news", "nfp", "nifm", "npns", "ns", "oe", "olsc", "pctl", "pl", "prepo", "ro", "settings", "socket", "ssl", "streamplay", "swkbd", "syncpt", "time", "vi", "web"]

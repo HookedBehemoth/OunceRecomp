@@ -20,12 +20,9 @@ guest::Thread& Of(const ThreadType* pType) {
 /// As the SDK's CleanupThread
 void EndThread(guest::Thread& thread) {
     detail::InvokeTlsDestructors([](void (*pDestructor)(u64), u64 value) {
-        guest::CallArguments arguments{};
-        arguments.x[0] = value, arguments.xs = 1;
-        guest::CallResults results;
         const guest::Thread& self = *guest::Thread::Current();
         const u64 stackTop = (self.GetStackBase() + self.GetStackSize()) & ~u64{15};
-        guest::CallOnStack("a TLS slot's destructor", reinterpret_cast<u64>(pDestructor), arguments, stackTop, &results);
+        guest::Run("a TLS slot's destructor", reinterpret_cast<u64>(pDestructor), value, stackTop);
     });
     thread.SetEnded();
     detail::NotifyHolders(reinterpret_cast<u64>(thread.GetType()), MultiWaitHolderType::Kind::Thread);

@@ -60,9 +60,9 @@ python a64-kit/tests/insn_test.py TOTK/image --per 8 --states 12 --fpsr
 | | a64-kit |
 |---|---|
 | Guest address space | 64-bit registers; every mapping below 4 GB (our loader and memory HLE pick all addresses), so an access is `A64_MEM + (uint32_t)addr`, natively and in wasm32 |
-| Context | suyu's `GuestContext` shape: `x[32]` (x[31] = SP), NZCV bytes, `vreg[32][2]`, `fpcr`/`fpsr`, TPIDR(RO)_EL0, plus our exclusive monitor and thread pointer |
+| Context | (fork) `fpcr`/`fpsr`, TPIDR(RO)_EL0, our exclusive monitor and thread pointer. Registers are parameters and results: docs/lifter-output.md |
 | Functions | `void f_XXXXXXXX(Ctx *restrict c)`: an entry plus everything reachable without crossing another entry (ppc-kit's model). Branches and fallthrough into another entry are `TAILCALL`s |
-| Calls | `bl` writes LR and calls; `blr` → `a64_icall` (binary search over the function table); `ret` returns |
+| Calls | `bl` and `blr` are calls, a code pointer a host function pointer (fork); `ret` returns |
 | `br` | Recovered jump tables → `switch` on the target; PLT stubs resolved through the relocated GOT; anything else (virtual tail calls) → `a64_ijump` |
 | Exclusives | `ldxr` remembers (address, size, value); `stxr` compare-and-swaps against it, so real host threads are safe |
 | Entries | `.eh_frame_hdr` starts, exports, init_array, RELATIVE/ABS64 targets in code, `bl` targets, ADR / ADRP+ADD targets |

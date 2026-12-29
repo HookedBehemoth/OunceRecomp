@@ -61,7 +61,6 @@ Page* s_pPages;
 uint32_t s_PageCount;
 uint32_t* s_pSlots;          // 2 * kMaxPages: a page's index + 1, by its address
 unsigned char* s_pBefore;    // each page's bytes before the side that wrote it ran
-alignas(16) unsigned char s_Context[0x1000];
 
 /// What the game's body left, in memory its process shares with the port's: the game's body runs in a process of its
 /// own, forked from the port's before either ran, so the two start from the same state, the host's memory too (the
@@ -325,11 +324,7 @@ void Filter() {
     if (prctl(PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0) != 0 || prctl(PR_SET_SECCOMP, SECCOMP_MODE_FILTER, &prog) != 0) Fail("seccomp", uint64_t(errno));
 }
 
-uint64_t X(int reg) {
-    uint64_t v;
-    std::memcpy(&v, s_Context + HOS_CTX_X + 8 * reg, 8);
-    return v;
-}
+uint64_t X(int reg) { return s_pCall->registers.x[reg]; }
 
 /// whether the 8 bytes at a are guest memory that is still mapped (a word the report may read)
 bool Readable(uint64_t a) {
@@ -441,18 +436,17 @@ void Sort(uint32_t* pOrder, uint32_t n) {
 [[noreturn]] void GameBody(const Call& c, pid_t port) {
     prctl(PR_SET_PDEATHSIG, SIGKILL);   // (the parent kills the port's process when it is late: this one goes with it)
     if (getppid() != port) _exit(2);
-    // (a stack of its own: a lifted call of a replaced function leaves SP in the context as the caller's entry had it,
-    // and the caller's locals, an argument's object among them, may lie below it. The arguments the call put on the
-    // stack at its SP are copied to the top of the body's, where the body reads them)
-    uint64_t callSp;
-    std::memcpy(&callSp, reinterpret_cast<const unsigned char*>(c.pContext) + HOS_CTX_X + 31 * 8, sizeof callSp);
+    // (a stack of its own, whose frames are not compared. The arguments the call put on the stack at its SP are copied to
+    // the top of the body's, where the body reads them)
+    Registers registers = c.registers;
+    const uint64_t callSp = registers.sp;
     const uint64_t sp = (s_BodyStack.base + s_BodyStack.size - kPage - c.stackSize) & ~uint64_t(15);
     if (c.stackSize) std::memcpy(reinterpret_cast<void*>(sp), reinterpret_cast<const void*>(callSp), c.stackSize);
-    std::memcpy(reinterpret_cast<unsigned char*>(c.pContext) + HOS_CTX_X + 31 * 8, &sp, sizeof sp);
+    registers.sp = sp;
     Filter();
     s_Phase = 1;
     s_pShared->phase = 1;
-    c.pGame(c.pContext);
+    c.pRun(c.game, c.result, registers);
     s_Phase = 3;
     GameSide& side = *s_pSide;
     for (uint32_t i = 0; i < s_PageCount; i++) {
@@ -463,7 +457,7 @@ void Sort(uint32_t* pOrder, uint32_t n) {
         if (!side.gone[i]) std::memcpy(s_pGameBytes + uint64_t(i) * kPage, reinterpret_cast<const void*>(page), kPage);
     }
     side.pageCount = s_PageCount;
-    std::memcpy(side.result, reinterpret_cast<unsigned char*>(c.pContext) + (c.result.reg == 'v' ? HOS_CTX_V : HOS_CTX_X), 16);
+    std::memcpy(side.result, registers.result, sizeof side.result);
     for (int i = 0; i < c.hostCount && i < kHosts; i++)
         if (Mapped(c.pHosts[i].base & ~(kPage - 1)))
             std::memcpy(side.hosts[i], reinterpret_cast<const void*>(c.pHosts[i].base), c.pHosts[i].size < 64 ? c.pHosts[i].size : 64);
@@ -500,8 +494,6 @@ void Sort(uint32_t* pOrder, uint32_t n) {
         sigaddset(&unblock, s);
     }
     sigprocmask(SIG_UNBLOCK, &unblock, nullptr);
-    if (c.contextSize > sizeof s_Context) Fail("the context is larger than a twin keeps", c.contextSize);
-    std::memcpy(s_Context, c.pContext, c.contextSize);
     if (c.pChildStart) c.pChildStart();
     for (int i = 0; i < c.rangeCount; i++) Protect(c.pRanges[i].base, c.pRanges[i].size);
     // (the memory shared with the GPU: the child's own from here; what the game's body filled, kept for the port)
@@ -542,10 +534,11 @@ void Sort(uint32_t* pOrder, uint32_t n) {
     Filter();
     s_Phase = 2;
     s_pShared->phase = 2;
-    c.pPort(c.pContext);
+    Registers registers = c.registers;
+    c.pRun(c.port, c.result, registers);
     unsigned char result[2][16];
     std::memcpy(result[0], side.result, 16);
-    std::memcpy(result[1], reinterpret_cast<unsigned char*>(c.pContext) + (c.result.reg == 'v' ? HOS_CTX_V : HOS_CTX_X), 16);
+    std::memcpy(result[1], registers.result, sizeof result[1]);
     s_Phase = 3;
     s_pShared->phase = 3;
 

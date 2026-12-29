@@ -2,10 +2,10 @@
 //! the lifter scans them; the rules in ounce/lift/src/patch.rs): runtime/*.c and the game's patches
 //! compiled to LLVM IR (-O1, no inlining), every way into guest code followed through the host's calls.
 //!
-//! Guest code is entered through hos_guest_fn (the typed calls' stubs: GUEST_FN,
-//! GUEST_FN_PTR), a64_icall or a call of an f_<addr> / body_<addr>; a guest function's host
+//! Guest code is entered after hos_call_begin, which is given it (the typed calls' stubs: GUEST_FN,
+//! GUEST_FN_PTR), or by a call of an f_<addr> / body_<addr>; a guest function's host
 //! pointer (CODE_PTR(f_<addr>), a GUEST_FN's hos_guest_0x<addr>) is a constant target. A guest function
-//! reaches host code by its name or from a64_fn_of, which only the thread start calls, and no
+//! reaches host code by its name, and no
 //! static holds one (checked), so any other indirect call is of host code.
 
 use ounce_tests::*;
@@ -108,8 +108,7 @@ enum Val {
 /// the call that enters guest code: the index of its target argument
 fn enter(callee: &str) -> Option<usize> {
     match callee {
-        "a64_icall" => Some(1),
-        "hos_guest_fn" => Some(3),
+        "hos_call_begin" => Some(2),
         _ => None,
     }
 }
@@ -349,8 +348,8 @@ fn guest_calls_declared() {
     assert!(bad.is_empty(), "{}", bad.join("\n"));
 }
 
-/// No host function keeps a guest function's host pointer (f_<addr>) in a static, and a64_fn_of is called
-/// only by the boot: so an indirect call elsewhere is of host code, and guest_calls_declared sees every way into guest code.
+/// No host function keeps a guest function's host pointer (f_<addr>) in a static:
+/// so an indirect call elsewhere is of host code, and guest_calls_declared sees every way into guest code.
 #[test]
 fn guest_pointers_not_kept() {
     let h = host();
@@ -360,18 +359,16 @@ fn guest_pointers_not_kept() {
             Key::Global(n) => n.clone(),
             Key::Local(file, n) => format!("{file} {n}"),
         };
-        let looks = f.calls.iter().any(|(c, _)| c == "a64_fn_of");
-        assert!(!looks || f.file == "hos_main.ll", "{name} resolves a guest code address");
         let kept: Vec<&str> = f.lines.iter().filter(|l| stored.is_match(l)).map(|l| l.trim()).collect();
         assert!(kept.is_empty(), "{name} keeps a guest function in a static: {:?}", &kept[..1]);
     }
 }
 
 /// No host behaviour is keyed on a guest return address (the caller's patch is an At row at its call site): no
-/// `x[30] ==` / `lr !=` and the like against a guest address, outside the listed diagnostics.
+/// `lr ==` / `lr !=` and the like against a guest address, outside the listed diagnostics.
 #[test]
 fn no_return_address_keys() {
-    let pat = re(r"(x\[30\]|\blr\b|->lr)\s*(==|!=)\s*0x8[0-9a-f]{7}|0x8[0-9a-f]{7}(ull|ULL)?\s*(==|!=)\s*(c->x\[30\]|\blr\b)");
+    let pat = re(r"(\blr\b|->lr)\s*(==|!=)\s*0x8[0-9a-f]{7}|0x8[0-9a-f]{7}(ull|ULL)?\s*(==|!=)\s*\blr\b");
     let mut files: Vec<PathBuf> = sources();
     files.sort();
     for p in files {

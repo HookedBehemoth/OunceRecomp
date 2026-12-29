@@ -8,7 +8,7 @@
 //! access at addr + k of a range [addr, addr + size) then takes its address from Op::Redirect + k; an 8-byte load of a
 //! slot (a relocated word holding addr: the GOT's) is Op::Redirect itself. Op::Redirect is the cell's value when it is
 //! not 0, else addr: with every cell 0 the function does what the game's does, one thread-local load and a select more.
-//! An address that comes from memory or from a register a call left (the context's) is not known: such accesses are not
+//! An address that comes from memory or from a register a call left is not known: such accesses are not
 //! redirected (the declaration's author checks the count the lift prints against the image's references).
 
 use crate::export::MetaRedirect;

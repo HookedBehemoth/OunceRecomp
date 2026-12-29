@@ -1,7 +1,7 @@
 //! A guest function -> IR, and the patch rows' lowering.
 
-use crate::bounds::Records;
-use crate::export::{AtArg, AtRow, Bound, Func, Mode, Reg, ValueArg, ValueRow};
+use crate::callees::Callees;
+use crate::export::{AtArg, AtRow, Func, Mode, Reg, ValueArg, ValueRow};
 use crate::ir::*;
 use crate::sem;
 use crate::sem::{Code, Kind};
@@ -27,15 +27,17 @@ pub struct Prog<'a> {
     pub before: HashMap<u64, Vec<&'a AtRow>>,
     pub after: HashMap<u64, Vec<&'a AtRow>>,
     pub replace: HashMap<u64, Vec<&'a AtRow>>,
-    pub rec: &'a Records<'a>,
-    pub own: Bound,
-    pub omit: bool,
+    pub callees: &'a Callees,
+    /// the function is a setjmp (horizon.toml setjmp_names)
+    pub setjmp: bool,
+    /// the return addresses of the function's own setjmp calls, ascending
+    pub setjmps: &'a [u64],
     /// the function is longjmp (horizon.toml longjmp_names): its BR goes to a setjmp return address
     pub longjmp: bool,
 }
 
 impl<'a> Prog<'a> {
-    pub fn new(f: &'a Func, code_targets: &'a HashSet<u64>, rec: &'a Records<'a>, omit: bool) -> Prog<'a> {
+    pub fn new(f: &'a Func, code_targets: &'a HashSet<u64>, callees: &'a Callees) -> Prog<'a> {
         let mut p = Prog {
             entry: f.entry,
             body: &f.pcs,
@@ -48,9 +50,9 @@ impl<'a> Prog<'a> {
             before: HashMap::new(),
             after: HashMap::new(),
             replace: HashMap::new(),
-            rec,
-            own: rec.own(f.entry),
-            omit,
+            callees,
+            setjmp: f.setjmp,
+            setjmps: &f.setjmps,
             longjmp: f.longjmp,
         };
         for r in &f.rows {
@@ -64,10 +66,11 @@ impl<'a> Prog<'a> {
         p
     }
     fn callee(&self, t: u64) -> u64 {
-        self.rec.callee(t)
+        self.callees.callee(t)
     }
-    fn bound(&self, c: u64) -> Bound {
-        self.rec.bound(c)
+    /// PATCH_ANSWER: the constant a call of c is answered with
+    fn answer(&self, c: u64) -> Option<u64> {
+        self.callees.answers.get(&c).copied()
     }
     /// a branch to t stays in the function (a goto), or leaves it (a tail call)
     fn inside(&self, t: u64) -> bool {
@@ -110,9 +113,6 @@ pub fn scope(pcs: &[u64], words: &[u32]) -> Option<String> {
     None
 }
 
-/// (summary bits: x19-x29, SP) a BL keeps in SSA
-const KEEP: [Var; 12] = [19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, SP];
-
 /// a worker's buffers for build's per-function work, kept from one function to the next
 #[derive(Default)]
 pub struct Scratch {
@@ -126,16 +126,13 @@ pub struct Scratch {
     /// blocks to visit, or the blocks closing a cycle
     blocks: Vec<BlockId>,
     stack: Vec<(BlockId, usize)>,
-    /// per block: (gen, kill), live-in
-    flow: Vec<(u128, u128)>,
-    live: Vec<u128>,
-    keep: Vec<ValueId>,
 }
 
 /// the function's IR into fun (emptied first: a worker lifts every function into the same one)
 pub fn build(f: &Func, prog: &Prog, fun: &mut Function, sc: &mut Scratch) {
     let (entry, pcs, words) = (f.entry, &f.pcs[..], &f.words[..]);
     fun.reset(entry);
+    fun.saves_context = prog.setjmp;
     if let Some(plt) = &f.plt {
         let e = fun.block(BKey::Pc(entry));
         let mut b = Builder::new(fun);
@@ -144,19 +141,18 @@ pub fn build(f: &Func, prog: &Prog, fun: &mut Function, sc: &mut Scratch) {
         b.set(x(16), s);
         let t = if plt.target_is_code { b.codeaddr(plt.target) } else { b.imgaddr(plt.target) };
         b.set(x(17), t);
-        let tail = prog.bound(prog.callee(plt.target)).tail;
-        fun.bm(e).term = Some(Term::Tail(tail));
+        let args = b.abi_args();
+        fun.bm(e).term = Some(Term::Tail(Sym::Entry(prog.callee(plt.target)), Box::new(args)));
         fun.link();
         finish(fun);
         return;
     }
-    let Scratch { insns, leader, exits, mark, blocks, stack, flow, live, keep } = sc;
+    let Scratch { insns, leader, exits, mark, blocks, stack } = sc;
     exits.clear();
 
     // the BR's table index read at its load: BR -> (block, value)
     let mut index_load: HashMap<u64, (u64, u32, u32)> = HashMap::new();
-    // (plan::parts keeps the tables whose load is in the body with no probe or row up to the BR: the summaries read
-    // their targets as the BR's)
+    // (plan::parts keeps the tables whose load is in the body with no probe or row up to the BR)
     for (br, load, reg, opt, _) in prog.jt_index {
         index_load.insert(*load, (*br, *reg, *opt));
     }
@@ -195,30 +191,34 @@ pub fn build(f: &Func, prog: &Prog, fun: &mut Function, sc: &mut Scratch) {
         if prog.inside(t) {
             return b.f.block(BKey::Pc(t));
         }
-        let bd = prog.bound(prog.callee(t));
-        let key = BKey::Exit(if bd.answer.is_some() { b'a' } else { b't' }, t);
+        let callee = prog.callee(t);
+        let answer = prog.answer(callee);
+        let key = BKey::Exit(if answer.is_some() { b'a' } else { b't' }, t);
         if let Some(blk) = b.f.find(key) {
             return blk;
         }
         let blk = b.f.block(key);
         exits.push(blk);
-        match bd.answer {
-            None => b.f.bm(blk).term = Some(Term::Tail(bd.tail)),
+        let (here, cmp) = (b.blk, b.cmp);
+        b.at(blk);
+        let term = match answer {
+            None => Term::Tail(Sym::Entry(callee), Box::new(b.abi_args())),
             Some(answer) => {
-                b.f.bm(blk).term = Some(Term::Ret);
-                let (here, cmp) = (b.blk, b.cmp);
-                b.at(blk);
                 let v = b.c64(answer as i128);
                 b.set(x(0), v);
-                b.blk = here;
-                b.cmp = cmp;
+                Term::Ret(b.abi_results())
             }
-        }
+        };
+        b.f.bm(blk).term = Some(term);
+        b.blk = here;
+        b.cmp = cmp;
         blk
     }
 
     let mut cur: Option<BlockId> = None;
     let mut b = Builder::new(fun);
+    // (a setjmp owner: the blocks that leave it release its frames)
+    let mut leaves: Vec<BlockId> = Vec::new();
     for (k, &pc) in pcs.iter().enumerate() {
         if leader[k] || cur.is_none() {
             let nxt = b.f.block(BKey::Pc(pc));
@@ -247,6 +247,14 @@ pub fn build(f: &Func, prog: &Prog, fun: &mut Function, sc: &mut Scratch) {
         let falls_out = |b: &mut Builder, exits: &mut Vec<BlockId>| {
             let g = goto(b, prog, exits, pc + 4);
             b.f.bm(c).term = Some(Term::Br(g));
+        };
+        // (a call that ends the body: of a function that does not return, unless the code goes on in the next function)
+        let ends_in_call = |b: &mut Builder, exits: &mut Vec<BlockId>| {
+            if prog.callees.is_function(pc + 4) {
+                falls_out(b, exits);
+            } else {
+                b.f.bm(c).term = Some(Term::NoReturn(pc, i.word));
+            }
         };
         if !kd.is_term() {
             let (lower, code) = match kd {
@@ -312,8 +320,7 @@ pub fn build(f: &Func, prog: &Prog, fun: &mut Function, sc: &mut Scratch) {
         }
         if is_bl {
             let callee = prog.callee(target(i, pc).unwrap());
-            let bd = prog.bound(callee);
-            if let Some(answer) = bd.answer {
+            if let Some(answer) = prog.answer(callee) {
                 // (PATCH_ANSWER: no call; x0 the answer, x30 the BL's, everything else as it was)
                 let ra = b.c64(pc as i128 + 4);
                 b.set(x(30), ra);
@@ -328,33 +335,30 @@ pub fn build(f: &Func, prog: &Prog, fun: &mut Function, sc: &mut Scratch) {
                 }
                 continue;
             }
-            let mut held: Vec<(Var, ValueId)> = Vec::new();
-            for &var in KEEP.iter().filter(|&&v| bd.keeps >> v & 1 != 0) {
-                let mut v = b.f.b(c).defs[var as usize];
-                if v.is_none() && !b.f.b(c).called {
-                    v = Some(b.get(var));
-                }
-                if let Some(v) = v {
-                    held.push((var, v));
-                }
-            }
             let ra = b.c64(pc as i128 + 4);
             b.set(x(30), ra);
-            b.op(Op::Gcall { sym: bd.symbol, callee, pc, stop: bd.stop }, Ty::Void, &[]);
-            b.after_call();
-            for (var, v) in held {
-                b.f.bm(c).defs[var as usize] = Some(v);
+            let args = b.abi_args();
+            let call = b.op(Op::Gcall(Sym::Entry(callee)), Ty::Void, &args);
+            b.after_call(call);
+            if prog.setjmps.binary_search(&(pc + 4)).is_ok() {
+                // (the guest's setjmp has filled its buffer; the host's returns here, a second time when the guest's
+                // longjmp jumps to pc + 4. The registers a longjmp restores are this function's own values)
+                let mark = match b.f.sj_mark {
+                    Some(m) => m,
+                    None => {
+                        let m = b.f.new_value(I64, Op::SjMark, &[]);
+                        b.f.sj_mark = Some(m);
+                        m
+                    }
+                };
+                let r = b.op(Op::SjSave(pc + 4), I64, &[mark]);
+                b.set(x(0), r);
             }
             for row in prog.after.get(&pc).map(|v| v.as_slice()).unwrap_or(&[]) {
                 at_post(&mut b, row);
             }
-            if !prog.after.contains_key(&pc) && bd.noreturn {
-                b.f.bm(c).term = Some(Term::NoReturn(pc, i.word));
-                cur = None;
-                continue;
-            }
             if !prog.in_body(pc + 4) {
-                falls_out(&mut b, exits);
+                ends_in_call(&mut b, exits);
                 cur = None;
             }
             continue;
@@ -364,31 +368,33 @@ pub fn build(f: &Func, prog: &Prog, fun: &mut Function, sc: &mut Scratch) {
             let tv = if rn != 31 { b.get(x(rn)) } else { b.c64(0) };
             let ra = b.c64(pc as i128 + 4);
             b.set(x(30), ra);
-            b.op(Op::Icall(pc), Ty::Void, &[tv]);
-            b.after_call();
+            let mut args = b.abi_args().to_vec();
+            args.push(tv);
+            let call = b.op(Op::Icall, Ty::Void, &args);
+            b.after_call(call);
             for row in prog.after.get(&pc).map(|v| v.as_slice()).unwrap_or(&[]) {
                 at_post(&mut b, row);
             }
             if !prog.in_body(pc + 4) {
-                falls_out(&mut b, exits);
+                ends_in_call(&mut b, exits);
                 cur = None;
             }
             continue;
         }
         if matches!(kd, Kind::Exc) && i.f(Fld::opc) == 0 {
             let imm = i.f(Fld::imm16);
-            let Some((ins, outs)) = prog.rec.prog.svc(imm) else {
-                // (an SVC the host does not declare: a stop, as the summaries take it)
+            let Some((ins, outs)) = prog.callees.svc(imm) else {
+                // (an SVC the host does not declare: a stop)
                 b.f.bm(c).term = Some(Term::SvcStop(pc, imm));
                 cur = None;
                 continue;
             };
-            // (hos_svc_<number>(x0..x7, pc, more) -> x0 | x1 << 64, no context: its inputs as values, poison beyond;
+            // (hos_svc_<number>(x0..x7, pc, more) -> x0 | x1 << 64, no context: its inputs as values, undefined beyond;
             // its results x0 and x1 from the value, x2 up from more, a local array holding the registers' values before;
             // every other register keeps its value)
             let mut vals = Vec::with_capacity(9 + outs.saturating_sub(2) as usize);
             for k in 0..8 {
-                vals.push(if k < ins { b.get(x(k)) } else { b.poison(I64) });
+                vals.push(if k < ins { b.get(x(k)) } else { b.undef(I64) });
             }
             vals.push(b.c64(pc as i128));
             for k in 2..outs {
@@ -425,7 +431,9 @@ pub fn build(f: &Func, prog: &Prog, fun: &mut Function, sc: &mut Scratch) {
             for row in &prog.replace[&pc] {
                 at_post(&mut b, row);
             }
-            b.f.bm(c).term = Some(Term::Ret);
+            let r = b.abi_results();
+            b.f.bm(c).term = Some(Term::Ret(r));
+            leaves.push(c);
             cur = None;
             continue;
         }
@@ -458,14 +466,16 @@ pub fn build(f: &Func, prog: &Prog, fun: &mut Function, sc: &mut Scratch) {
                 let fb = goto(&mut b, prog, exits, pc + 4);
                 Term::CondBr(cv, tb, fb)
             }
-            Kind::Ret => Term::Ret,
+            Kind::Ret => {
+                leaves.push(c);
+                Term::Ret(b.abi_results())
+            }
             Kind::Br => {
                 let rn = i.f(Fld::Rn);
                 let xv = if rn != 31 { b.get(x(rn)) } else { b.c64(0) };
                 let ij = {
                     let key = BKey::Exit(b'j', pc);
                     let blk = b.f.block(key);
-                    b.f.bm(blk).term = Some(Term::IJump(None, pc, prog.longjmp));
                     exits.push(blk);
                     blk
                 };
@@ -496,7 +506,8 @@ pub fn build(f: &Func, prog: &Prog, fun: &mut Function, sc: &mut Scratch) {
                 let save = b.blk;
                 b.at(ij);
                 let tv = if rn != 31 { b.get(x(rn)) } else { b.c64(0) };
-                b.f.bm(ij).term = Some(Term::IJump(Some(tv), pc, prog.longjmp));
+                let args = b.abi_args();
+                b.f.bm(ij).term = Some(Term::IJump(Box::new(IJump { target: tv, pc, longjmp: prog.longjmp, args })));
                 b.blk = save;
                 term
             }
@@ -507,7 +518,7 @@ pub fn build(f: &Func, prog: &Prog, fun: &mut Function, sc: &mut Scratch) {
     }
     fun.link();
     if fun.order.iter().any(|&bl| matches!(fun.b(bl).term, Some(Term::NoReturn(..) | Term::SvcStop(..)))) {
-        // blocks only a noreturn call's return reached: gone
+        // blocks that only what follows a stop reached: gone
         let e = fun.entry_block();
         mark.clear();
         mark.resize(fun.blocks.len(), 0);
@@ -525,12 +536,10 @@ pub fn build(f: &Func, prog: &Prog, fun: &mut Function, sc: &mut Scratch) {
         fun.retain_blocks(|bl| mark[bl.0 as usize] != 0);
         exits.retain(|bl| mark[bl.0 as usize] != 0);
     }
-    if fun.written & (0xFu128 << FN) != 0 {
-        let mut b = Builder::new(fun);
-        for &bl in exits.iter() {
-            b.at(bl);
-            let fl: Vec<ValueId> = FLAGS.iter().map(|&v| b.get(v)).collect();
-            b.op(Op::FlagsOut { always: false }, Ty::Void, &fl);
+    if let Some(mark) = fun.sj_mark {
+        for &bl in exits.iter().chain(&leaves) {
+            let v = fun.new_value(Ty::Void, Op::SjRelease, &[mark]);
+            fun.bm(bl).ops.push(v);
         }
     }
     for &bl in &fun.order {
@@ -544,106 +553,6 @@ pub fn build(f: &Func, prog: &Prog, fun: &mut Function, sc: &mut Scratch) {
         fun.bm(bl).ops.push(v);
     }
     finish(fun);
-    if prog.omit {
-        omit_stores(fun, prog, flow, live, keep);
-    }
-}
-
-/// summary bits of the callee-saved registers and SP (build_ir._CALLEE_SAVED)
-const CALLEE_SAVED: u128 = (0x7FFu128 << 19) | (1u128 << SP) | (0xFFu128 << (V0 + 8));
-
-/// (read, killed) by an operation as register masks (build_ir._reads)
-fn reads(f: &Function, v: ValueId, prog: &Prog) -> (u128, u128) {
-    match &f.v(v).op {
-        Op::RegLoad(var) => (bit(*var), 0),
-        Op::Gcall { callee, .. } => {
-            // (a register the callee preserves, its record's keeps, is written back as the callee found it in the
-            // context: the call does not kill a store before it, which a later reader still needs)
-            let bd = prog.bound(*callee);
-            (bd.reads & REGS, bd.must & !bd.keeps & REGS)
-        }
-        Op::Icall(_) => (REGS, 0),
-        Op::Call(k) | Op::RowIo { call: k, .. } if f.call(*k).ctx => (f.call(*k).regs & REGS, 0),
-        _ => (0, 0),
-    }
-}
-
-/// deletes each register's write-through store no reader can read before the register's next store (build_ir.omit_stores;
-/// the verification build's poison is not ported: the export is of the build without it)
-fn omit_stores(f: &mut Function, prog: &Prog, info: &mut Vec<(u128, u128)>, live_in: &mut Vec<u128>, keep: &mut Vec<ValueId>) {
-    let at_ret = (prog.own.results | CALLEE_SAVED) & REGS;
-    let blocks = std::mem::take(&mut f.order);
-    info.clear();
-    info.resize(f.blocks.len(), (0, 0));
-    for &bl in &blocks {
-        let (mut gen, mut kill) = (0u128, 0u128);
-        for &v in f.b(bl).ops.iter().rev() {
-            if let Op::Writeback(var) = f.v(v).op {
-                let m = bit(var) & REGS;
-                gen &= !m;
-                kill |= m;
-                continue;
-            }
-            let (rd, k) = reads(f, v, prog);
-            if rd == REGS {
-                gen = REGS;
-                kill = 0;
-            } else if rd != 0 || k != 0 {
-                gen = rd | (gen & !k);
-                kill = (kill | k) & !rd;
-            }
-        }
-        info[bl.0 as usize] = (gen, kill);
-    }
-    live_in.clear();
-    live_in.resize(f.blocks.len(), 0);
-    let live_out = |f: &Function, live_in: &[u128], bl: BlockId| -> u128 {
-        match f.b(bl).term.as_ref().unwrap() {
-            Term::Ret => at_ret,
-            Term::Tail(_) | Term::IJump(..) | Term::NoReturn(..) | Term::Trap(..) => REGS,
-            // (a stop that reads no register)
-            Term::SvcStop(..) => 0,
-            _ => f.succs(bl).iter().fold(0, |o, s| o | live_in[s.0 as usize]),
-        }
-    };
-    let mut changed = true;
-    while changed {
-        changed = false;
-        for &bl in blocks.iter().rev() {
-            let (gen, kill) = info[bl.0 as usize];
-            let li = gen | (live_out(f, live_in, bl) & !kill);
-            if li != live_in[bl.0 as usize] {
-                live_in[bl.0 as usize] = li;
-                changed = true;
-            }
-        }
-    }
-    for &bl in &blocks {
-        let mut live = live_out(f, live_in, bl);
-        keep.clear();
-        for &v in f.b(bl).ops.iter().rev() {
-            if let Op::Writeback(var) = f.v(v).op {
-                let m = bit(var);
-                if m & REGS != 0 && live & m == 0 {
-                    continue;
-                }
-                live &= !m;
-                keep.push(v);
-                continue;
-            }
-            let (rd, k) = reads(f, v, prog);
-            if rd == REGS {
-                live = REGS;
-            } else if rd != 0 || k != 0 {
-                live = rd | (live & !k);
-            }
-            keep.push(v);
-        }
-        let ops = &mut f.bm(bl).ops;
-        ops.clear();
-        ops.extend(keep.iter().rev());
-    }
-    f.order = blocks;
 }
 
 /// the blocks whose terminator has an edge closing a cycle (back edges of a depth-first search from the entry, then

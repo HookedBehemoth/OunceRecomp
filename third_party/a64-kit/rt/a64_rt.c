@@ -1,5 +1,5 @@
 /* a64-kit runtime for lifted code: traps, the code pointers the host receives, the exclusive monitor, the counter.
-   The OS layer (hos/) overrides the weak hooks: a64_svc, a64_on_trap, a64_cntpct_host. */
+   The OS layer overrides the weak hooks: a64_on_trap, a64_cntpct_host. */
 #define A64_RT_IMPL   /* (the out-of-line exclusive monitor and barrier: rt/a64.h inlines them in lifted code) */
 #include "a64.h"
 #include <stdio.h>
@@ -18,43 +18,24 @@
    a guest address up. Guest code addresses are below 4 GB, host code far above. */
 #define A64_HOST_FN(t) ((t) >> 32 != 0)
 
-/* Called when a thread cannot continue (trap, a code pointer that is no function). The OS layer decides what that
-   means. */
-A64_WEAK void a64_on_trap(Ctx *c, uint64_t pc, uint32_t insn, const char *why) {
-    fprintf(stderr, "[a64] %s at %#llx (insn %08x), lr %#llx sp %#llx\n", why, (unsigned long long)pc, insn,
-            (unsigned long long)c->x[30], (unsigned long long)c->x[31]);
+/* Called when a thread cannot continue (a trap). The OS layer decides what that means. */
+A64_WEAK void a64_on_trap(uint64_t pc, uint32_t insn, const char *why) {
+    fprintf(stderr, "[a64] %s at %#llx (insn %08x)\n", why, (unsigned long long)pc, insn);
     fflush(stderr);
     abort();
 }
 
-void a64_trap(Ctx *c, uint64_t pc, uint32_t insn) {
-    c->pc = pc;
-    c->halted = 1;
-    a64_on_trap(c, pc, insn, insn ? "trap" : "branch to a non-function");
+void a64_trap(uint64_t pc, uint32_t insn) {
+    a64_on_trap(pc, insn, insn ? "trap" : "branch to a non-function");
+    abort();   /* (the lifted code after it is unreachable) */
 }
-
-/* A code pointer the host calls (a guest_call target): a host function, else the thread stops */
-void a64_icall(Ctx *c, uint64_t target) {
-    if (!A64_HOST_FN(target)) {
-        c->pc = target;
-        c->halted = 1;
-        a64_on_trap(c, target, 0, "a call of a code pointer that is no host function");
-        return;
-    }
-    ((A64Fn)(uintptr_t)target)(c);
-}
-
-/* The host's receiving paths (thread entries, fiber functions, the TLS hooks): the function a code pointer the game
-   handed over names (NULL: none, the caller stops), and a call of it */
-A64Fn a64_fn_of(uint64_t v) { return A64_HOST_FN(v) ? (A64Fn)(uintptr_t)v : NULL; }
-void a64_call_received(Ctx *c, uint64_t v) { a64_icall(c, v); }
 
 /* The guest address of a code pointer, for logs and the crash report: a host function pointer of the code-pointer
    table (gen/a64_table.ll: every function a code pointer can name, by guest address) maps back to its guest address
    (a sorted copy of the table, made on first use); others are returned as they are */
 extern const uint32_t a64_code_fn_count;
 extern const uint32_t a64_code_fn_addr[];
-extern const A64Fn a64_code_fn_ptr[];
+extern const void *const a64_code_fn_ptr[];
 typedef struct { uint64_t ptr, addr; } ByPtr;
 static ByPtr *by_ptr;   /* (the table sorted by host pointer) */
 static int by_ptr_cmp(const void *a, const void *b) {
@@ -83,15 +64,6 @@ uint64_t a64_guest_of(uint64_t v) {
     return lo < n && t[lo].ptr == v ? t[lo].addr : v;
 }
 
-A64_WEAK void a64_svc(Ctx *c, uint32_t imm) {
-    char why[32];
-    snprintf(why, sizeof why, "svc #%#x", imm);
-    a64_on_trap(c, c->pc, 0xD4000001u | (imm << 5), why);
-}
-
-void a64_ret_mismatch(Ctx *c, uint64_t pc) { a64_on_trap(c, pc, 0, "return to an address that is not the caller"); }
-
-void recomp_unhandled(GuestContext *c, uint32_t insn, uint64_t pc) { a64_trap(c, pc, insn); }
 void recomp_ic_ivau(GuestContext *c, uint64_t address, int v) { (void)c; (void)address; (void)v; }
 void recomp_barrier(void) { __atomic_thread_fence(__ATOMIC_SEQ_CST); }
 

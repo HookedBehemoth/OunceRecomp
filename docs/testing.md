@@ -9,12 +9,16 @@ How to check a change: the game-free checks, headless runs, the smoke test, a be
 ```sh
 cargo test --manifest-path ounce/Cargo.toml                          # all: seconds, no dump
 cargo test --manifest-path ounce/Cargo.toml -p ounce-tests frame::   # one module of ounce/tests
+cargo test --manifest-path ounce/Cargo.toml -p ounce-lift --test abi # compiled C++ through the lifter
 ```
 
 Most checks in `ounce/tests` cut a function out of a source file, put it into a small C or C++ fixture and run it. A rename
 or a reshaped function can break a check far from your change: update the check in the same change rather than weakening
 it. A new check is a `#[test]` in the module of its area, with the helpers of `ounce/tests/src/lib.rs`; a Python tool's stays
 in Python (`ounce/tests/py`) with a one-line test in `python.rs`. A check must run without the game.
+
+`abi` compiles for AArch64 with `clang` and `aarch64-linux-gnu-g++`, and links with `aarch64-linux-gnu-ld`: what is not installed is
+left out, with a message (`-- --nocapture`). `ABI_SEED=<n>` makes other random signatures, `ABI_KEEP=1` keeps the programs.
 
 They need `clang`, `python3` with `numpy` and `zstandard`, `spirv-val`, `spirv-opt` and `glslangValidator`. The tests of `libs/` run
 under Meson: [libs](../libs/README.md#build-and-test).

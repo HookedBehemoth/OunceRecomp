@@ -209,14 +209,6 @@ pub struct Scan {
     pub at: Vec<Row>,
     /// Value probes
     pub probes: Vec<Row>,
-    effects: BTreeMap<String, Replaced>,
-}
-
-impl Scan {
-    /// the declaration of a replaced function: its HLE, else HLE_EFFECTS, else NV
-    pub fn effects(&self, symbol: &str) -> Option<&Replaced> {
-        self.effects.get(symbol)
-    }
 }
 
 pub fn scan() -> &'static Scan {
@@ -226,13 +218,7 @@ pub fn scan() -> &'static Scan {
         let game = Game::load(&path("games/oot")).unwrap();
         let ps = patch::scan_texts(&session::host_texts(root(), &game).unwrap()).unwrap();
         let (probes, at) = patch::rows(&ps.sites).unwrap().into_iter().partition(|r| r.value);
-        let mut effects = BTreeMap::new();
-        for m in [&ps.declared, &ps.hle] {
-            for (_, r) in m.iter() {
-                effects.insert(r.symbol.clone(), r.clone());
-            }
-        }
-        Scan { ps, at, probes, effects }
+        Scan { ps, at, probes }
     })
 }
 

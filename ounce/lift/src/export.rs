@@ -1,10 +1,9 @@
 //! The lift's typed records, in the shapes the export had them: the scan's products (`Meta`),
 //! the partitions' functions with the words decoded once, the call-boundary records with the register masks as u128,
-//! every name a `Sym` (the `f_`/`sjcall_` ones as their address, the others interned in the partition's `Names`).
+//! every name a `Sym` (the `f_` ones as their address, the others interned in the partition's `Names`).
 
 use crate::ir::Sym;
 use serde::Deserialize;
-use std::borrow::Cow;
 use std::collections::HashMap;
 
 #[derive(Deserialize, Debug)]
@@ -13,7 +12,6 @@ pub struct Meta {
     #[serde(default)]
     pub commit: String,
     pub verify: bool,
-    pub omit: bool,
     /// [symbol, value] of the answered functions (PATCH_ANSWER): the answers module
     pub answers: Vec<(String, u64)>,
     /// the lift's image.bin's sha256 (the image the Rust side builds must be the same)
@@ -30,15 +28,6 @@ pub struct Meta {
     pub rows: Vec<MetaAt>,
     /// [entry, adapter name, orig name] of the replaced functions, by entry
     pub func_names: Vec<(u64, String, String)>,
-    // ---- what the summaries and the call-boundary records read (format 3)
-    pub noreturn_names: Vec<String>,
-    pub noreturn_parts: Vec<String>,
-    /// the HLE'd functions' declarations, by symbol
-    pub hle: Vec<HleFact>,
-    /// the patch rows' declared effects, by pc
-    pub row_effects: Vec<RowEffect>,
-    /// the replaced functions' declarations, by entry
-    pub patch_funcs: Vec<PatchDecl>,
     /// the PATCH_REDIRECTs, in declaration order (redirect.rs)
     #[serde(default)]
     pub redirects: Vec<MetaRedirect>,
@@ -121,49 +110,6 @@ pub fn at_row(r: &MetaAt, names: &mut Names) -> AtRow {
     }
 }
 
-/// an HLE'd function's declared facts: [symbol (its hook's C name less imp_), stops, answer, declared clobbering,
-/// reads mask]
-#[derive(Deserialize, Debug, Clone, PartialEq)]
-pub struct HleFact(pub String, pub bool, pub Option<u64>, pub bool, #[serde(deserialize_with = "de_mask")] pub u128);
-
-/// an HLE'd function at its address: [address, symbol, stops, answer, declared clobbering, reads mask]
-#[derive(Debug)]
-pub struct Hle(pub u64, pub String, pub bool, pub Option<u64>, pub bool, pub u128);
-
-/// the guest functions host code calls: "computed" (any), or their addresses
-#[derive(Deserialize, Debug, Clone, PartialEq)]
-#[serde(untagged)]
-pub enum GuestCalls {
-    Computed(String),
-    List(Vec<u64>),
-}
-
-/// a pc's rows' declared effects: [pc, before reads, after reads, before writes, after writes, guest calls, replace]
-#[derive(Deserialize, Debug, PartialEq)]
-pub struct RowEffect(
-    pub u64,
-    #[serde(deserialize_with = "de_mask")] pub u128,
-    #[serde(deserialize_with = "de_mask")] pub u128,
-    #[serde(deserialize_with = "de_mask")] pub u128,
-    #[serde(deserialize_with = "de_mask")] pub u128,
-    pub GuestCalls,
-    pub bool,
-);
-
-/// a replaced function: [entry, reads mask, result mask, orig]
-#[derive(Deserialize, Debug, PartialEq)]
-pub struct PatchDecl(
-    pub u64,
-    #[serde(deserialize_with = "de_mask")] pub u128,
-    #[serde(deserialize_with = "de_mask")] pub u128,
-    pub bool,
-);
-
-fn de_mask<'de, D: serde::Deserializer<'de>>(d: D) -> Result<u128, D::Error> {
-    let s: Cow<str> = Deserialize::deserialize(d)?;
-    u128::from_str_radix(&s, 16).map_err(serde::de::Error::custom)
-}
-
 pub fn expand(runs: &[(u64, u64)]) -> Vec<u64> {
     let n: u64 = runs.iter().map(|r| r.1).sum();
     let mut pcs = Vec::with_capacity(n as usize);
@@ -173,7 +119,7 @@ pub fn expand(runs: &[(u64, u64)]) -> Vec<u64> {
     pcs
 }
 
-/// the names of a partition's symbols other than `f_<addr>` and `sjcall_<addr>`
+/// the names of a partition's symbols other than `f_<addr>`
 #[derive(Default, Debug, Clone)]
 pub struct Names {
     list: Vec<Box<str>>,
@@ -181,7 +127,7 @@ pub struct Names {
 }
 
 impl Names {
-    /// the symbol of a name: `f_` or `sjcall_` and the address as `%08x` print it are the address
+    /// the symbol of a name: `f_` and the address as `%08x` prints it are the address
     pub fn sym(&mut self, s: &str) -> Sym {
         fn addr(s: &str) -> Option<u64> {
             let a = u64::from_str_radix(s, 16).ok()?;
@@ -189,9 +135,6 @@ impl Names {
         }
         if let Some(a) = s.strip_prefix("f_").and_then(addr) {
             return Sym::Entry(a);
-        }
-        if let Some(a) = s.strip_prefix("sjcall_").and_then(addr) {
-            return Sym::SjCall(a);
         }
         if let Some(&k) = self.index.get(s) {
             return Sym::Name(k);
@@ -215,59 +158,6 @@ pub struct Part {
     pub name: String,
     pub functions: Vec<Func>,
     pub names: Names,
-}
-
-/// why a call-boundary record is what it is (bounds.Bound.kind)
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum BoundKind {
-    Lifted,
-    Noreturn,
-    Hle,
-    PatchFunc,
-    SetjmpOwner,
-    NoSummary,
-    Demoted,
-    HleClobbering,
-    PatchFuncUnproven,
-    Answer,
-    Stop,
-}
-
-impl BoundKind {
-    pub fn name(self) -> &'static str {
-        match self {
-            BoundKind::Lifted => "lifted",
-            BoundKind::Noreturn => "noreturn",
-            BoundKind::Hle => "HLE",
-            BoundKind::PatchFunc => "a replaced function",
-            BoundKind::SetjmpOwner => "setjmp owner",
-            BoundKind::NoSummary => "no summary",
-            BoundKind::Demoted => "demoted",
-            BoundKind::HleClobbering => "HLE declared clobbering",
-            BoundKind::PatchFuncUnproven => "a replaced function whose game body runs too, not proven",
-            BoundKind::Answer => "answer",
-            BoundKind::Stop => "stop",
-        }
-    }
-}
-
-/// a call-boundary record (bounds.Bound)
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Bound {
-    pub kind: BoundKind,
-    pub addr: u64,
-    pub reads: u128,
-    pub clobbers: u128,
-    pub keeps: u128,
-    pub must: u128,
-    pub results: u128,
-    pub noreturn: bool,
-    /// kind "stop": a call of it is a noreturn call
-    pub stop: bool,
-    pub symbol: Sym,
-    pub tail: Sym,
-    /// kind "answer" (PATCH_ANSWER): the constant x0 is answered with; a call of it is no call
-    pub answer: Option<u64>,
 }
 
 #[derive(Deserialize, Debug, Clone)]
@@ -396,7 +286,7 @@ pub struct AtRow {
     pub result: Option<Reg>,
     /// Xn, Wn or Qn
     pub io: Vec<Reg>,
-    /// the row's host function calls guest code (`guest` not null): it takes the context
+    /// the row's host function calls guest code (`guest` not null): it takes the thread's state
     pub guest: bool,
 }
 
@@ -409,12 +299,18 @@ pub struct Func {
     pub words: Vec<u32>,
     pub plt: Option<Plt>,
     pub body_entries: Vec<u64>,
+    /// the entries whose bodies this one has taken in (merge.rs), ascending: no entries here
+    pub merged: Vec<u64>,
     pub jt: Vec<(u64, Vec<u64>)>,
     pub jt_index: Vec<(u64, u64, u32, u32, Vec<u64>)>,
     pub code_sites: Vec<(u64, u64, Option<u64>)>,
     pub values: Vec<ValueRow>,
     pub rows: Vec<AtRow>,
     pub func: Option<PatchFunc>,
+    /// the return addresses of its calls of a setjmp, ascending
+    pub setjmps: Vec<u64>,
+    /// a setjmp (horizon.toml setjmp_names)
+    pub setjmp: bool,
     /// longjmp (horizon.toml longjmp_names): its BR is lifted as hos_longjmp
     pub longjmp: bool,
 }

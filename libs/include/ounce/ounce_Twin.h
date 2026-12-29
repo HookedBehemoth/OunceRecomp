@@ -39,6 +39,7 @@ struct TwinSite {
 
 /// the entry of a replaced function in a twin build: the twin on a sampled call, then the port; in a frame of game code
 /// (hos_code_game, a scenario's code game) the game's body instead, for a function debug.orig names
-void Twin(TwinSite& site, GuestContext* pContext, void (*pGame)(GuestContext*), void (*pPort)(GuestContext*));
+/// `registers`: the call's, and what it returns; `game` and `port`: guest functions
+void Twin(TwinSite& site, twin::Registers& registers, uint64_t game, uint64_t port);
 
 }  // namespace ounce

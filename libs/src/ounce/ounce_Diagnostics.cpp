@@ -90,7 +90,7 @@ std::optional<u32> GetDebugSeed() {
         if (*pText == 0) return std::nullopt;
         char* pEnd = nullptr;
         const auto seed = static_cast<u32>(strtoull(pText, &pEnd, 0));
-        if (*pEnd != 0) hos_fatal(nullptr, "debug.seed=%s is not a number", pText);
+        if (*pEnd != 0) hos_fatal("debug.seed=%s is not a number", pText);
         hos_log("debug.seed %#x: the boot tick and the fluid's phase draws", seed);
         return seed;
     }();

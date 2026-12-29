@@ -6,28 +6,21 @@
 // setjmp may have returned by then: f_81681670 is a wrapper that returns setjmp's result, which works on the console because
 // its stack frame is still intact when longjmp comes back to it.
 //
-// So the lifter makes each address a setjmp returns to an entry (ounce/lift, find_setjmp_owners), and calls every function
-// that calls setjmp (an owner) through hos_sj_call, whose frame of the PC's is alive while the owner runs and after it has
-// returned. longjmp's BR, which it lifts as hos_longjmp (horizon.toml, longjmp_names), goes back into that frame, which runs
-// the owner's code from the address: what the owner would have done, ending in its own return to the caller.
+// So where a function calls setjmp (an owner), the lifter puts a setjmp of the PC's after the call (Op::SjSave): hos_sj_push
+// names the address the call returns to, and guest_JumpSave, in the owner's own frame of the PC's, returns once, and again when
+// longjmp's BR, which it lifts as hos_longjmp (horizon.toml, longjmp_names), goes to that address. The registers that the
+// guest's longjmp has restored by then are the owner's own values, as its code after the call has them. The owner lets go of its
+// frames as it returns (hos_sj_mark, hos_sj_release).
 #include <atomic>
+#include <cstdint>
 #include <cstring>
 
-#include "guest/guest_Context.h"
-#include "guest_Lifted.h"
+#include "guest/hos_guest.h"
 #include "host/host_Log.h"
 
 namespace guest {
 
 namespace {
-
-/// The addresses the setjmp calls of an owner return to, and the lifted code from each (a null one: no more)
-struct JumpTargets {
-    static constexpr int kCount = 4;
-
-    uint64_t addresses[kCount];
-    Code codes[kCount];
-};
 
 /// What guest_JumpSave keeps of the PC's registers: those a call leaves as they were, its stack pointer and its return
 /// address (guest_Jump.<system>.S, which knows the places)
@@ -51,61 +44,68 @@ namespace {
 
 using Hex = unsigned long long;
 
-/// A running call of a setjmp owner
+/// A setjmp call of an owner that is running
 struct JumpFrame {
-    JumpTargets targets;
+    uint64_t address;   ///< that it returns to
     HostRegisters registers;
-    int target;   ///< the one a longjmp came to
+    HosCallSite site;   ///< what logs read of the thread's calls, as it was
 };
 
 /// The calling thread's, innermost last
 class JumpStack {
 public:
-    /// When 256 are nested the outermost goes, the least likely to be jumped to
-    JumpFrame& Push(const JumpTargets& targets) {
+    /// The frame of the call that returns to the address, in the owner entered at `mark`: the one it has, or a new one. When 256
+    /// are nested the outermost goes, the least likely to be jumped to
+    JumpFrame& Push(uint64_t mark, uint64_t address) {
+        for (uint64_t i = mark - m_Dropped < static_cast<uint64_t>(m_Depth) ? mark - m_Dropped : static_cast<uint64_t>(m_Depth); i < static_cast<uint64_t>(m_Depth); ++i) {
+            if (m_Frames[i].address == address) return m_Frames[i];
+        }
         if (m_Depth == kCapacity) {
             std::memmove(&m_Frames[0], &m_Frames[1], sizeof(JumpFrame) * (kCapacity - 1));
             --m_Depth;
+            ++m_Dropped;
             if (!m_IsOverflowLogged) host::Log("setjmp: more than %d nested setjmp owners on this thread", kCapacity);
             m_IsOverflowLogged = true;
         }
         JumpFrame& frame = m_Frames[m_Depth++];
-        frame.targets = targets;
+        frame.address = address;
+        frame.site = hos_call_site;
         return frame;
     }
-    /// The frame and those above it, which a longjmp past them has left
-    void Pop(const JumpFrame& frame) {
-        const int i = static_cast<int>(&frame - m_Frames);
-        if (i >= 0 && i < m_Depth) m_Depth = i;   // (not when a fiber has brought it to another thread)
+    /// How many frames there have been below the next one
+    uint64_t GetMark() const { return m_Dropped + static_cast<uint64_t>(m_Depth); }
+    /// The frames from the mark on, those of an owner that returns and of any above it that a longjmp has left
+    void Release(uint64_t mark) {
+        if (mark < GetMark()) m_Depth = mark > m_Dropped ? static_cast<int>(mark - m_Dropped) : 0;
     }
-    /// The innermost frame an owner's setjmp in which returns to the address, the innermost on the stack now; null: none
+    /// The innermost frame that returns to the address, the innermost on the stack now; null: none
     JumpFrame* FindTarget(uint64_t address, int* pDropped) {
         for (int i = m_Depth - 1; address != 0 && i >= 0; --i) {
-            JumpFrame& frame = m_Frames[i];
-            for (int k = 0; k < JumpTargets::kCount; ++k) {
-                if (frame.targets.addresses[k] != address || !frame.targets.codes[k]) continue;
-                frame.target = k;
-                *pDropped = m_Depth - 1 - i;
-                m_Depth = i + 1;
-                return &frame;
-            }
+            if (m_Frames[i].address != address) continue;
+            *pDropped = m_Depth - 1 - i;
+            m_Depth = i + 1;
+            return &m_Frames[i];
         }
         return nullptr;
     }
+
+    uint64_t value = 0;   ///< the running longjmp's
 
 private:
     static constexpr int kCapacity = 256;
 
     JumpFrame m_Frames[kCapacity];
     int m_Depth = 0;
+    uint64_t m_Dropped = 0;
     bool m_IsOverflowLogged = false;
 };
 /// Made at a thread's first owner, and never freed (few threads have one)
 constinit thread_local JumpStack* t_pStack = nullptr;
 
-/// (the calling thread's stack looked up anew: a fiber may have changed threads in the call)
-[[gnu::noinline]] void Pop(const JumpFrame& frame) {
-    if (t_pStack) t_pStack->Pop(frame);
+/// (the calling thread's stack looked up anew at each: a fiber may have changed threads since)
+[[gnu::noinline]] JumpStack& GetStack() {
+    if (!t_pStack) t_pStack = new JumpStack;
+    return *t_pStack;
 }
 
 }  // namespace
@@ -116,30 +116,29 @@ extern "C" {
 
 using namespace guest;
 
-/// The lifted code's call of a setjmp owner (ounce/lift, sjcall_<owner>)
-void hos_sj_call(GuestContext* A64_NOESC pContext, Code owner, uint64_t address0, uint64_t address1, uint64_t address2, uint64_t address3,
-                 A64Fn code0, A64Fn code1, A64Fn code2, A64Fn code3) {
-    if (!t_pStack) t_pStack = new JumpStack;
-    JumpFrame& frame = t_pStack->Push({{address0, address1, address2, address3}, {code0, code1, code2, code3}});
-    if (guest_JumpSave(&frame.registers) == 0) {
-        owner(pContext);
-    } else {
-        frame.targets.codes[frame.target](pContext);
-    }
-    Pop(frame);
-}
+/// An owner is entered, and left. (A fiber that its thread changed under between the two leaves the frames to the thread's
+/// next owner that returns)
+uint64_t hos_sj_mark() { return GetStack().GetMark(); }
+void hos_sj_release(uint64_t mark) { GetStack().Release(mark); }
+/// An owner's setjmp call that returns to `address` has: the registers that its guest_JumpSave fills
+void* hos_sj_push(uint64_t mark, uint64_t address) { return &GetStack().Push(mark, address).registers; }
+/// What that setjmp returns, by guest_JumpSave's result
+uint64_t hos_sj_value(int jumped) { return jumped != 0 ? GetStack().value : 0; }
 
-/// longjmp's BR, at pc: with no owner's call on this thread that has a setjmp returning to `target`, the process ends
-[[noreturn]] void hos_longjmp(GuestContext* pContext, uint64_t target, uint64_t pc) {
+/// longjmp's BR, at pc, x0 `value`: with no owner on this thread that has a setjmp returning to `target`, the process ends
+[[noreturn]] void hos_longjmp(uint64_t target, uint64_t pc, uint64_t value) {
     int dropped = 0;
-    const JumpFrame* pFrame = t_pStack ? t_pStack->FindTarget(target, &dropped) : nullptr;
+    JumpStack& stack = GetStack();
+    const JumpFrame* pFrame = stack.FindTarget(target, &dropped);
     if (!pFrame) {
         host::Fatal("longjmp at %#llx to %#llx: no call of a setjmp owner returning there is running on this thread", static_cast<Hex>(pc),
                     static_cast<Hex>(target));
     }
+    stack.value = value;
+    hos_call_site = pFrame->site;   // (a call of the host's that the jump leaves had its own)
     static constinit std::atomic<int> s_Logged{0};
     if (s_Logged.fetch_add(1, std::memory_order_relaxed) < 4) {
-        host::Log("longjmp to %#llx (value %llu, %d slots above dropped)", static_cast<Hex>(target), static_cast<Hex>(pContext->x[0]), dropped);
+        host::Log("longjmp to %#llx (value %llu, %d slots above dropped)", static_cast<Hex>(target), static_cast<Hex>(value), dropped);
     }
     guest_JumpBack(&pFrame->registers, 1);
 }

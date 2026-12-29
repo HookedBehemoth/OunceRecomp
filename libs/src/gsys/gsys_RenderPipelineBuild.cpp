@@ -27,7 +27,7 @@
 #include <atomic>
 #include <cstring>
 
-extern "C" void f_reflection_draw_models_cb(struct GuestContext*);
+extern "C" void f_reflection_draw_models_cb();
 
 namespace gsys {
 

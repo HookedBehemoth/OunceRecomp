@@ -66,7 +66,7 @@ void CountVfx(VfxCount count, s64 amount, const char* pEffect) { ounce::CountVfx
 void DeviationRan(const char* pId) { ounce::DeviationRan(pId); }
 bool KnowsPass(const gsys::RenderPassKey& key) { return ounce::KnowsPass(key); }
 void InlinePassNote(const gsys::RenderPassKey& key, const agl::DrawHolder& holder, bool isViewPass, bool hasJobs) { ounce::InlinePassNote(key, holder, isViewPass, hasJobs); }
-void Fatal(const char* pMessage) { hos_fatal(nullptr, "%s", pMessage); }
+void Fatal(const char* pMessage) { hos_fatal("%s", pMessage); }
 
 void WaitForChange(nn::os::AtomicRef<u64> value, u64& place, u64 seen) {
     const u64 monitor = AtomicMonitor(&place);

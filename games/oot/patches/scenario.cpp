@@ -142,7 +142,7 @@ static void start_hour(void) {
     if (!s || !*s) return;
     unsigned h, m;
     const int r = clock_to(s, &h, &m);
-    if (r < 0) hos_fatal(NULL, "game.hour %s: H[:MM] wanted (0-23, 00-59)", s);
+    if (r < 0) hos_fatal("game.hour %s: H[:MM] wanted (0-23, 00-59)", s);
     if (r) hos_log("game.hour: the time of day set to %u:%02u", h, m);
     else hos_log("game.hour %s: no world clock at the first update in play: not set", s);
 }

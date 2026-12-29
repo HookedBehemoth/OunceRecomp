@@ -7,7 +7,7 @@ use crate::discover::Discovery;
 use crate::export::{at_row, value_row, Func, Meta, Names, Part, PatchFunc, Plt};
 use crate::image::Image;
 use crate::sem::{self, Kind};
-use crate::summary::def_use;
+use crate::regs::def_use;
 use ounce_decode::{decode, Fld};
 use rayon::prelude::*;
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -24,11 +24,11 @@ pub struct PBody {
 }
 
 pub struct Plan {
-    /// every entry (lifted, hooked, setjmp returns), sorted
+    /// every entry (lifted, hooked), sorted
     pub entries: Vec<u64>,
     /// the lifted bodies, by entry
     pub bodies: Vec<PBody>,
-    /// the discovered bodies (the summaries' view, their words the image's) where the lifted ones differ: trapped or
+    /// the discovered bodies (their words the image's) where the lifted ones differ: trapped or
     /// cut to their reachable part, by entry
     pub raw: BTreeMap<u64, Vec<u64>>,
     /// the lifted bodies' sizes (plan["insns"]), by entry as bodies
@@ -37,8 +37,10 @@ pub struct Plan {
     pub jt_index: HashMap<u64, (u64, u32, u32, Vec<u64>)>,
     /// (stub, target, slot), by stub
     pub plt: Vec<(u64, u64, u64)>,
-    pub no_call: Vec<u64>,
-    pub sj_rets: Vec<[u64; 5]>,
+    /// the return addresses of the calls of a setjmp, sorted
+    pub sj_rets: Vec<u64>,
+    /// the setjmp functions' entries (horizon.toml setjmp_names; set by the base), sorted
+    pub setjmp: Vec<u64>,
     /// the longjmp functions' entries (horizon.toml longjmp_names; set by the base), sorted
     pub longjmp: Vec<u64>,
     pub hooks: Vec<u64>,
@@ -225,17 +227,9 @@ impl Plan {
         }
         let mut plt: Vec<(u64, u64, u64)> = d.plt.iter().map(|(&s, &(t, slot))| (s, t, slot)).collect();
         plt.sort_unstable();
-        let mut no_call: Vec<u64> = d.setjmp_owner.iter().map(|o| o.0).collect();
-        no_call.sort_unstable();
-        let mut sj_rets: Vec<[u64; 5]> = d
-            .setjmp_owner
-            .iter()
-            .map(|(e, r)| {
-                let g = |k: usize| r.get(k).copied().unwrap_or(0);
-                [*e, g(0), g(1), g(2), g(3)]
-            })
-            .collect();
+        let mut sj_rets: Vec<u64> = d.setjmp_owner.iter().flat_map(|o| o.1.iter().copied()).collect();
         sj_rets.sort_unstable();
+        sj_rets.dedup();
         let mut hk: Vec<u64> = hooks.iter().copied().collect();
         hk.sort_unstable();
         let mut hot: Vec<u64> = hot.iter().copied().filter(|e| es.binary_search(e).is_ok()).collect();
@@ -250,8 +244,8 @@ impl Plan {
             jt: d.jt.clone(),
             jt_index: d.jt_index.clone(),
             plt,
-            no_call,
             sj_rets,
+            setjmp: Vec::new(),
             longjmp: Vec::new(),
             hooks: hk,
             why,
@@ -543,7 +537,7 @@ pub fn parts(plan: &Plan, meta: &Meta, img: &Image, continuations: &HashMap<u64,
                     .collect();
                 jt.sort_unstable_by_key(|r| r.0);
                 // (the tables the lift switches on by their index: the load in the body, no probe or row from the
-                // load to the BR; the summaries read the same)
+                // load to the BR)
                 let rowed = |lo: u64, hi: u64| {
                     let at = |pc: u64| lo <= pc && pc <= hi;
                     values_by.get(&e).is_some_and(|v| v.iter().any(|&j| at(meta.values[j].pc)))
@@ -581,6 +575,9 @@ pub fn parts(plan: &Plan, meta: &Meta, img: &Image, continuations: &HashMap<u64,
                     values,
                     rows,
                     func,
+                    merged: Vec::new(),
+                    setjmps: pcs.iter().map(|pc| pc + 4).filter(|r| plan.sj_rets.binary_search(r).is_ok()).collect(),
+                    setjmp: plan.setjmp.binary_search(&e).is_ok(),
                     longjmp: plan.longjmp.binary_search(&e).is_ok(),
                 });
             }

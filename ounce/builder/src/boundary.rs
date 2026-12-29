@@ -11,8 +11,9 @@
 //!
 //! `ounce tool boundary` reads every such declaration with clang's libraries in this process
 //! (src/boundary_shim.cpp), with the flags that the build compiles libs/boundary with, and writes
-//! - the bodies (--cpp): each sets the registers and stack words AAPCS64 gives its arguments, calls the game's function
-//!   f_<address> through ::guest::GuestCall (libs/include/guest/guest_BoundaryCode.h), and reads the result where AAPCS64 returns it;
+//! - the bodies (--cpp): each calls the game's function f_<address> by its pointer, a guest function's (HOS_GUEST_CC,
+//!   libs/include/guest/hos_guest.h), its arguments in the registers and stack words AAPCS64 gives them, and reads the result
+//!   where AAPCS64 returns it;
 //! - the entries of the patches (GUEST_REPLACE, GUEST_HOOK, GUEST_WRAP, the same files): hos_replace_<address>,
 //!   hos_hook_<address> and hos_wrap_<address>, which the lifted f_<address> tail-calls with the call's context: each reads the
 //!   arguments where AAPCS64 puts them, calls the libs function and writes its result where AAPCS64 returns it
@@ -50,7 +51,6 @@ const CODE: &str = "engine::GuestCode";
 const SVC_ADDRESS: &str = "engine::SvcAddress";
 /// a patch's last parameter, when it wants its caller (libs/include/guest/guest_Context.h)
 const RETURN_ADDRESS: &str = "guest::ReturnAddress";
-const CALL_FRAMES: &str = "guest::CallFrames";
 /// a GUEST_HOOK's result type, and its result parameter's template (engine_Boundary.h)
 const PATCH_RESULT: &str = "engine::PatchResult";
 /// a GUEST_WRAP's last parameter's template: the game's function it wraps (engine_Boundary.h)
@@ -257,7 +257,7 @@ pub struct Decl {
     pub sdk: Option<Sdk>,
     /// a supervisor call's (GUEST_SVC), whose label is its number (0x and two hex digits)
     pub svc: Option<Svc>,
-    /// a patch's last parameter that is its caller (guest::ReturnAddress, guest::CallFrames): not an argument of the
+    /// a patch's last parameter that is its caller (guest::ReturnAddress): not an argument of the
     /// game's function
     pub caller: Option<Caller>,
 }
@@ -267,21 +267,17 @@ pub struct Decl {
 pub enum Caller {
     /// x30
     Return,
-    /// x30, and x29's chain of frame records
-    Frames,
 }
 impl Caller {
     fn of(ty: &str) -> Option<Caller> {
         match ty {
             RETURN_ADDRESS => Some(Caller::Return),
-            CALL_FRAMES => Some(Caller::Frames),
             _ => None,
         }
     }
     fn name(self) -> &'static str {
         match self {
             Caller::Return => RETURN_ADDRESS,
-            Caller::Frames => CALL_FRAMES,
         }
     }
 }
@@ -293,8 +289,6 @@ pub struct Sdk {
     pub symbol: Option<String>,
     /// the SDK majors that have the function, as declared: sdk(min) or sdk(min,max)
     pub range: Option<String>,
-    /// a call of it keeps no register
-    pub clobbers: bool,
     /// an answer's value
     pub value: Option<u64>,
 }
@@ -351,15 +345,10 @@ fn sdk_arguments(text: &str, answer: bool) -> Result<Sdk, String> {
             let majors: Option<Vec<u32>> = r.split(',').map(|m| m.trim().parse().ok().filter(|m| (1..1000).contains(m))).collect();
             let Some(m) = majors.filter(|m| m.len() <= 2 && m[0] <= m[m.len() - 1] && s.range.is_none()) else { return Err(format!("{a}: sdk(min) or sdk(min, max), once")) };
             s.range = Some(format!("sdk({})", m.iter().map(u32::to_string).collect::<Vec<_>>().join(",")));
-        } else if let Some(why) = inside("clobbers") {
-            if answer || s.clobbers || !is_text(why) {
-                return Err(format!("{a}: clobbers(\"why\"), once, of a function the host runs"));
-            }
-            s.clobbers = true;
         } else if s.symbol.is_none() && !a.is_empty() && a.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') && !a.starts_with(|c: char| c.is_ascii_digit()) {
             s.symbol = Some(a);
         } else {
-            return Err(format!("{a:?}: a symbol, sdk(min[, max]){}", if answer { "" } else { " or clobbers(\"why\")" }));
+            return Err(format!("{a:?}: a symbol, sdk(min[, max])"));
         }
     }
     Ok(s)
@@ -469,12 +458,6 @@ impl Decl {
         }
         if let Some(r) = &s.range {
             let _ = write!(l, " {r}");
-        }
-        if s.clobbers {
-            l.push_str(" clobbers");
-        }
-        if self.caller == Some(Caller::Frames) {
-            l.push_str(" reads(x29)");
         }
         l
     }
@@ -776,13 +759,12 @@ pub fn patch_error(d: &Decl) -> Option<String> {
     }
     let caller = |p: &(String, Shape)| Caller::of(&p.0).is_some();
     match (d.kind.as_str(), d.caller) {
-        _ if d.params.iter().any(caller) => return Some(format!("a {RETURN_ADDRESS} or {CALL_FRAMES} parameter comes after the arguments, once")),
-        ("replace" | "hook" | "wrap" | "sdk", Some(Caller::Return)) | ("sdk", Some(Caller::Frames)) | (_, None) => {}
+        _ if d.params.iter().any(caller) => return Some(format!("a {RETURN_ADDRESS} parameter comes after the arguments, once")),
+        ("replace" | "hook" | "wrap" | "sdk", Some(Caller::Return)) | (_, None) => {}
         (_, Some(c)) => {
             return Some(format!(
-                "a {} parameter is {}",
-                c.name(),
-                if c == Caller::Frames { "a GUEST_REPLACE_SDK's" } else { "a GUEST_REPLACE's, a GUEST_HOOK's, a GUEST_WRAP's or a GUEST_REPLACE_SDK's" }
+                "a {} parameter is a GUEST_REPLACE's, a GUEST_HOOK's, a GUEST_WRAP's or a GUEST_REPLACE_SDK's",
+                c.name()
             ))
         }
     }
@@ -820,7 +802,13 @@ pub fn patch_error(d: &Decl) -> Option<String> {
         return Some("the result is a class that is not trivially copyable (returned in memory at x8): only a GUEST_REPLACE's or a GUEST_HOOK's".into());
     }
     if !d.is_patch() {
-        return None;
+        // (a call has the callee's type, and x86-64's C++ has none whose result is in more of v0-v3)
+        return match &d.result {
+            Some((_, s)) if s.kind == Kind::Hfa && !(s.count == 1 || (s.count == 2 && s.elem == 8)) => {
+                Some(format!("the result in {}: C++ has no function type that returns it (one register, or two doubles)", d.result_regs))
+            }
+            _ => None,
+        };
     }
     let pair = |s: &Shape| matches!(d.kind.as_str(), "replace" | "sdk") && s.kind == Kind::Composite && s.size <= 16;
     if d.game_result().is_some_and(|r| (r.1.kind == Kind::Hfa || (r.1.kind == Kind::Composite && r.1.size > 8 && !pair(&r.1))) && !d.indirect) {
@@ -1029,32 +1017,30 @@ pub fn body(d: &Decl) -> String {
             let args: Vec<String> = (0..d.params.len()).map(|i| format!("a{i}")).collect();
             let _ = writeln!(s, "    if (code == reinterpret_cast<uint64_t>(&f_{a:08x})) return this->{port}({});", args.join(", "));
         }
-        let _ = writeln!(s, "    ::guest::GuestCall<{}> call(\"{}\");", d.stack, d.symbol);
-    } else if d.code.is_some() {
-        let _ = writeln!(s, "    ::guest::GuestCall<{}> call(\"{}\");", d.stack, d.symbol);
-    } else {
-        let _ = writeln!(s, "    ::guest::GuestCall<{}> call(\"{}\");", d.stack, d.label);
     }
-    if d.method != Method::None {
-        let _ = writeln!(s, "    call.Whole(0, this);");
-    }
-    s.push_str(&arguments(d));
-    let run = if d.virt.is_some() {
-        "call.RunCode(code);".to_string()
+    let (code, label) = if d.virt.is_some() {
+        ("code".to_string(), &d.symbol)
     } else if d.code.is_some() {
-        "call.RunCode(static_cast<uint64_t>(code));".to_string()
+        ("static_cast<uint64_t>(code)".to_string(), &d.symbol)
     } else {
-        format!("call.Run(f_{:08x});", d.address)
+        (format!("reinterpret_cast<uint64_t>(&f_{:08x})", d.address), &d.label)
     };
-    s.push_str(&run_and_return(d, &run));
+    s.push_str(&call(d, &code, label, "this"));
     s.push_str("}\n");
     s
 }
 
-/// A body's arguments (a0, a1, ...), each where AAPCS64 places it
-fn arguments(d: &Decl) -> String {
+/// The call of `code`, a guest function's pointer, with the arguments a0, a1, ... (and the object) where AAPCS64 places
+/// them, and its result returned as the declaration's
+fn call(d: &Decl, code: &str, label: &str, object: &str) -> String {
     let ti = |t: &str| format!("std::type_identity_t<{t}>");
+    let mut x: Vec<String> = vec!["0".into(); 9];
+    let mut v: Vec<String> = vec!["{}".into(); 8];
     let mut s = String::new();
+    let _ = writeln!(s, "    const ::guest::CallScope call(\"{label}\", {code}, {});", d.stack);
+    if d.method != Method::None {
+        x[0] = format!("::guest::ToWhole({object})");
+    }
     for (i, (p, (t, sh))) in d.places.iter().zip(&d.params).enumerate() {
         // (a reference is passed as the address of what it names)
         let value = if sh.kind == Kind::Int && t.contains('&') { format!("&a{i}") } else { format!("a{i}") };
@@ -1068,44 +1054,49 @@ fn arguments(d: &Decl) -> String {
                 i + 1
             );
         }
-        let _ = match *p {
-            Place::X(r) => writeln!(s, "    call.Whole({r}, {value});"),
-            Place::V(r) => writeln!(s, "    call.Fraction({r}, {value});"),
-            Place::Hfa(r, c) => writeln!(s, "    call.Fractions({r}, {c}, {}, {value});", sh.elem),
-            Place::Words(r, _) => writeln!(s, "    call.Words({r}, {value});"),
-            Place::CopyX(r) => writeln!(s, "    {} copy{i} = a{i};\n    call.Whole({r}, &copy{i});", ti(t)),
-            Place::CopyStack(o) => writeln!(s, "    {} copy{i} = a{i};\n    call.Stack({o}, &copy{i});", ti(t)),
-            Place::Stack(o) => writeln!(s, "    call.Stack({o}, {value});"),
-        };
-    }
-    s
-}
-
-/// A body's run of the game's code and its result, read where AAPCS64 returns it
-fn run_and_return(d: &Decl, run: &str) -> String {
-    let mut s = String::new();
-    match &d.result {
-        None => {
-            let _ = writeln!(s, "    {run}");
-        }
-        Some((r, sh)) => {
-            if matches!(sh.kind, Kind::Composite | Kind::Hfa) {
-                let _ = writeln!(s, "    static_assert(sizeof({r}) == {} && ::guest::IsPlain<{r}>, \"{}: the result is not what the boundary was made for\");", sh.size, d.label);
+        match *p {
+            Place::X(r) => x[r as usize] = format!("::guest::ToWhole({value})"),
+            Place::V(r) => v[r as usize] = format!("::guest::ToFraction({value})"),
+            Place::Hfa(r, c) => (0..c).for_each(|k| v[(r + k) as usize] = format!("::guest::Part<hos_v>({value}, {}, {})", k * sh.elem, sh.elem)),
+            Place::Words(r, n) => (0..n).for_each(|k| x[(r + k) as usize] = format!("::guest::Part<uint64_t>({value}, {}, {})", k * 8, (sh.size - k * 8).min(8))),
+            Place::CopyX(r) => {
+                let _ = writeln!(s, "    {} copy{i} = a{i};", ti(t));
+                x[r as usize] = format!("::guest::ToWhole(&copy{i})");
             }
-            if d.indirect {
-                let _ = writeln!(s, "    ::guest::ResultMemory<{r}> result;\n    call.Whole(8, result.Get());\n    {run}\n    return result.Take();");
-            } else {
-                let read = match sh.kind {
-                    Kind::Int => format!("ResultWhole<{r}>()"),
-                    Kind::Fp => format!("ResultFraction<{r}>()"),
-                    Kind::Hfa => format!("ResultFractions<{r}>({}, {})", sh.count, sh.elem),
-                    Kind::Composite => format!("ResultWords<{r}>()"),
-                    Kind::Memory => unreachable!("refused by patch_error"),
-                };
-                let _ = writeln!(s, "    {run}\n    return call.{read};");
+            Place::CopyStack(o) => {
+                let _ = writeln!(s, "    {} copy{i} = a{i};\n    ::guest::PutOnStack(call.GetSp(), {o}, &copy{i});", ti(t));
+            }
+            Place::Stack(o) => {
+                let _ = writeln!(s, "    ::guest::PutOnStack(call.GetSp(), {o}, {value});");
             }
         }
     }
+    // (the callee's type has the result as x86-64 returns it from the same registers; what it is read as)
+    let (entry, read) = match &d.result {
+        None => ("void".to_string(), None),
+        Some((r, _)) if d.indirect => {
+            let _ = writeln!(s, "    ::guest::ResultMemory<{r}> result;");
+            x[8] = "::guest::ToWhole(result.Get())".into();
+            ("void".into(), None)
+        }
+        Some((r, sh)) => match sh.kind {
+            Kind::Int => ("uint64_t".into(), Some(format!("::guest::Whole<{}>", ti(r)))),
+            Kind::Hfa if sh.count == 2 => (r.clone(), Some(String::new())),
+            Kind::Fp | Kind::Hfa => ("hos_v".into(), Some(format!("::guest::Fraction<{}>", ti(r)))),
+            Kind::Composite if sh.size > 8 => ("::guest::WordPair".into(), Some(format!("::guest::Words<{}>", ti(r)))),
+            Kind::Composite => ("uint64_t".into(), Some(format!("::guest::Words<{}>", ti(r)))),
+            Kind::Memory => unreachable!("refused by patch_error"),
+        },
+    };
+    if let Some((r, sh)) = d.result.as_ref().filter(|r| matches!(r.1.kind, Kind::Composite | Kind::Hfa)) {
+        let _ = writeln!(s, "    static_assert(sizeof({r}) == {} && ::guest::IsPlain<{r}>, \"{}: the result is not what the boundary was made for\");", sh.size, d.label);
+    }
+    let run = format!("::guest::Entry<{entry}>({code})({}, call.GetSp(), 0, {})", x.join(", "), v.join(", "));
+    let _ = match read {
+        Some(read) => writeln!(s, "    return {read}({run});"),
+        None if d.indirect => writeln!(s, "    {run};\n    return result.Take();"),
+        None => writeln!(s, "    {run};"),
+    };
     s
 }
 
@@ -1118,12 +1109,7 @@ fn original(d: &Decl) -> String {
     let mut s = String::new();
     let _ = writeln!(s, "// {}: the game's body, as the wrap calls it ({})", d.label, d.at);
     let _ = writeln!(s, "static auto hos_original_{:08x}({}) -> {} {{", d.address, ps.join(", "), ti(d.result.as_ref().map_or("void", |r| r.0.as_str())));
-    let _ = writeln!(s, "    ::guest::GuestCall<{}> call(\"{}\");", d.stack, d.label);
-    if d.method != Method::None {
-        let _ = writeln!(s, "    call.Whole(0, self);");
-    }
-    s.push_str(&arguments(d));
-    s.push_str(&run_and_return(d, &format!("call.Run(hos_orig_{:08x});", d.address)));
+    s.push_str(&call(d, &format!("reinterpret_cast<uint64_t>(&hos_orig_{:08x})", d.address), &d.label, "self"));
     s.push_str("}\n");
     s
 }
@@ -1146,7 +1132,7 @@ fn twin_result(d: &Decl) -> String {
     format!("{{{reg}, {bytes}}}")
 }
 
-/// A patch's entry: the function the lifted f_<address> tail-calls with the call's context. In a
+/// A patch's entry: the guest function that the lifted f_<address> tail-calls. In a
 /// twin build (docs/twin.md) a replace entry is hos_port_<address>, and the entry runs it through ounce::Twin with the
 /// game's body, hos_orig_<address>
 pub fn patch_entry(d: &Decl, twin: bool) -> String {
@@ -1169,18 +1155,15 @@ pub fn patch_entry(d: &Decl, twin: bool) -> String {
             _ => "",
         }
     );
-    // (the body: a twin's port; else hos_body_<address>, inlined into the entry, which runs it through ::guest::Issued
-    // while debug.dlist records: the label on the thread's issuer stack, docs/dlist.md. Off, the entry tests one global
-    // before the body, which keeps its own code: no frame or cleanup of its own for the label)
-    if d.kind == "sdk" {
-        // (the lifted code calls the entry itself, as an import)
-        let _ = writeln!(s, "extern \"C\" void {}(GuestContext* pContext) {{", d.entry());
-    } else if twin {
-        let _ = writeln!(s, "static void hos_port_{:08x}(GuestContext* pContext) {{", d.address);
+    // (a guest function itself, hos_guest.h: its parameters the call's registers x0-x8, sp, lr and v0-v7, its result the
+    // first register of its kind)
+    let r = entry_result(d);
+    let _ = if twin {
+        writeln!(s, "static HOS_GUEST_CC {r} hos_port_{:08x}(HOS_GUEST_PARAMS) {{", d.address)
     } else {
-        let _ = writeln!(s, "[[gnu::always_inline]] static inline void hos_body_{:08x}(GuestContext* pContext) {{", d.address);
-    }
-    let _ = writeln!(s, "    ::guest::PatchEntry entry(pContext);");
+        writeln!(s, "extern \"C\" HOS_GUEST_CC {r} {}(HOS_GUEST_PARAMS) {{", d.entry())
+    };
+    let _ = writeln!(s, "    ::guest::NoteCall(sp, lr);");
     let mut args: Vec<String> = Vec::new();
     for (i, (p, (t, sh))) in d.places.iter().zip(&d.params).enumerate() {
         if matches!(sh.kind, Kind::Composite | Kind::Hfa) {
@@ -1191,22 +1174,23 @@ pub fn patch_entry(d: &Decl, twin: bool) -> String {
             );
         }
         args.push(match *p {
-            Place::X(r) => format!("entry.Whole<{}>({r})", ti(t)),
-            Place::V(r) => format!("entry.Fraction<{}>({r})", ti(t)),
-            Place::Hfa(r, c) => format!("entry.Fractions<{}>({r}, {c}, {})", ti(t), sh.elem),
-            Place::Words(r, _) => format!("entry.Words<{}>({r})", ti(t)),
-            Place::CopyX(r) => format!("entry.Whole<const {}&>({r})", ti(&format!("std::remove_cvref_t<{t}>"))),
+            Place::X(r) => format!("::guest::Whole<{}>(x{r})", ti(t)),
+            Place::V(r) => format!("::guest::Fraction<{}>(v{r})", ti(t)),
+            Place::Hfa(r, c) => {
+                format!("::guest::Fractions<{}>({}, {})", ti(t), sh.elem, (r..r + c).map(|v| format!("v{v}")).collect::<Vec<_>>().join(", "))
+            }
+            Place::Words(r, _) if sh.size > 8 => format!("::guest::Words<{}>(x{r}, x{})", ti(t), r + 1),
+            Place::Words(r, _) => format!("::guest::Words<{}>(x{r})", ti(t)),
+            Place::CopyX(r) => format!("::guest::Whole<const {}&>(x{r})", ti(&format!("std::remove_cvref_t<{t}>"))),
             // (on the guest's stack at the call's SP: a whole number, a pointer or a reference as its register would
             // hold it, anything else its bytes; a large composite's copy by its address there)
-            Place::Stack(o) if sh.kind == Kind::Int => format!("entry.StackWhole<{}>({o})", ti(t)),
-            Place::Stack(o) => format!("entry.StackBytes<{}>({o})", ti(t)),
-            Place::CopyStack(o) => format!("entry.StackWhole<const {}&>({o})", ti(&format!("std::remove_cvref_t<{t}>"))),
+            Place::Stack(o) if sh.kind == Kind::Int => format!("::guest::StackWhole<{}>(sp, {o})", ti(t)),
+            Place::Stack(o) => format!("::guest::StackBytes<{}>(sp, {o})", ti(t)),
+            Place::CopyStack(o) => format!("::guest::StackWhole<const {}&>(sp, {o})", ti(&format!("std::remove_cvref_t<{t}>"))),
         });
     }
-    match d.caller {
-        Some(Caller::Return) => args.push(format!("entry.Whole<{RETURN_ADDRESS}>(30)")),
-        Some(Caller::Frames) => args.push(format!("{CALL_FRAMES}{{entry.Whole<uint64_t>(30), entry.Whole<uint64_t>(29)}}")),
-        None => {}
+    if d.caller.is_some() {
+        args.push(format!("::guest::Whole<{RETURN_ADDRESS}>(lr)"));
     }
     let callee = match d.method {
         Method::None => d.symbol.clone(),
@@ -1214,83 +1198,85 @@ pub fn patch_entry(d: &Decl, twin: bool) -> String {
             // (qualified: the function the declaration names, an overload by the arguments' exact types, a virtual
             // one not through the object's table)
             let class = d.symbol.rsplit_once("::").map_or("", |c| c.0);
-            format!("entry.Whole<{}{class}*>(0)->{}", if m == Method::Const { "const " } else { "" }, d.symbol)
+            format!("::guest::Whole<{}{class}*>(x0)->{}", if m == Method::Const { "const " } else { "" }, d.symbol)
         }
     };
-    let set = |s: &mut String, value: &str, (r, sh): &(String, Shape)| {
-        let _ = if sh.kind == Kind::Memory {
+    // (the statement that returns a value as the entry's result)
+    let give = |value: &str, (r, sh): &(String, Shape)| {
+        if sh.kind == Kind::Memory {
             // (a class the C++ ABI returns in memory: made there)
-            writeln!(s, "entry.SetObject<{}>({value});", ti(r))
+            format!("::guest::MakeObject<{}>(x8, {value});", ti(r))
         } else if d.indirect {
-            writeln!(s, "entry.SetMemory<{}>({value});", ti(r))
+            format!("::guest::FillMemory<{}>(x8, {value});", ti(r))
         } else if sh.kind == Kind::Fp {
-            writeln!(s, "entry.SetFraction<{}>({value});", ti(r))
+            format!("return ::guest::ToFraction<{}>({value});", ti(r))
         } else if sh.kind == Kind::Composite {
             // (a composite of 8 bytes or fewer: its bytes in x0; a replacement's of 16 or fewer: in x0 and x1)
-            writeln!(s, "entry.SetWords<{}>({value});", ti(r))
+            format!("return ::guest::ToWords<{}>({value});", ti(r))
         } else if r.contains('&') {
             // (a reference is returned as the address of what it names)
-            writeln!(s, "entry.SetWhole(&{value});")
+            format!("return ::guest::ToWhole(&{value});")
         } else {
-            writeln!(s, "entry.SetWhole<{}>({value});", ti(r))
-        };
+            format!("return ::guest::ToWhole<{}>({value});", ti(r))
+        }
     };
     if d.kind == "hook" {
-        let orig = format!("hos_orig_{:08x}", d.address);
+        if let Some(r) = &d.hook_result {
+            let _ = writeln!(s, "    engine::HookResult<{}> result;", r.0);
+            args.push("result".into());
+        }
+        // (the label ends with the hook: the game's body after it is a tail call, whose results are the game's own)
+        let _ = writeln!(s, "    const engine::PatchResult done = [&] {{\n        const ::guest::IssuerScope issuer(\"{}\");\n        return {callee}({});\n    }}();", d.label, args.join(", "));
         match &d.hook_result {
             Some(r) => {
-                let _ = writeln!(s, "    engine::HookResult<{}> result;", r.0);
-                args.push("result".into());
-                let _ = writeln!(s, "    if ({callee}({}) == engine::PatchResult::Replace) {{", args.join(", "));
-                s.push_str("        ");
-                set(&mut s, "result.value", r);
-                let _ = writeln!(s, "        return;\n    }}");
+                let _ = writeln!(s, "    if (done == engine::PatchResult::Replace) {{\n        {}", give("result.value", r));
+                s.push_str(if entry_result(d) == "void" { "        return;\n    }\n" } else { "    }\n" });
             }
-            None => {
-                let _ = writeln!(s, "    if ({callee}({}) == engine::PatchResult::Replace) return;", args.join(", "));
-            }
+            None => s.push_str("    if (done == engine::PatchResult::Replace) return;\n"),
         }
-        let _ = writeln!(s, "    {orig}(pContext);");
-    } else {
-        if let Some(o) = &d.original {
-            // (a wrap: its last argument runs the game's body; the declared original must be the function's own)
-            let ps: Vec<String> = d.object().into_iter().chain(d.params.iter().map(|p| p.0.clone())).collect();
-            let r = d.result.as_ref().map_or("void", |r| r.0.as_str());
-            let _ = writeln!(
-                s,
-                "    static_assert(std::is_same_v<{o}, {ORIGINAL}<{r}({})>>, \"{}: the original is {ORIGINAL}<R(Args...)> of the function's own result and parameters, its object first\");",
-                ps.join(", "),
-                d.label
-            );
-            args.push(format!("{o}(&hos_original_{:08x})", d.address));
-        }
-        let call = format!("{callee}({})", args.join(", "));
-        match &d.result {
-            None => {
-                let _ = writeln!(s, "    {call};");
-            }
-            Some(r) => {
-                s.push_str("    ");
-                set(&mut s, &call, r);
-            }
-        }
-    }
-    s.push_str("}\n");
-    if d.kind == "sdk" {
+        let _ = writeln!(s, "    [[clang::musttail]] return hos_orig_{:08x}(HOS_GUEST_ARGS);\n}}", d.address);
         return s;
     }
-    if !twin {
-        let _ = writeln!(s, "extern \"C\" void {}(GuestContext* pContext) {{", d.entry());
-        let _ = writeln!(s, "    if (__builtin_expect(hos_issuer_armed != 0, 0)) return ::guest::Issued(\"{}\", hos_body_{:08x}, pContext);", d.label, d.address);
-        let _ = writeln!(s, "    hos_body_{:08x}(pContext);\n}}", d.address);
+    if d.kind != "sdk" && !twin {
+        let _ = writeln!(s, "    const ::guest::IssuerScope issuer(\"{}\");", d.label);
     }
+    if let Some(o) = &d.original {
+        // (a wrap: its last argument runs the game's body; the declared original must be the function's own)
+        let ps: Vec<String> = d.object().into_iter().chain(d.params.iter().map(|p| p.0.clone())).collect();
+        let r = d.result.as_ref().map_or("void", |r| r.0.as_str());
+        let _ = writeln!(
+            s,
+            "    static_assert(std::is_same_v<{o}, {ORIGINAL}<{r}({})>>, \"{}: the original is {ORIGINAL}<R(Args...)> of the function's own result and parameters, its object first\");",
+            ps.join(", "),
+            d.label
+        );
+        args.push(format!("{o}(&hos_original_{:08x})", d.address));
+    }
+    let call = format!("{callee}({})", args.join(", "));
+    let _ = writeln!(s, "    {}\n}}", d.result.as_ref().map_or(format!("{call};"), |r| give(&call, r)));
     if twin {
         let _ = writeln!(s, "// {}: the twin's entry: the game's body against the port at a sampled call", d.label);
-        let _ = writeln!(s, "extern \"C\" void {}(GuestContext* pContext) {{", d.entry());
+        let _ = writeln!(s, "extern \"C\" HOS_GUEST_CC {r} {}(HOS_GUEST_PARAMS) {{", d.entry());
         let _ = writeln!(s, "    static ounce::TwinSite s_Site{{\"{}\", {}, {}}};", d.label, twin_result(d), d.stack);
-        let _ = writeln!(s, "    ounce::Twin(s_Site, pContext, hos_orig_{0:08x}, hos_port_{0:08x});\n}}", d.address);
+        let _ = writeln!(s, "    ounce::twin::Registers registers = {{{{x0, x1, x2, x3, x4, x5, x6, x7, x8}}, {{v0, v1, v2, v3, v4, v5, v6, v7}}, sp, lr, {{}}}};");
+        let _ = writeln!(s, "    ounce::Twin(s_Site, registers, reinterpret_cast<uint64_t>(&hos_orig_{0:08x}), reinterpret_cast<uint64_t>(&hos_port_{0:08x}));", d.address);
+        s.push_str(&if r == "void" { "}\n".to_string() } else { format!("    return ::guest::detail::FromBytes<{r}>(registers.result);\n}}\n") });
     }
     s
+}
+
+/// The C++ type of a patch entry's result: what a guest function's callers find in x0, in x0 and x1, or in v0
+fn entry_result(d: &Decl) -> &'static str {
+    match d.game_result() {
+        None => "void",
+        Some(_) if d.indirect => "void",
+        Some((_, sh)) => match sh.kind {
+            Kind::Memory => "void",
+            Kind::Fp | Kind::Hfa => "hos_v",
+            Kind::Composite if sh.size > 8 => "::guest::WordPair",
+            Kind::Composite | Kind::Int => "uint64_t",
+        },
+    }
 }
 
 /// The bodies' file; stubs: a body that stops the program instead (a build without the game: the libs tests)
@@ -1314,9 +1300,11 @@ pub fn cpp(decls: &[Decl], stubs: bool, twin: bool) -> String {
         return s;
     }
     // (the lifted functions the calls run, and the game's own bodies of the hooked ones)
-    let mut fns: Vec<String> = decls.iter().filter(|d| d.kind == "guest_call").map(|d| format!("f_{:08x}", d.address)).collect();
-    fns.extend(decls.iter().filter_map(|d| d.virt.as_ref()?.default.as_ref().map(|x| format!("f_{:08x}", x.1))));
-    fns.extend(decls.iter().filter(|d| d.kind == "hook" || d.kind == "wrap" || (twin && d.kind == "replace")).map(|d| format!("hos_orig_{:08x}", d.address)));
+    let mut fns: Vec<String> = decls.iter().filter(|d| d.kind == "guest_call").map(|d| format!("void f_{:08x}()", d.address)).collect();
+    fns.extend(decls.iter().filter_map(|d| d.virt.as_ref()?.default.as_ref().map(|x| format!("void f_{:08x}()", x.1))));
+    fns.extend(decls.iter().filter(|d| d.kind == "wrap" || (twin && d.kind == "replace")).map(|d| format!("void hos_orig_{:08x}()", d.address)));
+    // (a hook tail-calls the game's body, which its own type must equal)
+    fns.extend(decls.iter().filter(|d| d.kind == "hook").map(|d| format!("HOS_GUEST_CC {} hos_orig_{:08x}(HOS_GUEST_PARAMS)", entry_result(d), d.address)));
     fns.sort();
     fns.dedup();
     let mut s = String::from(
@@ -1330,7 +1318,7 @@ pub fn cpp(decls: &[Decl], stubs: bool, twin: bool) -> String {
     }
     s.push('\n');
     for f in &fns {
-        let _ = writeln!(s, "extern \"C\" void {f}(struct GuestContext *);");
+        let _ = writeln!(s, "extern \"C\" {f};");
     }
     let mut sorted: Vec<&Decl> = decls.iter().collect();
     sorted.sort_by(|a, b| (a.is_patch(), &a.symbol, &a.at, a.address).cmp(&(b.is_patch(), &b.symbol, &b.at, b.address)));
@@ -1846,7 +1834,7 @@ mod tests {
         assert!(inventory(&d).contains("guest_call\tgsys::Get\t0x80001000\tw0\tx0,s0,x1\t0\tgsys::Get\tbool(float, agl::DrawHolder &) const\tlibs/include/a.h:12"));
         let b = body(&d[0]);
         assert!(b.contains("auto gsys::Get(std::type_identity_t<float> a0, std::type_identity_t<agl::DrawHolder &> a1) const -> std::type_identity_t<bool> {"), "{b}");
-        assert!(b.contains("call.Whole(0, this);\n    call.Fraction(0, a0);\n    call.Whole(1, &a1);\n    call.Run(f_80001000);\n    return call.ResultWhole<bool>();"), "{b}");
+        assert!(b.contains("const ::guest::CallScope call(\"gsys::Get\", reinterpret_cast<uint64_t>(&f_80001000), 0);\n    return ::guest::Whole<std::type_identity_t<bool>>(::guest::Entry<uint64_t>(reinterpret_cast<uint64_t>(&f_80001000))(::guest::ToWhole(this), ::guest::ToWhole(&a1), 0, 0, 0, 0, 0, 0, 0, call.GetSp(), 0, ::guest::ToFraction(a0), {}, {}, {}, {}, {}, {}, {}));"), "{b}");
         let e = parse_scan(&text.replace("const\t0", "virtual\t0"), root).unwrap_err();
         assert!(e.contains("a virtual function"), "{e}");
         let e = parse_scan(&text.replace("param\tfloat\tfp\t4\t4\t0\t0", "param\tlong double\trefused\tits size differs"), root).unwrap_err();
@@ -1889,8 +1877,8 @@ mod tests {
         let d = resolve(d, None, Some(&vt)).unwrap();
         let b = body(&d[0]);
         assert!(b.starts_with("// slot 0x100 of vt_owner, vt_other: x0, w1 -> x0"), "{b}");
-        assert!(b.contains("const uint64_t code = ::guest::VirtualCode(this, 0x100);\n    ::guest::GuestCall<0> call(\"gsys::Owner::GetModel\");"), "{b}");
-        assert!(b.contains("call.RunCode(code);\n    return call.ResultWhole<const gsys::Model *>();"), "{b}");
+        assert!(b.contains("const uint64_t code = ::guest::VirtualCode(this, 0x100);\n    const ::guest::CallScope call(\"gsys::Owner::GetModel\", code, 0);"), "{b}");
+        assert!(b.contains("return ::guest::Whole<std::type_identity_t<const gsys::Model *>>(::guest::Entry<uint64_t>(code)(::guest::ToWhole(this), ::guest::ToWhole(a0), 0,"), "{b}");
         let inv = inventory(&d);
         assert!(inv.contains("virtual\tvt_owner+0x100\t0x84c81020\tx0\tx0,w1\t0\tgsys::Owner::GetModel\tconst gsys::Model *(int) const\tlibs/include/a.h:7"), "{inv}");
         assert!(inv.contains("virtual\tvt_other+0x100\t0x84c81100\t"), "{inv}");
@@ -1901,7 +1889,7 @@ mod tests {
         let d = resolve(parse_scan(&dt, root).unwrap(), Some(&own), Some(&vt)).unwrap();
         assert!(body(&d[0]).contains("if (code == reinterpret_cast<uint64_t>(&f_80713fc0)) return this->GetOwnModel(a0);"));
         assert!(inventory(&d).contains("virtual_default\tgsys::Owner::GetOwnModel\t0x80713fc0\tx0\tx0,w1\t"));
-        assert!(cpp(&d, false, false).contains("extern \"C\" void f_80713fc0(struct GuestContext *);"));
+        assert!(cpp(&d, false, false).contains("extern \"C\" void f_80713fc0();"));
         assert!(!cpp(&d, false, false).contains("f_0x100"));
         let st = cpp(&d, true, false);
         assert!(st.contains("[[gnu::weak]] auto gsys::Owner::GetModel(std::type_identity_t<int> a0) const -> std::type_identity_t<const gsys::Model *> {\n    std::fprintf(stderr, \"a call of the game's code: %s\\n\", \"gsys::Owner::GetModel\");\n    std::abort();"), "{st}");
@@ -1919,7 +1907,7 @@ mod tests {
         let d = resolve(d, None, Some(&vt)).unwrap();
         let b = body(&d[0]);
         assert!(b.starts_with("// slot 0x100 of a class of no known vtable (GUEST_CLASS(), unchecked): x0, w1 -> x0"), "{b}");
-        assert!(b.contains("const uint64_t code = ::guest::VirtualCode(this, 0x100);") && b.contains("call.RunCode(code);"), "{b}");
+        assert!(b.contains("const uint64_t code = ::guest::VirtualCode(this, 0x100);") && b.contains("::guest::Entry<uint64_t>(code)("), "{b}");
         let inv = inventory(&d);
         assert!(inv.contains("virtual\t-+0x100\t0x00000000\tx0\tx0,w1\t0\tgsys::Owner::GetModel\t"), "{inv}");
         assert_eq!(inv.matches("\nvirtual\t").count(), 1, "{inv}");
@@ -1939,7 +1927,7 @@ mod tests {
         assert!(resolve(d.clone(), Some(&[]), None).unwrap_err().contains("no vfx_key_a in the label file"));
         let b = body(&d[0]);
         assert!(b.contains("auto nn::vfx::CallKey(std::type_identity_t<engine::GuestCode> code, std::type_identity_t<void *> a0) -> std::type_identity_t<float> {"), "{b}");
-        assert!(b.contains("call.Whole(0, a0);\n    call.RunCode(static_cast<uint64_t>(code));\n    return call.ResultFraction<float>();"), "{b}");
+        assert!(b.contains("return ::guest::Fraction<std::type_identity_t<float>>(::guest::Entry<hos_v>(static_cast<uint64_t>(code))(::guest::ToWhole(a0), 0,"), "{b}");
         let inv = inventory(&d);
         assert!(inv.contains("code\tvfx_key_a\t0x80001000\ts0\tx0\t") && inv.contains("code\tvfx_key_b\t0x80002000\t"), "{inv}");
         assert!(inventory(&parse_scan(&code.replace("vfx_key_a, vfx_key_b", ""), root).unwrap()).contains("code\t-\t0x00000000\t"));
@@ -1955,32 +1943,31 @@ mod tests {
         let d = at(text, "80001000 gsys::Layer::Draw");
         assert_eq!((d[0].registers(), d[0].result_regs.as_str(), d[0].entry()), (vec!["x0".to_string(), "x1".into(), "s0".into()], "w0", "hos_replace_80001000".to_string()));
         let e = patch_entry(&d[0], false);
-        assert!(e.contains("extern \"C\" void hos_replace_80001000(GuestContext* pContext) {\n    if (__builtin_expect(hos_issuer_armed != 0, 0)) return ::guest::Issued(\"gsys::Layer::Draw\", hos_body_80001000, pContext);\n    hos_body_80001000(pContext);\n}"), "{e}");
-        assert!(e.contains("static inline void hos_body_80001000(GuestContext* pContext) {\n    ::guest::PatchEntry entry(pContext);"), "{e}");
-        assert!(e.contains("entry.SetWhole<std::type_identity_t<bool>>(entry.Whole<gsys::Layer*>(0)->gsys::Layer::Draw(entry.Whole<std::type_identity_t<agl::DrawHolder &>>(1), entry.Fraction<std::type_identity_t<float>>(0)));"), "{e}");
+        assert!(e.contains("extern \"C\" HOS_GUEST_CC uint64_t hos_replace_80001000(HOS_GUEST_PARAMS) {\n    ::guest::NoteCall(sp, lr);\n    const ::guest::IssuerScope issuer(\"gsys::Layer::Draw\");\n"), "{e}");
+        assert!(e.contains("    return ::guest::ToWhole<std::type_identity_t<bool>>(::guest::Whole<gsys::Layer*>(x0)->gsys::Layer::Draw(::guest::Whole<std::type_identity_t<agl::DrawHolder &>>(x1), ::guest::Fraction<std::type_identity_t<float>>(v0)));\n}\n"), "{e}");
         assert!(inventory(&d).contains("replace\tgsys::Layer::Draw\t0x80001000\tw0\tx0,x1,s0\t0\tgsys::Layer::Draw\tbool(agl::DrawHolder &, float)\tlibs/p.h:3"));
         // (a twin build's (docs/twin.md): the port under another name, the entry runs it with the game's body; the
         // result's bytes: a bool's one in x0)
         let t = patch_entry(&d[0], true);
-        assert!(t.contains("static void hos_port_80001000(GuestContext* pContext) {\n    ::guest::PatchEntry entry(pContext);"), "{t}");
-        assert!(t.contains("extern \"C\" void hos_replace_80001000(GuestContext* pContext) {\n    static ounce::TwinSite s_Site{\"gsys::Layer::Draw\", {'x', 1}, 0};\n    ounce::Twin(s_Site, pContext, hos_orig_80001000, hos_port_80001000);\n}"), "{t}");
+        assert!(t.contains("static HOS_GUEST_CC uint64_t hos_port_80001000(HOS_GUEST_PARAMS) {\n    ::guest::NoteCall(sp, lr);\n    return "), "{t}");
+        assert!(t.contains("extern \"C\" HOS_GUEST_CC uint64_t hos_replace_80001000(HOS_GUEST_PARAMS) {\n    static ounce::TwinSite s_Site{\"gsys::Layer::Draw\", {'x', 1}, 0};\n") && t.contains("reinterpret_cast<uint64_t>(&hos_orig_80001000), reinterpret_cast<uint64_t>(&hos_port_80001000));\n    return ::guest::detail::FromBytes<uint64_t>(registers.result);\n}"), "{t}");
         let tc = cpp(&d, false, true);
-        assert!(tc.contains("#include \"ounce/ounce_Twin.h\"") && tc.contains("extern \"C\" void hos_orig_80001000(struct GuestContext *);"), "{tc}");
+        assert!(tc.contains("#include \"ounce/ounce_Twin.h\"") && tc.contains("extern \"C\" void hos_orig_80001000();"), "{tc}");
         assert!(!cpp(&d, false, false).contains("hos_orig_80001000") && !cpp(&d, false, false).contains("twin"));
         // (a hook: its result in an engine::HookResult<T>&, the game's body after it unless it replaced it)
         let hook = "decl\thookshot.hook:\tgame::View\t/r/libs/p.h\t4\t-\t0\t0\t0\nparam\tvoid *\tint\t8\t8\t0\t0\nhookresult\tint\tint\t4\t4\t0\t0\nresult\tengine::PatchResult\tint\t4\t4\t0\t0\n";
         let h = at(hook, "80002000 game::View");
         assert_eq!((h[0].registers(), h[0].result_regs.as_str(), h[0].signature()), (vec!["x0".to_string()], "w0", "engine::PatchResult(void *, engine::HookResult<int> &)".to_string()));
         let e = patch_entry(&h[0], false);
-        assert!(e.contains("engine::HookResult<int> result;\n    if (game::View(entry.Whole<std::type_identity_t<void *>>(0), result) == engine::PatchResult::Replace) {\n        entry.SetWhole<std::type_identity_t<int>>(result.value);\n        return;\n    }\n    hos_orig_80002000(pContext);"), "{e}");
-        assert!(cpp(&h, false, false).contains("extern \"C\" void hos_orig_80002000(struct GuestContext *);"));
+        assert!(e.contains("return game::View(::guest::Whole<std::type_identity_t<void *>>(x0), result);\n    }();\n    if (done == engine::PatchResult::Replace) {\n        return ::guest::ToWhole<std::type_identity_t<int>>(result.value);\n    }\n    [[clang::musttail]] return hos_orig_80002000(HOS_GUEST_ARGS);\n}"), "{e}");
+        assert!(cpp(&h, false, false).contains("extern \"C\" HOS_GUEST_CC uint64_t hos_orig_80002000(HOS_GUEST_PARAMS);"));
         // (a hook of a function without a result: the game's result is none, not the hook's own)
         let v = parse_scan(&hook.replace("hookresult\tint\tint\t4\t4\t0\t0\n", ""), root).unwrap();
         assert_eq!((v[0].result_regs.as_str(), v[0].indirect), ("none", false));
         let err = |t: &str| parse_scan(t, root).unwrap_err();
         // (a virtual member function: replaced, called by its qualified name; a call of one is refused)
         let v = parse_scan(&text.replace("\tplain\t", "\tvirtualconst\t"), root).unwrap();
-        assert!(patch_entry(&v[0], false).contains("entry.Whole<const gsys::Layer*>(0)->gsys::Layer::Draw("));
+        assert!(patch_entry(&v[0], false).contains("::guest::Whole<const gsys::Layer*>(x0)->gsys::Layer::Draw("));
         assert!(err(&text.replace("\tplain\t", "\tvirtual\t").replace("replace:", "guest_call:")).contains("a virtual function"));
         // (what a patch cannot be)
         assert!(err(&hook.replace("engine::PatchResult", "int")).contains("a GUEST_HOOK returns engine::PatchResult"));
@@ -1992,8 +1979,8 @@ mod tests {
         assert_eq!((m[0].stack, m[0].places[8], m[0].places[17], m[0].places[18], m[0].places[19]), (48, Place::Stack(0), Place::Stack(8), Place::Stack(16), Place::CopyStack(32)));
         let e = patch_entry(&m[0], false);
         assert!(e.contains("// M: x0, x1, x2, x3, x4, x5, x6, x7, s0, s1, s2, s3, s4, s5, s6, s7, 48 bytes of stack at SP -> none"), "{e}");
-        assert!(e.contains("entry.Whole<std::type_identity_t<unsigned long>>(7), entry.StackWhole<std::type_identity_t<unsigned long>>(0), entry.Fraction<std::type_identity_t<float>>(0)"), "{e}");
-        assert!(e.contains("entry.StackBytes<std::type_identity_t<float>>(8), entry.StackBytes<std::type_identity_t<gsys::P>>(16), entry.StackWhole<const std::type_identity_t<std::remove_cvref_t<gsys::B>>&>(32))"), "{e}");
+        assert!(e.contains("::guest::Whole<std::type_identity_t<unsigned long>>(x7), ::guest::StackWhole<std::type_identity_t<unsigned long>>(sp, 0), ::guest::Fraction<std::type_identity_t<float>>(v0)"), "{e}");
+        assert!(e.contains("::guest::StackBytes<std::type_identity_t<float>>(sp, 8), ::guest::StackBytes<std::type_identity_t<gsys::P>>(sp, 16), ::guest::StackWhole<const std::type_identity_t<std::remove_cvref_t<gsys::B>>&>(sp, 32))"), "{e}");
         assert!(patch_entry(&m[0], true).contains("static ounce::TwinSite s_Site{\"M\", {0, 0}, 48};"));
         assert!(inventory(&m).contains("replace\tM\t0x00000000\tnone\tx0,x1,x2,x3,x4,x5,x6,x7,s0,s1,s2,s3,s4,s5,s6,s7\t48\t"), "{}", inventory(&m));
         assert!(err(&text.replace("result\tbool\tint\t1\t1\t0\t0", "result\tV\thfa\t12\t4\t4\t3")).contains("the result in s0_s2"));
@@ -2002,20 +1989,18 @@ mod tests {
     fn a_patch_asks_who_calls_it() {
         let root = Path::new("/r");
         let caller = "param\tguest::ReturnAddress\tint\t8\t8\t0\t0\n";
-        let frames = "param\tguest::CallFrames\tcomposite\t16\t8\t0\t0\n";
         let text = format!("decl\thookshot.replace:\tguest::Sleep\t/r/libs/include/guest/c.h\t3\t-\t0\t0\t0\nparam\tlong\tint\t8\t8\t0\t0\n{caller}result\tvoid\tvoid\t0\t0\t0\t0\n");
         // (no argument of the game's: its register follows them in the inventory)
         let d = parse_scan(&text, root).unwrap();
         assert_eq!((d[0].registers(), d[0].params.len()), (vec!["x0".to_string()], 1));
         assert!(inventory(&d).contains("replace\tguest::Sleep\t0x00000000\tnone\tx0,x30\t0\tguest::Sleep\tvoid(long, guest::ReturnAddress)\t"), "{}", inventory(&d));
         let e = patch_entry(&d[0], false);
-        assert!(e.contains("guest::Sleep(entry.Whole<std::type_identity_t<long>>(0), entry.Whole<guest::ReturnAddress>(30));"), "{e}");
-        // (the SDK's, whose entry reads x30 in any case and x29 when it says so)
-        let sdk = parse_scan(&text.replace("replace:", "sdk:_Z5Sleepl").replace(caller, frames), root).unwrap();
-        assert!(inventory(&sdk).contains("sdk\t_Z5Sleepl reads(x29)\t0x00000000\tnone\tx0\t"), "{}", inventory(&sdk));
-        assert!(patch_entry(&sdk[0], false).contains("guest::CallFrames{entry.Whole<uint64_t>(30), entry.Whole<uint64_t>(29)});"));
+        assert!(e.contains("guest::Sleep(::guest::Whole<std::type_identity_t<long>>(x0), ::guest::Whole<guest::ReturnAddress>(lr));"), "{e}");
+        // (the SDK's, whose entry reads x30 in any case)
+        let sdk = parse_scan(&text.replace("replace:", "sdk:_Z5Sleepl").to_string(), root).unwrap();
+        assert!(inventory(&sdk).contains("sdk\t_Z5Sleepl\t0x00000000\tnone\tx0\t"), "{}", inventory(&sdk));
+        assert!(patch_entry(&sdk[0], false).contains("::guest::Whole<guest::ReturnAddress>(lr)"));
         let err = |t: &str| parse_scan(t, root).unwrap_err();
-        assert!(err(&text.replace(caller, frames)).contains("a guest::CallFrames parameter is a GUEST_REPLACE_SDK's"));
         assert!(err(&text.replace("replace:", "guest_call:")).contains("a guest::ReturnAddress parameter is a GUEST_REPLACE's"));
         assert!(err(&text.replace("param\tlong", &format!("{caller}param\tlong"))).contains("comes after the arguments, once"));
     }
@@ -2027,12 +2012,12 @@ mod tests {
         // (no label file has it: the lift finds the symbol)
         let d = resolve(parse_scan(text, root).unwrap(), Some(&[]), None).unwrap();
         let e = cpp(&d, false, true);
-        assert!(e.contains("extern \"C\" void imp__ZN2nn2oe7SetNameEPKcm(GuestContext* pContext) {\n    ::guest::PatchEntry entry(pContext);\n"), "{e}");
-        assert!(e.contains("entry.SetWords<std::type_identity_t<nn::Result>>(nn::oe::SetName(entry.Whole<std::type_identity_t<const char *>>(0), entry.Whole<std::type_identity_t<unsigned long>>(1)));\n}\n"), "{e}");
-        assert!(!e.contains("hos_orig_") && !e.contains("Issued") && !e.contains("TwinSite"), "{e}");
+        assert!(e.contains("extern \"C\" HOS_GUEST_CC uint64_t imp__ZN2nn2oe7SetNameEPKcm(HOS_GUEST_PARAMS) {\n    ::guest::NoteCall(sp, lr);\n"), "{e}");
+        assert!(e.contains("return ::guest::ToWords<std::type_identity_t<nn::Result>>(nn::oe::SetName(::guest::Whole<std::type_identity_t<const char *>>(x0), ::guest::Whole<std::type_identity_t<unsigned long>>(x1)));\n}\n"), "{e}");
+        assert!(!e.contains("hos_orig_") && !e.contains("IssuerScope") && !e.contains("TwinSite"), "{e}");
         assert!(inventory(&d).contains("sdk\t_ZN2nn2oe7SetNameEPKcm\t0x00000000\tx0\tx0,x1\t0\tnn::oe::SetName\tnn::Result(const char *, unsigned long)\tlibs/include/nn/oe.h:3"), "{}", inventory(&d));
         let row = |args: &str| inventory(&parse_scan(&text.replace("sdk:", &format!("sdk:{args}")), root).unwrap()).lines().last().unwrap().split('\t').nth(1).unwrap().to_string();
-        assert_eq!(row("sdk(19, 20), clobbers(\"a, (reason\")"), "_ZN2nn2oe7SetNameEPKcm sdk(19,20) clobbers");
+        assert_eq!(row("sdk(19, 20)"), "_ZN2nn2oe7SetNameEPKcm sdk(19,20)");
         assert_eq!(row("_ZN2nn2oe5OtherEv"), "_ZN2nn2oe5OtherEv");
         // (an answer: no entry, its row the value; libs' own call of it gets it)
         let answer = text.replace("sdk:", "answer:0x1, \"nothing (yet) reads it\", sdk(22)");
@@ -2086,11 +2071,11 @@ mod tests {
         let w = resolve(parse_scan(wrap, root).unwrap(), Some(&labels::parse("80003000 gsys::Movie::Play").unwrap()), None).unwrap();
         assert_eq!((w[0].registers(), w[0].result_regs.as_str(), w[0].entry()), (vec!["x0".to_string(), "x1".into(), "s0".into()], "w0", "hos_wrap_80003000".to_string()));
         let e = patch_entry(&w[0], false);
-        assert!(e.contains("static auto hos_original_80003000(std::type_identity_t<gsys::Movie *> self, std::type_identity_t<const char *> a0, std::type_identity_t<float> a1) -> std::type_identity_t<bool> {\n    ::guest::GuestCall<0> call(\"gsys::Movie::Play\");\n    call.Whole(0, self);\n    call.Whole(1, a0);\n    call.Fraction(0, a1);\n    call.Run(hos_orig_80003000);\n    return call.ResultWhole<bool>();\n}"), "{e}");
+        assert!(e.contains("static auto hos_original_80003000(std::type_identity_t<gsys::Movie *> self, std::type_identity_t<const char *> a0, std::type_identity_t<float> a1) -> std::type_identity_t<bool> {\n    const ::guest::CallScope call(\"gsys::Movie::Play\", reinterpret_cast<uint64_t>(&hos_orig_80003000), 0);\n    return ::guest::Whole<std::type_identity_t<bool>>(::guest::Entry<uint64_t>(reinterpret_cast<uint64_t>(&hos_orig_80003000))(::guest::ToWhole(self), ::guest::ToWhole(a0), 0, 0, 0, 0, 0, 0, 0, call.GetSp(), 0, ::guest::ToFraction(a1), {}, {}, {}, {}, {}, {}, {}));\n}"), "{e}");
         assert!(e.contains("static_assert(std::is_same_v<engine::Original<bool (gsys::Movie *, const char *, float)>, engine::Original<bool(gsys::Movie *, const char *, float)>>"), "{e}");
-        assert!(e.contains("entry.SetWhole<std::type_identity_t<bool>>(entry.Whole<gsys::Movie*>(0)->gsys::Movie::Play(entry.Whole<std::type_identity_t<const char *>>(1), entry.Fraction<std::type_identity_t<float>>(0), engine::Original<bool (gsys::Movie *, const char *, float)>(&hos_original_80003000)));"), "{e}");
+        assert!(e.contains("return ::guest::ToWhole<std::type_identity_t<bool>>(::guest::Whole<gsys::Movie*>(x0)->gsys::Movie::Play(::guest::Whole<std::type_identity_t<const char *>>(x1), ::guest::Fraction<std::type_identity_t<float>>(v0), engine::Original<bool (gsys::Movie *, const char *, float)>(&hos_original_80003000)));"), "{e}");
         assert!(inventory(&w).contains("wrap\tgsys::Movie::Play\t0x80003000\tw0\tx0,x1,s0\t0\tgsys::Movie::Play\tbool(const char *, float, engine::Original<bool (gsys::Movie *, const char *, float)>)\tlibs/p.h:5"));
-        assert!(cpp(&w, false, false).contains("extern \"C\" void hos_orig_80003000(struct GuestContext *);"));
+        assert!(cpp(&w, false, false).contains("extern \"C\" void hos_orig_80003000();"));
         // (a wrap without its original, an original elsewhere, a parameter after it)
         assert!(err(&wrap.replace("original\tengine::Original<bool (gsys::Movie *, const char *, float)>\n", "")).contains("a GUEST_WRAP's last parameter is the game's function"));
         assert!(err(&wrap.replace("hookshot.wrap:", "hookshot.replace:")).contains("an engine::Original<F> parameter is a GUEST_WRAP's"));
@@ -2100,17 +2085,17 @@ mod tests {
         let small = "decl\thookshot.replace:\tgsys::Choose\t/r/libs/p.h\t6\t-\t0\t0\t0\nparam\tint\tint\t4\t4\t0\t0\nresult\tgsys::Choice\tcomposite\t8\t4\t0\t0\n";
         let s = parse_scan(small, root).unwrap();
         assert_eq!(s[0].result_regs, "x0");
-        assert!(patch_entry(&s[0], false).contains("entry.SetWords<std::type_identity_t<gsys::Choice>>(gsys::Choose(entry.Whole<std::type_identity_t<int>>(0)));"));
+        assert!(patch_entry(&s[0], false).contains("return ::guest::ToWords<std::type_identity_t<gsys::Choice>>(gsys::Choose(::guest::Whole<std::type_identity_t<int>>(x0)));"));
         let pair = parse_scan(&small.replace("composite\t8\t4", "composite\t12\t4"), root).unwrap();
         assert_eq!(pair[0].result_regs, "x0_x1");
-        assert!(patch_entry(&pair[0], false).contains("entry.SetWords<std::type_identity_t<gsys::Choice>>(gsys::Choose("));
+        assert!(patch_entry(&pair[0], false).contains("return ::guest::ToWords<std::type_identity_t<gsys::Choice>>(gsys::Choose("));
         assert!(err(&wrap.replace("result\tbool\tint\t1\t1", "result\tgsys::Choice\tcomposite\t12\t4")).contains("a patch's result is one register"));
         // (a class not trivially copyable: returned in memory at x8, made there; refused as a parameter, and as a call's
         // result)
         let kept = small.replace("composite\t8\t4", "memory\t10\t1");
         let k = parse_scan(&kept, root).unwrap();
         assert_eq!((k[0].result_regs.as_str(), k[0].indirect, k[0].registers()), ("none", true, vec!["w0".to_string(), "x8".into()]));
-        assert!(patch_entry(&k[0], false).contains("entry.SetObject<std::type_identity_t<gsys::Choice>>(gsys::Choose("));
+        assert!(patch_entry(&k[0], false).contains("::guest::MakeObject<std::type_identity_t<gsys::Choice>>(x8, gsys::Choose("));
         assert!(err(&kept.replace("hookshot.replace:", "hookshot.guest_call:")).contains("not trivially copyable"));
         assert!(err(&small.replace("param\tint\tint\t4\t4\t0\t0", "param\tgsys::Choice\tmemory\t10\t1\t0\t0")).contains("a class passed by a hidden reference"));
     }

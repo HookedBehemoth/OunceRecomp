@@ -6,9 +6,17 @@
 #include <cstddef>
 #include <cstdint>
 
-struct GuestContext;
+#include "guest/hos_guest.h"
 
 namespace ounce::twin {
+
+/// A call's registers: its arguments, and what it returned
+struct Registers {
+    uint64_t x[9];
+    hos_v v[8];
+    uint64_t sp, lr;
+    uint64_t result[2];   ///< x0 and x1, or v0 (Call::result)
+};
 
 /// the result a twin compares: the low `bytes` of x0 ('x') or v0 ('v'); reg 0 for none (void, or in memory at x8)
 struct ResultSpec {
@@ -32,10 +40,10 @@ struct HostField {
 struct Call {
     const char* pLabel;
     uint32_t number;                       // the call's number, 1 the first
-    GuestContext* pContext;                // the call's registers, put back as they were before each of the two runs
-    size_t contextSize;
-    void (*pGame)(GuestContext*);          // the game's body (hos_orig_<address>)
-    void (*pPort)(GuestContext*);          // libs' port (the normal entry)
+    Registers registers;                   // the call's: each of the two runs gets them
+    void (*pRun)(uint64_t code, ResultSpec result, Registers& registers);   // runs either of them
+    uint64_t game;                         // the game's body (hos_orig_<address>)
+    uint64_t port;                         // libs' port
     ResultSpec result;
     uint32_t stackSize;                    // the bytes of the call's arguments on the stack at its SP, which the body's stack gets
     const Range* pRanges;

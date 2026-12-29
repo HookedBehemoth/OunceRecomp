@@ -9,7 +9,7 @@ namespace engine {
 
 namespace {
 
-void* CodeOf(void (*pFunction)(struct GuestContext*)) { return reinterpret_cast<void*>(pFunction); }
+void* CodeOf(void (*pFunction)()) { return reinterpret_cast<void*>(pFunction); }
 
 }  // namespace
 

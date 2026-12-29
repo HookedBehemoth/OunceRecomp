@@ -14,25 +14,41 @@ typedef struct HosThread HosThread;
 
 struct GuestContext;
 
-/* ---- calls of the game's functions. The typed stubs of runtime/patch.h (GUEST_FN, GUEST_FN_PTR) and the bodies of the
-   GUEST_CALL declarations (guest_BoundaryCode.h, docs/boundary.md) make them */
+/* ---- a guest function, as the lifter makes every one (ounce/lift/src/emit.rs) and as the host defines the ones it
+   replaces: AAPCS64's argument registers by value, in host registers: x0-x8, SP, x30 (the address the call returns to),
+   v0-v7. Its result is x0, x1 and v0-v3; one defined here returns the first of them that it has: a uint64_t (x0), a
+   guest::WordPair (x0, x1) or a hos_v (v0). Every other register is undefined for it (x9-x18, the flags), or the
+   caller's and never seen (x19-x29, v8-v15) */
+typedef uint64_t hos_v __attribute__((vector_size(16)));
+#define HOS_GUEST_CC __attribute__((preserve_none))
+#define HOS_UNUSED_ __attribute__((unused))
+#define HOS_GUEST_PARAMS                                                                                              \
+    HOS_UNUSED_ uint64_t x0, HOS_UNUSED_ uint64_t x1, HOS_UNUSED_ uint64_t x2,                         \
+        HOS_UNUSED_ uint64_t x3, HOS_UNUSED_ uint64_t x4, HOS_UNUSED_ uint64_t x5,                     \
+        HOS_UNUSED_ uint64_t x6, HOS_UNUSED_ uint64_t x7, HOS_UNUSED_ uint64_t x8,                     \
+        HOS_UNUSED_ uint64_t sp, HOS_UNUSED_ uint64_t lr, HOS_UNUSED_ hos_v v0,                        \
+        HOS_UNUSED_ hos_v v1, HOS_UNUSED_ hos_v v2, HOS_UNUSED_ hos_v v3, HOS_UNUSED_ hos_v v4,   \
+        HOS_UNUSED_ hos_v v5, HOS_UNUSED_ hos_v v6, HOS_UNUSED_ hos_v v7
+#define HOS_GUEST_ARGS x0, x1, x2, x3, x4, x5, x6, x7, x8, sp, lr, v0, v1, v2, v3, v4, v5, v6, v7
 
-/* (the context's registers as a patch's entry reads and writes them (guest_BoundaryCode.h PatchEntry): x0-x31 from
-   HOS_CTX_X, eight bytes each; v0-v31 from HOS_CTX_V, sixteen each. guest_Call.cpp asserts them against a64.h) */
-#define HOS_CTX_X 0
-#define HOS_CTX_V 0x110
-/* (the whole context's size: a twin run puts it back as it was between the game's body and libs' port, docs/twin.md) */
-#define HOS_CTX_SIZE 0x358
-/* (the registers the caller sets (xs, vs: x0-x8, v0-v7 by bit), and the callee's x0, v0-v3 and x1) */
-typedef struct HosGuestArgs { uint64_t x[9]; uint64_t v[8][2]; uint32_t xs, vs; } HosGuestArgs;
-typedef struct HosGuestRet { uint64_t x0; uint64_t v[4][2]; uint64_t x1; } HosGuestRet;
+/* Where the guest's code last called the host on this thread, for logs alone: SP and x30 there (the host's entries write
+   them, guest_BoundaryCode.h), the top of the stack that SP is on, and the call of the host's below which that stack runs */
+typedef struct HosCallSite { uint64_t sp, lr, top; const struct HosCallSite *outer; } HosCallSite;
+#ifdef __cplusplus
+extern constinit thread_local HosCallSite hos_call_site __attribute__((tls_model("initial-exec")));
+#else
+extern _Thread_local HosCallSite hos_call_site __attribute__((tls_model("initial-exec")));
+#endif
 
-/* runs the function fn (a host function pointer; anything else stops the game) on the thread's context with the
-   registers of a, SP a stack of the call's own (own_sp: sp), LR 0; every register as it was afterwards; r the callee's
-   results. From anywhere on a guest thread; who names the stub in its stop */
-void hos_guest_fn(const char *who, int own_sp, uint64_t sp, uint64_t fn, const HosGuestArgs *a, HosGuestRet *r);
-/* the same on a stack of the call's own, with stack_size bytes of stack arguments (a multiple of 16) at its SP */
-void hos_guest_call(const char *who, uint64_t fn, const HosGuestArgs *a, const void *stack, uint32_t stack_size, HosGuestRet *r);
+/* ---- calls of the game's functions: a call of a HOS_GUEST_CC pointer, whose type has the one result that the caller reads
+   (as above), with hos_call_begin's SP and LR 0. The typed stubs of runtime/patch.h (GUEST_FN, GUEST_FN_PTR) and the bodies
+   of the GUEST_CALL declarations (guest_BoundaryCode.h, docs/boundary.md) make them */
+typedef struct HosCall { uint64_t top; int is_own; HosCallSite outer; } HosCall;
+/* from anywhere on a guest thread, before the call of code (a host function pointer; anything else stops the game, who
+   naming the call): the SP for it, that of the caller's stack (sp) or, for 0, of one of the call's own, with stack_size
+   bytes (a multiple of 16) for its stack arguments there. hos_call_end after it */
+uint64_t hos_call_begin(HosCall *call, const char *who, uint64_t code, uint64_t sp, uint32_t stack_size);
+void hos_call_end(const HosCall *call);
 /* the call stacks the thread keeps for its next calls ({base, bytes below the first frame} each, up to cap): a twin run
    leaves out what a guest call writes there */
 int hos_call_stacks(uint64_t (*out)[2], int cap);
@@ -54,7 +70,7 @@ int hos_mem_ranges(uint64_t (*out)[3], int cap);           /* {base, size, guest
 
 /* ---- threads (guest_Thread.h) */
 HosThread *hos_self(void);                                 /* NULL on a host thread */
-struct GuestContext *hos_ctx(void);                        /* the registers of the running thread or fiber; NULL there too */
+struct GuestContext *hos_ctx(void);                        /* the state of the running thread or fiber; NULL there too */
 const char *hos_thread_name(const HosThread *t);
 
 /* ---- time (guest_Clock.h) */

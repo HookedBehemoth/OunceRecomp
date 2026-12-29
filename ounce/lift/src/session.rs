@@ -1,15 +1,15 @@
 //! The lift's stages as values the lift and the patch tools share: the base (the scan of the host's declarations,
 //! the image from the dump's exefs, the discovery and the plan) and, for a set of declarations, the patches as the lift
-//! reads them (rows resolved to their functions, the replaced functions, the HLE'd functions' facts: `Patches`). The summaries and
-//! the call-boundary records borrow both (summary::Program, bounds::Records), so a caller builds them on its stack.
+//! reads them (rows resolved to their functions, the replaced functions, the HLE'd functions' facts: `Patches`).
 
 use crate::discover::Discovery;
 use crate::eden::{self, Facts};
-use crate::export::{Hle, Meta, MetaRedirect};
+use crate::callees::Callees;
+use crate::export::{Meta, MetaRedirect};
 use crate::game::Game;
 use crate::image::Image;
 use crate::nso::Nso;
-use crate::patch::{self, GuestFnDecl, Horizon, PatchSet, Row, Where};
+use crate::patch::{self, Horizon, PatchSet, Row, Where};
 use crate::plan::{self, Plan};
 use ounce_core::labels::identifier;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
@@ -160,6 +160,9 @@ impl Base {
             plan.longjmp = i.facts.names.iter().filter(|(_, n)| i.horizon.longjmp_names.contains(n)).map(|(a, _)| *a).collect();
             plan.longjmp.sort_unstable();
             plan.longjmp.dedup();
+            plan.setjmp = i.facts.names.iter().filter(|(_, n)| i.horizon.setjmp_names.contains(n)).map(|(a, _)| *a).collect();
+            plan.setjmp.sort_unstable();
+            plan.setjmp.dedup();
             (plan, found)
         };
         let Inputs { game, npdm, ps, horizon, implemented, hle, stubbed, sdk, img, original, facts, entries, labels, .. } = i;
@@ -169,7 +172,12 @@ impl Base {
     /// a base of synthetic code: (entry, words) functions in one module, the declarations of texts, no hooks (the
     /// tools' tests)
     pub fn synthetic(code: &[(u64, Vec<u32>)], texts: &[(String, String)], root: &Path) -> Result<Base, String> {
-        use crate::image::{Module, Segment};
+        Base::synthetic_named(code, &[], texts, root)
+    }
+
+    /// synthetic, with the symbols of some of its functions (setjmp and longjmp are known by theirs)
+    pub fn synthetic_named(code: &[(u64, Vec<u32>)], names: &[(u64, String)], texts: &[(String, String)], root: &Path) -> Result<Base, String> {
+        use crate::image::Segment;
         let lo = code.iter().map(|c| c.0).min().ok_or("no code")? & !0xFFF;
         let hi = code.iter().map(|c| c.0 + 4 * c.1.len() as u64).max().unwrap();
         let hi = (hi + 0xFFF) & !0xFFF;
@@ -180,30 +188,39 @@ impl Base {
                 mem[at..at + 4].copy_from_slice(&w.to_le_bytes());
             }
         }
-        let module = Module {
-            name: "main".into(),
-            base: lo,
-            size: hi - lo,
-            build_id: String::new(),
-            init: 0,
-            fini: 0,
-            segments: vec![Segment { name: ".text".into(), addr: lo, size: hi - lo }],
-            bss: [0, 0],
-        };
+        let segments = vec![Segment { name: ".text".into(), addr: lo, size: hi - lo }];
+        Base::synthetic_image(lo, mem, segments, code.iter().map(|c| c.0).collect(), names, Vec::new(), texts, root)
+    }
+    /// The same of a linked program (tests/abi.rs): its memory from `lo`, its segments (.text the first), its functions'
+    /// entries and the slots a relocation fills
+    #[allow(clippy::too_many_arguments)]
+    pub fn synthetic_image(
+        lo: u64,
+        mem: Vec<u8>,
+        segments: Vec<crate::image::Segment>,
+        mut entries: Vec<u64>,
+        names: &[(u64, String)],
+        reloc_slots: Vec<u64>,
+        texts: &[(String, String)],
+        root: &Path,
+    ) -> Result<Base, String> {
+        use crate::image::Module;
+        let hi = lo + mem.len() as u64;
+        let code = vec![(segments[0].addr, segments[0].addr + segments[0].size)];
+        let module = Module { name: "main".into(), base: lo, size: hi - lo, build_id: String::new(), init: 0, fini: 0, segments, bss: [0, 0] };
         let ps = patch::scan_texts(texts)?;
-        let mut img = Image { base: lo, end: hi, mem, modules: vec![module], hooks: Vec::new(), code: vec![(lo, hi)] };
+        let mut img = Image { base: lo, end: hi, mem, modules: vec![module], hooks: Vec::new(), code };
         let original = patch::apply_words(&mut img, &ps.words)?;
-        let mut entries: Vec<u64> = code.iter().map(|c| c.0).collect();
         entries.sort_unstable();
         let facts = Facts {
             entries: entries.clone(),
             eh_starts: Vec::new(),
             eh_frame_hdr: Vec::new(),
-            names: Vec::new(),
+            names: names.to_vec(),
             init_arrays: Vec::new(),
             exports: Vec::new(),
             unresolved: Vec::new(),
-            reloc_slots: Vec::new(),
+            reloc_slots,
         };
         let game = Game {
             name: "synthetic".into(),
@@ -217,7 +234,6 @@ impl Base {
             image_symbols: None,
             boundary: None,
             local_continuations: Vec::new(),
-            boundary_written: Vec::new(),
             assets: Default::default(),
         };
         let horizon = Horizon::load(root)?;
@@ -257,26 +273,13 @@ impl Base {
             .collect()
     }
 
-    /// the HLE'd functions at their addresses with the facts ps declares (by the hook's symbol: its C name is the
-    /// symbol made an identifier, which may name no declaration)
-    pub fn hle_at(&self, ps: &PatchSet) -> Vec<Hle> {
-        self.img
-            .hooks
-            .iter()
-            .map(|h| {
-                let f = ps.hle_fact(&h.sym);
-                Hle(h.addr, h.sym.clone(), f.1, f.2, f.3, f.4)
-            })
-            .collect()
-    }
-
     /// whether a lifted function starts there
     fn is_entry(&self, a: u64) -> bool {
         self.body(a).is_some_and(|b| b.pcs.first() == Some(&a))
     }
 
     /// [(where, what is wrong)] of the declarations of ps against the plan: every row's site and checks, every
-    /// replaced function, every HLE_EFFECTS (the lift stops on the first)
+    /// replaced function (the lift stops on the first)
     pub fn errors(&self, ps: &PatchSet) -> Result<Vec<(Where, String)>, String> {
         let mut out = Vec::new();
         let rows = patch::rows(&ps.sites)?;
@@ -301,7 +304,6 @@ impl Base {
         out.extend(ferrs);
         out.extend(site_errors(&resolved, &found));
         out.extend(self.word_errors(ps, &found));
-        out.extend(self.errors_effects(ps));
         out.extend(self.image_names(ps).1);
         out.extend(self.redirect_errors(ps));
         Ok(out)
@@ -333,7 +335,6 @@ impl Base {
         let mut ps = ps.clone();
         ps.sites.retain(|d| !bad.contains(&d.at));
         ps.funcs.retain(|d| !bad.contains(&d.at));
-        ps.declared.retain(|_, d| !bad.contains(&d.at));
         Ok(ps)
     }
 
@@ -376,10 +377,9 @@ impl Base {
 
     /// the patches of ps as the lift reads them; the first error stops (Base::errors lists them all)
     pub fn patches(&self, ps: &PatchSet) -> Result<Patches, String> {
-        let hle_at = self.hle_at(ps);
         let answer_list = ps.answers();
         let answers: Vec<(u64, String, u64)> =
-            hle_at.iter().filter_map(|h| answer_list.iter().find(|a| a.0 == h.1).map(|a| (h.0, h.1.clone(), a.1))).collect();
+            self.img.hooks.iter().filter_map(|h| answer_list.iter().find(|a| a.0 == h.sym).map(|a| (h.addr, h.sym.clone(), a.1))).collect();
         let mut rows = patch::rows(&ps.sites)?;
         {
             let bodies: Vec<(u64, &[u64])> = self.plan.bodies.iter().map(|b| (b.entry, &b.pcs[..])).collect();
@@ -398,9 +398,6 @@ impl Base {
         if let Some((w, m)) = self.word_errors(ps, &found).first() {
             return patch::fail(w, m);
         }
-        if let Some((w, m)) = self.errors_effects(ps).first() {
-            return patch::fail(w, m);
-        }
         let (names, errs) = self.image_names(ps);
         if let Some((w, m)) = errs.first() {
             return patch::fail(w, m);
@@ -408,17 +405,12 @@ impl Base {
         if let Some((w, m)) = self.redirect_errors(ps).first() {
             return patch::fail(w, m);
         }
-        let (patch_funcs, func_names) = patch::func_facts(&found);
         let (values, at_rows) = patch::meta_rows(&rows);
-        let mut hle_syms: Vec<&str> = hle_at.iter().map(|h| h.1.as_str()).collect();
-        hle_syms.sort_unstable();
-        hle_syms.dedup();
         let h = &self.horizon;
         let meta = Meta {
             format: 5,
             commit: String::new(),
             verify: false,
-            omit: true,
             answers: answer_list.clone(),
             image_sha256: String::new(),
             hle_symbols: ps.hle_symbols().into_iter().collect(),
@@ -427,19 +419,24 @@ impl Base {
             part_insns: plan::PART_INSNS,
             values,
             rows: at_rows,
-            func_names,
-            noreturn_names: h.noreturn_names.clone(),
-            noreturn_parts: h.noreturn_parts.clone(),
-            hle: hle_syms.iter().map(|s| ps.hle_fact(s)).collect(),
-            row_effects: patch::row_effects(&rows),
-            patch_funcs,
+            func_names: patch::func_names(&found),
             redirects: ps.redirects.iter().map(|r| MetaRedirect { addr: r.addr, size: r.size, cell: r.cell.clone(), slots: r.slots.clone() }).collect(),
         };
         let continuations: HashMap<u64, u32> = self.game.local_continuations.iter().copied().collect();
-        let parts = plan::parts(&self.plan, &meta, &self.img, &continuations);
+        let mut parts = plan::parts(&self.plan, &meta, &self.img, &continuations);
         let funcs: Vec<u64> = found.keys().copied().collect();
-        let svcs = ps.svcs.values().map(|s| (s.number, s.inputs, s.results)).collect();
-        Ok(Patches { meta, parts, hle_at, answers, rows, funcs, svcs, names })
+        let svcs: Vec<(u32, u32, u32)> = ps.svcs.values().map(|s| (s.number, s.inputs, s.results)).collect();
+        let merges = crate::merge::find(&parts.parts);
+        for (c, n) in parts.census.iter_mut().zip(crate::merge::apply(&mut parts.parts, &merges)) {
+            c.0 += n;
+        }
+        let callees = Callees {
+            plt: self.plan.plt.iter().map(|p| (p.0, p.1)).collect(),
+            entries: self.plan.entries.clone(),
+            answers: answers.iter().map(|a| (a.0, a.2)).collect(),
+            svcs,
+        };
+        Ok(Patches { meta, parts, answers, rows, funcs, callees, names })
     }
 
     /// the image header's names, the typed calls and the vtables against the image, the plan and the labels: (what the
@@ -450,14 +447,6 @@ impl Base {
         let mut n = ImageNames::default();
         let mut errs: Vec<(Where, String)> = Vec::new();
         let lifted = |a: u64| self.body(a).is_some();
-        for w in &self.game.boundary_written {
-            let at = Where("game.toml boundary_written".into(), 0);
-            match self.img.try_word(w.pc) {
-                Some(word) if word == w.word => n.written.push((w.pc, w.regs)),
-                Some(word) => errs.push((at, format!("{:#x}: the game's word is {word:#010x}, not {:#010x}", w.pc, w.word))),
-                None => errs.push((at, format!("{:#x}: outside the image", w.pc))),
-            }
-        }
         for d in &ps.data {
             if d.addr < self.img.base || d.addr >= self.img.end {
                 errs.push((d.at.clone(), format!("IMAGE_DATA {} at {:#x}: outside the image [{:#x}, {:#x})", d.name, d.addr, self.img.base, self.img.end)));
@@ -494,15 +483,12 @@ impl Base {
                 if !names.contains(&alias) {
                     names.push(alias);
                 }
-                n.checks.push((g.at.clone(), format!("GUEST_FN {} (f_{a:08x})", g.name), a, g.clone()));
             }
         }
         for g in &ps.game_fns {
             let a = g.addr.unwrap();
             let what = format!("{} {} (f_{a:08x})", g.kind, g.name);
-            if lifted(a) {
-                n.checks.push((g.at.clone(), what, a, g.clone()));
-            } else {
+            if !lifted(a) {
                 errs.push((g.at.clone(), format!("{what}: no lifted function's entry")));
             }
         }
@@ -547,22 +533,11 @@ impl Base {
                     errs.push((g.at.clone(), format!("{what}: outside the vtable, {:#x} bytes of code pointers", 8 * own.len())));
                     continue;
                 }
-                let mut seen: HashSet<u64> = HashSet::new();
                 // (an abstract class's slot holds libc++abi's stand-in, which aborts: no function a call reaches)
                 let pure = |f: u64| self.labels.get(&f).is_some_and(|l| l == "std_cxa_pure_virtual");
-                let mut check = |f: u64, whose: String, n: &mut ImageNames| {
-                    if lifted(f) && !pure(f) && seen.insert(f) {
-                        n.checks.push((g.at.clone(), format!("{what} in {whose}, f_{f:08x}"), f, g.clone()));
-                    }
-                };
-                check(own[k], format!("{vt:#x}"), &mut n);
-                let mut derived = 0;
-                for (at, t) in derived_tables.iter().map(|&i| &tables[i]).filter(|(_, t)| t.len() > k) {
-                    derived += 1;
-                    check(t[k], format!("the derived vtable {at:#x}"), &mut n);
-                }
-                if seen.is_empty() {
-                    errs.push((g.at.clone(), format!("{what}: holds {:#x} and {derived} derived vtables none either: no lifted function (the check reads its summary)", own[k])));
+                let derived: Vec<u64> = derived_tables.iter().map(|&i| &tables[i].1).filter(|t| t.len() > k).map(|t| t[k]).collect();
+                if !derived.iter().chain([&own[k]]).any(|&f| lifted(f) && !pure(f)) {
+                    errs.push((g.at.clone(), format!("{what}: holds {:#x} and {} derived vtables none either: no lifted function", own[k], derived.len())));
                 }
             }
         }
@@ -608,49 +583,31 @@ impl Base {
         }
         out
     }
-
-    fn errors_effects(&self, ps: &PatchSet) -> Vec<(Where, String)> {
-        let have: HashSet<&str> = self.img.hooks.iter().map(|h| h.sym.as_str()).collect();
-        let mut out: Vec<(Where, String)> = ps
-            .declared
-            .values()
-            .filter(|r| !have.contains(r.symbol.as_str()))
-            .map(|r| (r.at.clone(), format!("HLE_EFFECTS of {}: no HLE'd function of that symbol", r.symbol)))
-            .collect();
-        out.sort_by(|a, b| (&a.0 .0, a.0 .1).cmp(&(&b.0 .0, b.0 .1)));
-        out
-    }
 }
 
 /// a set of declarations as the lift reads them
 pub struct Patches {
     pub meta: Meta,
     pub parts: plan::Parts,
-    pub hle_at: Vec<Hle>,
     /// (address, symbol, value) of the answered functions
     pub answers: Vec<(u64, String, u64)>,
     /// the rows, each resolved to its function
     pub rows: Vec<Row>,
     /// the replaced functions' entries
     pub funcs: Vec<u64>,
-    /// (number, inputs, results) of the declared SVCs, by number
-    pub svcs: Vec<(u32, u32, u32)>,
+    /// what the lift knows of a call's target
+    pub callees: Callees,
     /// the image header's names and the typed calls
     pub names: ImageNames,
 }
 
-/// what the lift defines for the image header and the typed calls, and what it checks against the summaries
+/// what the lift defines for the image header and the typed calls
 #[derive(Default, Debug, Clone)]
 pub struct ImageNames {
     /// (name, offset in the image): hos_image.ll's aliases
     pub data: Vec<(String, u64)>,
     /// {entry: names}: aliases of f_<entry> in its partition (IMAGE_FN's f_<label>, GUEST_FN's hos_guest_0x<entry>)
     pub fns: BTreeMap<u64, Vec<String>>,
-    /// (where, what, the function, the declaration): each GUEST_FN and each vtable slot's function
-    pub checks: Vec<(Where, String, u64, GuestFnDecl)>,
-    /// the check's exceptions (game.toml boundary_written, the game's word checked): (pc, registers taken as written
-    /// just before it)
-    pub written: Vec<(u64, u128)>,
 }
 
 /// whether vtable t is one derived from base (as the image's vtables show it, without the class hierarchy): at least as
@@ -663,74 +620,6 @@ pub fn derives(t: &[u64], base: &[u64], hooked: &HashSet<u64>) -> bool {
     let own = base.iter().filter(|f| !hooked.contains(f)).count();
     let same = base.iter().zip(t).filter(|(b, w)| b == w && !hooked.contains(b)).count();
     same >= 2 && 2 * same >= own
-}
-
-/// the registers of a summary's bits, for messages (x0-x30, sp, v0-v31)
-pub fn reg_list(bits: u128) -> String {
-    let mut v = Vec::new();
-    for n in 0..31 {
-        if bits >> n & 1 != 0 {
-            v.push(format!("x{n}"));
-        }
-    }
-    if bits >> 31 & 1 != 0 {
-        v.push("sp".into());
-    }
-    for n in 0..32 {
-        if bits >> (36 + n) & 1 != 0 {
-            v.push(format!("v{n}"));
-        }
-    }
-    v.join(", ")
-}
-
-/// the typed calls' errors against the summaries (by the functions' entries): a result the function does not write
-/// on every path, a result of a function that does not return, a register its code reads that no operand gives it.
-/// A result in x0 that is also an operand (a slot's object, a first argument) is written on a path that leaves it: the
-/// function returns its argument there (a run-time cast that returns its object)
-/// (own: summary::entry_reads). What its summary reads beyond the operands is no error: an HLE'd or an indirect callee's
-/// facts take every argument register
-/// (sites: where the function reads registers, entry_read_sites' text, for the error). A GUEST_REPLACE's function is
-/// taken without its own rows (sum's and sites' false: summary::code_entry_reads): its body runs only in the twin, on the
-/// call's whole context, so a row there (a diagnosis row at the entry) reads no operand of the declaration's
-pub fn guest_check(names: &ImageNames, sum: &dyn Fn(u64, bool) -> Option<(u128, bool, u128)>, sites: &dyn Fn(u64, u128, bool) -> String) -> Vec<String> {
-    let mut errs = Vec::new();
-    for (w, what, f, d) in &names.checks {
-        let at = format!("{}:{}: {what}", w.0, w.1);
-        let rows = d.kind != "GUEST_REPLACE";
-        let Some((mustdef, returns, own)) = sum(*f, rows) else {
-            errs.push(format!("{at}: no summary of f_{f:08x}"));
-            continue;
-        };
-        if d.result.is_some() && !returns {
-            errs.push(format!("{at}: declares the result {}, but the function does not return", d.result.as_deref().unwrap()));
-        } else if d.writes() & !(mustdef | passed(d)) != 0 {
-            errs.push(format!("{at}: declares the result {}, but the function does not write {} on every path", d.result.as_deref().unwrap(), reg_list(d.writes() & !(mustdef | passed(d)))));
-        }
-        let other = own & !(d.reads() | 1 << 31);
-        if other != 0 {
-            errs.push(format!("{at}: the function's code reads {}{}, which is no operand of the declaration ({})", reg_list(other), if other >> 32 & 0xF != 0 { " the flags" } else { "" }, sites(*f, other, rows)));
-        }
-    }
-    errs
-}
-
-/// the replacements that leave a register the game's callers read as a result (used: summary::result_reads by the
-/// function's entry): the declaration returns nothing, or not in that register
-pub fn result_check<'a>(names: &ImageNames, used: &dyn Fn(u64) -> &'a [crate::summary::ResultRead]) -> Vec<String> {
-    let mut errs = Vec::new();
-    for (w, what, f, d) in names.checks.iter().filter(|c| matches!(c.3.kind, "GUEST_REPLACE" | "GUEST_WRAP")) {
-        for r in used(*f).iter().filter(|r| r.bit & d.writes() == 0) {
-            let declared = d.result.as_deref().map_or("no result".to_string(), |r| format!("the result {r}"));
-            errs.push(format!("{}:{}: {what}: declares {declared}, but the game reads {} after the call at {:#x}", w.0, w.1, reg_list(r.bit), r.call));
-        }
-    }
-    errs
-}
-
-/// x0's bit when the declaration's result is x0 and x0 is one of its operands: a path that leaves it returns the operand
-fn passed(d: &GuestFnDecl) -> u128 {
-    if d.result.as_deref() == Some("x0") { d.reads() & 1 } else { 0 }
 }
 
 /// what the discovery and the plan are made from
@@ -787,7 +676,6 @@ mod tests {
         let (n, errs) = b.image_names(&b.ps);
         assert_eq!(n.data, vec![("g_w".to_string(), 4), ("t_vtbl".to_string(), 0)]);
         assert_eq!(n.fns[&F], vec!["f_t_get".to_string(), "hos_guest_0x80001000".to_string()]);
-        assert_eq!(n.checks.len(), 1);
         assert!(errs.is_empty(), "{errs:?}");
         let b = base(&[("g/i.h", "IMAGE_DATA(0x90000000, uint32_t, g_w);\nIMAGE_FN(0x80001000, f_other);\nIMAGE_FN(0x80001004, f_mid);"), ("g/p.c", "GUEST_FN(0x80001000, w0, other);")]);
         let errs: Vec<String> = b.image_names(&b.ps).1.into_iter().map(|e| e.1).collect();
@@ -804,7 +692,7 @@ mod tests {
     }
 
     #[test]
-    fn guest_calls_against_the_summaries() {
+    fn a_typed_call_is_of_a_lifted_function() {
         let inv = "kind\tlabel\taddress\tresult\tregisters\tstack\tsymbol\tsignature\tdeclared\nguest_call\tt_get\t0x80001000\tx0\tx0\t0\tT::Get\tvoid *(void *)\tt.h:1\n";
         let b = base(&[("g/boundary.tsv", inv)]);
         let (n, errs) = b.image_names(&b.ps);
@@ -814,32 +702,6 @@ mod tests {
         assert_eq!(named.image_names(&named.ps).0.fns[&F], vec!["f_t_get".to_string()]);
         let errs = base(&[("g/boundary.tsv", &inv.replace("0x80001000", "0x80001004"))]);
         assert!(errs.image_names(&errs.ps).1[0].1.contains("GUEST_CALL t_get (f_80001004): no lifted function's entry"));
-        // (x0 is the operand too: a path that leaves it returns it, as a cast returns its object)
-        let errs = guest_check(&n, &|_, _| Some((0, true, 0b11)), &|_, _, _| String::new());
-        assert!(errs.len() == 1 && errs[0].contains("GUEST_CALL t_get") && errs[0].contains("reads x1, which is no operand"), "{errs:?}");
-        // (no x0 operand: the result is the function's to write)
-        let inv = inv.replace("\tx0\tx0\t0\tT::Get\tvoid *(void *)", "\tx0\tw1\t0\tT::Get\tvoid *(u32)");
-        let b = base(&[("g/i.h", "IMAGE_FN(0x80001000, f_t_get);"), ("g/boundary.tsv", &inv)]);
-        let (n, errs) = b.image_names(&b.ps);
-        assert!(errs.is_empty(), "{errs:?}");
-        let errs = guest_check(&n, &|_, _| Some((0, true, 0b10)), &|_, _, _| String::new());
-        assert!(errs.len() == 1 && errs[0].contains("GUEST_CALL t_get") && errs[0].contains("does not write x0 on every path"), "{errs:?}");
-    }
-
-    #[test]
-    fn patches_against_the_summaries() {
-        // (a replacement's result and arguments against the game's function, as a call's are)
-        let inv = "kind\tlabel\taddress\tresult\tregisters\tstack\tsymbol\tsignature\tdeclared\nreplace\tt_get\t0x80001000\ts0\tx0\t0\tgame::Get\tfloat(void *)\tt.h:1\n";
-        let b = base(&[("g/boundary.tsv", inv)]);
-        let (n, errs) = b.image_names(&b.ps);
-        assert!(errs.is_empty(), "{errs:?}");
-        assert!(n.fns.is_empty(), "a patch gives no name: {:?}", n.fns);
-        let errs = guest_check(&n, &|_, _| Some((1, true, 0b11)), &|_, _, _| String::new());
-        assert!(errs[0].contains("GUEST_REPLACE game::Get t_get") && errs[0].contains("does not write v0 on every path"), "{errs:?}");
-        assert!(errs[1].contains("reads x1, which is no operand"), "{errs:?}");
-        // (a replacement is checked against the function's code without its rows: false; x1 read by a row only)
-        let errs = guest_check(&n, &|_, rows| Some((1 << 36, true, if rows { 0b11 } else { 0b01 })), &|_, _, _| String::new());
-        assert!(errs.is_empty(), "{errs:?}");
     }
 
     #[test]
@@ -861,9 +723,7 @@ mod tests {
         let b = make(&row("0x10"));
         let (n, errs) = b.image_names(&b.ps);
         assert!(errs.is_empty(), "{errs:?}");
-        let checked: Vec<u64> = n.checks.iter().map(|c| c.2).collect();
-        assert_eq!(checked, vec![f(2), f(3)], "{:?}", n.checks);
-        assert!(n.checks[1].1.contains("GUEST_VIRTUAL T::Run vt_v+0x10 (0x80003000 + 0x10) in the derived vtable 0x80003040"), "{:?}", n.checks);
+        assert!(n.fns.is_empty());
         // (a slot past the class's vtable: the grass crash's +0x800 where the function was +0x100)
         let b = make(&row("0x800"));
         let errs = b.image_names(&b.ps).1;
@@ -883,22 +743,5 @@ mod tests {
         let b = make(&is("0x80001000"));
         let errs = b.image_names(&b.ps).1;
         assert!(errs.len() == 1 && errs[0].1.contains("neither the vtable nor one derived from it holds 0x80001000 there"), "{errs:?}");
-    }
-
-    #[test]
-    fn typed_calls_against_the_summaries() {
-        let b = base(&[("g/p.c", "GUEST_FN(0x80001000, s0, t_get, as(x1, uint64_t, a));")]);
-        let n = b.image_names(&b.ps).0;
-        let v0 = 1u128 << 36;
-        // (mustdef x0 only; returns)
-        let errs = guest_check(&n, &|_, _| Some((1, true, 0b10)), &|_, _, _| String::new());
-        assert!(errs.len() == 1 && errs[0].contains("does not write v0 on every path"), "{errs:?}");
-        let errs = guest_check(&n, &|_, _| Some((v0, true, 0b10)), &|_, _, _| String::new());
-        assert!(errs.is_empty(), "{errs:?}");
-        let errs = guest_check(&n, &|_, _| Some((v0, false, 0b10)), &|_, _, _| String::new());
-        assert!(errs[0].contains("does not return"), "{errs:?}");
-        let errs = guest_check(&n, &|_, _| Some((v0, true, 0b10 | 1 << 9 | 1 << 31)), &|_, _, _| String::new());
-        assert!(errs.len() == 1 && errs[0].contains("reads x9, which is no operand"), "{errs:?}");
-        assert_eq!(reg_list(1 | 1 << 31 | v0 << 3), "x0, sp, v3");
     }
 }

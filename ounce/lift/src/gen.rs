@@ -5,6 +5,7 @@
 //! with the 64-bit guest window), which reads no dump.
 
 use crate::eden::Facts;
+use crate::emit::{declare_fn, params, tail_to, CC, PARAMS, RET};
 use crate::image::{Hook, Image};
 use std::collections::{BTreeSet, HashMap};
 use std::fmt::Write;
@@ -22,12 +23,12 @@ pub fn hooks_ll(hooks: &[Hook], answered: &BTreeSet<u64>) -> String {
         if answered.contains(&x.addr) {
             writeln!(m.s, "; f_{:08x} answers {}: lifted IR", x.addr, x.c).unwrap();
         } else {
-            writeln!(m.s, "define dso_local void @f_{:08x}({CTX} %0) local_unnamed_addr #0 {{\n  musttail call void @{}({CTX} %0) #2\n  ret void\n}}", x.addr, x.c).unwrap();
+            writeln!(m.s, "define dso_local {CC} {RET} @f_{:08x}({}) local_unnamed_addr #0 {{\n{}}}", x.addr, params(), tail_to(&x.c)).unwrap();
         }
     }
     let live: Vec<&Hook> = hooks.iter().filter(|x| !answered.contains(&x.addr)).collect();
     for n in live.iter().map(|x| x.c.as_str()).collect::<BTreeSet<&str>>() {
-        writeln!(m.s, "declare void @{n}({CTX}) local_unnamed_addr #1").unwrap();
+        writeln!(m.s, "{} local_unnamed_addr #1", declare_fn(n)).unwrap();
     }
     m.s.push_str(&fn_attrs(false));
     m.s
@@ -50,7 +51,7 @@ pub fn code_fns(img: &Image, facts: &Facts, functions: &[u64], formed: &[u64]) -
 pub fn table_ll(code_fns: &[u64]) -> String {
     let mut m = Ll::new();
     for &a in code_fns {
-        writeln!(m.s, "declare void @{}(ptr)", fname(a)).unwrap();
+        writeln!(m.s, "{}", declare_fn(&fname(a))).unwrap();
     }
     m.int("a64_code_fn_count", 32, code_fns.len() as u64);
     m.ints("a64_code_fn_addr", 32, code_fns.iter().copied());
@@ -136,9 +137,6 @@ fn fn_attrs(noreturn: bool) -> String {
          attributes #2 = {{ {nr}nounwind }}\n"
     )
 }
-
-/// The context parameter (`Ctx *A64_NOESC c`)
-const CTX: &str = "ptr noundef captures(address)";
 
 /// An IR module of constant globals with the linkage and alignment clang gives a C file's `const` definitions in a
 /// PIE (dso_local; an array of 16 bytes or more aligned to 16), so the objects equal those of the C they replace
@@ -257,9 +255,9 @@ pub fn stubs_ll(hooks: &[Hook], implemented: &BTreeSet<String>) -> (String, usiz
         calls.push((h, sym, m.literal(&demangle(&h.sym))));
     }
     for (h, sym, name) in calls {
-        writeln!(m.s, "define dso_local void @{}({CTX} %0) local_unnamed_addr #0 {{\n  tail call void @hos_import_stop({CTX} %0, ptr noundef nonnull @{sym}, ptr noundef nonnull @{name}) #2\n  unreachable\n}}", h.c).unwrap();
+        writeln!(m.s, "define dso_local {CC} {RET} @{}({PARAMS}) local_unnamed_addr #0 {{\n  tail call void @hos_import_stop(ptr noundef nonnull @{sym}, ptr noundef nonnull @{name}) #2\n  unreachable\n}}", h.c).unwrap();
     }
-    writeln!(m.s, "declare void @hos_import_stop({CTX}, ptr noundef, ptr noundef) local_unnamed_addr #1").unwrap();
+    writeln!(m.s, "declare void @hos_import_stop(ptr noundef, ptr noundef) local_unnamed_addr #1").unwrap();
     m.s.push_str(&fn_attrs(true));
     (m.s, n)
 }
@@ -412,7 +410,7 @@ pub fn image_ll(img: &Image, facts: &Facts, npdm: &[u8], data: &[(String, u64)],
         writeln!(m.s, "{} = dso_local alias i8, getelementptr (i8, ptr @hos_image_mem, i64 {off})", llvm_sym(name)).unwrap();
     }
     for a in fns {
-        writeln!(m.s, "declare void @{}(ptr)", fname(a)).unwrap();
+        writeln!(m.s, "{}", declare_fn(&fname(a))).unwrap();
     }
     Ok(m.s)
 }

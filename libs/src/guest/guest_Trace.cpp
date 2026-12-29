@@ -1,7 +1,6 @@
 #include "guest/guest_Trace.h"
 
-#include "guest/guest_Thread.h"
-#include "guest_Lifted.h"
+#include "guest/hos_guest.h"
 #include "host/host_Log.h"
 
 extern "C" int hos_trace;
@@ -10,8 +9,7 @@ int hos_trace;
 namespace guest {
 
 uint64_t GetCaller() {
-    const Context* pContext = Thread::CurrentContext();
-    return pContext ? pContext->x[30] : 0;
+    return hos_call_site.lr;
 }
 
 void LogCall(const char* pName, uint64_t a0, uint64_t a1, uint64_t a2, uint64_t a3) {

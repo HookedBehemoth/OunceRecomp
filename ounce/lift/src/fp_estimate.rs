@@ -3,9 +3,6 @@
 //! RecipEstimate and RecipSqrtEstimate. The text is the Python's, line for line (its nested calls are written out in
 //! their evaluation order).
 
-/// offsetof(GuestContext, fpcr), third_party/a64-kit/rt/a64.h
-const FPCR_OFF: u32 = 0x320;
-
 /// RecipEstimate: a in 256..511 -> 256..511
 fn recip_estimate(a: u64) -> u64 {
     let a = a * 2 + 1;
@@ -62,12 +59,19 @@ fn helper(kind: &str, n: u32) -> String {
     macro_rules! t {
         ($($a:tt)*) => { t.t(format!($($a)*)) };
     }
-    let pf = t!("getelementptr i8, ptr %ctx, i64 {}", FPCR_OFF);
-    let fpcr = t!("load i64, ptr {pf}, align 8");
-    let a = t!("and i64 {fpcr}, {}", 1u64 << 24);
-    let fz = t!("icmp ne i64 {a}, 0");
-    let l = t!("lshr i64 {fpcr}, 22");
-    let rm = t!("and i64 {l}, 3");
+    // (MXCSR is the guest's FPCR while its code runs, guest_FloatingPoint.h ToMxcsr: FTZ is FZ, and RC is RMode with
+    // its two bits exchanged)
+    let ps = t!("alloca i32, align 4");
+    t.lines.push(format!("  call void @llvm.x86.sse.stmxcsr(ptr {ps})"));
+    let csr = t!("load i32, ptr {ps}, align 4");
+    let a = t!("and i32 {csr}, {}", 1u32 << 15);
+    let fz = t!("icmp ne i32 {a}, 0");
+    let l = t!("lshr i32 {csr}, 14");
+    let lo = t!("and i32 {l}, 1");
+    let l = t!("lshr i32 {csr}, 12");
+    let hi = t!("and i32 {l}, 2");
+    let o = t!("or i32 {lo}, {hi}");
+    let rm = t!("zext i32 {o} to i64");
     let raw = t!("bitcast {ft} %x to {it}");
     let op = if n == 64 { raw.clone() } else { t!("zext i32 {raw} to i64") };
     let sbit = t!("and i64 {op}, {}", 1u128 << (n - 1));
@@ -174,7 +178,7 @@ fn helper(kind: &str, n: u32) -> String {
     let res = if n == 64 { r } else { t!("trunc i64 {r} to i32") };
     let out = t!("bitcast {it} {res} to {ft}");
     format!(
-        "define internal {ft} @lift2_{kind}_f{n}(ptr %ctx, {ft} %x) alwaysinline {{\n{}\n  ret {ft} {out}\n}}",
+        "define internal {ft} @lift2_{kind}_f{n}({ft} %x) alwaysinline {{\n{}\n  ret {ft} {out}\n}}",
         t.lines.join("\n")
     )
 }
@@ -187,8 +191,10 @@ pub fn helpers() -> Vec<(&'static str, String, Vec<String>)> {
         for n in [32u32, 64] {
             let text = format!("{}\n{}", table(&format!("lift2_{tab}_est_f{n}"), vals), helper(kind, n));
             let name: &'static str = Box::leak(format!("lift2_{kind}_f{n}").into_boxed_str());
-            let decls =
-                if kind == "frsqrte" { vec!["declare i64 @llvm.ctlz.i64(i64, i1)".to_string()] } else { vec![] };
+            let mut decls = vec!["declare void @llvm.x86.sse.stmxcsr(ptr)".to_string()];
+            if kind == "frsqrte" {
+                decls.push("declare i64 @llvm.ctlz.i64(i64, i1)".to_string());
+            }
             out.push((name, text, decls));
         }
     }

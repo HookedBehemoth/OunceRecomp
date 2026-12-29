@@ -1,11 +1,11 @@
 // The boundary's bodies against AAPCS64: the bodies of boundary_fixture.h's GUEST_CALL declarations, written by ounce
-// tool boundary as libs/boundary's are (libs/meson.build), run against a stand-in for the call (hos_guest_call) that keeps
-// the registers and the stack it is given and answers with the result a case sets
+// tool boundary as libs/boundary's are (libs/meson.build), run against guest functions that keep
+// the registers and the stack they are given and answer with the result a case sets
 #include <bit>
 #include <cstring>
 
 #include "boundary_fixture.h"
-#include "guest/hos_guest.h"
+#include "guest/guest_BoundaryCode.h"
 #include "test_harness.h"
 
 using namespace boundary_test;
@@ -13,10 +13,16 @@ using namespace boundary_test;
 namespace {
 const char* g_pWho = nullptr;
 uint64_t g_Fn = 0;   // the code the call ran
-HosGuestArgs g_Args = {};
+/// (xs, vs: the registers that are not 0, by bit: a call sets those it does not use to 0)
+struct {
+    u64 x[9], v[8][2];
+    u32 xs, vs;
+} g_Args = {};
 alignas(16) unsigned char g_Stack[256] = {};
 u32 g_StackSize = 0;
-HosGuestRet g_Ret = {};
+struct {
+    u64 x0, x1, v[2][2];
+} g_Ret = {};
 const void* g_pIndirect = nullptr;   // what the callee writes to x8's memory
 usize g_IndirectSize = 0;
 
@@ -46,80 +52,103 @@ T At(u32 offset) {
     std::memcpy(&t, g_Stack + offset, sizeof t);
     return t;
 }
-void SetS(int reg, f32 f) { std::memcpy(g_Ret.v[reg], &f, sizeof f); }
 void SetD(int reg, f64 d) { std::memcpy(g_Ret.v[reg], &d, sizeof d); }
 }  // namespace
 
+constinit thread_local HosCallSite hos_call_site{};
 extern "C" {
-// (debug.dlist's issuers, libs/src/guest/guest_Call.cpp: the generated patch entries' guest::Issued; never armed here)
+// (debug.dlist's issuers, libs/src/guest/guest_Call.cpp: the generated patch entries' guest::IssuerScope; never armed here)
 volatile int32_t hos_issuer_armed;
 int hos_issuer_push(const char*) { return 0; }
 void hos_issuer_pop(int) {}
-void hos_guest_call(const char* pWho, uint64_t fn, const HosGuestArgs* pArgs, const void* pStack, uint32_t stackSize, HosGuestRet* pRet) {
+uint64_t hos_call_begin(HosCall*, const char* pWho, uint64_t code, uint64_t, uint32_t stackSize) {
     g_pWho = pWho;
-    g_Fn = fn;
-    g_Args = *pArgs;
+    g_Fn = code;
     g_StackSize = stackSize;
-    if (stackSize != 0) std::memcpy(g_Stack, pStack, stackSize);
-    if (g_pIndirect != nullptr) std::memcpy(reinterpret_cast<void*>(pArgs->x[8]), g_pIndirect, g_IndirectSize);
-    *pRet = g_Ret;
+    return reinterpret_cast<uint64_t>(g_Stack);
 }
+void hos_call_end(const HosCall*) {}
+}
+namespace {
+/// A lifted function whose result is an R
+template <typename R, int kNumber>
+HOS_GUEST_CC R Lifted(HOS_GUEST_PARAMS) {
+    const u64 xs[9] = {x0, x1, x2, x3, x4, x5, x6, x7, x8};
+    const hos_v vs[8] = {v0, v1, v2, v3, v4, v5, v6, v7};
+    std::memcpy(g_Args.x, xs, sizeof xs);
+    std::memcpy(g_Args.v, vs, sizeof vs);
+    for (int i = 0; i < 9; i++) g_Args.xs |= u32(xs[i] != 0) << i;
+    for (int i = 0; i < 8; i++) g_Args.vs |= u32((vs[i][0] | vs[i][1]) != 0) << i;
+    NN_TEST_CHECK(sp == reinterpret_cast<u64>(g_Stack) && lr == 0);
+    if (g_pIndirect != nullptr) std::memcpy(reinterpret_cast<void*>(x8), g_pIndirect, g_IndirectSize);
+    if constexpr (std::is_same_v<R, u64>) return g_Ret.x0;
+    else if constexpr (std::is_same_v<R, guest::WordPair>) return {g_Ret.x0, g_Ret.x1};
+    else if constexpr (std::is_same_v<R, hos_v>) return {g_Ret.v[0][0], g_Ret.v[0][1]};
+    else if constexpr (!std::is_void_v<R>) return {std::bit_cast<f64>(g_Ret.v[0][0]), std::bit_cast<f64>(g_Ret.v[1][0])};
+}
+template <typename R, int kNumber>
+u64 AddressOf() { return reinterpret_cast<u64>(&Lifted<R, kNumber>); }
+}  // namespace
+extern "C" {
 // (the game's bodies of the hooked functions: each says it ran)
 int g_OrigRan = 0;
-void hos_orig_test_hook(GuestContext*) asm("hos_orig_80000100");
-void hos_orig_test_hook(GuestContext*) { g_OrigRan |= 1; }
-void hos_orig_test_hook_result(GuestContext*) asm("hos_orig_80000110");
-void hos_orig_test_hook_result(GuestContext*) { g_OrigRan |= 2; }
-// (the game's bodies of the wrapped functions: the stand-in call records the code it is given, these never run)
-void hos_orig_test_wrap(GuestContext*) asm("hos_orig_80000120");
-void hos_orig_test_wrap(GuestContext*) {}
-void hos_orig_test_wrap_member(GuestContext*) asm("hos_orig_80000130");
-void hos_orig_test_wrap_member(GuestContext*) {}
+HOS_GUEST_CC uint64_t OrigHook(HOS_GUEST_PARAMS) asm("hos_orig_80000100");
+HOS_GUEST_CC uint64_t OrigHook(HOS_GUEST_PARAMS) {
+    g_OrigRan |= 1;
+    return x0;
+}
+HOS_GUEST_CC uint64_t OrigHookResult(HOS_GUEST_PARAMS) asm("hos_orig_80000110");
+HOS_GUEST_CC uint64_t OrigHookResult(HOS_GUEST_PARAMS) {
+    g_OrigRan |= 2;
+    return x0;
+}
+// (the game's bodies of the wrapped functions, and the lifted functions the bodies name)
+#define LIFTED(name, symbol, R)                             \
+    HOS_GUEST_CC R name(HOS_GUEST_PARAMS) asm(#symbol); \
+    HOS_GUEST_CC R name(HOS_GUEST_PARAMS) { return Lifted<R, 0>(HOS_GUEST_ARGS); }
+LIFTED(hos_orig_test_wrap, hos_orig_80000120, u64)
+LIFTED(hos_orig_test_wrap_member, hos_orig_80000130, void)
 // (the patches' entries the generator wrote)
-void hos_replace_test_replace(GuestContext*) asm("hos_replace_800000c0");
-void hos_replace_test_replace_big(GuestContext*) asm("hos_replace_800000d0");
-void hos_replace_test_replace_big_b(GuestContext*) asm("hos_replace_800000e0");
-void hos_replace_test_member(GuestContext*) asm("hos_replace_80000090");
-void hos_replace_test_replace_stack(GuestContext*) asm("hos_replace_800000f0");
-void hos_hook_test_hook(GuestContext*) asm("hos_hook_80000100");
-void hos_hook_test_hook_result(GuestContext*) asm("hos_hook_80000110");
-void hos_wrap_test_wrap(GuestContext*) asm("hos_wrap_80000120");
-void hos_wrap_test_wrap_member(GuestContext*) asm("hos_wrap_80000130");
-void hos_replace_test_small(GuestContext*) asm("hos_replace_80000140");
-void hos_replace_test_kept(GuestContext*) asm("hos_replace_80000160");
-void hos_replace_test_two_words(GuestContext*) asm("hos_replace_80000150");
-void hos_replace_test_const(GuestContext*) asm("hos_replace_80000170");
-void hos_replace_test_overload(GuestContext*) asm("hos_replace_80000180");
-void hos_replace_test_static(GuestContext*) asm("hos_replace_80000190");
-void hos_replace_test_virtual(GuestContext*) asm("hos_replace_800001a0");
+void hos_replace_test_replace() asm("hos_replace_800000c0");
+void hos_replace_test_replace_big() asm("hos_replace_800000d0");
+void hos_replace_test_replace_big_b() asm("hos_replace_800000e0");
+void hos_replace_test_member() asm("hos_replace_80000090");
+void hos_replace_test_replace_stack() asm("hos_replace_800000f0");
+void hos_hook_test_hook() asm("hos_hook_80000100");
+void hos_hook_test_hook_result() asm("hos_hook_80000110");
+void hos_wrap_test_wrap() asm("hos_wrap_80000120");
+void hos_wrap_test_wrap_member() asm("hos_wrap_80000130");
+void hos_replace_test_small() asm("hos_replace_80000140");
+void hos_replace_test_kept() asm("hos_replace_80000160");
+void hos_replace_test_two_words() asm("hos_replace_80000150");
+void hos_replace_test_const() asm("hos_replace_80000170");
+void hos_replace_test_overload() asm("hos_replace_80000180");
+void hos_replace_test_static() asm("hos_replace_80000190");
+void hos_replace_test_virtual() asm("hos_replace_800001a0");
 // (the SDK functions' and the supervisor calls': the symbols are the compiler's, checked against the declarations below)
-void imp__ZNK13boundary_test3Sdk4OpenEPKcmlf(GuestContext*);
-void imp_test_c_function(GuestContext*);
-void imp__ZN13boundary_test7ManySdkEmmmmmmmmj(GuestContext*);
-void imp_test_c_caller(GuestContext*);
-void hos_replace_test_caller(GuestContext*) asm("hos_replace_800001b0");
+void imp__ZNK13boundary_test3Sdk4OpenEPKcmlf();
+void imp_test_c_function();
+void imp__ZN13boundary_test7ManySdkEmmmmmmmmj();
+void imp_test_c_caller();
+void hos_replace_test_caller() asm("hos_replace_800001b0");
 unsigned __int128 hos_svc_0x0E(uint64_t, uint64_t, uint64_t, uint64_t, uint64_t, uint64_t, uint64_t, uint64_t, uint64_t, uint64_t*);
 unsigned __int128 hos_svc_0x2A(uint64_t, uint64_t, uint64_t, uint64_t, uint64_t, uint64_t, uint64_t, uint64_t, uint64_t, uint64_t*);
 // (libs' own functions by the same symbols: a wrong one does not link)
 extern const char g_OpenSymbol __asm__("_ZNK13boundary_test3Sdk4OpenEPKcmlf");
 extern const char g_ManySymbol __asm__("_ZN13boundary_test7ManySdkEmmmmmmmmj");
-// (the lifted functions the bodies name; the stand-in runs none)
-#define LIFTED(name, symbol)                 \
-    void name(GuestContext*) asm(#symbol); \
-    void name(GuestContext*) {}
-LIFTED(f_test_hfa, f_80000010)
-LIFTED(f_test_big, f_80000020)
-LIFTED(f_test_stack, f_80000030)
-LIFTED(f_test_pair, f_80000040)
-LIFTED(f_test_spill, f_80000050)
-LIFTED(f_test_even, f_80000060)
-LIFTED(f_test_late, f_80000070)
-LIFTED(f_test_method, f_80000080)
-LIFTED(f_test_default, f_800000a0)
-LIFTED(f_test_code, f_800000b0)
+LIFTED(f_test_hfa, f_80000010, TwoDoubles)
+LIFTED(f_test_big, f_80000020, void)
+LIFTED(f_test_stack, f_80000030, u64)
+LIFTED(f_test_pair, f_80000040, guest::WordPair)
+LIFTED(f_test_spill, f_80000050, hos_v)
+LIFTED(f_test_even, f_80000060, void)
+LIFTED(f_test_late, f_80000070, u64)
+LIFTED(f_test_method, f_80000080, u64)
+LIFTED(f_test_default, f_800000a0, void)
+LIFTED(f_test_code, f_800000b0, hos_v)
 }
 
-// The patches' side: the functions the entries call, and a stand-in for a game call's context (hos_guest.h's layout)
+// The patches' side: the functions the entries call, and a game call's registers
 namespace boundary_test {
 u64 g_A = 0;
 u32 g_B = 0;
@@ -180,7 +209,7 @@ Handle Sdk::Open(const char* pName, u64 size, s64 offset, f32 scale) const {
 }
 u32 g_Closed = 0;
 void Sdk::Close(Handle handle) { g_Closed = handle.value; }
-u64 Sdk::Trace(u32 a, guest::CallFrames frames) { return a + frames.returnAddress * 2 + frames.framePointer * 3; }
+u64 Sdk::Trace(u32 a, guest::ReturnAddress caller) { return a + static_cast<u64>(caller) * 2; }
 u64 ReplacedForCaller(u32 a, guest::ReturnAddress caller) { return a + static_cast<u64>(caller) * 2; }
 u64 ManySdk(u64 a0, u64, u64, u64, u64, u64, u64, u64 a7, u32 s0) { return a0 << 32 | a7 << 16 | s0; }
 u64 g_SvcAddress = 0;
@@ -195,37 +224,53 @@ void Flush() { g_Flushes++; }
 }  // namespace boundary_test
 
 namespace {
+/// The registers of a call of an entry, and after it what the entry returned in x0, x1 and v0-v3 (each undefined where the
+/// function has no such result)
 struct Context {
-    alignas(16) unsigned char bytes[HOS_CTX_V + 32 * 16];
-    GuestContext* Get() { return reinterpret_cast<GuestContext*>(bytes); }
-    void SetX(int reg, u64 x) { std::memcpy(bytes + HOS_CTX_X + 8 * reg, &x, 8); }
-    u64 GetX(int reg) const {
-        u64 x;
-        std::memcpy(&x, bytes + HOS_CTX_X + 8 * reg, 8);
-        return x;
-    }
+    u64 x[32];
+    alignas(16) u64 v[8][2];
+
+    void SetX(int reg, u64 value) { x[reg] = value; }
+    u64 GetX(int reg) const { return x[reg]; }
     template <typename T>
-    void SetV(int reg, T v) { std::memcpy(bytes + HOS_CTX_V + 16 * reg, &v, sizeof v); }
+    void SetV(int reg, T value) { std::memcpy(v[reg], &value, sizeof value); }
     template <typename T>
     T GetV(int reg) const {
-        T v;
-        std::memcpy(&v, bytes + HOS_CTX_V + 16 * reg, sizeof v);
-        return v;
+        T value;
+        std::memcpy(&value, v[reg], sizeof value);
+        return value;
+    }
+    /// `R`: the result as the entry returns it
+    template <typename R = u64>
+    void Enter(void (*pEntry)()) {
+        hos_v vs[8];
+        std::memcpy(vs, v, sizeof vs);
+        const auto run = [&] {
+            return guest::Entry<R>(reinterpret_cast<uint64_t>(pEntry))(x[0], x[1], x[2], x[3], x[4], x[5], x[6], x[7], x[8], x[31], x[30], vs[0], vs[1],
+                                                                       vs[2], vs[3], vs[4], vs[5], vs[6], vs[7]);
+        };
+        if constexpr (std::is_void_v<R>) {
+            run();
+        } else {
+            const R result = run();
+            if constexpr (std::is_same_v<R, hos_v>) std::memcpy(v[0], &result, sizeof result);
+            else std::memcpy(x, &result, sizeof result);
+        }
     }
 };
 }  // namespace
 
 int main() {
-    // an HFA in s0-s2, a float after it in s3, a reference in x0; the HFA result from s0-s2
+    // an HFA in s0-s2, a float after it in s3, a reference in x0; the HFA result from d0 and d1
     Reset();
-    SetS(0, 7.0f), SetS(1, 8.0f), SetS(2, 9.0f);
+    SetD(0, 7), SetD(1, 8);
     const Quad q{1, 2, 3, 4};
-    const Vec3 r = Hfa(Vec3{1.5f, 2.5f, 3.5f}, 4.5f, q);
+    const TwoDoubles r = Hfa(Vec3{1.5f, 2.5f, 3.5f}, 4.5f, q);
     NN_TEST_CHECK(std::strcmp(g_pWho, "boundary_test::Hfa") == 0);
     NN_TEST_CHECK(g_Args.vs == 0xf && g_Args.xs == 0x1);
     NN_TEST_CHECK(S(0) == 1.5f && S(1) == 2.5f && S(2) == 3.5f && S(3) == 4.5f);
     NN_TEST_CHECK(g_Args.x[0] == reinterpret_cast<u64>(&q));
-    NN_TEST_CHECK(r.x == 7.0f && r.y == 8.0f && r.z == 9.0f && g_StackSize == 0);
+    NN_TEST_CHECK(r.x == 7 && r.y == 8 && g_StackSize == 0);
 
     // above 16 bytes: a reference as it is, a value by a copy the caller makes; the result in the memory x8 names
     Reset();
@@ -289,27 +334,24 @@ int main() {
     NN_TEST_CHECK(g_Args.vs == 0x1 && S(0) == 0.5f && got == 5);
 
     // a replacement: whole numbers from x (w: the low 32 bits; a bool its low byte; s8 the low byte), a reference
-    // from x, floats from v; a float result in s0, the rest of v0 zero, no other register written
+    // from x, floats from v; a float result in s0, the rest of v0 zero
     Context c;
-    std::memset(c.bytes, 0xee, sizeof c.bytes);
+    std::memset(&c, 0xee, sizeof c);
     const Vec3 v{1, 2, 3};
     c.SetX(0, 0x0102030405060708), c.SetX(1, 0xffffffff00000009), c.SetX(2, 0x100), c.SetX(3, reinterpret_cast<u64>(&v));
     c.SetX(4, 0xfffffffffffffffe);
     c.SetV(0, 7.5f), c.SetV(1, 8.25);
-    hos_replace_test_replace(c.Get());
+    c.Enter<hos_v>(&hos_replace_test_replace);
     NN_TEST_CHECK(g_A == 0x0102030405060708 && g_B == 9 && g_C == 7.5f && !g_D && g_pV == &v && g_E == 8.25 && g_F == -2);
-    u64 upper = 1;
-    std::memcpy(&upper, c.bytes + HOS_CTX_V + 8, 8);
-    NN_TEST_CHECK(c.GetV<f32>(0) == 2.5f && c.GetV<u64>(0) == std::bit_cast<u32>(2.5f) && upper == 0 && c.GetV<f64>(1) == 8.25);
-    NN_TEST_CHECK(c.GetX(0) == 0x0102030405060708 && c.GetX(5) == 0xeeeeeeeeeeeeeeee);
+    NN_TEST_CHECK(c.GetV<f32>(0) == 2.5f && c.GetV<u64>(0) == std::bit_cast<u32>(2.5f) && c.v[0][1] == 0);
 
     // a result above 16 bytes: written to the memory x8 names; a 16-byte composite from x1-x2; one function for
     // two labels
-    void (*const entries[])(GuestContext*) = {&hos_replace_test_replace_big, &hos_replace_test_replace_big_b};
+    void (*const entries[])() = {&hos_replace_test_replace_big, &hos_replace_test_replace_big_b};
     for (auto* pEntry : entries) {
         Big filled{};
         c.SetX(0, 4), c.SetX(1, 0xaaaaaaaa00000005), c.SetX(2, 6), c.SetX(8, reinterpret_cast<u64>(&filled));
-        pEntry(c.Get());
+        c.Enter<void>(pEntry);
         NN_TEST_CHECK(filled.a == 4 && filled.b == 5 && filled.c == 6);
     }
 
@@ -330,7 +372,7 @@ int main() {
         for (int i = 0; i < 8; i++) c.SetX(i, 100 + i);
         c.SetV(0, 6.5);
         c.SetX(31, reinterpret_cast<u64>(more));
-        hos_replace_test_replace_stack(c.Get());
+        c.Enter(&hos_replace_test_replace_stack);
         NN_TEST_CHECK(g_Stacked[0] == 207 && g_Stacked[1] == 0x11 && g_Stacked[2] == 0 && g_Stacked[3] == u64(-1) && g_StackedD == 6.5);
         NN_TEST_CHECK(g_pStackedPair == &byRef && g_Stacked[4] == 0x44 && g_Stacked[5] == 0x66 && g_Stacked[6] == 30 && g_Stacked[7] == 30);
         NN_TEST_CHECK(c.GetX(0) == 0x55 && c.GetX(31) == reinterpret_cast<u64>(more));
@@ -340,7 +382,7 @@ int main() {
     Object counter;
     counter.value = 0xfffffff0;
     c.SetX(0, reinterpret_cast<u64>(&counter)), c.SetX(1, 0x7);
-    hos_replace_test_member(c.Get());
+    c.Enter(&hos_replace_test_member);
     NN_TEST_CHECK(counter.value == 0xfffffff7 && c.GetX(0) == 0xfffffff7);
 
     // a const member; an overload by the declared types, its narrow parameters only their low bits (a bool its lowest);
@@ -348,40 +390,40 @@ int main() {
     Patched patched;
     patched.value = 40;
     c.SetX(0, reinterpret_cast<u64>(&patched)), c.SetX(1, 0xffffffff00000002);
-    hos_replace_test_const(c.Get());
+    c.Enter(&hos_replace_test_const);
     NN_TEST_CHECK(c.GetX(0) == 42 && patched.value == 40);
     c.SetX(0, reinterpret_cast<u64>(&patched)), c.SetX(1, 0xabcdef05), c.SetX(2, 0xfe), c.SetX(3, 0x77770003), c.SetX(4, 0x1ff);
-    hos_replace_test_overload(c.Get());
+    c.Enter(&hos_replace_test_overload);
     NN_TEST_CHECK(patched.value == 0x5 + 0 + (0x3u << 16) + 99 && c.GetX(0) == patched.value);
     c.SetX(0, reinterpret_cast<u64>(&patched)), c.SetX(1, 0x01), c.SetX(2, 0x3), c.SetX(3, 0), c.SetX(4, 0);
-    hos_replace_test_overload(c.Get());
+    c.Enter(&hos_replace_test_overload);
     NN_TEST_CHECK(patched.value == 0x1 + 0x1000 + 100);
     c.SetX(0, 0x123450007);
-    hos_replace_test_static(c.Get());
+    c.Enter(&hos_replace_test_static);
     NN_TEST_CHECK(c.GetX(0) == 14);
     PatchedChild child;
     c.SetX(0, reinterpret_cast<u64>(&child));
-    hos_replace_test_virtual(c.Get());
+    c.Enter(&hos_replace_test_virtual);
     NN_TEST_CHECK(c.GetX(0) == 1 && child.Kind() == 2);
 
     // a hook: Continue runs the game's body after it, the context as the call left it; Replace returns at once
     g_OrigRan = 0, g_Hook = engine::PatchResult::Continue;
     c.SetX(0, 0x1234);
-    hos_hook_test_hook(c.Get());
+    c.Enter(&hos_hook_test_hook);
     NN_TEST_CHECK(g_OrigRan == 1 && g_pHooked == reinterpret_cast<void*>(0x1234) && c.GetX(0) == 0x1234);
     g_OrigRan = 0, g_Hook = engine::PatchResult::Replace;
-    hos_hook_test_hook(c.Get());
+    c.Enter(&hos_hook_test_hook);
     NN_TEST_CHECK(g_OrigRan == 0);
 
     // a hook with a result: a Replace writes HookResult's value where the function returns it; a Continue leaves x0 to
     // the game's body
     g_OrigRan = 0, g_Hook = engine::PatchResult::Replace;
     c.SetX(0, 1);
-    hos_hook_test_hook_result(c.Get());
+    c.Enter(&hos_hook_test_hook_result);
     NN_TEST_CHECK(g_OrigRan == 0 && c.GetX(0) == 0x1122334455667789);
     g_Hook = engine::PatchResult::Continue;
     c.SetX(0, 1);
-    hos_hook_test_hook_result(c.Get());
+    c.Enter(&hos_hook_test_hook_result);
     NN_TEST_CHECK(g_OrigRan == 2 && c.GetX(0) == 1);
 
     // a wrap: its arguments from the context, its result written there; the original runs the game's body as a call
@@ -389,7 +431,7 @@ int main() {
     Reset();
     g_Ret.x0 = 40;
     c.SetX(0, 0xffffffff00000003), c.SetV(0, 1.5f);
-    hos_wrap_test_wrap(c.Get());
+    c.Enter(&hos_wrap_test_wrap);
     NN_TEST_CHECK(g_Fn == reinterpret_cast<uint64_t>(&hos_orig_test_wrap) && X(0) && g_Args.x[0] == 4 && V(0) && S(0) == 3.0f);
     NN_TEST_CHECK(c.GetX(0) == 41);
     // a member's: the object first; a result in memory, x8 the caller's to the wrap and the wrap's to the game's body
@@ -401,7 +443,7 @@ int main() {
         wrapper.value = 100;
         Big filled{};
         c.SetX(0, reinterpret_cast<u64>(&wrapper)), c.SetX(1, 5), c.SetX(8, reinterpret_cast<u64>(&filled));
-        hos_wrap_test_wrap_member(c.Get());
+        c.Enter<void>(&hos_wrap_test_wrap_member);
         NN_TEST_CHECK(g_Fn == reinterpret_cast<uint64_t>(&hos_orig_test_wrap_member) && g_Args.x[0] == reinterpret_cast<u64>(&wrapper));
         NN_TEST_CHECK(g_Args.x[1] == 6 && X(8) && g_Args.x[8] != reinterpret_cast<u64>(&filled));
         NN_TEST_CHECK(filled.a == 7 && filled.b == 8 && filled.c == 109);
@@ -410,29 +452,29 @@ int main() {
 
     // a composite of 8 bytes: its bytes in x0; a class that is not trivially copyable: made in x8's memory
     c.SetX(0, 0xabcd00000007);
-    hos_replace_test_small(c.Get());
+    c.Enter(&hos_replace_test_small);
     NN_TEST_CHECK(c.GetX(0) == (u64(7) << 32 | std::bit_cast<u32>(0.5f)));
     // a replacement's composite of 16 bytes: its bytes in x0 and x1
     c.SetX(0, 0xabcd00000009), c.SetX(1, ~u64(0));
-    hos_replace_test_two_words(c.Get());
+    c.Enter<guest::WordPair>(&hos_replace_test_two_words);
     NN_TEST_CHECK(c.GetX(0) == (u64(9) << 32 | 1) && (c.GetX(1) & 0xffffffff) == 10);
     {
         alignas(Kept) unsigned char memory[sizeof(Kept)];
         std::memset(memory, 0xee, sizeof memory);
         c.SetX(0, 0x133), c.SetX(8, reinterpret_cast<u64>(memory));
-        hos_replace_test_kept(c.Get());
+        c.Enter<void>(&hos_replace_test_kept);
         NN_TEST_CHECK(memory[0] == 0x33 && memory[1] == 0 && memory[9] == 0x5a);
     }
 
     // a virtual function: the slot of the object's own vtable, the object in x0
     {
-        const u64 table[4] = {0, 0, 0x123456789a0, 0};
+        const u64 table[4] = {0, 0, AddressOf<u64, 1>(), 0};
         Owner owner;
         owner.pVtable = table;
         Reset();
         g_Ret.x0 = 77;
         NN_TEST_CHECK(owner.Size(16, 2.0f) == 77);
-        NN_TEST_CHECK(g_Fn == 0x123456789a0 && g_Args.x[0] == reinterpret_cast<u64>(&owner) && g_Args.x[1] == 16 && S(0) == 2.0f);
+        NN_TEST_CHECK(g_Fn == (AddressOf<u64, 1>()) && g_Args.x[0] == reinterpret_cast<u64>(&owner) && g_Args.x[1] == 16 && S(0) == 2.0f);
         NN_TEST_CHECK(g_pWho != nullptr && std::strcmp(g_pWho, "boundary_test::Owner::Size") == 0);
         // (devirtualized: the game's default in the slot runs libs' port, no call; another function runs as any slot's)
         u64 locking[4] = {0, 0, 0, reinterpret_cast<u64>(&f_test_default)};
@@ -440,9 +482,9 @@ int main() {
         Reset();
         owner.Lock();
         NN_TEST_CHECK(owner.locks == 1 && g_pWho == nullptr);
-        locking[3] = 0x5555000;
+        locking[3] = AddressOf<void, 1>();
         owner.Lock();
-        NN_TEST_CHECK(owner.locks == 1 && g_Fn == 0x5555000 && g_Args.x[0] == reinterpret_cast<u64>(&owner));
+        NN_TEST_CHECK(owner.locks == 1 && g_Fn == (AddressOf<void, 1>()) && g_Args.x[0] == reinterpret_cast<u64>(&owner));
         // (a class test: whether the slot holds the game's function)
         NN_TEST_CHECK(!owner.HasOwnLock());
         locking[3] = reinterpret_cast<u64>(&f_test_default);
@@ -450,17 +492,17 @@ int main() {
     }
     // a class of no known vtable (GUEST_CLASS()): the same calls of the object's own slots
     {
-        const u64 table[5] = {0, 0x2222000, 0, 0, 0x4444000};
+        const u64 table[5] = {0, AddressOf<void, 2>(), 0, 0, AddressOf<u64, 2>()};
         Stranger stranger;
         stranger.pVtable = table;
         Reset();
         int holder = 0;
         stranger.Draw(&holder, 3, 0.5f);
-        NN_TEST_CHECK(g_Fn == 0x2222000 && g_Args.x[0] == reinterpret_cast<u64>(&stranger) && g_Args.x[1] == reinterpret_cast<u64>(&holder));
+        NN_TEST_CHECK(g_Fn == (AddressOf<void, 2>()) && g_Args.x[0] == reinterpret_cast<u64>(&stranger) && g_Args.x[1] == reinterpret_cast<u64>(&holder));
         NN_TEST_CHECK(g_Args.x[2] == 3 && S(0) == 0.5f && std::strcmp(g_pWho, "boundary_test::Stranger::Draw") == 0);
         Reset();
         g_Ret.x0 = static_cast<u64>(-2);
-        NN_TEST_CHECK(stranger.Count() == -2 && g_Fn == 0x4444000 && g_Args.x[0] == reinterpret_cast<u64>(&stranger) && !X(1));
+        NN_TEST_CHECK(stranger.Count() == -2 && g_Fn == (AddressOf<u64, 2>()) && g_Args.x[0] == reinterpret_cast<u64>(&stranger) && !X(1));
     }
     // the SDK's functions: a member's and a static one's entries, a class of 4 bytes in and out, an argument on the stack
     {
@@ -469,21 +511,21 @@ int main() {
         Sdk sdk;
         sdk.opened = 1000;
         c.SetX(0, reinterpret_cast<u64>(&sdk)), c.SetX(1, reinterpret_cast<u64>("A")), c.SetX(2, 200), c.SetX(3, u64(-100)), c.SetV(0, 5.0f);
-        imp__ZNK13boundary_test3Sdk4OpenEPKcmlf(c.Get());
+        c.Enter(&imp__ZNK13boundary_test3Sdk4OpenEPKcmlf);
         NN_TEST_CHECK(c.GetX(0) == 1000 + 65 + 200 - 100 + 5);
         c.SetX(0, 0xffffffff00000007);
-        imp_test_c_function(c.Get());
-        NN_TEST_CHECK(g_Closed == 7 && c.GetX(0) == 0xffffffff00000007);
-        c.SetX(0, 5), c.SetX(29, 100), c.SetX(30, 0x80001000);
-        imp_test_c_caller(c.Get());
-        NN_TEST_CHECK(c.GetX(0) == 5 + 2ull * 0x80001000 + 300);
+        c.Enter(&imp_test_c_function);
+        NN_TEST_CHECK(g_Closed == 7);
+        c.SetX(0, 5), c.SetX(30, 0x80001000);
+        c.Enter(&imp_test_c_caller);
+        NN_TEST_CHECK(c.GetX(0) == 5 + 2ull * 0x80001000);
         c.SetX(0, 5);
-        hos_replace_test_caller(c.Get());
+        c.Enter(&hos_replace_test_caller);
         NN_TEST_CHECK(c.GetX(0) == 5 + 2ull * 0x80001000);
         const u64 stack[2] = {0xffffffff00000003, 0};
         for (int i = 0; i < 8; i++) c.SetX(i, i + 1);
         c.SetX(31, reinterpret_cast<u64>(stack));
-        imp__ZN13boundary_test7ManySdkEmmmmmmmmj(c.Get());
+        c.Enter(&imp__ZN13boundary_test7ManySdkEmmmmmmmmj);
         NN_TEST_CHECK(c.GetX(0) == (u64(1) << 32 | 8 << 16 | 3));
         // (an answer: libs' own call gets it too)
         NN_TEST_CHECK(Answered(9).value == 3 && IsAnswered());
@@ -500,8 +542,8 @@ int main() {
     // a call through a code pointer: the code is the call's, the arguments from x0 and v0
     Reset();
     SetD(0, 2.25);
-    NN_TEST_CHECK(RunCallback(engine::GuestCode{0x777000}, 5, 1.5f) == 2.25);
-    NN_TEST_CHECK(g_Fn == 0x777000 && g_Args.x[0] == 5 && S(0) == 1.5f && !X(1) && std::strcmp(g_pWho, "boundary_test::RunCallback") == 0);
+    NN_TEST_CHECK(RunCallback(engine::GuestCode{AddressOf<hos_v, 1>()}, 5, 1.5f) == 2.25);
+    NN_TEST_CHECK(g_Fn == (AddressOf<hos_v, 1>()) && g_Args.x[0] == 5 && S(0) == 1.5f && !X(1) && std::strcmp(g_pWho, "boundary_test::RunCallback") == 0);
 
     return nn::test::g_Failures == 0 ? 0 : 1;
 }

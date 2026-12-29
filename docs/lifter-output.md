@@ -3,16 +3,41 @@
 The code a guest instruction becomes, and what the host can rely on. To see one function's:
 `ounce-lift dump` ([Build and iterate](lifter-build.md#inspect-a-function)).
 
-## Functions, registers and the context
+## The calling convention
 
-- Every guest function becomes `void f_<address>(ptr %ctx)`; `%ctx` is the thread's `GuestContext`.
-- Inside a function, guest registers are SSA values. They are stored to the context where a callee, an exit or the host
-  reads them; a store no reader can read is not emitted. After a call, registers are loaded again, except `x19`-`x29` and SP
-  across a callee with a full summary.
-- A context read from outside the thread (the crash handler, the stall dump) can therefore show an older value. The
-  registers that an indirect call or a call into the host reads are always current.
-- Flags are stored only at exits that leave the function for other code. A return stores none: the AAPCS64 leaves them
-  undefined there.
+Every guest function has one signature, and every call of one, direct or indirect, the game's or the host's, is a plain call of
+it. A register is always in the same place, so nothing asks what a callee reads.
+
+| Guest | LLVM (`preserve_nonecc`; C++ `HOS_GUEST_CC`, `libs/include/guest/hos_guest.h`) |
+|---|---|
+| `x0`-`x8`, SP, `x30`, `v0`-`v7` | The parameters |
+| `x0`, `x1`, `v0`-`v3` | The result |
+| `x19`-`x29`, `v8`-`v15` | Values of the function that has them: a call leaves them as they were. The game's own code saves and restores them on the guest's stack |
+| `x9`-`x18`, `v16`-`v31`, the flags | Undefined at a function's entry and after a call |
+
+This is what the AAPCS64 allows a compiler to rely on. Inside a function, guest registers are SSA values. The host cannot read
+them from outside: the crash report has the PC's registers, and the guest's return addresses as its stack shows them.
+`GuestContext` holds only a thread's state that is no register of a call: the thread pointers, FPCR, FPSR and the exclusive monitor.
+
+Undefined is LLVM's `undef`, not `poison`: code that writes a part of such a register (`bfxil`, `ins`) and reads the part back gets
+what it wrote.
+
+**From C++:** both sides are one LLVM's, whose versions may change `preserve_none`. The host calls a lifted function by its
+pointer, with SP from `hos_call_begin`, and its own guest functions are called the same way. The function type names the result
+that is read:
+
+| Result | C++ type |
+|---|---|
+| `x0`; `x0` and `x1` | `uint64_t`; `guest::WordPair` |
+| `v0`; `d0`; `d0` and `d1` | `hos_v`; `double`; a struct of two doubles |
+| `x0` and `d0` | a struct of a `uint64_t` and a `double` |
+| two or more of `s0`-`s3`, three or more of `d0`-`d3`, two or more whole `v` registers | None: x86-64 packs, splits or returns them in memory. `ounce tool boundary` refuses such a `GUEST_CALL` |
+
+`ounce/lift/tests/abi.rs` checks all this: C++ that GCC and clang compile for AArch64 is lifted, run, and compared with the same
+source compiled for the host.
+
+**A cut function:** where the discovery split code that goes on in one frame, a branch is no call. `merge.rs` gives such a branch's
+function the target's code too: the branch leaves with the frame still allocated, or the code runs into the next entry.
 
 ## Memory and ordering
 
@@ -32,10 +57,9 @@ flag keeps working. YIELD and WFE become `pause`.
 
 ## Calls and returns
 
-- **BL** calls `f_<callee>`; after a callee proven never to return, a trap follows. **B to another function** is a `musttail`
-  call.
-- **setjmp callers** are called through a host stub; the guest `longjmp`'s BR becomes `hos_longjmp`, which resumes the caller at the
-  setjmp return address (`libs/src/guest/guest_Jump.cpp`).
+- **BL** calls `f_<callee>`. **B to another function** is a `musttail` call. A trap follows a call that ends a function's code.
+- **After a call of `setjmp`** its caller calls a setjmp of the PC's; the guest `longjmp`'s BR becomes `hos_longjmp`, which goes back
+  there (`libs/src/guest/guest_Jump.cpp`).
 - **An answered function** (`PATCH_ANSWER`) makes no call; **an import the host lacks** stops the game, naming it.
 
 ## Indirect calls and jumps
@@ -44,9 +68,9 @@ Code pointers are host function pointers, translated where they originate: the i
 loaded (`libs/src/guest/guest_CodePointers.cpp`), addresses the code forms with `ADR` or `ADRP`+`ADD` at lift time, and the NVN procs the
 host hands out. The build stops if the code forms an entry's address any other way.
 
-A BLR calls the target as it is. The one test before it is for null, which is skipped and logged (`hos_null_call`,
-`hos_null_jump`), because the game reaches a zeroed callback at one cutscene point. A jump to an address below 4 GB in a crash
-report is a code pointer the lift did not translate. `a64_guest_of` gives a host pointer's guest address for logs.
+A BLR calls the target as it is, and a BR that leaves the function is a tail call of it. Nothing is tested first: a null target
+faults. A jump to an address below 4 GB in a crash report is a code pointer the lift did
+not translate. `a64_guest_of` gives a host pointer's guest address for logs.
 
 Two places in the game look at a code pointer's value: `__nnmusl_init_dso` checks that `nnMain` lies inside its module (a row in
 `games/oot/patches/hooks.cpp` gives it the image's address), and a gRPC compare orders arguments by function pointer, which nothing

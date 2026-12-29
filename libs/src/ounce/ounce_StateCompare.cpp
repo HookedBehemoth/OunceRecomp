@@ -312,18 +312,18 @@ constinit thread_local OpenCalls t_Open{};
 
 extern "C" {
 
-void hos_statecmp_enter(Ctx* A64_NOESC c, uint64_t entry) {
+void hos_statecmp_enter(uint64_t entry, uint64_t lr, const uint64_t* pArguments) {
     using namespace ounce;
     Compare* pCompare = GetCompare();
     if (!pCompare) return;
     const int depth = t_Open.count++;
     if (depth >= OpenCalls::kMost) host::Fatal("statecmp: more than %d calls in each other", OpenCalls::kMost);
     Call& call = t_Open.calls[depth];
-    call = {.entry = entry, .number = pCompare->calls.fetch_add(1, std::memory_order_relaxed) + 1, .arguments = {}, .caller = c->x[30]};
-    std::copy_n(c->x, kArguments, call.arguments);
+    call = {.entry = entry, .number = pCompare->calls.fetch_add(1, std::memory_order_relaxed) + 1, .arguments = {}, .caller = lr};
+    std::copy_n(pArguments, kArguments, call.arguments);
 }
 
-void hos_statecmp_leave(Ctx* A64_NOESC c, uint64_t entry) {
+void hos_statecmp_leave(uint64_t entry, uint64_t result) {
     using namespace ounce;
     Compare* pCompare = GetCompare();
     if (!pCompare) return;
@@ -333,8 +333,8 @@ void hos_statecmp_leave(Ctx* A64_NOESC c, uint64_t entry) {
     const host::ScopedLock lock(pCompare->mutex);
     pCompare->ranges.Take();
     Dump dump(pCompare->spec, pCompare->ranges);
-    dump.Collect(call, c->x[0]);
-    dump.Write(pCompare->pFile, call, c->x[0]);
+    dump.Collect(call, result);
+    dump.Write(pCompare->pFile, call, result);
 }
 
 }  // extern "C"

@@ -7,8 +7,8 @@
 #include <iterator>
 #include <utility>
 
-#include "a64.h"
 #include "engine/engine_Calls.h"
+#include "guest/hos_guest.h"
 #include "host/host_Log.h"
 #include "nn/gfx/gfx_Device.h"
 #include "vk_Device.h"
@@ -767,8 +767,8 @@ constexpr GameProc kGameProcs[] = {
 constinit std::atomic<NvnProcHook> s_Hook{nullptr};
 
 /// What a body of the game's asks the device: it reads the game's memory and the arguments alone
-bool AnswerForDevice(const char* pName, guest::Context& context) {
-    uint64_t* x = context.x;
+bool AnswerForDevice(const char* pName, NvnProcCall& call) {
+    uint64_t* x = call.x;
     const auto is = [&](const char* pWhat) { return std::strcmp(pName, pWhat) == 0; };
     if (is("nvnDeviceGetInteger")) {
         *reinterpret_cast<int32_t*>(x[2]) = vk::GetDeviceInteger(static_cast<nn::gfx::DeviceInfo>(x[1]));
@@ -784,23 +784,26 @@ bool AnswerForDevice(const char* pName, guest::Context& context) {
     return true;
 }
 
-void CallProc(int index, guest::Context* pContext) {
+void CallProc(int index, NvnProcCall& call) {
     const char* pName = kGameProcs[index].pName;
     const NvnProcHook hook = s_Hook.load(std::memory_order_acquire);
-    if (hook != nullptr && hook(pName, pContext)) return;
-    if (AnswerForDevice(pName, *pContext)) return;
-    const uint64_t* x = pContext->x;
+    if (hook != nullptr && hook(pName, call)) return;
+    if (AnswerForDevice(pName, call)) return;
+    const uint64_t* x = call.x;
     host::Fatal("the game called NVN's %s, which nothing implements (x0 %#llx x1 %#llx x2 %#llx)", pName, static_cast<Hex>(x[0]),
                 static_cast<Hex>(x[1]), static_cast<Hex>(x[2]));
 }
 
 /// A function of its own for each name: the game calls a proc by nothing but its pointer
 template <int kIndex>
-void Proc(guest::Context* pContext) {
-    CallProc(kIndex, pContext);
+HOS_GUEST_CC uint64_t Proc(HOS_GUEST_PARAMS) {
+    NvnProcCall call{{x0, x1, x2, x3, x4, x5, x6, x7, x8}, lr};
+    CallProc(kIndex, call);
+    return call.x[0];
 }
+using GuestProc = HOS_GUEST_CC uint64_t (*)(HOS_GUEST_PARAMS);
 template <int... kIndices>
-constexpr std::array<guest::Code, sizeof...(kIndices)> MakeProcs(std::integer_sequence<int, kIndices...>) {
+constexpr std::array<GuestProc, sizeof...(kIndices)> MakeProcs(std::integer_sequence<int, kIndices...>) {
     return {Proc<kIndices>...};
 }
 constexpr auto kProcs = MakeProcs(std::make_integer_sequence<int, static_cast<int>(std::size(kGameProcs))>());

@@ -3,10 +3,11 @@
 
 #include <cstdlib>
 #include <cstring>
+#include <type_traits>
 
 #include "ounce/ounce_NvnProcs.h"
 #include "ounce/ounce_Settings.h"
-#include "guest/hos_guest.h"
+#include "guest/guest_BoundaryCode.h"
 #include "host/host_Log.h"
 #include "nn/gfx/gfx_Buffer.h"
 #include "nn/gfx/gfx_CommandBuffer.h"
@@ -67,9 +68,8 @@ bool LeavesNothing(const char* pName) {
 
 /// What a memory pool answers the game's body, whose procs of it are gone (the port asks the pool itself): x0 the pool, x0 the
 /// answer
-bool AnswerForPool(const char* pName, GuestContext* pContext) {
-    // (the context's x0: HOS_CTX_X 0, libs/include/guest/hos_guest.h)
-    uint64_t& x0 = *reinterpret_cast<uint64_t*>(pContext);
+bool AnswerForPool(const char* pName, NvnProcCall& call) {
+    uint64_t& x0 = call.x[0];
     const auto* pPool = reinterpret_cast<const vk::MemoryPool*>(x0);
     if (std::strcmp(pName, "nvnMemoryPoolGetFlags") == 0) {
         x0 = static_cast<uint32_t>(nn::gfx::MemoryPool::GetFlags(pPool));
@@ -93,8 +93,8 @@ struct BufferBuilder {
 };
 
 /// The same for a buffer, and its making: it takes nothing of the renderer
-bool AnswerForBuffer(const char* pName, GuestContext* pContext) {
-    uint64_t* x = reinterpret_cast<uint64_t*>(pContext);   // (HOS_CTX_X 0)
+bool AnswerForBuffer(const char* pName, NvnProcCall& call) {
+    uint64_t* x = call.x;
     const auto is = [&](const char* pWhat) { return std::strcmp(pName, pWhat) == 0; };
     auto* pBuffer = reinterpret_cast<vk::Buffer*>(x[0]);
     auto* pBuilder = reinterpret_cast<BufferBuilder*>(x[0]);
@@ -120,8 +120,8 @@ bool AnswerForBuffer(const char* pName, GuestContext* pContext) {
 }
 
 /// The same for a texture view: the game's body fills one on its stack, or in nn::gfx::TextureView
-bool AnswerForView(const char* pName, GuestContext* pContext) {
-    uint64_t* x = reinterpret_cast<uint64_t*>(pContext);   // (HOS_CTX_X 0)
+bool AnswerForView(const char* pName, NvnProcCall& call) {
+    uint64_t* x = call.x;
     const auto is = [&](const char* pWhat) { return std::strcmp(pName, pWhat) == 0; };
     auto* pView = reinterpret_cast<vk::TextureView*>(x[0]);
     const auto argument = [&](int i) { return static_cast<int32_t>(x[i]); };
@@ -168,11 +168,11 @@ struct TextureBuilder {
 static_assert(sizeof(TextureBuilder) <= 0x80);   // (the room NVN gives one)
 
 /// The same for a texture's description. The setters keep the arguments as they come
-bool AnswerForTextureBuilder(const char* pName, GuestContext* pContext) {
+bool AnswerForTextureBuilder(const char* pName, NvnProcCall& call) {
     constexpr const char kPrefix[] = "nvnTextureBuilder";
     if (std::strncmp(pName, kPrefix, sizeof kPrefix - 1) != 0) return false;
     pName += sizeof kPrefix - 1;
-    uint64_t* x = reinterpret_cast<uint64_t*>(pContext);   // (HOS_CTX_X 0)
+    uint64_t* x = call.x;
     const auto is = [&](const char* pWhat) { return std::strcmp(pName, pWhat) == 0; };
     auto& builder = *reinterpret_cast<TextureBuilder*>(x[0]);
     nn::gfx::TextureDesc& desc = builder.desc;
@@ -227,11 +227,11 @@ bool AnswerForTextureBuilder(const char* pName, GuestContext* pContext) {
 
 /// The same for a texture's questions. Its making and its end are the renderer's too: refused, as the port's are
 /// (vk::g_pBeforeTextureWork)
-bool AnswerForTexture(const char* pName, GuestContext* pContext) {
+bool AnswerForTexture(const char* pName, NvnProcCall& call) {
     constexpr const char kPrefix[] = "nvnTextureGet";
     if (std::strncmp(pName, kPrefix, sizeof kPrefix - 1) != 0) return false;
     pName += sizeof kPrefix - 1;
-    uint64_t* x = reinterpret_cast<uint64_t*>(pContext);   // (HOS_CTX_X 0)
+    uint64_t* x = call.x;
     uint64_t& x0 = x[0];
     const auto is = [&](const char* pWhat) { return std::strcmp(pName, pWhat) == 0; };
     const auto& texture = *reinterpret_cast<const vk::Texture*>(x0);
@@ -269,10 +269,10 @@ bool AnswerForTexture(const char* pName, GuestContext* pContext) {
     return true;
 }
 
-bool RefuseProc(const char* pName, GuestContext* pContext) {
+bool RefuseProc(const char* pName, NvnProcCall& call) {
     if (!twin::InChild()) return false;
-    if (AnswerForPool(pName, pContext) || AnswerForBuffer(pName, pContext) || AnswerForView(pName, pContext) ||
-        AnswerForTextureBuilder(pName, pContext) || AnswerForTexture(pName, pContext)) {
+    if (AnswerForPool(pName, call) || AnswerForBuffer(pName, call) || AnswerForView(pName, call) ||
+        AnswerForTextureBuilder(pName, call) || AnswerForTexture(pName, call)) {
         return true;
     }
     if (IsForDevice(pName)) return false;
@@ -364,25 +364,30 @@ bool MatchesIn(const Choice& c, const char* pLabel) {
 
 bool Matches(const char* pLabel) { return MatchesIn(Chosen(), pLabel); }
 
-/// The game's body in place of the port, on a stack of its own: the call's context may hold the caller's entry SP, not
-/// its SP now (docs/twin.md, "One sample"), and the body's frames there would overwrite the caller's. The call's x0-x8,
-/// v0-v7 and its stack arguments go in; x0, x1 and v0-v3 come back, as a port's entry leaves them
-void RunGameBody(const TwinSite& site, GuestContext* pContext, void (*pGame)(GuestContext*)) {
-    auto* pBytes = reinterpret_cast<unsigned char*>(pContext);
-    HosGuestArgs args = {};
-    std::memcpy(args.x, pBytes + HOS_CTX_X, sizeof args.x);
-    std::memcpy(args.v, pBytes + HOS_CTX_V, sizeof args.v);
-    args.xs = 0x1ff, args.vs = 0xff;
-    uint64_t sp;
-    std::memcpy(&sp, pBytes + HOS_CTX_X + 31 * 8, sizeof sp);
-    const uint32_t stackSize = (site.stackSize + 15) & ~15u;
-    HosGuestRet ret;
-    hos_guest_call(site.pLabel, reinterpret_cast<uint64_t>(pGame), &args,
-                   stackSize ? reinterpret_cast<const void*>(sp) : nullptr, stackSize, &ret);
-    std::memcpy(pBytes + HOS_CTX_X, &ret.x0, 8);
-    std::memcpy(pBytes + HOS_CTX_X + 8, &ret.x1, 8);
-    std::memcpy(pBytes + HOS_CTX_V, ret.v, sizeof ret.v);
+/// Runs the code with the call's registers, SP `sp` and LR `lr`; its result as the call's (docs/twin.md)
+void RunAt(uint64_t code, twin::ResultSpec result, twin::Registers& registers, uint64_t sp, uint64_t lr) {
+    const auto run = [&]<typename R>(std::type_identity<R>) {
+        const auto& [x0, x1, x2, x3, x4, x5, x6, x7, x8] = registers.x;
+        const auto& [v0, v1, v2, v3, v4, v5, v6, v7] = registers.v;
+        const R value = guest::Entry<R>(code)(HOS_GUEST_ARGS);
+        static_assert(sizeof value == sizeof registers.result);
+        std::memcpy(registers.result, &value, sizeof value);
+    };
+    if (result.reg == 'v') run(std::type_identity<hos_v>{});
+    else run(std::type_identity<guest::WordPair>{});
 }
+
+/// The game's body in place of the port, on a stack of its own (docs/twin.md, "One sample"), the call's stack arguments copied
+/// there
+void RunGameBody(const TwinSite& site, twin::Registers& registers, uint64_t game) {
+    const uint32_t stackSize = (site.stackSize + 15) & ~15u;
+    const guest::CallScope call(site.pLabel, game, stackSize);
+    if (stackSize != 0) std::memcpy(reinterpret_cast<void*>(call.GetSp()), reinterpret_cast<const void*>(registers.sp), stackSize);
+    RunAt(game, site.result, registers, call.GetSp(), 0);
+}
+
+/// One side of a call: the game's body or the port
+void RunSide(uint64_t code, twin::ResultSpec result, twin::Registers& registers) { RunAt(code, result, registers, registers.sp, registers.lr); }
 
 /// the calls sampled: 1, 2, 5, 10, 20, 50, ...
 bool SampledNumber(uint32_t n) {
@@ -391,9 +396,9 @@ bool SampledNumber(uint32_t n) {
 }
 
 /// debug.twin_cases: the cases of this call of which there are too few samples
-uint32_t ListWantedCases(const TwinSite& site, const TwinCases& cases, const GuestContext* pContext) {
+uint32_t ListWantedCases(const TwinSite& site, const TwinCases& cases, const twin::Registers& registers) {
     static const auto s_Samples = static_cast<uint32_t>(setting_int(SET_DBG_TWIN_CASES));
-    const uint32_t bits = cases.pGet(reinterpret_cast<const uint64_t*>(reinterpret_cast<const unsigned char*>(pContext) + HOS_CTX_X));
+    const uint32_t bits = cases.pGet(registers.x);
     uint32_t wanted = 0;
     for (int i = 0; i < 32; i++) {
         if ((bits >> i & 1) != 0 && site.caseSamples[i].load(std::memory_order_relaxed) < s_Samples) wanted |= 1u << i;
@@ -412,7 +417,7 @@ void CountCases(TwinSite& site, const TwinCases& cases, uint32_t wanted) {
 
 std::atomic_flag s_Busy = ATOMIC_FLAG_INIT;
 
-void Sample(TwinSite& site, uint32_t number, GuestContext* pContext, void (*pGame)(GuestContext*), void (*pPort)(GuestContext*)) {
+void Sample(TwinSite& site, uint32_t number, const twin::Registers& registers, uint64_t game, uint64_t port) {
     static uint64_t s_Raw[kRanges][3];
     static twin::Range s_Ranges[kRanges];
     static char s_Out[64 << 10];
@@ -425,14 +430,12 @@ void Sample(TwinSite& site, uint32_t number, GuestContext* pContext, void (*pGam
         if (hi > lo) s_Ranges[count++] = {lo, hi - lo};
         if (s_Raw[i][2] == 0) call.imageHost = s_Raw[i][0], call.imageSize = s_Raw[i][1];
     }
-    uint64_t sp;
-    std::memcpy(&sp, reinterpret_cast<const unsigned char*>(pContext) + HOS_CTX_X + 31 * 8, sizeof sp);
     call.pLabel = site.pLabel;
     call.number = number;
-    call.pContext = pContext;
-    call.contextSize = HOS_CTX_SIZE;
-    call.pGame = pGame;
-    call.pPort = pPort;
+    call.registers = registers;
+    call.pRun = RunSide;
+    call.game = game;
+    call.port = port;
     call.result = site.result;
     call.stackSize = site.stackSize;
     call.pRanges = s_Ranges;
@@ -457,7 +460,7 @@ void Sample(TwinSite& site, uint32_t number, GuestContext* pContext, void (*pGam
     call.sharedCount = shared;
     // (the stack below SP: the body's own frames; the thread's free call stacks: a guest call's, which the port makes)
     static twin::Range s_Skips[1 + 64];
-    s_Skips[0] = {sp - (1u << 20), 1u << 20};
+    s_Skips[0] = {registers.sp - (1u << 20), 1u << 20};
     uint64_t stacks[64][2];
     const int stackCount = hos_call_stacks(stacks, 64);
     for (int i = 0; i < stackCount; i++) s_Skips[1 + i] = {stacks[i][0], stacks[i][1]};
@@ -467,9 +470,7 @@ void Sample(TwinSite& site, uint32_t number, GuestContext* pContext, void (*pGam
     int hosts = 0;
     for (const HostFieldOf& h : kHostFields) {
         if (hosts == 8 || std::strcmp(h.pLabel, site.pLabel) != 0) continue;
-        uint64_t base;
-        std::memcpy(&base, reinterpret_cast<const unsigned char*>(pContext) + HOS_CTX_X + h.reg * 8, sizeof base);
-        s_Hosts[hosts++] = {base + h.offset, h.size, h.pWhat};
+        s_Hosts[hosts++] = {registers.x[h.reg] + h.offset, h.size, h.pWhat};
     }
     call.pHosts = s_Hosts;
     call.hostCount = hosts;
@@ -487,7 +488,7 @@ void Sample(TwinSite& site, uint32_t number, GuestContext* pContext, void (*pGam
 
 }  // namespace
 
-void Twin(TwinSite& site, GuestContext* pContext, void (*pGame)(GuestContext*), void (*pPort)(GuestContext*)) {
+void Twin(TwinSite& site, twin::Registers& registers, uint64_t game, uint64_t port) {
     if (hos_code_game) {
         int8_t orig = site.orig.load(std::memory_order_relaxed);
         if (orig < 0) {
@@ -495,7 +496,7 @@ void Twin(TwinSite& site, GuestContext* pContext, void (*pGame)(GuestContext*), 
             site.orig.store(orig, std::memory_order_relaxed);
         }
         if (orig) {
-            RunGameBody(site, pContext, pGame);
+            RunGameBody(site, registers, game);
             return;
         }
     }
@@ -508,12 +509,12 @@ void Twin(TwinSite& site, GuestContext* pContext, void (*pGame)(GuestContext*), 
         const uint32_t number = site.calls.fetch_add(1, std::memory_order_relaxed) + 1;
         static const bool s_HasCases = setting_int(SET_DBG_TWIN_CASES) > 0;
         if (const TwinCases* pCases = s_HasCases ? FindTwinCases(site.pLabel) : nullptr) {
-            if (const uint32_t wanted = ListWantedCases(site, *pCases, pContext); wanted != 0 && !s_Busy.test_and_set()) {
+            if (const uint32_t wanted = ListWantedCases(site, *pCases, registers); wanted != 0 && !s_Busy.test_and_set()) {
                 CountCases(site, *pCases, wanted);
-                Sample(site, number, pContext, pGame, pPort);
+                Sample(site, number, registers, game, port);
                 s_Busy.clear();
             }
-            pPort(pContext);
+            RunSide(port, site.result, registers);
             return;
         }
         // (one twin at a time: a sampled call while another thread's runs is put off to the function's next call)
@@ -522,14 +523,14 @@ void Twin(TwinSite& site, GuestContext* pContext, void (*pGame)(GuestContext*), 
             if (!s_Busy.test_and_set()) {
                 site.pending.store(false, std::memory_order_relaxed);
                 site.samples.fetch_add(1, std::memory_order_relaxed);
-                Sample(site, number, pContext, pGame, pPort);
+                Sample(site, number, registers, game, port);
                 s_Busy.clear();
             } else {
                 site.pending.store(true, std::memory_order_relaxed);
             }
         }
     }
-    pPort(pContext);
+    RunSide(port, site.result, registers);
 }
 
 }  // namespace ounce

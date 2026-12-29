@@ -10,6 +10,8 @@
 #include <vector>
 
 #include "child_process.h"
+#include "guest/guest_BoundaryCode.h"
+#include "guest/guest_BoundaryCode.h"
 #include "guest/guest_Call.h"
 #include "guest/guest_Crash.h"
 #include "guest/guest_CodePointers.h"
@@ -46,12 +48,16 @@ extern "C" void* malloc(size_t size) {
 #endif
 
 extern "C" {
-[[noreturn]] void hos_longjmp(GuestContext* pContext, uint64_t target, uint64_t pc);
-void hos_null_call(GuestContext* pContext, uint64_t site);
+uint64_t hos_sj_mark();
+void hos_sj_release(uint64_t mark);
+void* hos_sj_push(uint64_t mark, uint64_t address);
+uint64_t hos_sj_value(int jumped);
+__attribute__((returns_twice)) int guest_JumpSave(void* pRegisters);
+[[noreturn]] void hos_longjmp(uint64_t target, uint64_t pc, uint64_t value);
 
 // ---- the image, as the lift writes it: two functions, three words that hold addresses ----
-void Echo(GuestContext* pContext);
-void Hook(GuestContext* pContext);
+void Echo();
+void Hook();
 alignas(16) uint8_t hos_image_mem[0x4000];
 extern const uint64_t hos_image_base = 0x80000000, hos_image_end = 0x80004000, hos_program_id = 0x0100000000010000;
 extern const uint64_t hos_thread_start_hook = 0x80000110, hos_thread_exit_hook = 0;
@@ -65,8 +71,9 @@ namespace {
 
 constexpr uint64_t kStackSize = 0x10000;
 
-/// What the image's function does: x0 + x1 * 2, v0 doubled; and it leaves nothing of the caller's as it was
+/// What the image's function does: x0 + x1 * 2, and that inverted in x1; what it was given of the rest
 uint64_t g_EchoSp = 0, g_EchoStack = 0;
+double g_EchoValue = 0;
 
 template <typename T>
 uint64_t ToWord(T* pObject) {
@@ -75,23 +82,33 @@ uint64_t ToWord(T* pObject) {
 
 }  // namespace
 
-void Echo(GuestContext* pContext) {
-    g_EchoSp = pContext->x[31];
-    std::memcpy(&g_EchoStack, reinterpret_cast<const void*>(g_EchoSp), sizeof(g_EchoStack));
-    const uint64_t sum = pContext->x[0] + pContext->x[1] * 2;
-    for (uint64_t& x : pContext->x) x = 0xdead;
+/// A guest function that runs kRun(x0, sp), whose result is its x0
+template <auto kRun>
+HOS_GUEST_CC uint64_t Guest(HOS_GUEST_PARAMS) {
+    return kRun(x0, sp);
+}
+template <auto kRun>
+Code CodeOf() {
+    return reinterpret_cast<Code>(&Guest<kRun>);
+}
+
+/// (the names the image's tables have, of another type)
+HOS_GUEST_CC guest::WordPair EchoCode(HOS_GUEST_PARAMS) asm("Echo");
+HOS_GUEST_CC guest::WordPair EchoCode(HOS_GUEST_PARAMS) {
+    g_EchoSp = sp;
+    std::memcpy(&g_EchoStack, reinterpret_cast<const void*>(sp), sizeof(g_EchoStack));
     double value;
-    std::memcpy(&value, pContext->vreg[0], sizeof(value));
-    std::memset(pContext->vreg, 0xff, sizeof(pContext->vreg));
-    value *= 2;
-    std::memcpy(pContext->vreg[0], &value, sizeof(value));
-    pContext->n = pContext->z = pContext->c = pContext->v = 1;
-    pContext->x[0] = sum;
-    pContext->x[1] = ~sum;
+    std::memcpy(&value, &v0, sizeof(value));
+    g_EchoValue = value;
+    return {x0 + x1 * 2, ~(x0 + x1 * 2)};
 }
 
 /// The SDK's hook gives the thread its thread pointer
-void Hook(GuestContext* pContext) { std::memcpy(reinterpret_cast<void*>(pContext->tpidrro_el0 + 0x1F0), &pContext->tpidrro_el0, sizeof(uint64_t)); }
+HOS_GUEST_CC void HookCode(HOS_GUEST_PARAMS) asm("Hook");
+HOS_GUEST_CC void HookCode(HOS_GUEST_PARAMS) {
+    const uint64_t region = Thread::CurrentContext()->tpidrro_el0;
+    std::memcpy(reinterpret_cast<void*>(region + 0x1F0), &region, sizeof region);
+}
 
 namespace {
 
@@ -138,77 +155,68 @@ void TestMxcsr() {
 // ---- setjmp ----
 
 constexpr uint64_t kOuter = 0x81000010, kInner = 0x81000020;
-struct Landing {
-    uint64_t target;
-    uint64_t value;
-};
-std::vector<Landing> g_Landings;
-bool g_IsTailRun = false, g_IsInnerDone = false;
-
+/// An owner: a function with a setjmp whose call returns to Target; what the setjmp returned, 0 once pRun has
 template <uint64_t Target>
-void Land(Context* A64_NOESC pContext) {   // (the owner's code from where its setjmp returns: x0 is longjmp's value)
-    g_Landings.push_back({Target, pContext->x[0]});
-    pContext->x[1] = 0x1234;
+[[gnu::noinline]] uint64_t CallOwner(void (*pRun)()) {
+    const uint64_t mark = hos_sj_mark();
+    const uint64_t value = hos_sj_value(guest_JumpSave(hos_sj_push(mark, Target)));
+    if (value == 0) pRun();
+    hos_sj_release(mark);
+    return value;
 }
-/// The end of the guest's longjmp, its registers already the setjmp's
-[[gnu::noinline]] void Jump(Context* pContext, uint64_t target, uint64_t value) {
-    pContext->x[0] = value;
-    hos_longjmp(pContext, target, 0x8504ee48);
-}
-template <uint64_t Target>
-void CallOwner(Context* pContext, Code owner) {
-    hos_sj_call(pContext, owner, Target, 0, 0, 0, Land<Target>, nullptr, nullptr, nullptr);
-}
-/// (as the third of an owner's four setjmps)
-void CallOwnerOfFour(Context* pContext, Code owner) { hos_sj_call(pContext, owner, 1, 2, kInner, 4, Land<1>, Land<2>, Land<kInner>, Land<4>); }
+/// The end of the guest's longjmp
+[[noreturn]] void Jump(uint64_t target, uint64_t value) { hos_longjmp(target, 0x8504ee48, value); }
 
 void TestJumps() {
-    Context context{};
-    CallOwner<kOuter>(&context, [](Context* p) { p->x[0] = 42; });   // (one that returns)
-    NN_TEST_CHECK(context.x[0] == 42 && g_Landings.empty());
+    static bool s_IsTailRun, s_IsInnerDone;
+    s_IsTailRun = s_IsInnerDone = false;
+    const uint64_t mark = hos_sj_mark();
+    NN_TEST_CHECK(CallOwner<kOuter>([] {}) == 0 && hos_sj_mark() == mark);   // (one that returns)
 
-    const Code jumps = [](Context* p) {
-        Jump(p, kOuter, 7);
-        g_IsTailRun = true;
+    void (*const jumps)() = [] {
+        Jump(kOuter, 7);
+        s_IsTailRun = true;
     };
-    CallOwner<kOuter>(&context, jumps);
-    NN_TEST_CHECK(g_Landings.size() == 1 && g_Landings[0].target == kOuter && g_Landings[0].value == 7 && context.x[1] == 0x1234 && !g_IsTailRun);
+    NN_TEST_CHECK(CallOwner<kOuter>(jumps) == 7 && !s_IsTailRun && hos_sj_mark() == mark);
 
     // An inner owner's callee to the outer owner, past the inner call, and to the inner's own, after which the outer goes on
-    g_Landings.clear();
-    CallOwner<kOuter>(&context, [](Context* p) {
-        CallOwner<kInner>(p, [](Context* q) { Jump(q, kOuter, 9); });
-        g_IsTailRun = true;
+    const uint64_t past = CallOwner<kOuter>([] {
+        CallOwner<kInner>([] { Jump(kOuter, 9); });
+        s_IsTailRun = true;
     });
-    NN_TEST_CHECK(g_Landings.size() == 1 && g_Landings[0].target == kOuter && g_Landings[0].value == 9 && !g_IsTailRun);
-    g_Landings.clear();
-    CallOwner<kOuter>(&context, [](Context* p) {
-        CallOwnerOfFour(p, [](Context* q) { Jump(q, kInner, 5); });
-        g_IsInnerDone = true;
+    NN_TEST_CHECK(past == 9 && !s_IsTailRun && hos_sj_mark() == mark);
+    static uint64_t s_Inner;
+    const uint64_t outer = CallOwner<kOuter>([] {
+        s_Inner = CallOwner<kInner>([] { Jump(kInner, 5); });
+        s_IsInnerDone = true;
     });
-    NN_TEST_CHECK(g_Landings.size() == 1 && g_Landings[0].target == kInner && g_Landings[0].value == 5 && g_IsInnerDone);
+    NN_TEST_CHECK(outer == 0 && s_Inner == 5 && s_IsInnerDone && hos_sj_mark() == mark);
+
+    // An owner that calls setjmp again has one frame of it
+    const uint64_t again = hos_sj_mark();
+    void* pFirst = hos_sj_push(again, kOuter);
+    NN_TEST_CHECK(hos_sj_push(again, kOuter) == pFirst && hos_sj_push(again, kInner) != pFirst && hos_sj_mark() == again + 2);
+    hos_sj_release(again);
 
     // Many in a row: the PC's stack does not grow
     uintptr_t first = 0, last = 0;
     for (int i = 0; i < 100000; ++i) {
         char here;
-        g_Landings.clear();
-        CallOwner<kOuter>(&context, jumps);
+        CallOwner<kOuter>(jumps);
         last = reinterpret_cast<uintptr_t>(&here);
         if (i == 0) first = last;
     }
-    NN_TEST_CHECK(first == last && !g_IsTailRun);
+    NN_TEST_CHECK(first == last && !s_IsTailRun);
 
     // 300 nested: the 256 innermost can be jumped to
-    static int s_Depth;
-    s_Depth = 0;
-    static const Code s_Nest = [](Context* p) {
-        if (++s_Depth < 300) CallOwner<kOuter>(p, s_Nest);
-        else Jump(p, kOuter, 1);
+    static int s_Depth, s_Landed;
+    s_Depth = s_Landed = 0;
+    static void (*const s_Nest)() = [] {
+        if (++s_Depth < 300) s_Landed += CallOwner<kOuter>(s_Nest) != 0;
+        else Jump(kOuter, 1);
     };
-    g_Landings.clear();
-    CallOwner<kOuter>(&context, s_Nest);
-    NN_TEST_CHECK(g_Landings.size() == 1);
+    s_Landed += CallOwner<kOuter>(s_Nest) != 0;
+    NN_TEST_CHECK(s_Landed == 1);
 }
 
 // ---- memory ----
@@ -358,7 +366,11 @@ public:
     explicit GuestThread(F* pRun, int priority = 44, const char* pName = nullptr) {
         Memory& memory = GetMemory();
         m_pType = reinterpret_cast<nn::os::ThreadType*>(memory.AllocateSystem(0x400, 0x10));
-        const Code entry = [](Context* pContext) { (*reinterpret_cast<F*>(pContext->x[0]))(); };
+        const Code entry = CodeOf<[](uint64_t x0, uint64_t sp) -> uint64_t {
+            hos_call_site.sp = sp;
+            (*reinterpret_cast<F*>(x0))();
+            return 0;
+        }>();
         m_pThread = Thread::Create({m_pType, reinterpret_cast<uint64_t>(entry), ToWord(pRun), memory.AllocateSystem(kStackSize, 0x1000), kStackSize, priority, 1});
         if (pName) m_pThread->SetName(pName);
         m_pThread->Run();
@@ -377,8 +389,7 @@ private:
 
 void TestThreads() {
     Thread* pMain = Thread::Current();
-    Context& context = *Thread::CurrentContext();
-    NN_TEST_CHECK(std::strcmp(pMain->GetName(), "MainThread") == 0 && context.x[31] == pMain->GetStackBase() + pMain->GetStackSize());
+    NN_TEST_CHECK(std::strcmp(pMain->GetName(), "MainThread") == 0 && hos_call_site.top == pMain->GetStackBase() + pMain->GetStackSize());
     NN_TEST_CHECK(Thread::Find(pMain->GetHandle()) == pMain && Thread::Find(ThreadHandle::Current) == pMain && Thread::Find(pMain->GetType()) == pMain);
     uint32_t handles[2];   // (where SDK 22 and SDK 21 look)
     std::memcpy(&handles[0], pMain->GetLocalRegion() + 0x110, 4);
@@ -393,7 +404,7 @@ void TestThreads() {
     } seen{};
     auto run = [&seen] {
         const Context& own = *Thread::CurrentContext();
-        seen = {Thread::Current(), own.x[31], own.tpidr_el0, _mm_getcsr(), GetCurrentCore(), 0};
+        seen = {Thread::Current(), hos_call_site.sp, own.tpidr_el0, _mm_getcsr(), GetCurrentCore(), 0};
         Thread::Current()->SetPlacement(-1, 0x20);
         seen.placedCore = GetCurrentCore();
     };
@@ -411,42 +422,53 @@ void TestThreads() {
 }
 
 void TestCalls() {
-    Context& context = *Thread::CurrentContext();
-    for (uint64_t i = 0; i < 31; ++i) context.x[i] = 100 + i;
-    std::memset(context.vreg, 0x11, sizeof(context.vreg));
-    context.n = 1, context.z = 0, context.c = 1, context.v = 0;
-    const Context before = context;
-    CallArguments arguments{};
-    arguments.x[1] = 5, arguments.xs = 1u << 1;   // (x0 as the context has it)
-    const double value = 1.5;
-    std::memcpy(arguments.v[0], &value, sizeof(value));
-    arguments.vs = 1;
-    const uint64_t stack[2] = {0x55, 0};
-    CallResults results;
-    Call("echo", reinterpret_cast<uint64_t>(&Echo), arguments, stack, sizeof(stack), &results);
-    double doubled;
-    std::memcpy(&doubled, results.v[0], sizeof(doubled));
-    NN_TEST_CHECK(results.x0 == 110 && results.x1 == ~uint64_t{110} && doubled == 3 && g_EchoStack == 0x55 && g_EchoSp % 16 == 0);
-    NN_TEST_CHECK(std::memcmp(&before, &context, sizeof(context)) == 0);
+    const HosCallSite before = hos_call_site;
+    // (a call as the boundary's generated code makes one)
+    const auto echo = [](uint64_t sp, uint64_t stacked) {
+        const double value = 1.5;
+        hos_v v{};
+        std::memcpy(&v, &value, sizeof(value));
+        const CallScope call("echo", reinterpret_cast<uint64_t>(&Echo), sp != 0 ? 0 : 16, sp);
+        if (stacked != 0) std::memcpy(reinterpret_cast<void*>(call.GetSp()), &stacked, sizeof(stacked));
+        return Entry<WordPair>(reinterpret_cast<uint64_t>(&Echo))(0, 5, 0, 0, 0, 0, 0, 0, 0, call.GetSp(), 0, v, {}, {}, {}, {}, {}, {}, {});
+    };
+    WordPair results = echo(0, 0x55);
+    NN_TEST_CHECK(results.x0 == 10 && results.x1 == ~uint64_t{10} && g_EchoValue == 1.5 && g_EchoStack == 0x55 && g_EchoSp % 16 == 0);
+    NN_TEST_CHECK(std::memcmp(&before, &hos_call_site, sizeof(before)) == 0);
 
     // The next call takes the same stack, and a twin run is told which are kept
     const uint64_t sp = g_EchoSp;
-    Call("echo", reinterpret_cast<uint64_t>(&Echo), arguments, stack, sizeof(stack), &results);
+    echo(0, 0x55);
     uint64_t kept[4][2];
     NN_TEST_CHECK(g_EchoSp == sp && hos_call_stacks(kept, 4) == 1 && sp > kept[0][0] && sp < kept[0][0] + kept[0][1]);
-    HosGuestRet given;
     uint64_t own[8] = {0x66};
-    hos_guest_fn("echo", 1, ToWord(own), reinterpret_cast<uint64_t>(&Echo), &arguments, &given);
-    NN_TEST_CHECK(g_EchoSp == ToWord(own) && g_EchoStack == 0x66 && given.x0 == 110);
-    hos_null_call(&context, 0x80001234);   // (skipped)
+    results = echo(ToWord(own), 0);
+    NN_TEST_CHECK(g_EchoSp == ToWord(own) && g_EchoStack == 0x66 && results.x0 == 10);
 
-    // The frames above a caller, up to one outside the guest's memory
-    const uint64_t frames = GetMemory().AllocateSystem(0x100, 0x10);
-    const uint64_t records[] = {frames + 0x20, 0x80000AAA, 0, 0, 0x10, 0x80000BBB};
+    // A jump past a call of the guest's: what logs read of the thread is the owner's again
+    const HosCallSite site = hos_call_site;
+    CallOwner<kOuter>([] {
+        Run("jump", reinterpret_cast<uint64_t>(CodeOf<[](uint64_t, uint64_t) -> uint64_t { Jump(kOuter, 3); }>()), 0);
+    });
+    NN_TEST_CHECK(std::memcmp(&site, &hos_call_site, sizeof site) == 0);
+
+    // The guest's calls a thread is in: x30 at its last call of the host, then the return addresses in the frames above SP
+    // (x30 beside x29, 16 bytes aligned, after a BL or a BLR of the image's), and those below the host's call that this one
+    // is in
+    const uint32_t code[] = {0x94000010, 0xD503201F, 0xD63F0100, 0xD503201F};   // (bl; nop; blr x8; nop)
+    std::memcpy(hos_image_mem + 0x2000, code, sizeof code);
+    alignas(16) const uint64_t outerStack[] = {0, 0x80002004};
+    const uint64_t frames = GetMemory().AllocateSystem(0x100, 0x10), outer = GetMemory().AllocateSystem(0x100, 0x10);
+    const uint64_t records[] = {0, 0x80002004, 0x8000200C, 0x80002008, 0, 0x80002010, 0, 0x8000200C};
     std::memcpy(reinterpret_cast<void*>(frames), records, sizeof(records));
+    std::memcpy(reinterpret_cast<void*>(outer), outerStack, sizeof(outerStack));
+    const HosCallSite below{outer, 0x80000777, outer + 0x10, nullptr};
+    hos_call_site = {frames, 0x80000999, frames + sizeof(records), &below};
     uint64_t chain[8];
-    NN_TEST_CHECK((CallFrames{0x80000999, frames}.Copy(chain, 8)) == 3 && chain[0] == 0x80000999 && chain[1] == 0x80000AAA && chain[2] == 0x80000BBB);
-    NN_TEST_CHECK((CallFrames{0x80000999, 0x12340}.Copy(chain, 8)) == 1 && (CallFrames{1, frames}.Copy(chain, 2)) == 2);
+    const int count = Thread::CopyCallFrames(chain, 8), two = Thread::CopyCallFrames(chain + 6, 2);
+    hos_call_site = before;
+    NN_TEST_CHECK(count == 5 && chain[0] == 0x80000999 && chain[1] == 0x80002004 && chain[2] == 0x8000200C && chain[3] == 0x80000777 && chain[4] == 0x80002004);
+    NN_TEST_CHECK(two == 2 && chain[7] == 0x80002004);
 }
 
 nn::os::FiberType* g_pFibers[2];
@@ -461,20 +483,21 @@ void TestFibers() {
     };
     // The thread flushes to zero; the first fiber takes that over, rounds toward zero from then on, goes back to the thread, and
     // once resumed returns the second, which returns to the thread
-    start(0, [](Context* pContext) {
-        g_Steps.push_back(static_cast<int>(pContext->x[0]) + 1);
+    start(0, CodeOf<[](uint64_t x0, uint64_t) -> uint64_t {
+        Context* pContext = Thread::CurrentContext();
+        g_Steps.push_back(static_cast<int>(x0) + 1);
         g_FiberMxcsr[0] = _mm_getcsr() & ~kMxcsrFlags;
         a64_fpcr_write(pContext, RoundingMode(3));
-        NN_TEST_CHECK(Fiber::Current() == Fiber::Find(g_pFibers[0]) && Thread::CurrentContext() == pContext && pContext->thread == Thread::Current());
+        NN_TEST_CHECK(Fiber::Current() == Fiber::Find(g_pFibers[0]) && pContext->thread == Thread::Current());
         Fiber::Switch(nullptr);
         g_FiberMxcsr[1] = _mm_getcsr() & ~kMxcsrFlags;
         g_Steps.push_back(3);
-        pContext->x[0] = ToWord(g_pFibers[1]);
-    });
-    start(1, [](Context* pContext) {
+        return ToWord(g_pFibers[1]);
+    }>());
+    start(1, CodeOf<[](uint64_t, uint64_t) -> uint64_t {
         g_Steps.push_back(4);
-        pContext->x[0] = 0;
-    });
+        return 0;
+    }>());
     Context& context = *Thread::CurrentContext();
     a64_fpcr_write(&context, kFlushToZero);
     Fiber* pFirst = Fiber::Find(g_pFibers[0]);
@@ -511,7 +534,7 @@ void TestThreadsThatNameThemselves() {
 void TestTooManyThreads() {
     const ChildEnd end = RunInChild([] {
         Memory& memory = GetMemory();
-        const Code entry = [](Context*) {};
+        const Code entry = CodeOf<[](uint64_t, uint64_t) -> uint64_t { return 0; }>();
         const uint64_t stack = memory.AllocateSystem(kStackSize, 0x1000);
         for (int i = 0; i < 1100; ++i) {
             Thread::Create({reinterpret_cast<nn::os::ThreadType*>(memory.AllocateSystem(0x400, 0x10)), reinterpret_cast<uint64_t>(entry), 0, stack, kStackSize, 44, 1});
@@ -526,7 +549,10 @@ void TestThreadEnd() {
     s_Step = 0;
     Memory& memory = GetMemory();
     auto* pType = reinterpret_cast<nn::os::ThreadType*>(memory.AllocateSystem(0x400, 0x10));
-    const Code entry = [](Context*) { NN_TEST_CHECK(s_Step == 0 && !Thread::Current()->HasEnded() && (s_Step = 1) == 1); };
+    const Code entry = CodeOf<[](uint64_t, uint64_t) -> uint64_t {
+        NN_TEST_CHECK(s_Step == 0 && !Thread::Current()->HasEnded() && (s_Step = 1) == 1);
+        return 0;
+    }>();
     const auto onEnd = [](Thread& thread) {
         NN_TEST_CHECK(s_Step == 1 && &thread == Thread::Current());
         thread.SetEnded();
@@ -547,14 +573,18 @@ void TestGameThreadEnd() {
     static uint64_t s_Destroyed;
     static std::atomic<bool> s_MayEnd;
     s_MayEnd = false;
-    const Code destructor = [](Context* pContext) { s_Destroyed = pContext->x[0], s_pDestroyedOn = Thread::Current(); };
+    const Code destructor = CodeOf<[](uint64_t x0, uint64_t) -> uint64_t {
+        s_Destroyed = x0, s_pDestroyedOn = Thread::Current();
+        return 0;
+    }>();
     NN_TEST_CHECK(AllocateTlsSlot(&s_Slot, reinterpret_cast<void (*)(u64)>(reinterpret_cast<uint64_t>(destructor))) == 0);
     Memory& memory = GetMemory();
     auto* pType = reinterpret_cast<ThreadType*>(memory.AllocateSystem(0x400, 0x10));
-    const Code entry = [](Context* pContext) {
-        SetTlsValue(s_Slot, pContext->x[0]);
+    const Code entry = CodeOf<[](uint64_t x0, uint64_t) -> uint64_t {
+        SetTlsValue(s_Slot, x0);
         while (!s_MayEnd) host::Yield();
-    };
+        return 0;
+    }>();
     NN_TEST_CHECK(CreateThread(pType, reinterpret_cast<void (*)(void*)>(reinterpret_cast<uint64_t>(entry)), reinterpret_cast<void*>(0x77),
                                reinterpret_cast<void*>(memory.AllocateSystem(kStackSize, 0x1000)), kStackSize, 44) == 0);
     MultiWaitType multiWait;
@@ -584,12 +614,13 @@ void TestThreadQueries() {
     InitializeReaderWriterLock(&s_Lock);
     InitializeEvent(&s_IsHeld, false, EventClearMode_ManualClear);
     InitializeEvent(&s_IsAsked, false, EventClearMode_ManualClear);
-    const Code entry = [](Context*) {
+    const Code entry = CodeOf<[](uint64_t, uint64_t) -> uint64_t {
         LockMutex(&s_Mutex), AcquireWriteLock(&s_Lock);
         SignalEvent(&s_IsHeld), WaitEvent(&s_IsAsked);
         s_CoreSeen = GetCurrentCoreNumber();
         ReleaseWriteLock(&s_Lock), UnlockMutex(&s_Mutex);
-    };
+        return 0;
+    }>();
     auto* pType = reinterpret_cast<ThreadType*>(GetMemory().AllocateSystem(0x400, 0x10));
     void* pStack = reinterpret_cast<void*>(GetMemory().AllocateSystem(kStackSize, 0x1000));
     CreateThread(pType, reinterpret_cast<void (*)(void*)>(reinterpret_cast<uint64_t>(entry)), nullptr, pStack, kStackSize, 30, 2);
@@ -633,14 +664,14 @@ void TestCrashReportAllocatesNothing() {
     using namespace nn::os;
     static int s_Count;
     s_Count = -1;
-    const Code entry = [](Context* pContext) {
-        pContext->x[1] = pContext->x[31] - 0x400;   // (memory to show)
-        pContext->x[2] = reinterpret_cast<uint64_t>(&Echo);
+    const Code entry = CodeOf<[](uint64_t, uint64_t sp) -> uint64_t {
+        hos_call_site.sp = sp - 0x400, hos_call_site.lr = 0x80002004;   // (a stack to look through)
         const int before = t_AllocationCount;
         ExplainCrashAddress(0x81000000);
         LogCrashedThread();
         s_Count = t_AllocationCount - before;
-    };
+        return 0;
+    }>();
     auto* pType = reinterpret_cast<ThreadType*>(GetMemory().AllocateSystem(0x400, 0x10));
     void* pStack = reinterpret_cast<void*>(GetMemory().AllocateSystem(kStackSize, 0x1000));
     CreateThread(pType, reinterpret_cast<void (*)(void*)>(reinterpret_cast<uint64_t>(entry)), nullptr, pStack, kStackSize, 44);
@@ -657,18 +688,18 @@ void TestThreadsLeaveNothing() {
     static int s_Destroyed;
     static bool s_IsOnStack;
     s_Destroyed = 0, s_IsOnStack = true;
-    const Code destructor = [](Context* pContext) {
+    const Code destructor = CodeOf<[](uint64_t, uint64_t sp) -> uint64_t {
         const Thread& self = *Thread::Current();
-        s_IsOnStack &= pContext->x[31] == self.GetStackBase() + self.GetStackSize();
+        s_IsOnStack &= sp == self.GetStackBase() + self.GetStackSize();
         ++s_Destroyed;
-    };
+        return 0;
+    }>();
     NN_TEST_CHECK(AllocateTlsSlot(&s_Slot, reinterpret_cast<void (*)(u64)>(reinterpret_cast<uint64_t>(destructor))) == 0);
-    const Code entry = [](Context*) {
-        CallArguments arguments{};
-        CallResults results;
-        Call("echo", reinterpret_cast<uint64_t>(&Echo), arguments, nullptr, 0, &results);
+    const Code entry = CodeOf<[](uint64_t, uint64_t) -> uint64_t {
+        Run("echo", reinterpret_cast<uint64_t>(&Echo), 0);
         SetTlsValue(s_Slot, 1);
-    };
+        return 0;
+    }>();
     Memory& memory = GetMemory();
     auto* pType = reinterpret_cast<ThreadType*>(memory.AllocateSystem(0x400, 0x10));
     void* pStack = reinterpret_cast<void*>(memory.AllocateSystem(kStackSize, 0x1000));
@@ -906,13 +937,14 @@ void TestMoreThreadsThanTheRegionHolds() {
     constexpr uint64_t kFresh = 100, kThreads = 1000, kBlocks = 0x2000, kKept = 1 << 20;
     memory.AllocateSystem((memory.GetSystemLeft() & ~uint64_t{0xfff}) - kKept - kFresh * kBlocks, 0x1000);
     static int s_Clean, s_Ran;
-    const Code entry = [](Context*) {
+    const Code entry = CodeOf<[](uint64_t, uint64_t) -> uint64_t {
         ++s_Ran;
         uint8_t* pRegion = Thread::Current()->GetLocalRegion();
         uint8_t* pTls = pRegion - 0x1000;   // (allocated just before it)
         s_Clean += pRegion[0] == 0 && pRegion[0x100] == 0 && pTls[0] == 0 && pTls[0xfff] == 0;
         pRegion[0] = pRegion[0x100] = pTls[0] = pTls[0xfff] = 1;
-    };
+        return 0;
+    }>();
     uint64_t last = 0, fresh = 0;
     for (uint64_t i = 0; i < kThreads; ++i) {
         Thread* pThread = Thread::Create({pType, reinterpret_cast<uint64_t>(entry), 0, stack, kStackSize, 44, 1});

@@ -23,7 +23,7 @@ const u64* GetClassDescription(u64& description, u64& guard, const uint8_t* pVir
 }
 
 /// The game's function's code (what a group holds, compared before libs runs its port)
-engine::GuestCode CodeOf(void (*pFunction)(struct GuestContext*)) {
+engine::GuestCode CodeOf(void (*pFunction)()) {
     return engine::GuestCode{reinterpret_cast<u64>(pFunction)};
 }
 

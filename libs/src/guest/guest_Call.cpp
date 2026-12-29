@@ -2,7 +2,6 @@
 
 #include <algorithm>
 #include <cstddef>
-#include <cstring>
 
 #include "guest/guest_Memory.h"
 #include "guest/guest_Thread.h"
@@ -10,8 +9,9 @@
 #include "guest_Lifted.h"
 #include "host/host_Log.h"
 
-// The registers that a patch's entry reads and writes (guest_BoundaryCode.h) and a twin run puts back
-static_assert(offsetof(GuestContext, x) == HOS_CTX_X && offsetof(GuestContext, vreg) == HOS_CTX_V && sizeof(GuestContext) == HOS_CTX_SIZE);
+// What the lifted code (ounce/lift/src/sem/int.rs CTX_*) reads and writes by offset
+static_assert(offsetof(GuestContext, tpidr_el0) == 0 && offsetof(GuestContext, tpidrro_el0) == 8 && offsetof(GuestContext, excl_hi) == 0x30 &&
+              offsetof(GuestContext, excl_valid) == 0x3C);
 
 namespace guest {
 
@@ -56,51 +56,13 @@ constinit thread_local CallStacks t_Stacks{};
 [[gnu::noinline]] uint64_t TakeStack() { return t_Stacks.Take(); }
 [[gnu::noinline]] void GiveStack(uint64_t top) { t_Stacks.Give(top); }
 
-/// The callee-visible registers, put back as they were
-class SavedRegisters {
-public:
-    explicit SavedRegisters(Context& context) : m_Context(context), m_Flags{context.n, context.z, context.c, context.v} {
-        std::memcpy(m_X, context.x, sizeof(m_X));
-        std::memcpy(m_V, context.vreg, sizeof(m_V));
-    }
-    ~SavedRegisters() {
-        std::memcpy(m_Context.x, m_X, sizeof(m_X));
-        std::memcpy(m_Context.vreg, m_V, sizeof(m_V));
-        m_Context.n = m_Flags[0], m_Context.z = m_Flags[1], m_Context.c = m_Flags[2], m_Context.v = m_Flags[3];
-    }
-    SavedRegisters(const SavedRegisters&) = delete;
-    SavedRegisters& operator=(const SavedRegisters&) = delete;
+/// (the thread looked up at each, as for the stacks)
+[[gnu::noinline]] HosCallSite GetSite() { return hos_call_site; }
+[[gnu::noinline]] void SetSite(const HosCallSite& site) { hos_call_site = site; }
 
-private:
-    Context& m_Context;
-    uint64_t m_X[32], m_V[32][2];
-    uint8_t m_Flags[4];
-};
-
-/// `ownStack`: the SP the caller gives; 0: a stack of the call's own
-void Run(const char* pLabel, uint64_t code, const CallArguments& arguments, uint64_t ownStack, const void* pStack, uint32_t stackSize,
-         CallResults* pResults) {
-    Context* pContext = Thread::CurrentContext();
-    if (!pContext) host::Fatal("%s: a guest call on a host thread (it has no guest context)", pLabel);
-    const SavedRegisters saved(*pContext);
-    for (int i = 0; i < 9; ++i) {
-        if ((arguments.xs >> i & 1) != 0) pContext->x[i] = arguments.x[i];
-    }
-    for (int i = 0; i < 8; ++i) {
-        if ((arguments.vs >> i & 1) != 0) std::memcpy(pContext->vreg[i], arguments.v[i], sizeof(arguments.v[i]));
-    }
-    const uint64_t top = ownStack != 0 ? ownStack : TakeStack();
-    const uint64_t sp = top - stackSize;   // (AAPCS64 counts the arguments up from the callee's SP)
-    if (stackSize != 0) std::memcpy(reinterpret_cast<void*>(sp), pStack, stackSize);
-    pContext->x[31] = sp;
-    pContext->x[30] = 0;
-    // (every code pointer is a host function's: one below 4 GB is a guest address, which the game is never given)
+/// (every code pointer is a host function's: one below 4 GB is a guest address, which the game is never given)
+void CheckCode(const char* pLabel, uint64_t code) {
     if (code >> 32 == 0) host::Fatal("%s: %#llx is no host function", pLabel, static_cast<unsigned long long>(code));
-    reinterpret_cast<Code>(code)(pContext);
-    if (ownStack == 0) GiveStack(top);
-    pResults->x0 = pContext->x[0];
-    pResults->x1 = pContext->x[1];
-    std::memcpy(pResults->v, pContext->vreg, sizeof(pResults->v));
 }
 
 /// debug.dlist's issuers (hos_guest.h): the patches' labels on this thread, innermost last
@@ -114,13 +76,15 @@ constinit thread_local IssuerStack t_Issuers{};
 
 }  // namespace
 
-void Call(const char* pLabel, uint64_t code, const CallArguments& arguments, const void* pStack, uint32_t stackSize, CallResults* pResults) {
-    if ((stackSize & 15) != 0 || stackSize > CallStacks::kMostArguments) host::Fatal("%s: %u bytes of stack arguments", pLabel, stackSize);
-    Run(pLabel, code, arguments, 0, pStack, stackSize, pResults);
+uint64_t Run(const char* pLabel, uint64_t code, uint64_t argument, uint64_t sp) {
+    const CallScope call(pLabel, code, 0, sp);
+    return Entry<uint64_t>(code)(argument, 0, 0, 0, 0, 0, 0, 0, 0, call.GetSp(), 0, {}, {}, {}, {}, {}, {}, {}, {});
 }
 
-void CallOnStack(const char* pLabel, uint64_t code, const CallArguments& arguments, uint64_t sp, CallResults* pResults) {
-    Run(pLabel, code, arguments, sp, nullptr, 0, pResults);
+uint64_t RunFromTop(uint64_t code, uint64_t argument, uint64_t top) {
+    CheckCode("a thread's start", code);
+    hos_call_site = {0, 0, top, nullptr};
+    return Entry<uint64_t>(code)(argument, 0, 0, 0, 0, 0, 0, 0, 0, top, 0, {}, {}, {}, {}, {}, {}, {}, {});
 }
 
 void KeepIssuers(bool keeps) { hos_issuer_armed = keeps ? 1 : 0; }
@@ -138,11 +102,19 @@ extern "C" {
 
 using namespace guest;
 
-void hos_guest_fn(const char* who, int own_sp, uint64_t sp, uint64_t fn, const HosGuestArgs* a, HosGuestRet* r) {
-    Run(who, fn, *a, own_sp != 0 ? sp : 0, nullptr, 0, r);
+uint64_t hos_call_begin(HosCall* call, const char* who, uint64_t code, uint64_t sp, uint32_t stack_size) {
+    if (!Thread::CurrentContext()) host::Fatal("%s: a guest call on a host thread (it has no guest context)", who);
+    CheckCode(who, code);
+    if ((stack_size & 15) != 0 || stack_size > CallStacks::kMostArguments) host::Fatal("%s: %u bytes of stack arguments", who, stack_size);
+    call->is_own = sp == 0;
+    call->top = sp != 0 ? sp : TakeStack();
+    call->outer = GetSite();
+    SetSite({0, 0, call->top, &call->outer});
+    return call->top - stack_size;   // (AAPCS64 counts the arguments up from the callee's SP)
 }
-void hos_guest_call(const char* who, uint64_t fn, const HosGuestArgs* a, const void* stack, uint32_t stack_size, HosGuestRet* r) {
-    Call(who, fn, *a, stack, stack_size, r);
+void hos_call_end(const HosCall* call) {
+    SetSite(call->outer);
+    if (call->is_own) GiveStack(call->top);
 }
 int hos_call_stacks(uint64_t (*out)[2], int cap) { return t_Stacks.CopyRanges(out, cap); }
 

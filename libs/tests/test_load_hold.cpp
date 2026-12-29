@@ -33,7 +33,7 @@ int64_t setting_int(setting_id id) { return id == SET_STOP_AT || id == SET_INPUT
 extern "C" {
 HosThread* hos_self(void) { return reinterpret_cast<HosThread*>(const_cast<char*>(t_pName)); }
 const char* hos_thread_name(const HosThread* pThread) { return reinterpret_cast<const char*>(pThread); }
-void hos_fatal(struct GuestContext*, const char* pFormat, ...) {
+void hos_fatal(const char* pFormat, ...) {
     std::va_list args;
     va_start(args, pFormat);
     std::vfprintf(stderr, pFormat, args);

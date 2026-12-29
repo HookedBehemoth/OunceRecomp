@@ -21,7 +21,7 @@ struct Averages {
 Averages ReadAverages() {
     Averages averages{{1.0f, 1.0f}};
     const char* const pText = host::GetSettings().Get(setting::DBG_FREEZE_EXPOSURE);
-    if (*pText != 0 && std::sscanf(pText, "%f,%f", &averages.values[0], &averages.values[1]) != 2) hos_fatal(nullptr, "debug.freeze_exposure %s: <A>,<B> wanted", pText);
+    if (*pText != 0 && std::sscanf(pText, "%f,%f", &averages.values[0], &averages.values[1]) != 2) hos_fatal("debug.freeze_exposure %s: <A>,<B> wanted", pText);
     return averages;
 }
 

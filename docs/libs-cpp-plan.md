@@ -33,7 +33,7 @@ From the bottom up. **A part calls only parts above it in this table**, and the 
 - **What the SDK offers over the guest is `nn::os`',** not `guest`'s: `CreateThread`, the heap, the fibers, the ticks. `guest` has
   the objects, `nn::os` the SDK's signatures and results.
 - **The twin and the coverage writer are `ounce`'s,** not `guest`'s: they take `nn::gfx`'s hooks and NVN's procs.
-- **What the lifted code calls by name** (`hos_sj_call`, `a64_fpcr_sync`, `hos_null_call`, ...) keeps its C symbol. The archive's
+- **What the lifted code calls by name** (`hos_longjmp`, `a64_fpcr_sync`, `hos_import_stop`, ...) keeps its C symbol. The archive's
   strong `a64_cntpct_host` and `a64_on_trap` replace weak ones of `a64_rt.c`, which a link takes only from a member it needs
   anyway: each stands beside a function the lifted code calls.
 - **C reaches `guest` by `libs/include/guest/hos_guest.h`,** which goes as `os.h` does.
@@ -60,7 +60,7 @@ From the bottom up. **A part calls only parts above it in this table**, and the 
    both. Compare them, keep one, and prove that it serves the game's objects.
 4. **Each C declaration has a typed form** ([boundary.md](boundary.md#the-sdks-functions-and-the-supervisor-calls)): `HLE(symbol)` is `GUEST_REPLACE_SDK()`, `PATCH_ANSWER` is `GUEST_ANSWER_SDK(value, "why")`, `SVC` is
    `GUEST_SVC(number)`. An `HLE` that reads the caller's address takes a last
-   parameter `guest::ReturnAddress` (`x30`), one that walks the frames `guest::CallFrames` (`x30` and `x29`).
+   parameter `guest::ReturnAddress` (`x30`).
 5. **`PATCH_AT` (a patch inside a function of the game) ends where libs owns the function.** Port the function, then the
    patch is a line of its code. One that stays has a reason, as a `GUEST_CALL` has.
 6. **Not converted, because it goes:** what a stage of the Vulkan plan removes. What is left of it at the end is converted.

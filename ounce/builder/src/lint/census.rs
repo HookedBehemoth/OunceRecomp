@@ -21,10 +21,9 @@ const USES: [(&str, &str); 4] = [
     ("engine_p_use", r"\bengine::p[A-Z]\w*"),
 ];
 // (mechanism, pattern) banned in libs/ (docs/boundary.md, "Banned"). Each use is an error of the lint,
-// whatever counts.tsv says; they have no row there. RunCode is GuestCall's own (libs/include/guest/guest_BoundaryCode.h, which the generated
-// bodies call), nobody else's
+// whatever counts.tsv says; they have no row there. RunCode is an untyped call: a GUEST_CODE
+// declaration makes the typed one
 const BANNED: [(&str, &str); 2] = [("run_code", r"\bRunCode\s*\("), ("weak", r"__attribute__\s*\(\(\s*weak\s*\)\)|\bgnu::weak\b")];
-const BANNED_EXEMPT: [(&str, &str); 1] = [("run_code", "libs/include/guest/guest_BoundaryCode.h")];
 const PATCHES: &str = "games/oot/patches";
 const IMAGE_SYMBOLS: &str = "games/oot/patches/image_symbols.h";
 const CALL_LIST: &str = "libs/include/engine/engine_CallList.h";
@@ -69,9 +68,6 @@ fn banned(sources: &[(String, String)]) -> Vec<(&'static str, String, usize)> {
     let mut out = Vec::new();
     for (rel, code) in sources {
         for ((name, _), r) in BANNED.iter().zip(&res) {
-            if BANNED_EXEMPT.contains(&(*name, rel.as_str())) {
-                continue;
-            }
             out.extend(r.find_iter(code).map(|m| (*name, rel.clone(), line_of(code, m.start()))));
         }
     }

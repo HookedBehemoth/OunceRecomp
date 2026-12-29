@@ -1,7 +1,7 @@
 /* Horizon OS layer (HLE of the Nintendo SDK at the nn:: boundary) for a64-kit games.
 
-   An import or SDK function the game calls is a C function `void imp_<mangled name>(Ctx *c)` (HLE(...), runtime/patch.h):
-   arguments in c->x[0..7], the result in c->x[0]. A symbol with such a definition is hooked both where the game
+   An import or SDK function the game calls is a guest function `imp_<mangled name>` (HLE(...), runtime/patch.h; the form:
+   libs/include/guest/hos_guest.h): arguments in x0..x7, the result returned. A symbol with such a definition is hooked both where the game
    imports it and at the sdk's own definition, so lifted SDK code reaching it lands here too (nx_image.py).
    Everything without a definition gets a generated stub that logs its first call and returns 0.
 
@@ -25,24 +25,18 @@ extern "C" {   /* (a64_rt.c is C) */
 #include "ounce/ounce_Settings.h"   /* (the settings: libs/include/ounce/ounce_Settings.h) */
 #include <stdarg.h>
 
-/* rt/a64_rt.c: code pointers are host function pointers (docs/lifter-output.md, "Indirect calls and jumps"). What the game
-   hands the host (thread entries, fiber functions, the TLS hooks) goes through these: a64_fn_of the function a code
-   pointer names (NULL: none), a64_call_received a call of it (one that is no host function stops the thread);
-   a64_guest_of the guest address of a code pointer (the functions code pointers name), for logs */
+/* rt/a64_rt.c: code pointers are host function pointers (docs/lifter-output.md, "Indirect calls and jumps"); a64_guest_of
+   the guest address of one (the functions code pointers name), for logs */
 #ifdef __cplusplus
 extern "C" {
 #endif
-A64Fn a64_fn_of(uint64_t v);
-void a64_call_received(Ctx *A64_NOESC c, uint64_t v);
 uint64_t a64_guest_of(uint64_t v);
 
 #define CODE_PTR(f) ((uint64_t)(uintptr_t)(f))   /* (a lifted function, f_<address>, as the game sees it) */
 /* At rows and replaced functions (PATCH_AT, runtime/patch.h; libs' GUEST_REPLACE): host functions of plain values; a 16-byte vector
    register ("qN") is a hos_q. They call guest code through the typed
-   calls (GUEST_FN, GUEST_FN_PTR, runtime/patch.h), which put every register back as it was */
+   calls (GUEST_FN, GUEST_FN_PTR, runtime/patch.h) */
 typedef uint64_t hos_q __attribute__((vector_size(16)));
-#define ARG(n) (c->x[n])
-#define RET(v) (c->x[0] = (uint64_t)(v))
 #define GP(a) ((void *)A64_PTR(a))           /* host pointer of a guest address (identity) */
 #define G64(a) (*(uint64_t *)GP(a))
 #define G32(a) (*(uint32_t *)GP(a))
@@ -64,7 +58,7 @@ static inline void *hos_guest_range(uint64_t a, uint64_t n) {
     return a >= 0x10000ULL && n <= UINT64_MAX - a ? GP(a) : (void *)0;
 }
 
-/* ---- logging: trace logs every HLE call that uses HOS_TRACE_CALL */
+/* ---- logging: trace logs every HLE call that uses HOS_TRACE_CALL (in its body, where the registers are) */
 extern int hos_trace;
 long long hos_vi_present_number(void);   /* (ounce_Presents.cpp) */
 /* the player, as the game's patches tell at each update of him (libs/src/ounce/ounce_Player.h). The present of the shots'
@@ -76,10 +70,10 @@ long long hos_shots_anchor(void);
 int hos_scenario_take(char *out, size_t cap);
 void hos_scenario_answer(int ok, const char *fmt, ...) __attribute__((format(printf, 2, 3)));
 #define HOS_TRACE_CALL(name) do { if (hos_trace) hos_log("%s(%#llx, %#llx, %#llx, %#llx) lr %#llx", name, \
-    (unsigned long long)c->x[0], (unsigned long long)c->x[1], (unsigned long long)c->x[2], \
-    (unsigned long long)c->x[3], (unsigned long long)c->x[30]); } while (0)
-void hos_fatal(Ctx *c, const char *fmt, ...) __attribute__((noreturn));
-/* (the same without a context: the guest address it reports, an SVC's or a caller's) */
+    (unsigned long long)x0, (unsigned long long)x1, (unsigned long long)x2, (unsigned long long)x3, \
+    (unsigned long long)lr); } while (0)
+/* (with the lr and sp of the guest's last call of the host; hos_fatal_lr: the address it is given, an SVC's or a caller's) */
+void hos_fatal(const char *fmt, ...) __attribute__((noreturn));
 void hos_fatal_lr(uint64_t lr, const char *fmt, ...) __attribute__((noreturn));
 void hos_debug_crash(int64_t present);   /* (the debug.crash setting, at each present: ounce_DebugCrash.cpp) */
 

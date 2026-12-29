@@ -2,6 +2,7 @@
 
 #include <cstring>
 
+#include "guest/guest_Call.h"
 #include "guest/guest_Thread.h"
 #include "guest/guest_Trace.h"
 #include "guest_Lifted.h"
@@ -17,6 +18,9 @@ constexpr size_t kHostStackSize = size_t{64} << 20;
 
 constinit host::ReaderWriterLock s_Lock;
 constinit Fiber* s_pFirst = nullptr;   // (under s_Lock)
+
+// (the thread looked up anew: a fiber may be back on another)
+[[gnu::noinline]] void SetCallSite(const HosCallSite& site) { hos_call_site = site; }
 
 }  // namespace
 
@@ -69,12 +73,9 @@ void Fiber::Finalize() {
 void Fiber::Main(void* pFiber) {
     Fiber& self = *static_cast<Fiber*>(pFiber);
     Context* pContext = self.m_pContext;
-    pContext->x[0] = self.m_Start.argument;
-    pContext->x[30] = 0;
-    pContext->x[31] = (self.m_Start.stackBase + self.m_Start.stackSize) & ~uint64_t{15};
     a64_fpcr_sync(pContext);   // (the FPCR it took over at its first switch: a new fiber of the PC's starts from another MXCSR)
-    a64_call_received(pContext, self.m_Start.function);
-    const auto* pNextType = reinterpret_cast<const nn::os::FiberType*>(pContext->x[0]);
+    const uint64_t top = (self.m_Start.stackBase + self.m_Start.stackSize) & ~uint64_t{15};
+    const auto* pNextType = reinterpret_cast<const nn::os::FiberType*>(RunFromTop(self.m_Start.function, self.m_Start.argument, top));
     self.m_IsDone = true;
     Fiber* pNext = pNextType ? Find(pNextType) : nullptr;   // (null: back to the thread's own context, as nn::os does)
     if (pNextType && !pNext) {
@@ -106,7 +107,9 @@ void Fiber::Switch(Fiber* pTo) {
     pContext->tpidrro_el0 = thread.m_pOwnContext->tpidrro_el0;
     pContext->thread = thread.m_pOwnContext->thread;
     thread.m_pContext.store(pContext, std::memory_order_relaxed);
+    const HosCallSite site = hos_call_site;
     (pTo ? pTo->m_pHostFiber : thread.m_pHostFiber)->Switch();
+    SetCallSite(site);
     // Back in pFrom, maybe on another thread, whose identity it has: the switch that led here gave it. Not every system's
     // fiber switch keeps MXCSR, and the other context may have changed it
     a64_fpcr_sync(pFrom);

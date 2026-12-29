@@ -4,29 +4,23 @@
 //!
 //! - the partition itself (its functions' bodies, tables, code sites, rows, replacement, its symbol names) and the names
 //!   (`aliases`) of its functions: `part_digest`;
-//! - the call-boundary records it asks for (bounds::Records::bound and own, recorded while it is lifted: bounds::asking),
-//!   each by its value: `bound_hash`;
 //! - what every partition reads alike: the lifter itself (`identity`, its executable's hash), the image's base, the
-//!   setjmp owners, the code pointers' targets, the declared SVCs, the PLT, the wrapped entries, the options and the
+//!   code pointers' targets, what it knows of the calls' targets (callees.rs), the wrapped entries, the options and the
 //!   environment the lift reads: `global`.
 //!
-//! A partition of the same name whose digest is the same, none of whose records changed, under the same global key, is
+//! A partition of the same name whose digest is the same, under the same global key, is
 //! the same IR: its object (the last lift's, by its key) is taken when the caller has it at hand (pipeline::Out::reuse).
 
-use crate::export::{Bound, Part};
+use crate::callees::Callees;
+use crate::export::Part;
 use sha1::{Digest, Sha1};
 use std::collections::BTreeMap;
-
-/// a query's flag for Records::own (the record of a function's own body); without it, Records::bound
-pub const OWN: u64 = 1 << 63;
 
 /// One partition of the last lift
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct PartDeps {
     pub name: String,
     pub digest: [u8; 20],
-    /// the records it asked for (an address, OWN for own), sorted
-    pub queries: Vec<u64>,
     /// its IR's size and its object's cache key (the caller's: lift.rs ir_key)
     pub ir: usize,
     pub key: String,
@@ -36,12 +30,10 @@ pub struct PartDeps {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Deps {
     pub global: [u8; 20],
-    /// every query of the partitions with its record's hash, sorted by query
-    pub bounds: Vec<(u64, u128)>,
     pub parts: Vec<PartDeps>,
 }
 
-const MAGIC: &[u8] = b"ounce lift deps 1\n";
+const MAGIC: &[u8] = b"ounce lift deps 2\n";
 
 fn put_u64(o: &mut Vec<u8>, mut v: u64) {
     // (LEB128)
@@ -86,17 +78,10 @@ impl Rd<'_> {
 }
 
 impl Deps {
-    /// the file's bytes: LZ4 of the queries as differences, varints
+    /// the file's bytes: LZ4 of texts, digests and varints
     pub fn encode(&self) -> Vec<u8> {
         let mut o = Vec::new();
         o.extend_from_slice(&self.global);
-        put_u64(&mut o, self.bounds.len() as u64);
-        let mut last = 0;
-        for &(q, h) in &self.bounds {
-            put_u64(&mut o, q.wrapping_sub(last));
-            last = q;
-            o.extend_from_slice(&h.to_le_bytes());
-        }
         put_u64(&mut o, self.parts.len() as u64);
         for p in &self.parts {
             for s in [&p.name, &p.key] {
@@ -105,12 +90,6 @@ impl Deps {
             }
             o.extend_from_slice(&p.digest);
             put_u64(&mut o, p.ir as u64);
-            put_u64(&mut o, p.queries.len() as u64);
-            let mut last = 0;
-            for &q in &p.queries {
-                put_u64(&mut o, q.wrapping_sub(last));
-                last = q;
-            }
         }
         let mut f = MAGIC.to_vec();
         f.extend_from_slice(&lz4_flex::compress_prepend_size(&o));
@@ -123,24 +102,11 @@ impl Deps {
         let mut r = Rd(&raw);
         let mut d = Deps { global: r.bytes(20)?.try_into().unwrap(), ..Deps::default() };
         let n = r.u64()? as usize;
-        let mut last = 0u64;
-        for _ in 0..n {
-            last = last.wrapping_add(r.u64()?);
-            d.bounds.push((last, u128::from_le_bytes(r.bytes(16)?.try_into().unwrap())));
-        }
-        let n = r.u64()? as usize;
         for _ in 0..n {
             let (name, key) = (r.text()?, r.text()?);
             let digest = r.bytes(20)?.try_into().unwrap();
             let ir = r.u64()? as usize;
-            let nq = r.u64()? as usize;
-            let mut queries = Vec::with_capacity(nq);
-            let mut last = 0u64;
-            for _ in 0..nq {
-                last = last.wrapping_add(r.u64()?);
-                queries.push(last);
-            }
-            d.parts.push(PartDeps { name, digest, queries, ir, key });
+            d.parts.push(PartDeps { name, digest, ir, key });
         }
         if !r.0.is_empty() {
             return Err("lift deps: bytes after the end".into());
@@ -175,20 +141,11 @@ pub fn part_digest(p: &Part, aliases: &BTreeMap<u64, Vec<String>>) -> [u8; 20] {
         }
         let _ = write!(
             h,
-            "{:?}|{:?}|{:?}|{:?}|{:?}|{:?}|{:?}|{:?}|{}|{:?}\n",
-            f.plt, f.body_entries, f.jt, f.jt_index, f.code_sites, f.values, f.rows, f.func, f.longjmp, aliases.get(&f.entry)
+            "{:?}|{:?}|{:?}|{:?}|{:?}|{:?}|{:?}|{:?}|{:?}|{:?}|{}|{}|{:?}\n",
+            f.plt, f.body_entries, f.merged, f.setjmps, f.jt, f.jt_index, f.code_sites, f.values, f.rows, f.func, f.setjmp, f.longjmp, aliases.get(&f.entry)
         );
     }
     h.0.finalize().into()
-}
-
-/// a record's hash (of all its fields)
-pub fn bound_hash(b: &Bound) -> u128 {
-    use std::fmt::Write;
-    let mut h = HashWrite(Sha1::new());
-    let _ = write!(h, "{b:?}");
-    let d: [u8; 20] = h.0.finalize().into();
-    u128::from_le_bytes(d[..16].try_into().unwrap())
 }
 
 /// What every partition reads alike
@@ -196,12 +153,9 @@ pub struct Global<'a> {
     /// the lifter: its executable's hash (the caller's)
     pub identity: &'a str,
     pub img_base: u64,
-    pub sj_rets: &'a [[u64; 5]],
-    pub omit: bool,
     /// the code pointers' targets, sorted
     pub code_targets: &'a [u64],
-    pub svcs: &'a [(u32, u32, u32)],
-    pub plt: &'a [(u64, u64)],
+    pub callees: &'a Callees,
     pub wrap: &'a [u64],
     /// the PATCH_REDIRECTs (redirect.rs): a function's lift reads them
     pub redirects: &'a [crate::export::MetaRedirect],
@@ -216,10 +170,10 @@ impl Global<'_> {
         let nan = std::env::var("LIFT2_DEFAULT_NAN").unwrap_or_default();
         let _ = write!(
             h,
-            "{}|{:#x}|{:?}|{}|{:?}|{:?}|{:?}|{:?}|{}|{nan:?}|",
-            self.identity, self.img_base, self.sj_rets, self.omit, self.svcs, self.plt, self.wrap, self.redirects, self.skip
+            "{}|{:#x}|{:?}|{:?}|{:?}|{:?}|{:?}|{}|{nan:?}|",
+            self.identity, self.img_base, self.callees.svcs, self.callees.plt, self.callees.answers.iter().collect::<BTreeMap<_, _>>(), self.wrap, self.redirects, self.skip
         );
-        for t in self.code_targets {
+        for t in self.code_targets.iter().chain(&self.callees.entries) {
             h.0.update(t.to_le_bytes());
         }
         h.0.finalize().into()
@@ -229,8 +183,7 @@ impl Global<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::export::{BoundKind, Func, Names};
-    use crate::ir::Sym;
+    use crate::export::{Func, Names};
 
     fn func(entry: u64) -> Func {
         Func {
@@ -245,6 +198,9 @@ mod tests {
             values: Vec::new(),
             rows: Vec::new(),
             func: None,
+            merged: vec![],
+            setjmps: vec![],
+            setjmp: false,
             longjmp: false,
         }
     }
@@ -275,6 +231,9 @@ mod tests {
         changed.push(edit(&|p| p.functions[1].jt_index.push((0x8000_2004, 0, 0, 0, Vec::new()))));
         changed.push(edit(&|p| p.functions[1].code_sites.push((0x8000_2000, 0x8000_1000, None))));
         changed.push(edit(&|p| p.functions[1].longjmp = true));
+        changed.push(edit(&|p| p.functions[1].setjmp = true));
+        changed.push(edit(&|p| p.functions[1].setjmps = vec![4]));
+        changed.push(edit(&|p| p.functions[1].merged = vec![4]));
         changed.push(edit(&|p| {
             p.names.sym("hos_replace_x");
         }));
@@ -286,60 +245,34 @@ mod tests {
         assert_ne!(part_digest(&part(), &aliases), d0, "an alias");
     }
 
-    /// A record's hash moves with each of its fields
-    #[test]
-    fn each_field_of_a_record_changes_its_hash() {
-        let b = Bound {
-            kind: BoundKind::Lifted,
-            addr: 0x8000_1000,
-            reads: 1,
-            clobbers: 2,
-            keeps: 4,
-            must: 8,
-            results: 16,
-            noreturn: false,
-            stop: false,
-            symbol: Sym::Entry(0x8000_1000),
-            tail: Sym::Entry(0x8000_1000),
-            answer: None,
-        };
-        let h = bound_hash(&b);
-        let all = [
-            Bound { kind: BoundKind::PatchFunc, ..b },
-            Bound { addr: 1, ..b },
-            Bound { reads: 3, ..b },
-            Bound { clobbers: 3, ..b },
-            Bound { keeps: 5, ..b },
-            Bound { must: 9, ..b },
-            Bound { results: 17, ..b },
-            Bound { noreturn: true, ..b },
-            Bound { stop: true, ..b },
-            Bound { symbol: Sym::Name(0), ..b },
-            Bound { tail: Sym::SjCall(0x8000_1000), ..b },
-            Bound { answer: Some(0), ..b },
-        ];
-        for (k, x) in all.iter().enumerate() {
-            assert_ne!(bound_hash(x), h, "field {k}");
-        }
-        assert_eq!(bound_hash(&b), h);
-    }
-
     /// Each input every partition reads changes the global key
     #[test]
     fn each_common_input_changes_the_global_key() {
-        let (sj, tg, svcs, plt, wrap) = (vec![[1, 2, 3, 4, 5]], vec![0x8000_1000u64], vec![(1u32, 2u32, 3u32)], vec![(1u64, 2u64)], vec![0x8000_1000u64]);
-        let g = Global { identity: "exe", img_base: 0x8000_0000, sj_rets: &sj, omit: true, code_targets: &tg, svcs: &svcs, plt: &plt, wrap: &[], skip: false, redirects: &[] };
+        let (tg, wrap) = (vec![0x8000_1000u64], vec![0x8000_1000u64]);
+        let callees = Callees { plt: vec![(1, 2)], entries: vec![0x8000_1000], answers: [(0x8000_1000, 1)].into(), svcs: vec![(1, 2, 3)] };
+        let g = Global { identity: "exe", img_base: 0x8000_0000, code_targets: &tg, callees: &callees, wrap: &[], skip: false, redirects: &[] };
         let k = g.key();
         let rd = [crate::export::MetaRedirect { addr: 0x84e9_f788, size: 8, cell: "c".into(), slots: vec![0x84c9_df08] }];
-        let (sj2, tg2, svcs2, plt2) = (vec![[1, 2, 3, 4, 6]], vec![0x8000_1004u64], vec![(1u32, 2u32, 4u32)], vec![(1u64, 3u64)]);
+        let tg2 = vec![0x8000_1004u64];
+        let edited = |f: &dyn Fn(&mut Callees)| {
+            let mut c = callees.clone();
+            f(&mut c);
+            c
+        };
+        let others = [
+            edited(&|c| c.svcs[0].2 = 4),
+            edited(&|c| c.plt[0].1 = 3),
+            edited(&|c| c.entries.push(0x8000_2000)),
+            edited(&|c| c.answers.clear()),
+        ];
         let all = [
             Global { identity: "other", ..g },
             Global { img_base: 0x7100_0000, ..g },
-            Global { sj_rets: &sj2, ..g },
-            Global { omit: false, ..g },
             Global { code_targets: &tg2, ..g },
-            Global { svcs: &svcs2, ..g },
-            Global { plt: &plt2, ..g },
+            Global { callees: &others[0], ..g },
+            Global { callees: &others[1], ..g },
+            Global { callees: &others[2], ..g },
+            Global { callees: &others[3], ..g },
             Global { wrap: &wrap, ..g },
             Global { skip: true, ..g },
             Global { redirects: &rd, ..g },
@@ -355,10 +288,9 @@ mod tests {
     fn deps_read_back() {
         let d = Deps {
             global: [7; 20],
-            bounds: vec![(0x8000_1000, 1), (0x8000_1000 | OWN, u128::MAX)],
             parts: vec![
-                PartDeps { name: "lift_c000".into(), digest: [1; 20], queries: vec![0x8000_1000, 0x8000_1000 | OWN], ir: 1 << 30, key: "ab".repeat(20) },
-                PartDeps { name: "lift_h000".into(), digest: [2; 20], queries: Vec::new(), ir: 0, key: String::new() },
+                PartDeps { name: "lift_c000".into(), digest: [1; 20], ir: 1 << 30, key: "ab".repeat(20) },
+                PartDeps { name: "lift_h000".into(), digest: [2; 20], ir: 0, key: String::new() },
             ],
         };
         let b = d.encode();

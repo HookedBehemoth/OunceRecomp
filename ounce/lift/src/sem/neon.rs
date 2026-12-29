@@ -536,7 +536,7 @@ fn int_pair(b: &mut Builder, mn: &str, x: ValueId, y: ValueId) -> ValueId {
 fn estimate(b: &mut Builder, x: ValueId, f: &str) -> ValueId {
     let t = b.ty(x);
     let lt = lane_of(t);
-    let c = || Call::ctx(Callee::Helper(crate::emit::estimate_helper(f, lt)), false);
+    let c = || Call::new(Callee::Helper(crate::emit::estimate_helper(f, lt)));
     if !t.is_vec() {
         return b.call(c(), lt, &[x]);
     }
@@ -669,8 +669,8 @@ fn t_simd_3same(b: &mut Builder, i: &Insn, _pc: u64) {
         let t = VT(0, i.f(Fld::Q), false);
         let n = vread(b, i.f(Fld::Rn), t);
         let m = vread(b, i.f(Fld::Rm), t);
-        // (only the bit selects read the destination: and, orr, eor, bic and orn write all of it, so the summaries'
-        // liveness takes no read of Rd there; `mov vd.16b, vn.16b` is an orr)
+        // (only the bit selects read the destination: and, orr, eor, bic and orn write all of it, so there is
+        // no read of Rd there; `mov vd.16b, vn.16b` is an orr)
         let r = match mn {
             "and" => bin(b, BinOp::And, n, m),
             "orr" => bin(b, BinOp::Or, n, m),

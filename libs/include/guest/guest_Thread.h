@@ -47,7 +47,8 @@ public:
     static Thread* Current();
     /// The context running on the calling thread: a fiber's, or the thread's own; null on a thread of the PC's
     static Context* CurrentContext();
-    /// The return addresses of the calling thread's frames, innermost first (CallFrames::Copy); none on a thread of the PC's
+    /// The return addresses of the guest's calls that the calling thread is in, innermost first, as its stack shows them
+    /// (guest_Context.cpp: for logs alone); none on a thread of the PC's
     static int CopyCallFrames(uint64_t* pOut, int capacity);
     static Thread* Find(const nn::os::ThreadType* pType);
     static Thread* Find(ThreadHandle handle);

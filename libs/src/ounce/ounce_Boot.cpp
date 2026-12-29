@@ -9,6 +9,7 @@
 #include <string>
 #include <vector>
 
+#include "guest/guest_Call.h"
 #include "guest/guest_CodePointers.h"
 #include "guest/guest_Memory.h"
 #include "guest/guest_Thread.h"
@@ -52,20 +53,17 @@ using host::GetSettings;
 /// Calls of the guest's functions from the top of the main thread's stack
 class MainThread {
 public:
-    MainThread() : m_Thread(*guest::Thread::BecomeMain(hos_main_stack_size)), m_Context(*guest::Thread::CurrentContext()), m_Stack(m_Context.x[31]) {}
+    MainThread() : m_Thread(*guest::Thread::BecomeMain(hos_main_stack_size)), m_Stack(m_Thread.GetStackBase() + m_Thread.GetStackSize()) {}
 
     guest::Thread& Get() { return m_Thread; }
     void Call(guest::Code function, const char* pName, uint64_t argument = 0) {
-        if (!function) hos_fatal(&m_Context, "%s: the image has no such function", pName);
+        if (!function) hos_fatal("%s: the image has no such function", pName);
         host::Log("boot: %s (%#llx)", pName, static_cast<unsigned long long>(a64_guest_of(reinterpret_cast<uint64_t>(function))));
-        m_Context.x[0] = argument, m_Context.x[1] = 0;
-        m_Context.x[30] = 0, m_Context.x[31] = m_Stack;
-        function(&m_Context);
+        guest::RunFromTop(reinterpret_cast<uint64_t>(function), argument, m_Stack);
     }
 
 private:
     guest::Thread& m_Thread;
-    guest::Context& m_Context;
     uint64_t m_Stack;
 };
 

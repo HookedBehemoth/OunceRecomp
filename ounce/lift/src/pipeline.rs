@@ -2,12 +2,10 @@
 //! (gen/), the image, the answers module and one IR module per partition, each handed to an `Out` as it is made, so a
 //! caller can compile them in its own process without files in between.
 
-use crate::bounds::Records;
 use crate::export::Part;
 use crate::gen;
 use crate::part::{lift_part, Worker};
 use crate::session::{Base, Opts};
-use crate::summary::{summarise, Program};
 use rayon::prelude::*;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -18,7 +16,7 @@ use std::time::Instant;
 #[derive(Clone, Default)]
 pub struct Run {
     pub opts: Opts,
-    /// lift threads (and the summaries' pool)
+    /// lift threads
     pub jobs: usize,
     /// these partitions only (and lift_answers when named); None: all
     pub only: Option<Vec<String>>,
@@ -60,12 +58,11 @@ pub struct Stats {
     pub skipped: usize,
     /// functions found by the discovery
     pub functions: usize,
-    /// the image (the scan, the exefs loaded and built), the discovery, the plan, the summaries and the lift of the
+    /// the image (the scan, the exefs loaded and built), the discovery, the plan and the lift of the
     /// partitions
     pub image_s: f64,
     pub discovery_s: f64,
     pub plan_s: f64,
-    pub summaries_s: f64,
     pub lift_s: f64,
     /// the whole pipeline: wall and process CPU seconds
     pub wall_s: f64,
@@ -75,16 +72,20 @@ pub struct Stats {
 /// the answers module's name (the build's lift_answers.o)
 pub const ANSWERS: &str = "lift_answers";
 
-/// the generic entries of the answered functions (game.answers_ir): f_<addr> writes the answer to x0 and returns
+/// the answered functions: f_<addr> returns the answer in x0
 fn answers_ir(answers: &[(u64, String, u64)]) -> String {
     use std::fmt::Write;
     let mut s = format!("target triple = \"{}\"", crate::emit::TRIPLE);
     for (a, name, v) in answers {
         write!(
             s,
-            "\ndefine void @f_{a:08x}(ptr noalias nocapture %ctx) {{   ; {name}\n  %x0 = getelementptr i8, ptr %ctx, i64 {}\n  store i64 {}, ptr %x0, align 8\n  ret void\n}}",
-            crate::emit::ctx_off(0),
-            *v as i64
+            "\ndefine {} {} @f_{a:08x}({}) {{   ; {name}\n  %r = insertvalue {} poison, i64 {}, 0\n  ret {} %r\n}}",
+            crate::emit::CC,
+            crate::emit::RET,
+            crate::emit::params(),
+            crate::emit::RET,
+            *v as i64,
+            crate::emit::RET
         )
         .unwrap();
     }
@@ -92,53 +93,31 @@ fn answers_ir(answers: &[(u64, String, u64)]) -> String {
     s
 }
 
-/// facts.tsv: per lifted function its body (size, a hash of its pcs, words and tables), its summary and its call
-/// record, one line each by entry: what tools/diffout.py explains a change of the IR with (no compile input)
-fn facts_tsv(prog: &Program, sums: &[crate::summary::Summary], rec: &Records) -> String {
+/// facts.tsv: per lifted function its body (size, a hash of its pcs, words and tables), one line each by entry: what
+/// tools/diffout.py explains a change of the IR with (no compile input)
+fn facts_tsv(parts: &[Part]) -> String {
     use std::fmt::Write as _;
     let fnv = |h: &mut u64, v: u64| {
         for b in v.to_le_bytes() {
             *h = (*h ^ b as u64).wrapping_mul(0x100_0000_01b3);
         }
     };
-    let mut s = String::from("entry\tinsns\tbody\tinputs\tclobbers\tmustdef\tpreserved\tresults\treturns\tdemote\tunknown\tboundary\trecord\n");
-    for (k, &e) in prog.fns.iter().enumerate() {
-        let b = &prog.bodies[k];
+    let mut fs: Vec<_> = parts.iter().flat_map(|p| &p.functions).collect();
+    fs.sort_unstable_by_key(|f| f.entry);
+    let mut s = String::from("entry\tinsns\tbody\n");
+    for f in fs {
         let mut h = 0xcbf2_9ce4_8422_2325u64;
-        for (&p, &w) in b.pcs.iter().zip(b.words.iter()) {
+        for (&p, &w) in f.pcs.iter().zip(&f.words) {
             fnv(&mut h, p);
             fnv(&mut h, w as u64);
         }
-        for (br, t) in b.jt.iter() {
+        for (br, t) in &f.jt {
             fnv(&mut h, *br);
             for &x in t {
                 fnv(&mut h, x);
             }
         }
-        let m = &sums[k];
-        let r = rec.bound(e);
-        writeln!(
-            s,
-            "f_{e:08x}\t{}\t{h:016x}\t{:x}\t{:x}\t{:x}\t{:x}\t{:x}\t{}\t{}\t{}\t{}\t{:?}/{:x}/{:x}/{:x}/{:x}/{:x}/{}",
-            b.pcs.len(),
-            m.inputs,
-            m.clobbers,
-            m.mustdef,
-            m.preserved,
-            m.results,
-            m.returns as u8,
-            crate::summary::reason_names(m.demote).join(","),
-            m.unknown as u8,
-            m.boundary as u8,
-            r.kind,
-            r.reads,
-            r.clobbers,
-            r.keeps,
-            r.must,
-            r.results,
-            r.noreturn as u8
-        )
-        .unwrap();
+        writeln!(s, "f_{:08x}\t{}\t{h:016x}", f.entry, f.pcs.len()).unwrap();
     }
     s
 }
@@ -200,12 +179,12 @@ pub fn lift(r: &Run, out: &dyn Out) -> Result<Stats, String> {
     // the rows' functions and the lift's checks of them, the replaced functions: the patches as the lift reads them
     let pa = base.patches(&base.ps)?;
     let (game, ps, img, facts, plan) = (&base.game, &base.ps, &base.img, &base.facts, &base.plan);
-    let (meta, pp, hle_at, answers) = (&pa.meta, &pa.parts, &pa.hle_at, &pa.answers);
+    let (meta, pp, answers) = (&pa.meta, &pa.parts, &pa.answers);
     let b_plan = busy_s();
     let (c_plan, m_plan) = usage();
     let t_plan = tp.elapsed().as_secs_f64();
     let tm = base.times;
-    println!("patch scan: {} files, {} sites, {} functions, {} HLE / {} effects, {} answers, {} words ({} of other SDKs left out: the image's is {}.{}.{}); {:.3} s", game.sources(&r.opts.root).map_or(0, |s| s.len()), ps.sites.len(), ps.funcs.len(), ps.hle.len(), ps.declared.len(), ps.answers.len(), ps.words.len(), base.sdk.1, base.sdk.0 .0, base.sdk.0 .1, base.sdk.0 .2, tm.scan);
+    println!("patch scan: {} files, {} sites, {} functions, {} HLE, {} answers, {} words ({} of other SDKs left out: the image's is {}.{}.{}); {:.3} s", game.sources(&r.opts.root).map_or(0, |s| s.len()), ps.sites.len(), ps.funcs.len(), ps.hle.len(), ps.answers.len(), ps.words.len(), base.sdk.1, base.sdk.0 .0, base.sdk.0 .1, base.sdk.0 .2, tm.scan);
     println!(
         "image: exefs loaded in {:.2} s, built in {:.2} s; {} hooks ({} HLE, {} stubbed), {} entries, {} more from ADR / ADRP+ADD; {:.2} s wall",
         tm.load,
@@ -271,55 +250,9 @@ pub fn lift(r: &Run, out: &dyn Out) -> Result<Stats, String> {
     if only.as_ref().is_none_or(|o| o.iter().any(|n| n == ANSWERS)) {
         out.file(&format!("{ANSWERS}.ll"), answers_ir(answers).into_bytes());
     }
-    let ts = Instant::now();
-    let mut prog = Program::new(meta, plan, parts, hle_at, &pa.svcs, &facts.names);
-    let (sums, st) = summarise(&mut prog);
-    let rec = Records::new(&prog, &sums, &plan.sj_rets);
-    // (the typed calls and the vtables' slots against the summaries of their functions)
-    let memo = std::cell::RefCell::new(Default::default());
-    let written = crate::summary::WrittenAt { at: pa.names.written.iter().copied().collect(), ..Default::default() };
-    // (the must of a declared result: the summary's, a tail call through a virtual slot writing the result)
-    let plain = crate::summary::Plain::new(sums.len());
-    let done = plain.sums(&prog, &sums);
-    let mut errs = crate::session::guest_check(&pa.names, &|f, rows| {
-        prog.fns.binary_search(&f).ok().map(|k| {
-            let reads = if rows { crate::summary::entry_reads } else { crate::summary::code_entry_reads };
-            let own = reads(&prog, k as u32, 4, &mut memo.borrow_mut(), &written);
-            (crate::summary::result_must(&prog, &done, k as u32), sums[k].returns, own)
-        })
-    }, &|f, bits, rows| {
-        prog.fns
-            .binary_search(&f)
-            .map(|k| crate::summary::entry_read_sites(&prog, k as u32, bits, 4, &mut memo.borrow_mut(), &written, rows).join("; "))
-            .unwrap_or_default()
-    });
-    let used = crate::summary::result_reads(&prog, &done);
-    errs.extend(crate::session::result_check(&pa.names, &|f| prog.fns.binary_search(&f).map(|k| used[k].as_slice()).unwrap_or_default()));
-    // (each exception reached by a check, its registers used or live there)
-    for &(pc, regs) in &pa.names.written {
-        match written.reached.borrow().get(&pc) {
-            None => errs.push(format!("game.toml boundary_written {pc:#x}: no typed declaration's function reaches it (a stale exception)")),
-            Some(&idle) if idle != 0 => errs.push(format!(
-                "game.toml boundary_written {pc:#x}: {} not live there from the function's entry (a stale exception)",
-                crate::summary::mask_names(idle & regs).join(", ")
-            )),
-            _ => {}
-        }
-    }
-    if !errs.is_empty() {
-        return Err(format!("typed calls against the summaries:\n  {}", errs.join("\n  ")));
-    }
     if out.wants_facts() {
-        out.file("facts.tsv", facts_tsv(&prog, &sums, &rec).into_bytes());
+        out.file("facts.tsv", facts_tsv(parts).into_bytes());
     }
-    let b_sum = busy_s() - b_plan;
-    let (c_sum, m_sum) = usage();
-    let summaries_s = ts.elapsed().as_secs_f64();
-    println!(
-        "summaries: {} functions, {} components (largest {}) in {} levels, {} noreturn by callers; graph {:.2} s, fixed point {:.2} s, results {:.2} s; {:.2} s wall, {:.2} s CPU ({:.2} s busy); peak {:.0} MB",
-        st.functions, st.sccs, st.largest, st.levels, st.noreturn_by_callers, st.graph_s, st.fixed_s, st.results_s,
-        summaries_s, c_sum - c_plan, b_sum, m_sum
-    );
     let by_name: HashMap<&str, (usize, &Part)> = parts.iter().enumerate().map(|(k, p)| (p.name.as_str(), (k, p))).collect();
     // (the partitions the last lift made of the same inputs, taken from it: reuse.rs)
     let tr = Instant::now();
@@ -327,11 +260,8 @@ pub fn lift(r: &Run, out: &dyn Out) -> Result<Stats, String> {
     let global = crate::reuse::Global {
         identity: &r.identity,
         img_base: img.base,
-        sj_rets: &plan.sj_rets,
-        omit: meta.omit,
         code_targets: &pp.code_targets,
-        svcs: &pa.svcs,
-        plt: &prog.plt,
+        callees: &pa.callees,
         wrap: &r.opts.wrap,
         redirects: &meta.redirects,
         skip,
@@ -340,33 +270,28 @@ pub fn lift(r: &Run, out: &dyn Out) -> Result<Stats, String> {
     let digests: HashMap<&str, [u8; 20]> =
         if whole { parts.par_iter().map(|p| (p.name.as_str(), crate::reuse::part_digest(p, &pa.names.fns))).collect() } else { HashMap::new() };
     let prev = r.prev.as_deref().filter(|p| whole && p.global == global);
-    let changed: HashSet<u64> = prev
-        .map(|p| p.bounds.par_iter().filter(|(q, h)| crate::reuse::bound_hash(&rec.query(*q)) != *h).map(|(q, _)| *q).collect())
-        .unwrap_or_default();
-    let mut asked: HashMap<String, Vec<u64>> = HashMap::new();
+    let mut reused: HashSet<String> = HashSet::new();
     for d in prev.iter().flat_map(|p| p.parts.iter()) {
         if by_name.contains_key(d.name.as_str())
             && digests.get(d.name.as_str()) == Some(&d.digest)
-            && !d.queries.iter().any(|q| changed.contains(q))
             && out.reuse(&d.name, d.ir, &d.key)
         {
-            asked.insert(d.name.clone(), d.queries.clone());
+            reused.insert(d.name.clone());
         }
     }
-    let nreused = asked.len();
-    let reused_fns: usize = asked.keys().map(|n| by_name[n.as_str()].1.functions.len()).sum();
+    let nreused = reused.len();
+    let reused_fns: usize = reused.iter().map(|n| by_name[n.as_str()].1.functions.len()).sum();
     let all_names = names.clone();
-    names.retain(|n| !asked.contains_key(n));
+    names.retain(|n| !reused.contains(n));
     println!(
         "reuse: {}; {:.2} s",
         match (r.prev.is_some(), prev.is_some()) {
             (false, _) => "nothing of the last lift".to_string(),
             (true, false) => "the last lift's inputs common to every partition differ, every partition lifted".to_string(),
-            (true, true) => format!("{nreused} of {} partitions the last lift's ({} records changed)", all_names.len(), changed.len()),
+            (true, true) => format!("{nreused} of {} partitions the last lift's", all_names.len()),
         },
         tr.elapsed().as_secs_f64()
     );
-    let lifted_asked = Mutex::new(Vec::<(String, Vec<u64>)>::new());
     let (c_lift0, _) = usage();
     let tl = Instant::now();
     let total = Mutex::new((reused_fns, BTreeMap::<String, usize>::new(), 0f64, 0f64));
@@ -388,9 +313,7 @@ pub fn lift(r: &Run, out: &dyn Out) -> Result<Stats, String> {
                     let (pk, part) = by_name[phase[k].as_str()];
                     let tr = 0.0;
                     let t = Instant::now();
-                    crate::bounds::asking();
-                    let l = lift_part(&mut w, meta, img.base, &plan.sj_rets, &targets, &rec, part, skip, &pa.names.fns, &r.opts.wrap);
-                    lifted_asked.lock().unwrap().push((phase[k].clone(), crate::bounds::asked()));
+                    let l = lift_part(&mut w, meta, img.base, &targets, &pa.callees, part, skip, &pa.names.fns, &r.opts.wrap);
                     // (every code pointer site of the census translated, and no other: game.prepare's check)
                     assert_eq!(l.sites as u64, pp.census[pk].0, "{}: code pointer sites translated differ from the census", part.name);
                     let tl = t.elapsed().as_secs_f64();
@@ -408,18 +331,13 @@ pub fn lift(r: &Run, out: &dyn Out) -> Result<Stats, String> {
             }
         });
     }
-    // (what this lift leaves for the next: every partition's digest and the records it asked for, with their hashes)
+    // (what this lift leaves for the next: every partition's digest)
     if whole {
-        asked.extend(lifted_asked.into_inner().unwrap());
-        let mut all: Vec<u64> = asked.values().flatten().copied().collect();
-        all.par_sort_unstable();
-        all.dedup();
-        let bounds: Vec<(u64, u128)> = all.par_iter().map(|&q| (q, crate::reuse::bound_hash(&rec.query(q)))).collect();
         let parts = all_names
             .iter()
-            .map(|n| crate::reuse::PartDeps { name: n.clone(), digest: digests[n.as_str()], queries: asked.remove(n).unwrap_or_default(), ir: 0, key: String::new() })
+            .map(|n| crate::reuse::PartDeps { name: n.clone(), digest: digests[n.as_str()], ir: 0, key: String::new() })
             .collect();
-        out.deps(crate::reuse::Deps { global, bounds, parts });
+        out.deps(crate::reuse::Deps { global, parts });
     }
     let g = total.into_inner().unwrap();
     let nskip: usize = g.1.values().sum();
@@ -449,7 +367,7 @@ pub fn lift(r: &Run, out: &dyn Out) -> Result<Stats, String> {
         g.3
     );
     println!(
-        "whole pipeline: {:.2} s wall, {:.2} s CPU ({:.2} s of it busy in tasks: discovery, plan, summaries, lift)",
+        "whole pipeline: {:.2} s wall, {:.2} s CPU ({:.2} s of it busy in tasks: discovery, plan, lift)",
         wall_s,
         c_lift,
         c_disc + busy_s() + g.3
@@ -481,7 +399,6 @@ pub fn lift(r: &Run, out: &dyn Out) -> Result<Stats, String> {
         image_s: tm.image,
         discovery_s: tm.discovery,
         plan_s: t_plan,
-        summaries_s,
         lift_s,
         wall_s,
         cpu_s: c_lift,

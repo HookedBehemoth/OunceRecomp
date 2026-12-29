@@ -8,9 +8,9 @@ Copied unmodified from NotRexed's a64-kit (Rexcomp's AArch64 kit, `Porting Tools
 Removed since: `lift/` and `tests/insn_test.py` (OunceRecomp's own lifter, `ounce/lift`, replaced them, docs/lifter.md).
 
 Changed since: `rt/a64.h` and `rt/a64_rt.c` are OunceRecomp's own now (marked `(fork)`): the 64-bit guest window, setjmp
-through the host (`hos_sj_call`), the guest FP mode, and since the removal of the guest-address path (2026-11) no
-function lookup: code pointers are host function pointers, `a64_fn_of` / `a64_call_received` / `a64_icall` take only
-those, `a64_guest_of` reads the lift's code-pointer table (docs/lifter-output.md, "Indirect calls and jumps"). A
+through the host (`guest_Jump.cpp`), the guest FP mode, and since the removal of the guest-address path (2026-11) no
+function lookup and (2026-12) no registers in the context: code pointers are host function pointers,
+`a64_guest_of` reads the lift's code-pointer table (docs/lifter-output.md, "Indirect calls and jumps"). A
 refresh from upstream would undo these.
 
 It is vendored, not referenced in place, so that building `a64emit.dll` and `lld-link.exe` (both written next to

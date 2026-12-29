@@ -102,9 +102,8 @@ user's config, ounce config)):
   rt64 <dir> [--root <dir>]                                         the guest model (a64.h, a64_rt.c)
   records [--game] [--root] <object>...                             the host objects' hos_patch records against the scan
   scan [--game] [--root] [<out.json>]                               the host's declarations as the lift reads them, as JSON
-  site <address|label>... OPTS                                      what a patch site is: paths, liveness, record, a PATCH_AT to paste
-  check [<file:line> | - | --all] OPTS                              the declarations against the plan; one: its cost (the summaries' difference)
-  report OPTS                                                       every declaration's local cost, costliest first
+  site <address|label>... OPTS                                      what a patch site is: paths, registers, a PATCH_AT to paste
+  check [<file:line> | - | --all] OPTS                              the declarations against the plan
   dump <address|label>... [--tree] [--opt O1|O2] [--asm] [-o <dir>] OPTS   a function's guest code, IR and LLVM IR
   re-export <dir> OPTS                                              the discovery's functions, tables, PLT and names for tools/re/re";
 
@@ -116,7 +115,6 @@ fn main() {
         Some("scan") => tools::scan(argv.split_off(1)),
         Some("site") => tools::site(argv.split_off(1)),
         Some("check") => tools::check(argv.split_off(1)),
-        Some("report") => tools::report(argv.split_off(1)),
         Some("dump") => tools::dump(argv.split_off(1)),
         Some("re-export") => tools::re_export(argv.split_off(1)),
         Some("-h" | "--help" | "help") => println!("{}", HELP),

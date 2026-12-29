@@ -1,18 +1,15 @@
 # Open lifter work
 
 Planned improvements of the lifter's output. Each needs one on/off benchmark first
-([Benchmark a scene](testing.md#benchmark-a-scene)), and stays correct for setjmp callers (a `longjmp` re-enters them mid-function: they
-reload every register), replaced functions, the readers of guest frames ([constraints](lifter-costs.md)) and functions entered
+([Benchmark a scene](testing.md#benchmark-a-scene)), and stays correct for setjmp callers (a `longjmp` re-enters them mid-function), replaced functions, the readers of guest frames ([constraints](lifter-costs.md)) and functions entered
 through a code pointer.
 
-- **Pair deletion:** delete the save and restore pairs of `x19`-`x29` and `x30` in full-summary functions (about 600,000). The guest
-  stack then no longer holds what a debugger or the stall dump expects.
-- **Path-sensitive liveness** in the summaries would remove most demotions for temporary registers live at entry; the
-  examples read are on paths that correlated branches make infeasible.
-- **Typed prototypes** for `HLE` and `NV` functions, which count as reading `x0`-`x8`, and for the fiber functions, which
-  read every register because they declare `clobbers(...)`.
-- **Register-passing prototypes** are the step expected to change speed. An attempt is paused: the whole-game build
-  crashed at boot, and the executable doubled in size because LLVM inlined across the new entries.
+- **The calling convention in the game:** measure its speed and the executable's size against the commit before it. An earlier attempt
+  at register passing doubled the size, because LLVM inlined across the new entries.
+- **A null function pointer:** an older version logged that `UpdateTextBoxTextureThread` jumps to one at a cutscene. A call of null is
+  not skipped any more: if it still happens, that site needs a patch.
+- **Pair deletion:** delete the save and restore pairs of `x19`-`x29`, whose values a call keeps anyway (about 600,000). The guest
+  stack then no longer holds what a debugger expects.
 - **Profile-guided promotion of indirect calls:** `target == K ? call f_K : call target`, from a profile of each site's targets.
   LLVM's own promotion refuses targets defined in another partition, which is most of them.
 - **Frame slots as `alloca`s:** leaf functions whose frame address is never taken first.

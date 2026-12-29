@@ -1,18 +1,15 @@
-/* a64-kit guest model: what lifted AArch64 code and the host runtime see of a guest thread: the context
-   (`GuestContext`), guest memory (`A64_PTR`, `recomp_load*` / `recomp_store*`) and the runtime's
-   entry points (a64_rt.c). The lifter's copy is generated from this (ounce/lift/src/gen.rs) (the 64-bit guest window). */
+/* a64-kit guest model: what lifted AArch64 code and the host runtime see of a guest thread: its state
+   (`GuestContext`; its registers are the lifted functions' values, arguments and results: ounce/lift/src/emit.rs), guest
+   memory (`A64_PTR`, `recomp_load*` / `recomp_store*`) and the runtime's entry points (a64_rt.c). The lifter's copy is
+   generated from this (ounce/lift/src/gen.rs) (the 64-bit guest window). */
 #ifndef A64_H
 #define A64_H
 #include <stdint.h>
 #include <stddef.h>
 #include <string.h>
 
+/* (the lifted code reads it at these offsets: ounce/lift/src/sem/int.rs CTX_*, checked in guest_Call.cpp) */
 typedef struct GuestContext {
-    uint64_t x[32];             /* x[31] is SP */
-    uint64_t pc;                /* only written where the lifter stops a thread (traps, unhandled) */
-    uint8_t n, z, c, v;         /* NZCV, one byte each */
-    int halted;
-    uint64_t vreg[32][2];       /* Q0-Q31 as two 64-bit halves */
     uint64_t tpidr_el0;         /* the guest's own thread pointer (C++ TLS) */
     uint64_t tpidrro_el0;       /* Horizon's thread-local region, set by the OS layer */
     uint64_t fpcr, fpsr;
@@ -25,13 +22,7 @@ typedef struct GuestContext {
 } GuestContext;
 typedef GuestContext Ctx;
 
-/* A64_NOESC on every context parameter lifted code can call (the lifted functions, A64Fn, the runtime's and the OS
-   layer's entry points): none of them keeps the pointer past the call. Without it each call "captures" the context, and
-   LLVM must assume any guest load or store (an address made from an integer) might touch it: after every guest store
-   it reloaded guest registers, and it kept every store to them. It also needs the lifted code built with a higher
-   -capture-tracking-max-uses-to-explore (build.py): past 100 uses of the pointer LLVM stops looking and assumes
-   it escaped, and a large lifted function uses it thousands of times. (Its effect on one of TOTK's hot functions:
-   context loads 539 -> 278, stores 1068 -> 893, instructions -6%.) -DA64_NOESC= turns it off. */
+/* A64_NOESC on a context parameter: the function does not keep the pointer past the call */
 #ifndef A64_NOESC
 #if defined(__clang__)
 #define A64_NOESC __attribute__((noescape))
@@ -76,28 +67,10 @@ A64_INLINE void recomp_stp64(GuestContext *c, uint64_t a, uint64_t v0, uint64_t 
 /* Everything is lifted at its final guest address, so the translator's module base is a constant 0. */
 #define g_module_base ((uint64_t)0)
 
-/* ---- control flow, as ppc-kit spells it -------------------------------------------------------------- */
-#if defined(__wasm__) && !defined(__wasm_tail_call__)
-#define TAILCALL(f) do { f(c); return; } while (0)
-#else
-#define TAILCALL(f) __attribute__((musttail)) return f(c)
-#endif
-
 /* ---- the lifter's runtime (rt/a64_rt.c) ------------------------------------------------------------- */
-typedef void (*A64Fn)(Ctx *A64_NOESC);
-void a64_icall(Ctx *A64_NOESC c, uint64_t target);            /* a host call of a code pointer (stops on a non-function) */
-A64Fn a64_fn_of(uint64_t v);                                  /* the function a received code pointer names, or NULL */
-void a64_call_received(Ctx *A64_NOESC c, uint64_t v);
+Ctx *hos_ctx(void);                                          /* the running thread's or fiber's */
 uint64_t a64_guest_of(uint64_t v);                            /* a code pointer's guest address, for logs */
-/* (fork) setjmp in lifted code: a call of a function that calls __setjmp is wrapped in a host setjmp on a slot (pushed
-   per thread with that function's setjmp return addresses and their functions, popped after the call); the guest
-   longjmp's final BR to one of them (lifted as hos_longjmp) comes back to the newest such slot (host/hos_setjmp.c), and
-   the caller runs the function's code from that address */
-void hos_sj_call(Ctx *A64_NOESC c, void (*f)(Ctx *), uint64_t r0, uint64_t r1, uint64_t r2, uint64_t r3, A64Fn f0, A64Fn f1,
-                 A64Fn f2, A64Fn f3);   /* (fork: lift 2's form) */
-void a64_svc(Ctx *A64_NOESC c, uint32_t imm);                 /* SVC #imm (sdk only) */
-void a64_trap(Ctx *A64_NOESC c, uint64_t pc, uint32_t insn);  /* BRK, HLT, UDF and words that are not code */
-void a64_ret_mismatch(Ctx *A64_NOESC c, uint64_t pc);         /* RET to something other than the caller (debug builds) */
+void a64_trap(uint64_t pc, uint32_t insn);                    /* BRK, HLT, UDF and words that are not code */
 /* (fork) the guest's FP mode on the host (host/hos_fp.c): MXCSR follows FPCR; lift 2's MRS/MSR FPCR/FPSR */
 unsigned hos_fp_mxcsr(uint64_t fpcr);
 void a64_fpcr_sync(Ctx *A64_NOESC c);                          /* MXCSR = c->fpcr */

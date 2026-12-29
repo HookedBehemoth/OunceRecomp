@@ -12,7 +12,7 @@ use std::hash::{BuildHasherDefault, Hasher};
 use std::num::NonZeroU32;
 
 /// a guest register variable: x0-x30 (0-30), sp (31), the flags n z c v (32-35), v0-v31 (36-67); its index is its
-/// summary bit
+/// bit in a mask
 pub type Var = u8;
 pub const NVARS: usize = 68;
 pub const SP: Var = 31;
@@ -68,10 +68,22 @@ pub fn is_flag(v: Var) -> bool {
 pub const fn bit(v: Var) -> u128 {
     1u128 << v
 }
-/// every variable's bit (summary.ALL)
+/// every variable's bit (regs.rs' masks)
 pub const ALL: u128 = (1u128 << NVARS) - 1;
-/// the registers without the flags (build_ir._REGS)
-pub const REGS: u128 = ALL & !(0xFu128 << FN);
+
+/// What AAPCS64 lets a call hand over, in the order of every guest function's parameters (emit.rs): x0-x7, x8 (the
+/// memory of a large result), SP, x30 (the return address) and v0-v7. The rest is undefined for the callee: x9-x18 and
+/// the flags are scratch, x19-x29 and v8-v15 are the caller's, which the callee only saves
+pub const ABI_ARGS: [Var; 19] = [
+    0, 1, 2, 3, 4, 5, 6, 7, 8, SP, 30, V0, V0 + 1, V0 + 2, V0 + 3, V0 + 4, V0 + 5, V0 + 6, V0 + 7,
+];
+/// what it lets a call return: x0, x1 (a composite of 16 bytes or fewer), v0-v3 (a homogeneous aggregate)
+pub const ABI_RESULTS: [Var; 6] = [0, 1, V0, V0 + 1, V0 + 2, V0 + 3];
+/// the registers a call leaves as they were: x19-x29, SP, v8-v15 (AAPCS64 keeps the low halves of those; no code may
+/// rely on the high ones)
+pub fn is_callee_saved(v: Var) -> bool {
+    matches!(v, 19..=29 | SP) || (V0 + 8..V0 + 16).contains(&v)
+}
 
 #[derive(Copy, Clone, PartialEq, Eq, Hash, Debug, PartialOrd, Ord)]
 pub struct ValueId(NonZeroU32);
@@ -114,12 +126,11 @@ impl CastOp {
     }
 }
 
-/// a symbol the IR names: a function's generic entry `f_<addr>`, a setjmp owner's `sjcall_<addr>` stub, or any other
+/// a symbol the IR names: a function `f_<addr>`, or any other
 /// name of the export (HLE and patch functions), interned in the partition's `Names`
 #[derive(Copy, Clone, PartialEq, Eq, Hash, Debug, PartialOrd, Ord)]
 pub enum Sym {
     Entry(u64),
-    SjCall(u64),
     /// a declared SVC's host function, `hos_svc_0x<NN>` (runtime/patch.h SVC)
     Svc(u32),
     Name(u32),
@@ -155,21 +166,19 @@ impl Callee {
 #[derive(Copy, Clone, Debug)]
 pub struct Call {
     pub callee: Callee,
-    /// the context pointer passed first
+    /// the running thread's or fiber's state (GuestContext) passed first
     pub ctx: bool,
     /// reads or writes state: never removed or moved
     pub effects: bool,
-    /// with ctx: the registers it reads of the context
-    pub regs: u128,
 }
 
 impl Call {
     pub fn new(callee: Callee) -> Call {
-        Call { callee, ctx: false, effects: false, regs: REGS }
+        Call { callee, ctx: false, effects: false }
     }
-    /// a call with the context that reads no register of it
+    /// a call with the thread's state
     pub fn ctx(callee: Callee, effects: bool) -> Call {
-        Call { callee, ctx: true, effects, regs: 0 }
+        Call { callee, ctx: true, effects }
     }
 }
 
@@ -177,7 +186,7 @@ impl Call {
 pub enum Op {
     Const(u128),
     /// an operand whose value does not matter (an SVC's argument register beyond its inputs)
-    Poison,
+    Undef,
     /// a vector constant: its lanes packed, lane 0 in the low bits
     VConst(u128),
     /// the host function pointer of the function at a guest address (code_ptrs)
@@ -213,14 +222,19 @@ pub enum Op {
     CtxStore32(u32),
     CtxLoad(u32),
     CtxStore(u32),
-    RegLoad(Var),
-    Writeback(Var),
-    /// stop: the callee stops the game (an import the host neither implements nor answers): a noreturn call
-    Gcall { sym: Sym, callee: u64, pc: u64, stop: bool },
-    Icall(u64),
+    /// a BL: a call of a guest function with ABI_ARGS; its results are Op::Result's
+    Gcall(Sym),
+    /// a BLR at pc: ABI_ARGS, then the code pointer
+    Icall,
+    /// ABI_RESULTS[k] of a Gcall or an Icall
+    Result(u8),
+    /// the depth of the thread's setjmp frames as an owner is entered (guest_Jump.cpp)
+    SjMark,
+    /// where the setjmp call whose return address is pc has returned: 0, and again a longjmp's value. Operand: the mark
+    SjSave(u64),
+    /// the owner is left: its frames above the mark go
+    SjRelease,
     Barrier,
-    FlagsOut { always: bool },
-    SitePoison { mask: u128, pc: u64 },
     /// an At row's call of the call table that also takes a struct of the registers it rewrites: its first nargs
     /// arguments are the row's, the others the registers
     RowIo { call: u32, nargs: u32 },
@@ -240,17 +254,26 @@ pub enum Term {
     Br(BlockId),
     CondBr(ValueId, BlockId, BlockId),
     Switch(ValueId, Vec<(u64, BlockId)>, BlockId),
-    Ret,
-    /// a tail call of another function's generic entry
-    Tail(Sym),
-    /// a BR the lift could not resolve: (target, pc, longjmp's: the BR to a setjmp return address, hos_longjmp); None
-    /// until the exit's block is filled
-    IJump(Option<ValueId>, u64, bool),
+    /// a return of ABI_RESULTS
+    Ret([ValueId; 6]),
+    /// a tail call of another function with ABI_ARGS
+    Tail(Sym, Box<[ValueId; 19]>),
+    /// a BR the lift could not resolve: a tail call of a code pointer
+    IJump(Box<IJump>),
     /// a call of a callee proven never to return came back: (pc, word)
     NoReturn(u64, u32),
     /// an SVC the host does not declare: (pc, number), hos_svc_stop
     SvcStop(u64, u32),
     Trap(u64, u32),
+}
+
+#[derive(Clone, Debug)]
+pub struct IJump {
+    pub target: ValueId,
+    pub pc: u64,
+    /// longjmp's: the BR to a setjmp return address (hos_longjmp)
+    pub longjmp: bool,
+    pub args: [ValueId; 19],
 }
 
 #[derive(Copy, Clone, PartialEq, Eq, Hash, Debug)]
@@ -269,8 +292,6 @@ pub struct Block {
     pub defs: [Option<ValueId>; NVARS],
     pub term: Option<Term>,
     pub preds: Vec<BlockId>,
-    /// a call in the block made every guest register the context's again (reads after it load)
-    pub called: bool,
 }
 
 impl Block {
@@ -282,7 +303,6 @@ impl Block {
             defs: [None; NVARS],
             term: None,
             preds: Vec::new(),
-            called: false,
         }
     }
     pub fn pc(&self) -> u64 {
@@ -315,7 +335,7 @@ enum CKey {
     Vec(u128, Ty),
     Code(u64),
     Img(u64),
-    Poison(Ty),
+    Undef(Ty),
 }
 
 pub struct Function {
@@ -339,6 +359,10 @@ pub struct Function {
     /// target features (AES-NI, PCLMUL)
     pub target_features: Vec<&'static str>,
     pub code_sites: u32,
+    /// a setjmp owner's Op::SjMark, made before the entry block (which may be a loop's head)
+    pub sj_mark: Option<ValueId>,
+    /// it is a setjmp: it stores registers that no call hands over, as zeros (a hash over them must be the same twice)
+    pub saves_context: bool,
     /// emptied blocks of earlier lifts, their buffers kept
     spare: Vec<Block>,
     /// link's last-added mark per block; finish's work list
@@ -363,6 +387,8 @@ impl Function {
             strict_fp: false,
             target_features: Vec::new(),
             code_sites: 0,
+            sj_mark: None,
+            saves_context: false,
             spare: Vec::new(),
             seen: Vec::new(),
             work: Vec::new(),
@@ -393,6 +419,8 @@ impl Function {
         self.strict_fp = false;
         self.target_features.clear();
         self.code_sites = 0;
+        self.sj_mark = None;
+        self.saves_context = false;
     }
 
     pub fn new_value(&mut self, ty: Ty, op: Op, args: &[ValueId]) -> ValueId {
@@ -423,7 +451,7 @@ impl Function {
     /// terminator
     pub fn text(&self) -> String {
         use std::fmt::Write;
-        let names = crate::summary::mask_names(ALL);
+        let names = crate::regs::mask_names(ALL);
         let mut s = format!("function f_{:08x}\n", self.entry);
         for &b in &self.order {
             let blk = &self.blocks[b.0 as usize];
@@ -491,7 +519,6 @@ impl Function {
             Some(mut b) => {
                 b.key = key;
                 b.defs = [None; NVARS];
-                b.called = false;
                 b
             }
             None => Block::new(key),
@@ -611,13 +638,14 @@ impl<'f> Builder<'f> {
         self.f.consts.insert(key, c);
         c
     }
-    /// a value that does not matter
-    pub fn poison(&mut self, ty: Ty) -> ValueId {
-        let key = CKey::Poison(ty);
+    /// a register that holds nothing the guest may count on. Undefined bit by bit, not LLVM's poison: code that writes a part of
+    /// such a register (BFXIL, INS of a lane) and reads that part back gets what it wrote
+    pub fn undef(&mut self, ty: Ty) -> ValueId {
+        let key = CKey::Undef(ty);
         if let Some(&c) = self.f.consts.get(&key) {
             return c;
         }
-        let c = self.f.new_value(ty, Op::Poison, &[]);
+        let c = self.f.new_value(ty, Op::Undef, &[]);
         self.f.consts.insert(key, c);
         c
     }
@@ -656,30 +684,38 @@ impl<'f> Builder<'f> {
         if let Some(v) = self.f.b(b).defs[var as usize] {
             return v;
         }
-        let v = if self.f.b(b).called {
-            self.op(Op::RegLoad(var), var_type(var), &[])
-        } else {
-            // (a block's first read of a register it has not written: a parameter; defs keeps it, and only a call,
-            // after which reads load, clears defs)
-            let p = self.f.new_value(var_type(var), Op::Param(var), &[]);
-            self.f.bm(b).add_param(var, p);
-            p
-        };
+        // (a block's first read of a register it has not written: a parameter)
+        let v = self.f.new_value(var_type(var), Op::Param(var), &[]);
+        self.f.bm(b).add_param(var, v);
         self.f.bm(b).defs[var as usize] = Some(v);
         v
     }
-    /// the callee may have changed any guest register: the block's later reads load them from the context
-    pub fn after_call(&mut self) {
-        let b = self.f.bm(self.blk);
-        b.defs = [None; NVARS];
-        b.called = true;
+    /// ABI_ARGS as a call or a tail call has them: each register's value
+    pub fn abi_args(&mut self) -> [ValueId; 19] {
+        ABI_ARGS.map(|v| self.get(v))
+    }
+    /// ABI_RESULTS as the function returns them
+    pub fn abi_results(&mut self) -> [ValueId; 6] {
+        ABI_RESULTS.map(|v| self.get(v))
+    }
+    /// after a guest call: its results, x30 as it was, x19-x29, SP and v8-v15 as they were, every other register undefined
+    pub fn after_call(&mut self, call: ValueId) {
+        for v in 0..NVARS as Var {
+            if v != 30 && !is_callee_saved(v) {
+                let p = self.undef(var_type(v));
+                self.f.bm(self.blk).defs[v as usize] = Some(p);
+            }
+        }
+        for (k, v) in ABI_RESULTS.into_iter().enumerate() {
+            let r = self.op(Op::Result(k as u8), var_type(v), &[call]);
+            self.f.bm(self.blk).defs[v as usize] = Some(r);
+        }
         self.cmp = None;
     }
     pub fn set(&mut self, var: Var, value: ValueId) {
         assert_eq!(self.ty(value), var_type(var), "set {}", var_name(var));
         self.f.bm(self.blk).defs[var as usize] = Some(value);
         self.f.written |= bit(var);
-        self.op(Op::Writeback(var), Ty::Void, &[value]);
     }
 
     // ---- integer helpers
@@ -899,18 +935,11 @@ pub fn finish(f: &mut Function) {
             if f.b(p).defs[var as usize].is_some() {
                 continue;
             }
-            if f.b(p).called {
-                let v = f.new_value(var_type(var), Op::RegLoad(var), &[]);
-                let pb = f.bm(p);
-                pb.defs[var as usize] = Some(v);
-                pb.ops.push(v);
-            } else {
-                let v = f.new_value(var_type(var), Op::Param(var), &[]);
-                let pb = f.bm(p);
-                pb.add_param(var, v);
-                pb.defs[var as usize] = Some(v);
-                work.push((p, var));
-            }
+            let v = f.new_value(var_type(var), Op::Param(var), &[]);
+            let pb = f.bm(p);
+            pb.add_param(var, v);
+            pb.defs[var as usize] = Some(v);
+            work.push((p, var));
         }
     }
     f.work = work;

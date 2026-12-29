@@ -36,10 +36,10 @@
 /// the class and the parameters' types as the SDK spells them) replaced by this one, wherever the game or the SDK
 /// calls it; the lift stops when the image has no such symbol. Options, in any order: a symbol, for a function whose
 /// name or types are spelled another way here (_ZN2nn4time13ClockSnapshotC1Ev; a C function's name);
-/// sdk(min) or sdk(min, max), the SDK majors that have the function; clobbers("why"), a call keeps no register
+/// sdk(min) or sdk(min, max), the SDK majors that have the function
 #define GUEST_REPLACE_SDK(...) [[clang::annotate("hookshot.sdk:" #__VA_ARGS__)]]
 /// the SDK's function answered with a constant (x0), without a call of the host: value and why it is enough, then the
-/// options of GUEST_REPLACE_SDK but clobbers. Declared only: its body is the boundary's, which returns the value
+/// options of GUEST_REPLACE_SDK. Declared only: its body is the boundary's, which returns the value
 #define GUEST_ANSWER_SDK(...) [[clang::annotate("hookshot.answer:" #__VA_ARGS__)]]
 /// the host's answer to the supervisor call `svc #number` (0x and two upper-case hex digits), declared as the console's
 /// C function of the call: a parameter is read from the register of its place, an engine::SvcOut<T>& is a result, in

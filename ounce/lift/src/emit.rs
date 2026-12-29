@@ -1,8 +1,7 @@
 //! IR -> textual LLVM IR, byte for byte.
 //!
-//! The generic entry `void @f_<addr>(ptr %ctx)` loads the entry block's parameters from the guest context and stores
-//! each register write where it happens (writeback). Context layout (rt/a64.h GuestContext): x0-x30 and SP at 8 * n, N
-//! Z C V as bytes at 0x108-0x10B, V0-V31 at 0x110 + 16 * n. Guest memory: native host pointers (inttoptr), with static
+//! A guest function `@f_<addr>` takes the registers that AAPCS64 lets a call hand over (ir::ABI_ARGS) and returns those it
+//! lets one return (ir::ABI_RESULTS), all in host registers (CC). Guest memory: native host pointers (inttoptr), with static
 //! image addresses relocated relative to @hos_image_mem.
 //!
 //! A module's functions are written straight into one byte buffer. The declarations they need are collected as typed
@@ -11,22 +10,33 @@
 
 use crate::export::Names;
 use crate::ir::*;
-use crate::ty::{Lane, Ty, I1, I128, I64};
+use crate::ty::{Lane, Ty, I1, I64};
 use std::collections::HashSet;
 use std::sync::OnceLock;
 
 /// the host the game is built for: the one ounce runs on (the game is built where it is played)
 pub const TRIPLE: &str = if cfg!(windows) { "x86_64-pc-windows-msvc" } else { "x86_64-pc-linux-gnu" };
-/// the verification build's poison: 0xDEAF, the register, the call's guest address (build_ir.SITE_POISON)
-pub const SITE_POISON: u64 = 0xDEAF;
-
-pub fn ctx_off(v: Var) -> u32 {
-    match v {
-        0..=30 => 8 * v as u32,
-        SP => 248,
-        FN..=FV => 0x108 + (v - FN) as u32,
-        _ => 0x110 + 16 * (v - V0) as u32,
-    }
+/// the calling convention of every guest function: on x86-64 twelve integer registers and eight vector ones carry
+/// arguments, so ABI_ARGS' eleven and eight all fit, with one left for an indirect tail call's target (a twelfth
+/// argument would leave none, and LLVM fails). The host's C++ spells it HOS_GUEST_CC (libs/include/guest/hos_guest.h)
+pub const CC: &str = "preserve_nonecc";
+/// a guest function's result, ABI_RESULTS in rax, rdx and xmm0-xmm3. (A C++ function that returns a uint64_t or a vector
+/// of 16 bytes returns the first of its kind)
+pub const RET: &str = "{ i64, i64, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64> }";
+/// a guest function's parameter types, ABI_ARGS
+pub const PARAMS: &str = "i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>, <2 x i64>";
+/// the parameters by name (`i64 %a.x0, ...`): a definition's list, and a call's that hands them on
+pub fn params() -> &'static str {
+    static P: OnceLock<String> = OnceLock::new();
+    P.get_or_init(|| ABI_ARGS.map(|v| format!("{} %a.{}", if v >= V0 { "<2 x i64>" } else { "i64" }, crate::ir::var_name(v))).join(", "))
+}
+/// `declare` of a guest function
+pub fn declare_fn(name: &str) -> String {
+    format!("declare {CC} {RET} @{name}({PARAMS})")
+}
+/// a guest function that is a tail call of another, its lines after the `{`
+pub fn tail_to(name: &str) -> String {
+    format!("  %r = musttail call {CC} {RET} @{name}({})\n  ret {RET} %r\n", params())
 }
 
 // ---- writing numbers, types and names into a byte buffer
@@ -140,33 +150,11 @@ fn irname(out: &mut Vec<u8>, t: Ty) {
     }
 }
 
-fn var_name(out: &mut Vec<u8>, v: Var) {
-    match v {
-        0..=30 => {
-            out.push(b'x');
-            dec(out, v as u128);
-        }
-        SP => out.extend_from_slice(b"sp"),
-        FN => out.push(b'n'),
-        FZ => out.push(b'z'),
-        FC => out.push(b'c'),
-        FV => out.push(b'v'),
-        _ => {
-            out.push(b'v');
-            dec(out, (v - V0) as u128);
-        }
-    }
-}
-
 /// a symbol's name
 pub fn sym(out: &mut Vec<u8>, names: &Names, s: Sym) {
     match s {
         Sym::Entry(a) => {
             out.extend_from_slice(b"f_");
-            hex8(out, a);
-        }
-        Sym::SjCall(a) => {
-            out.extend_from_slice(b"sjcall_");
             hex8(out, a);
         }
         Sym::Svc(n) => out.extend_from_slice(format!("hos_svc_0x{n:02X}").as_bytes()),
@@ -323,7 +311,7 @@ pub enum Strict {
 /// a declaration a module needs
 #[derive(Copy, Clone, PartialEq, Eq, Hash, Debug)]
 pub enum Decl {
-    /// `declare void @<sym>(ptr)`: a generic entry, a stub or another function taking the context
+    /// a guest function (declare_fn)
     Fn(Sym),
     /// a callee of a call, with its signature; pure: `memory(none) nounwind willreturn`
     Call { callee: Callee, ret: Ty, params: Params, pure: bool },
@@ -338,10 +326,17 @@ pub enum Decl {
     Helper(u8),
 }
 
-const NULL_JUMP: &str = "declare void @hos_null_jump(ptr, i64)";
-const LONGJMP: &str = "declare void @hos_longjmp(ptr, i64, i64)";
-const EXPECT: &str = "declare i1 @llvm.expect.i1(i1, i1)";
-const TRAP: &str = "declare void @a64_trap(ptr, i64, i32)";
+const LONGJMP: &str = "declare void @hos_longjmp(i64, i64, i64) noreturn";
+const SJ_MARK: &str = "declare i64 @hos_sj_mark()";
+const SJ_PUSH: &str = "declare ptr @hos_sj_push(i64, i64)";
+const SJ_SAVE: &str = "declare i32 @guest_JumpSave(ptr) returns_twice";
+const SJ_VALUE: &str = "declare i64 @hos_sj_value(i32)";
+const SJ_RELEASE: &str = "declare void @hos_sj_release(i64)";
+/// the running thread's or fiber's state, looked up at each use: a call may bring a fiber back on another thread
+/// (which writes memory, so LLVM keeps no pointer over it)
+const CONTEXT: &str = "declare ptr @hos_ctx() memory(read) nounwind willreturn";
+const STMXCSR: &str = "declare void @llvm.x86.sse.stmxcsr(ptr)";
+const TRAP: &str = "declare void @a64_trap(i64, i32) noreturn";
 const SVC_STOP: &str = "declare void @hos_svc_stop(i32, i64)";
 const HOS_IMAGE_MEM: &str = "@hos_image_mem = external dso_local global [0 x i8]";
 
@@ -350,9 +345,11 @@ impl Decl {
     pub fn write(&self, out: &mut Vec<u8>, names: &Names) {
         match *self {
             Decl::Fn(s) => {
-                out.extend_from_slice(b"declare void @");
+                out.extend_from_slice(format!("declare {CC} {RET} @").as_bytes());
                 sym(out, names, s);
-                out.extend_from_slice(b"(ptr)");
+                out.push(b'(');
+                out.extend_from_slice(PARAMS.as_bytes());
+                out.push(b')');
             }
             Decl::Call { callee: c, ret, params, pure } => {
                 out.extend_from_slice(b"declare ");
@@ -416,11 +413,10 @@ impl Decl {
             }
         }
     }
-    /// the symbol `declare void @<name>(...)` declares, if the module may define it
-    fn void_sym(&self) -> Option<Sym> {
+    /// the symbol it declares, if the module may define it
+    fn own_sym(&self) -> Option<Sym> {
         match *self {
             Decl::Fn(s) => Some(s),
-            Decl::Call { callee: Callee::Host(s), ret: Ty::Void, .. } => Some(s),
             _ => None,
         }
     }
@@ -474,7 +470,7 @@ pub fn estimate_helper(f: &str, lane: Ty) -> u8 {
         "frsqrte" => 2,
         _ => panic!("estimate {f}"),
     };
-    3 + k
+    2 + k
         + match lane {
             Ty::F32 => 0,
             Ty::F64 => 1,
@@ -488,15 +484,15 @@ pub fn helpers() -> &'static [Helper] {
         let mut h = vec![
             Helper { name: "lift2_crc32", text: CRC32.into(), decls: vec![] },
             Helper { name: "lift2_ldxp_lo", text: no_capture(LDXP_LO), decls: vec![] },
-            Helper { name: "lift2_icall", text: ICALL.into(), decls: vec![Decl::Fixed(NULL_CALL), Decl::Fixed(EXPECT)] },
         ];
         // (in estimate_helper's order: frecpe f32 f64, frsqrte f32 f64)
         for (name, text, decls) in crate::fp_estimate::helpers() {
             let decls = decls
                 .iter()
-                .map(|d| {
-                    assert_eq!(d, "declare i64 @llvm.ctlz.i64(i64, i1)");
-                    Decl::Intr("ctlz", I64, 1)
+                .map(|d| match d.as_str() {
+                    "declare i64 @llvm.ctlz.i64(i64, i1)" => Decl::Intr("ctlz", I64, 1),
+                    "declare void @llvm.x86.sse.stmxcsr(ptr)" => Decl::Fixed(STMXCSR),
+                    d => panic!("{d}"),
                 })
                 .collect();
             h.push(Helper { name, text: no_capture(&text), decls });
@@ -506,7 +502,6 @@ pub fn helpers() -> &'static [Helper] {
     })
 }
 
-const NULL_CALL: &str = "declare void @hos_null_call(ptr, i64)";
 
 const CRC32: &str = "define internal i32 @lift2_crc32(i32 %crc, i64 %data, i32 %nbits, i32 %poly) alwaysinline {
 entry:
@@ -537,21 +532,6 @@ define internal i64 @lift2_ldxp_lo(ptr %ctx, i64 %a, i32 %n) alwaysinline {
   %v = load i64, ptr %lo
   ret i64 %v
 }";
-/// a BLR: a call of the code pointer, a host function (the null pointer skipped, libs/src/guest/guest_Stops.cpp); any other
-/// value faults where the host jumps to it
-const ICALL: &str = "define internal void @lift2_icall(ptr %ctx, i64 %t, i64 %site) alwaysinline {
-  %z = icmp eq i64 %t, 0
-  %e = call i1 @llvm.expect.i1(i1 %z, i1 false)
-  br i1 %e, label %null, label %host
-host:
-  %f = inttoptr i64 %t to ptr
-  call void %f(ptr %ctx)
-  ret void
-null:
-  call void @hos_null_call(ptr %ctx, i64 %site)
-  ret void
-}";
-
 /// `captures(none)` on the first parameter of every declaration (not llvm.*) whose first parameter is the context:
 /// emit_llvm.CTX_PARAM's regex `^declare (\S+) @(?!llvm\.)([\w.$]+)\(ptr(?=[,)])` over each line
 pub fn no_capture(text: &str) -> String {
@@ -604,17 +584,15 @@ pub struct Module<'n> {
     decls: HashSet<Decl>,
     /// the symbols the module defines (a declaration of one is left out)
     pub defined: HashSet<Sym>,
-    /// the generic entry also stores N, Z, C, V (tests against Unicorn)
-    pub flags_out: bool,
 }
 
 impl<'n> Module<'n> {
     /// body: the buffer the functions' text goes to (emptied; a worker passes the one of its last module);
     /// insns: the module's instructions, to size it (about 256 bytes of text per instruction)
-    pub fn new(names: &'n Names, img_base: u64, flags_out: bool, mut body: Vec<u8>, insns: usize) -> Module<'n> {
+    pub fn new(names: &'n Names, img_base: u64, mut body: Vec<u8>, insns: usize) -> Module<'n> {
         body.clear();
         body.reserve(insns * 256);
-        Module { names, img_base, body, decls: HashSet::new(), defined: HashSet::new(), flags_out }
+        Module { names, img_base, body, decls: HashSet::new(), defined: HashSet::new() }
     }
     pub fn add(&mut self, f: &Function, name: Sym) {
         emit_function(f, name, self);
@@ -633,7 +611,7 @@ impl<'n> Module<'n> {
         let mut texts: Vec<(Vec<u8>, &Decl)> = self
             .decls
             .iter()
-            .filter(|d| d.void_sym().is_none_or(|s| !self.defined.contains(&s)))
+            .filter(|d| d.own_sym().is_none_or(|s| !self.defined.contains(&s)))
             .map(|d| {
                 let mut t = Vec::with_capacity(48);
                 d.write(&mut t, self.names);
@@ -717,8 +695,8 @@ impl Em<'_, '_> {
         match x.op {
             Op::Const(c) => const_text(&mut self.m.body, x.ty, c),
             Op::VConst(c) => const_text(&mut self.m.body, x.ty, c),
-            Op::Poison => {
-                self.s("poison");
+            Op::Undef => {
+                self.s("undef");
             }
             Op::CodeAddr(e) => {
                 self.m.declare(Decl::Fn(Sym::Entry(e)));
@@ -747,6 +725,24 @@ impl Em<'_, '_> {
             self.s(") to i64)")
         }
     }
+    /// the thread's state for the operation id: %ctx<id>
+    fn context(&mut self, id: u64) -> &mut Self {
+        self.m.declare(Decl::Fixed(CONTEXT));
+        self.l().s("%ctx").n(id).s(" = call ptr @hos_ctx()").call_nl()
+    }
+    /// a return of the six results from the block b
+    fn ret(&mut self, r: &[ValueId; 6], b: BlockId) {
+        for (k, &v) in r.iter().enumerate() {
+            self.l().s("%").blk(b).s(".q").n(k as u64).s(" = insertvalue ").s(RET).s(" ");
+            if k == 0 {
+                self.s("poison");
+            } else {
+                self.s("%").blk(b).s(".q").n(k as u64 - 1);
+            }
+            self.s(", ").t(v).s(", ").n(k as u64).nl();
+        }
+        self.l().s("ret ").s(RET).s(" %").blk(b).s(".q5").nl();
+    }
     /// an operand with its type
     fn t(&mut self, v: ValueId) -> &mut Self {
         let t = self.f.ty(v);
@@ -768,10 +764,6 @@ impl Em<'_, '_> {
     }
     fn irn(&mut self, t: Ty) -> &mut Self {
         irname(&mut self.m.body, t);
-        self
-    }
-    fn var(&mut self, v: Var) -> &mut Self {
-        var_name(&mut self.m.body, v);
         self
     }
     fn blk(&mut self, b: BlockId) -> &mut Self {
@@ -799,10 +791,9 @@ impl Em<'_, '_> {
 }
 
 fn emit_function(f: &Function, name: Sym, m: &mut Module) {
-    let flags_out = m.flags_out;
     let strict = f.strict_fp;
     let mut e = Em { f, m, strict };
-    e.s("define void @").sym(name).s("(ptr noalias nocapture %ctx)");
+    e.s("define ").s(CC).s(" ").s(RET).s(" @").sym(name).s("(").s(params()).s(")");
     if strict {
         e.s(" strictfp");
     }
@@ -821,36 +812,6 @@ fn emit_function(f: &Function, name: Sym, m: &mut Module) {
     }
     e.s(" {\nentry:\n");
     let eb = f.entry_block();
-    let ebk = f.b(eb);
-    let mut used: u128 = 0;
-    for &(var, _) in &ebk.params {
-        used |= bit(var);
-    }
-    for &b in &f.order {
-        for &v in &f.b(b).ops {
-            match f.v(v).op {
-                Op::Writeback(var) if flags_out || !is_flag(var) => used |= bit(var),
-                Op::RegLoad(var) => used |= bit(var),
-                Op::FlagsOut { .. } => used |= 0xFu128 << FN,
-                Op::SitePoison { mask, .. } => used |= mask & REGS,
-                _ => {}
-            }
-        }
-    }
-    for var in 0..NVARS as Var {
-        if used & bit(var) != 0 {
-            e.l().s("%cx.").var(var).s(" = getelementptr i8, ptr %ctx, i64 ").n(ctx_off(var) as u64).nl();
-        }
-    }
-    for &(var, p) in &ebk.params {
-        let ty = f.ty(p);
-        if ty == I1 {
-            e.l().s("%in.").var(var).s(".b = load i8, ptr %cx.").var(var).s(", align 1").nl();
-            e.l().s("%in.").var(var).s(" = trunc i8 %in.").var(var).s(".b to i1").nl();
-        } else {
-            e.l().s("%in.").var(var).s(" = load ").ll(ty).s(", ptr %cx.").var(var).s(", align 8").nl();
-        }
-    }
     for &b in &f.order {
         for &v in &f.b(b).ops {
             if let Op::RowIo { .. } = f.v(v).op {
@@ -858,6 +819,10 @@ fn emit_function(f: &Function, name: Sym, m: &mut Module) {
                 e.l().s("%io").n(v.n() as u64).s(" = alloca [").n(size as u64).s(" x i8], align 16").nl();
             }
         }
+    }
+    if let Some(m) = f.sj_mark {
+        e.m.declare(Decl::Fixed(SJ_MARK));
+        e.l().v(m).s(" = call i64 @hos_sj_mark()").call_nl();
     }
     e.l().s("br label %").blk(eb).nl();
     for &b in &f.order {
@@ -867,7 +832,16 @@ fn emit_function(f: &Function, name: Sym, m: &mut Module) {
             e.l().v(p).s(" = phi ").ll(f.ty(p)).s(" ");
             let mut first = true;
             if b == eb {
-                e.s("[ %in.").var(var).s(", %entry ]");
+                // (what no call hands over is undefined; zeros where the guest's code stores and compares it)
+                if ABI_ARGS.contains(&var) {
+                    e.s("[ %a.").s(&crate::ir::var_name(var)).s(", %entry ]");
+                } else if f.saves_context && var >= V0 {
+                    e.s("[ zeroinitializer, %entry ]");
+                } else if f.saves_context && !is_flag(var) {
+                    e.s("[ 0, %entry ]");
+                } else {
+                    e.s("[ undef, %entry ]");
+                }
                 first = false;
             }
             for &pr in &blk.preds {
@@ -888,19 +862,6 @@ fn emit_function(f: &Function, name: Sym, m: &mut Module) {
             e.nl();
         }
         for &v in &blk.ops {
-            if let Op::Writeback(var) = f.v(v).op {
-                if is_flag(var) && !flags_out {
-                    continue;
-                }
-                let a = f.arg(v, 0);
-                if f.ty(a) == I1 {
-                    e.l().s("%wb").n(v.n() as u64).s(" = zext i1 ").r(a).s(" to i8").nl();
-                    e.l().s("store i8 %wb").n(v.n() as u64).s(", ptr %cx.").var(var).s(", align 1").nl();
-                } else {
-                    e.l().s("store ").t(a).s(", ptr %cx.").var(var).s(", align 8").nl();
-                }
-                continue;
-            }
             if strict && emit_strict(&mut e, v) {
                 continue;
             }
@@ -917,8 +878,8 @@ fn emit_function(f: &Function, name: Sym, m: &mut Module) {
                     e.l().s("br i1 ").r(*c).s(", label %").blk(*a).s(", label %").blk(*bb).nl();
                 }
             }
-            Term::Ret => {
-                e.l().s("ret void").nl();
+            Term::Ret(r) => {
+                e.ret(r, b);
             }
             Term::Switch(idx, cases, def) => {
                 e.l().s("switch i64 ").r(*idx).s(", label %").blk(*def).s(" [ ");
@@ -930,50 +891,31 @@ fn emit_function(f: &Function, name: Sym, m: &mut Module) {
                 }
                 e.s(" ]").nl();
             }
-            Term::Tail(s) => {
+            Term::Tail(s, args) => {
                 e.m.declare(Decl::Fn(*s));
-                e.l().s("musttail call void @").sym(*s).s("(ptr %ctx)").nl();
-                e.l().s("ret void").nl();
+                e.l().s("%").blk(b).s(".r = musttail call ").s(CC).s(" ").s(RET).s(" @").sym(*s).s("(").ts(&args[..]).s(")").nl();
+                e.l().s("ret ").s(RET).s(" %").blk(b).s(".r").nl();
             }
-            Term::IJump(t, pc, true) => {
-                // (longjmp's BR to a setjmp return address: the host's longjmp to the owner's caller)
-                let t = t.expect("ijump target");
+            Term::IJump(j) if j.longjmp => {
+                // (longjmp's BR to a setjmp return address: the host's longjmp into the owner, x0 the value)
                 e.m.declare(Decl::Fixed(LONGJMP));
-                e.l().s("call void @hos_longjmp(ptr %ctx, ").t(t).s(", i64 ").n(*pc).s(") noreturn").call_nl();
+                e.l().s("call void @hos_longjmp(").t(j.target).s(", i64 ").n(j.pc).s(", ").t(j.args[0]).s(") noreturn").call_nl();
                 e.l().s("unreachable").nl();
             }
-            Term::IJump(t, pc, false) => {
-                // (a tail call of the code pointer, a host function; the null pointer is a return, hos_null_jump)
-                let t = t.expect("ijump target");
-                e.m.declare(Decl::Fixed(NULL_JUMP));
-                e.m.declare(Decl::Fixed(EXPECT));
-                let k = blk.key;
-                e.l().s("%").blk(b).s(".z = icmp eq i64 ").r(t).s(", 0").nl();
-                e.l().s("%").blk(b).s(".e = call i1 @llvm.expect.i1(i1 %").blk(b).s(".z, i1 false)").call_nl();
-                e.l().s("br i1 %").blk(b).s(".e, label %").blk(b).s(".null, label %").blk(b).s(".host").nl();
-                block_name(&mut e.m.body, k);
-                e.s(".host:\n");
-                e.l().s("%").blk(b).s(".f = inttoptr i64 ").r(t).s(" to ptr").nl();
-                e.l().s("musttail call void %").blk(b).s(".f(ptr %ctx)").nl();
-                e.l().s("ret void").nl();
-                e.blk(b).s(".null:\n");
-                e.l().s("call void @hos_null_jump(ptr %ctx, i64 ").n(*pc).s(")").call_nl();
-                e.l().s("ret void").nl();
+            Term::IJump(j) => {
+                e.l().s("%").blk(b).s(".f = inttoptr i64 ").r(j.target).s(" to ptr").nl();
+                e.l().s("%").blk(b).s(".r = musttail call ").s(CC).s(" ").s(RET).s(" %").blk(b).s(".f(").ts(&j.args).s(")").nl();
+                e.l().s("ret ").s(RET).s(" %").blk(b).s(".r").nl();
             }
-            Term::NoReturn(pc, w) => {
+            Term::NoReturn(pc, w) | Term::Trap(pc, w) => {
                 e.m.declare(Decl::Fixed(TRAP));
-                e.l().s("call void @a64_trap(ptr %ctx, i64 ").n(*pc).s(", i32 ").n(*w as u64).s(")").call_nl();
+                e.l().s("call void @a64_trap(i64 ").n(*pc).s(", i32 ").n(*w as u64).s(") noreturn").call_nl();
                 e.l().s("unreachable").nl();
             }
             Term::SvcStop(pc, n) => {
                 e.m.declare(Decl::Fixed(SVC_STOP));
                 e.l().s("call void @hos_svc_stop(i32 ").n(*n as u64).s(", i64 ").n(*pc).s(") noreturn").call_nl();
                 e.l().s("unreachable").nl();
-            }
-            Term::Trap(pc, w) => {
-                e.m.declare(Decl::Fixed(TRAP));
-                e.l().s("call void @a64_trap(ptr %ctx, i64 ").n(*pc).s(", i32 ").n(*w as u64).s(")").call_nl();
-                e.l().s("ret void").nl();
             }
         }
     }
@@ -1143,24 +1085,19 @@ fn emit_op(e: &mut Em, v: ValueId) {
             e.l().s("fence ").s(kind).nl();
         }
         Op::CtxStore32(off) => {
-            e.l().s("%cs").n(id).s(" = getelementptr i8, ptr %ctx, i64 ").n(off as u64).nl();
+            e.context(id);
+            e.l().s("%cs").n(id).s(" = getelementptr i8, ptr %ctx").n(id).s(", i64 ").n(off as u64).nl();
             e.l().s("store ").t(a[0]).s(", ptr %cs").n(id).s(", align 4").nl();
         }
         Op::CtxLoad(off) => {
-            e.l().v(v).s(".p = getelementptr i8, ptr %ctx, i64 ").n(off as u64).nl();
+            e.context(id);
+            e.l().v(v).s(".p = getelementptr i8, ptr %ctx").n(id).s(", i64 ").n(off as u64).nl();
             e.l().v(v).s(" = load i64, ptr ").v(v).s(".p, align 8").nl();
         }
         Op::CtxStore(off) => {
-            e.l().s("%cs").n(id).s(" = getelementptr i8, ptr %ctx, i64 ").n(off as u64).nl();
+            e.context(id);
+            e.l().s("%cs").n(id).s(" = getelementptr i8, ptr %ctx").n(id).s(", i64 ").n(off as u64).nl();
             e.l().s("store ").t(a[0]).s(", ptr %cs").n(id).s(", align 8").nl();
-        }
-        Op::RegLoad(var) => {
-            if x.ty == I1 {
-                e.l().v(v).s(".b = load i8, ptr %cx.").var(var).s(", align 1").nl();
-                e.l().v(v).s(" = trunc i8 ").v(v).s(".b to i1").nl();
-            } else {
-                e.l().v(v).s(" = load ").ll(x.ty).s(", ptr %cx.").var(var).s(", align 8").nl();
-            }
         }
         Op::Call(k) => {
             let c = *f.call(k);
@@ -1173,13 +1110,16 @@ fn emit_op(e: &mut Em, v: ValueId) {
                 let pure = matches!(c.callee, Callee::Rt(n) if n.starts_with("a64_")) && !c.effects && !c.ctx;
                 e.m.declare(Decl::Call { callee: c.callee, ret: x.ty, params: Params::of(f, c.ctx, a), pure });
             }
+            if c.ctx {
+                e.context(id);
+            }
             e.l();
             if x.ty != Ty::Void {
                 e.v(v).s(" = ");
             }
             e.s("call ").ll(x.ty).s(" @").callee(c.callee).s("(");
             if c.ctx {
-                e.s("ptr %ctx");
+                e.s("ptr %ctx").n(id);
                 if !a.is_empty() {
                     e.s(", ");
                 }
@@ -1196,73 +1136,55 @@ fn emit_op(e: &mut Em, v: ValueId) {
             }
             let mut params = Params::of(f, c.ctx, &a[..n]);
             params.push(P::Ptr);
-            // (Windows: C returns an __int128 in xmm0, an IR i128 comes back in rax:rdx; the call is made as <2 x i64>,
-            // which Win64 returns in xmm0 too, and cast: an SVC's x0 | x1 << 64)
-            let wide = cfg!(windows) && x.ty == I128;
-            let ret = if wide { Ty::V128 } else { x.ty };
-            e.m.declare(Decl::Call { callee: c.callee, ret, params, pure: false });
+            e.m.declare(Decl::Call { callee: c.callee, ret: x.ty, params, pure: false });
+            if c.ctx {
+                e.context(id);
+            }
             e.l();
-            if wide {
-                e.s("%w").n(id).s(" = ");
-            } else if x.ty != Ty::Void {
+            if x.ty != Ty::Void {
                 e.v(v).s(" = ");
             }
-            e.s("call ").ll(ret).s(" @").callee(c.callee).s("(");
+            e.s("call ").ll(x.ty).s(" @").callee(c.callee).s("(");
             if c.ctx {
-                e.s("ptr %ctx, ");
+                e.s("ptr %ctx").n(id).s(", ");
             }
             for &q in &a[..n] {
                 e.t(q).s(", ");
             }
             e.s("ptr %io").n(id).s(")").call_nl();
-            if wide {
-                e.l().v(v).s(" = bitcast <2 x i64> %w").n(id).s(" to i128").nl();
-            }
         }
         Op::RowOut(k) => {
             let src = a[0].n() as u64;
             let al = if x.ty.is_vec() { 16 } else { 8 };
             e.l().v(v).s(" = load ").ll(x.ty).s(", ptr %io").n(src).s(".").n(k as u64).s(", align ").n(al).nl();
         }
-        Op::Gcall { sym, stop, .. } => {
+        Op::Gcall(sym) => {
             e.m.declare(Decl::Fn(sym));
-            e.l().s("call void @").sym(sym).s("(ptr %ctx)");
-            if stop {
-                e.s(" noreturn");
-            }
-            e.call_nl();
+            e.l().s("%r").n(id).s(" = call ").s(CC).s(" ").s(RET).s(" @").sym(sym).s("(").ts(a).s(")").call_nl();
         }
-        Op::Icall(pc) => {
-            e.m.declare(Decl::Helper(H_ICALL));
-            for &d in &helpers()[H_ICALL as usize].decls {
-                e.m.declare(d);
-            }
-            e.l().s("call void @lift2_icall(ptr %ctx, ").t(a[0]).s(", i64 ").n(pc).s(")").call_nl();
+        Op::Icall => {
+            e.l().s("%f").n(id).s(" = inttoptr i64 ").r(a[19]).s(" to ptr").nl();
+            e.l().s("%r").n(id).s(" = call ").s(CC).s(" ").s(RET).s(" %f").n(id).s("(").ts(&a[..19]).s(")").call_nl();
         }
-        Op::SitePoison { mask, pc } => {
-            for var in 0..NVARS as Var {
-                if is_flag(var) || mask & bit(var) == 0 {
-                    continue;
-                }
-                let pv = (SITE_POISON << 48 | (var as u64) << 40 | pc & 0xFF_FFFF_FFFF) as i64;
-                if var >= V0 {
-                    e.l().s("store <2 x i64> <i64 ").i(pv).s(", i64 ").i(pv).s(">, ptr %cx.").var(var).s(", align 8").nl();
-                } else {
-                    e.l().s("store i64 ").i(pv).s(", ptr %cx.").var(var).s(", align 8").nl();
-                }
+        Op::Result(k) => {
+            e.l().v(v).s(" = extractvalue ").s(RET).s(" %r").n(a[0].n() as u64).s(", ").n(k as u64).nl();
+        }
+        Op::SjSave(pc) => {
+            for d in [SJ_PUSH, SJ_SAVE, SJ_VALUE] {
+                e.m.declare(Decl::Fixed(d));
             }
+            e.l().s("%sj").n(id).s(" = call ptr @hos_sj_push(").t(a[0]).s(", i64 ").n(pc).s(")").call_nl();
+            e.l().s("%sj").n(id).s(".r = call i32 @guest_JumpSave(ptr %sj").n(id).s(") returns_twice").call_nl();
+            e.l().v(v).s(" = call i64 @hos_sj_value(i32 %sj").n(id).s(".r)").call_nl();
+        }
+        Op::SjRelease => {
+            e.m.declare(Decl::Fixed(SJ_RELEASE));
+            e.l().s("call void @hos_sj_release(").t(a[0]).s(")").call_nl();
         }
         Op::Barrier => {
             e.l().s("call void asm sideeffect \"\", \"~{memory}\"()").call_nl();
         }
-        Op::FlagsOut { .. } => {
-            // (emit_op is called without flags_out: every flagsout stores)
-            for (k, nm) in ["n", "z", "c", "v"].iter().enumerate() {
-                e.l().s("%fo").n(id).s(".").s(nm).s(" = zext i1 ").r(a[k]).s(" to i8").nl();
-                e.l().s("store i8 %fo").n(id).s(".").s(nm).s(", ptr %cx.").s(nm).s(", align 1").nl();
-            }
-        }
-        Op::Writeback(_) | Op::Param(_) | Op::Const(_) | Op::VConst(_) | Op::Poison | Op::CodeAddr(_) | Op::ImgAddr(_) => {
+        Op::SjMark | Op::Param(_) | Op::Const(_) | Op::VConst(_) | Op::Undef | Op::CodeAddr(_) | Op::ImgAddr(_) => {
             panic!("emit: op {:?}", x.op)
         }
     }

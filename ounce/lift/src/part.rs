@@ -1,9 +1,9 @@
-//! One partition's IR text: its functions, the replaced functions' stubs, the setjmp owners' sjcall_ stubs and the
+//! One partition's IR text: its functions, the replaced functions' tail calls and the
 //! code-pointer-sites trailer.
 
-use crate::bounds::Records;
+use crate::callees::Callees;
 use crate::build::{build, scope, Prog, Scratch};
-use crate::emit::{sym, Decl, Module};
+use crate::emit::{params, sym, tail_to, Module, CC, RET};
 use crate::export::{Meta, Part};
 use crate::ir::{Function, Sym};
 use std::collections::{BTreeMap, HashSet};
@@ -36,15 +36,20 @@ pub struct Lifted {
     pub redirected: Vec<(u64, u32, u32)>,
 }
 
+/// f_<entry> of a replaced function: a tail call of the host's entry, which is a guest function itself
+fn host_tail(own: &str, host: &str) -> String {
+    format!("define {CC} {RET} @{own}({}) {{\n{}}}", params(), tail_to(host))
+}
+
 /// `aliases`: {entry: names} of the lifted functions (runtime/patch.h IMAGE_FN, GUEST_FN), each defined beside its
 /// function as an alias of f_<entry>. `wrap`: the entries of a statecmp build (Opts::wrap), each function's own
 /// f_<entry> named hos_statecmp_body_<entry> and f_<entry> a call of it between hos_statecmp_enter and
 /// hos_statecmp_leave (libs/src/ounce/ounce_StateCompare.cpp), so every call that reaches f_<entry> (a BL, a tail branch, a code pointer, a
 /// GUEST_CALL's body) is seen, the game's body or a patch's entry alike
 #[allow(clippy::too_many_arguments)]
-pub fn lift_part(w: &mut Worker, meta: &Meta, img_base: u64, sj_rets: &[[u64; 5]], code_targets: &HashSet<u64>, rec: &Records, part: &Part, skip: bool, aliases: &BTreeMap<u64, Vec<String>>, wrap: &[u64]) -> Lifted {
+pub fn lift_part(w: &mut Worker, meta: &Meta, img_base: u64, code_targets: &HashSet<u64>, callees: &Callees, part: &Part, skip: bool, aliases: &BTreeMap<u64, Vec<String>>, wrap: &[u64]) -> Lifted {
     let insns = part.functions.iter().map(|f| f.pcs.len()).sum();
-    let mut m = Module::new(&part.names, img_base, false, std::mem::take(&mut w.body), insns);
+    let mut m = Module::new(&part.names, img_base, std::mem::take(&mut w.body), insns);
     let (fun, sc) = (&mut w.fun, &mut w.scratch);
     let mut extra: Vec<u8> = Vec::new();
     let mut n_code = 0;
@@ -61,7 +66,7 @@ pub fn lift_part(w: &mut Worker, meta: &Meta, img_base: u64, sj_rets: &[[u64; 5]
                 continue;
             }
         }
-        let prog = Prog::new(f, code_targets, rec, meta.omit);
+        let prog = Prog::new(f, code_targets, callees);
         let built = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| build(f, &prog, fun, sc)));
         match built {
             Ok(()) => {}
@@ -95,12 +100,7 @@ pub fn lift_part(w: &mut Worker, meta: &Meta, img_base: u64, sj_rets: &[[u64; 5]
                 if !extra.is_empty() {
                     extra.push(b'\n');
                 }
-                write!(
-                    extra,
-                    "declare void @{n}(ptr captures(none))\ndefine void @{o}(ptr %ctx) {{\n  musttail call void @{n}(ptr %ctx)\n  ret void\n}}",
-                    o = own(f.entry)
-                )
-                .unwrap();
+                write!(extra, "{}\n{}", crate::emit::declare_fn(&n), host_tail(&own(f.entry), &n)).unwrap();
             }
             None => m.add(fun, fname),
         }
@@ -110,60 +110,31 @@ pub fn lift_part(w: &mut Worker, meta: &Meta, img_base: u64, sj_rets: &[[u64; 5]
             if !extra.is_empty() {
                 extra.push(b'\n');
             }
-            write!(extra, "{} = alias void (ptr), ptr @f_{:08x}", crate::gen::llvm_sym(n), f.entry).unwrap();
-        }
-    }
-    // (the setjmp owners whose sjcall_ stub the functions call, by address as their declarations sort)
-    let mut stubs: Vec<u64> = m
-        .decls()
-        .filter_map(|d| match d {
-            Decl::Fn(Sym::SjCall(e)) => Some(*e),
-            _ => None,
-        })
-        .collect();
-    stubs.sort_unstable();
-    if !stubs.is_empty() {
-        for &e in &stubs {
-            m.defined.insert(Sym::SjCall(e));
-        }
-        if !extra.is_empty() {
-            extra.push(b'\n');
-        }
-        extra.extend_from_slice(b"declare void @hos_sj_call(ptr captures(none), ptr, i64, i64, i64, i64, ptr, ptr, ptr, ptr)");
-        for &e in &stubs {
-            let k = sj_rets.binary_search_by_key(&e, |r| r[0]);
-            let r = sj_rets[k.unwrap_or_else(|_| panic!("export: no sj_rets of {e:#x}"))];
-            // (the owner, and its setjmp return addresses with their functions: a longjmp's target runs from there)
-            for &a in [e].iter().chain(r[1..].iter().filter(|&&a| a != 0)) {
-                if !m.defined.contains(&Sym::Entry(a)) {
-                    m.declare(Decl::Fn(Sym::Entry(a)));
-                }
-            }
-            let f = |a: u64| if a == 0 { "null".to_string() } else { format!("@f_{a:08x}") };
-            write!(
-                extra,
-                "\ndefine internal void @sjcall_{e:08x}(ptr %ctx) {{\n  call void @hos_sj_call(ptr %ctx, ptr @f_{e:08x}, i64 {}, i64 {}, i64 {}, i64 {}, ptr {}, ptr {}, ptr {}, ptr {})\n  ret void\n}}",
-                r[1], r[2], r[3], r[4], f(r[1]), f(r[2]), f(r[3]), f(r[4])
-            )
-            .unwrap();
+            write!(extra, "{} = alias void (), ptr @f_{:08x}", crate::gen::llvm_sym(n), f.entry).unwrap();
         }
     }
     let (head, mut body) = m.finish();
     for &e in &wrapped {
         // (a lifted body: its definition renamed (emit.rs writes `define void @f_<entry>(`); a patched function's f_ was
         // written under the body's name above)
-        let (from, to) = (format!("define void @f_{e:08x}("), format!("define void @hos_statecmp_body_{e:08x}("));
+        let (from, to) = (format!("define {CC} {RET} @f_{e:08x}("), format!("define {CC} {RET} @hos_statecmp_body_{e:08x}("));
         if let Some(k) = body.windows(from.len()).position(|x| x == from.as_bytes()) {
             body.splice(k..k + from.len(), to.bytes());
         }
     }
     body.extend_from_slice(&extra);
     if !wrapped.is_empty() {
-        body.extend_from_slice(b"\ndeclare void @hos_statecmp_enter(ptr captures(none), i64)\ndeclare void @hos_statecmp_leave(ptr captures(none), i64)");
+        // (x0-x7 in memory for the dump's roots, x30 the caller; x0 after the call)
+        body.extend_from_slice(b"\ndeclare void @hos_statecmp_enter(i64, i64, ptr)\ndeclare void @hos_statecmp_leave(i64, i64)");
         for &e in &wrapped {
+            write!(body, "\ndefine {CC} {RET} @f_{e:08x}({p}) {{\n  %regs = alloca [8 x i64], align 16\n", p = params()).unwrap();
+            for k in 0..8 {
+                write!(body, "  %r{k}p = getelementptr i64, ptr %regs, i64 {k}\n  store i64 %a.x{k}, ptr %r{k}p, align 8\n").unwrap();
+            }
             write!(
                 body,
-                "\ndefine void @f_{e:08x}(ptr %ctx) {{\n  call void @hos_statecmp_enter(ptr %ctx, i64 {e})\n  call void @hos_statecmp_body_{e:08x}(ptr %ctx)\n  call void @hos_statecmp_leave(ptr %ctx, i64 {e})\n  ret void\n}}"
+                "  call void @hos_statecmp_enter(i64 {e}, i64 %a.x30, ptr %regs)\n  %r = call {CC} {RET} @hos_statecmp_body_{e:08x}({p})\n  %r0 = extractvalue {RET} %r, 0\n  call void @hos_statecmp_leave(i64 {e}, i64 %r0)\n  ret {RET} %r\n}}",
+                p = params()
             )
             .unwrap();
         }
