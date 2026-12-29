@@ -34,7 +34,8 @@ that is read:
 | two or more of `s0`-`s3`, three or more of `d0`-`d3`, two or more whole `v` registers | None: x86-64 packs, splits or returns them in memory. `ounce tool boundary` refuses such a `GUEST_CALL` |
 
 `ounce/lift/tests/abi.rs` checks all this: C++ that GCC and clang compile for AArch64 is lifted, run, and compared with the same
-source compiled for the host.
+source compiled for the host. The code that `ounce tool boundary` writes is part of it: each signature there is a `GUEST_CALL`, a
+`GUEST_CODE`, a `GUEST_REPLACE`, a `GUEST_WRAP` and a `GUEST_HOOK` of a lifted function.
 
 **A cut function:** where the discovery split code that goes on in one frame, a branch is no call. `merge.rs` gives such a branch's
 function the target's code too: the branch leaves with the frame still allocated, or the code runs into the next entry.

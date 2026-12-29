@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <cstring>
 #include <initializer_list>
+#include <iterator>
 
 #include "abi.h"
 #include "cases_table.h"
@@ -69,6 +70,11 @@ constexpr HostFunctions kNative{Sum, Mix, Swap, Large, Four, Back};
 const uint64_t s_Guest[] = {Word(&GuestSum), Word(&GuestMix), Word(&GuestSwap), Word(&GuestLarge), Word(&GuestFour), Word(&GuestBack)};
 static_assert(sizeof s_Guest == sizeof kNative);
 
+/// The stacks of the host's calls of lifted functions (hos_call_begin): each below the one it was made from
+constexpr int kMostCalls = 8;
+alignas(16) unsigned char s_CallStacks[kMostCalls][1 << 16];
+int s_Calls;
+
 int s_Failed;
 u64 s_Out[2][4096];
 
@@ -125,14 +131,25 @@ const uint64_t hos_image_base = kImageBase, hos_image_end = kImageBase + kImageS
 void a64_trap(uint64_t pc, uint32_t) { host::Fatal("trap at %#llx", static_cast<unsigned long long>(pc)); }
 struct GuestContext* hos_ctx(void) { return reinterpret_cast<struct GuestContext*>(&s_Context); }
 uint64_t a64_guest_of(uint64_t v) { return v; }
+
+uint64_t hos_call_begin(HosCall*, const char* pWho, uint64_t, uint64_t, uint32_t stackSize) {
+    if (s_Calls == kMostCalls) host::Fatal("%s: too deep", pWho);
+    return reinterpret_cast<uint64_t>(s_CallStacks[s_Calls++] + sizeof s_CallStacks[0] - 256 - stackSize);
 }
+void hos_call_end(const HosCall*) { --s_Calls; }
+volatile int32_t hos_issuer_armed;
+int hos_issuer_push(const char*) { return 0; }
+void hos_issuer_pop(int) {}
+}
+u64** g_ppGuestOut;
 
 int main(int count, char** ppArguments) {
     std::FILE* pFile = count == 2 ? std::fopen(ppArguments[1], "rb") : nullptr;
     if (!pFile || std::fread(hos_image_mem, 1, kImageSize, pFile) != kImageSize) host::Fatal("no image");
     std::fclose(pFile);
     RelocateImage();
-    u64*& pGuestOut = *reinterpret_cast<u64**>(hos_image_mem + (kGuestOut - kImageBase));
+    g_ppGuestOut = reinterpret_cast<u64**>(hos_image_mem + (kGuestOut - kImageBase));
+    u64*& pGuestOut = *g_ppGuestOut;
     for (const Case& c : kCases) {
         std::memset(s_Out, 0, sizeof s_Out);
         pGuestOut = s_Out[0];
@@ -141,7 +158,16 @@ int main(int count, char** ppArguments) {
         c.pNative(kNative);
         Compare(c.pName, static_cast<u64>(pGuestOut - s_Out[0]), static_cast<u64>(g_pOut - s_Out[1]));
     }
+    for (const HostCase& c : kHostCases) {   // (the host's calls: the generated bodies', and the same of its own functions)
+        std::memset(s_Out, 0, sizeof s_Out);
+        pGuestOut = s_Out[0];
+        c.pLifted();
+        g_pOut = s_Out[1];
+        c.pNative();
+        Compare(c.pName, static_cast<u64>(pGuestOut - s_Out[0]), static_cast<u64>(g_pOut - s_Out[1]));
+    }
     CallLifted();
-    if (!s_Failed) std::printf("%zu cases\n", sizeof kCases / sizeof kCases[0]);
+    if (s_Calls != 0) Check(false, "each call's end");
+    if (!s_Failed) std::printf("%zu cases\n", std::size(kCases) + std::size(kHostCases));
     return s_Failed;
 }

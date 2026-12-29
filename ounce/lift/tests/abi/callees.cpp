@@ -1,5 +1,7 @@
 #include "cases.h"
 
+inline void* operator new(unsigned long, void* p) noexcept { return p; }
+
 u64* g_pOut;
 
 Shape::Shape(u32 i) : id(i) {}
@@ -9,6 +11,8 @@ u64 Box::Area(u32 scale) const { return static_cast<u64>(w * h) * scale + id; }
 D3 Box::Extent(f32 grow) { w += grow; return {w, h, w * h}; }
 X3 Box::Second(u64 a) { return {a + id, tag, static_cast<u64>(w)}; }
 Box::~Box() { Put(0xb0cu); }
+void* MakeBox(void* pMemory) { return new (pMemory) Box(6, 2.5, 4.0); }
+void* SecondOf(void* pBox) { return static_cast<Base2*>(static_cast<Box*>(pBox)); }
 
 Counted::Counted(u32 v) : value(v) { Put(v); }
 Counted::Counted(const Counted& other) : value(other.value + 100) { Put(value); }

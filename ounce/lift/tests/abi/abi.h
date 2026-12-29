@@ -34,8 +34,15 @@ struct FU { f32 a; u32 b; };               // (not homogeneous: general register
 struct DU { f64 a; u64 b; };
 struct F5 { f32 a[5]; };                   // (five members: memory)
 
-/// Where the running case writes
+/// Where the running case writes. The host's functions that lifted code calls, or that call it, write where the lifted code
+/// does (abi.rs compiles them with HOST_SIDE): the same functions, of another name
+#ifdef HOST_SIDE
+extern u64** g_ppGuestOut;
+#define g_pOut (*g_ppGuestOut)
+inline namespace host_side {
+#else
 extern u64* g_pOut;
+#endif
 
 inline u64 Bits(f32 v) { return __builtin_bit_cast(u32, v); }
 inline u64 Bits(f64 v) { return __builtin_bit_cast(u64, v); }
@@ -65,6 +72,10 @@ inline void Put(const V2& v) { Put(v.a), Put(v.b); }
 inline void Put(const FU& v) { Put(v.a), Put(v.b); }
 inline void Put(const DU& v) { Put(v.a), Put(v.b); }
 inline void Put(const F5& v) { for (f32 x : v.a) Put(x); }
+inline void Put(u64* p) { Put(*p); }
+#ifdef HOST_SIDE
+}
+#endif
 
 /// The host's functions that a case calls by their pointers (host.cpp), as the guest's C++ declares them
 struct HostFunctions {

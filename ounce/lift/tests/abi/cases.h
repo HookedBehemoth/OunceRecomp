@@ -31,6 +31,10 @@ struct Counted {
     u32 value;
 };
 
+/// (for the host's calls of virtual functions: a Box in the memory, and its second base)
+void* MakeBox(void* pMemory);
+void* SecondOf(void* pBox);
+
 u64 VarSum(u32 count, ...);
 u64 VarList(const char* pKinds, va_list list);
 u64 VarForward(const char* pKinds, ...);
