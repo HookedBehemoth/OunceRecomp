@@ -1250,7 +1250,8 @@ pub fn patch_entry(d: &Decl, twin: bool) -> String {
     if twin {
         let _ = writeln!(s, "// {}: the twin's entry: the game's body against the port at a sampled call", d.label);
         let _ = writeln!(s, "extern \"C\" HOS_GUEST_CC {r} {}(HOS_GUEST_PARAMS) {{", d.entry());
-        let _ = writeln!(s, "    static ounce::TwinSite s_Site{{\"{}\", {}, {}}};", d.label, twin_result(d), d.stack);
+        let _ = writeln!(s, "    ::guest::NoteCall(sp, lr);");
+        let _ = writeln!(s, "    static ounce::TwinSite s_Site{{\"{}\", {}}};", d.label, twin_result(d));
         let _ = writeln!(s, "    ounce::twin::Registers registers = {{{{x0, x1, x2, x3, x4, x5, x6, x7, x8}}, {{v0, v1, v2, v3, v4, v5, v6, v7}}, sp, lr, {{}}}};");
         let _ = writeln!(s, "    ounce::Twin(s_Site, registers, reinterpret_cast<uint64_t>(&hos_orig_{0:08x}), reinterpret_cast<uint64_t>(&hos_port_{0:08x}));", d.address);
         s.push_str(&if r == "void" { "}\n".to_string() } else { format!("    return ::guest::detail::FromBytes<{r}>(registers.result);\n}}\n") });
@@ -1599,7 +1600,7 @@ mod tests {
         // result's bytes: a bool's one in x0)
         let t = patch_entry(&d[0], true);
         assert!(t.contains("static HOS_GUEST_CC uint64_t hos_port_80001000(HOS_GUEST_PARAMS) {\n    ::guest::NoteCall(sp, lr);\n    return "), "{t}");
-        assert!(t.contains("extern \"C\" HOS_GUEST_CC uint64_t hos_replace_80001000(HOS_GUEST_PARAMS) {\n    static ounce::TwinSite s_Site{\"gsys::Layer::Draw\", {'x', 1}, 0};\n") && t.contains("reinterpret_cast<uint64_t>(&hos_orig_80001000), reinterpret_cast<uint64_t>(&hos_port_80001000));\n    return ::guest::detail::FromBytes<uint64_t>(registers.result);\n}"), "{t}");
+        assert!(t.contains("extern \"C\" HOS_GUEST_CC uint64_t hos_replace_80001000(HOS_GUEST_PARAMS) {\n    ::guest::NoteCall(sp, lr);\n    static ounce::TwinSite s_Site{\"gsys::Layer::Draw\", {'x', 1}};\n") && t.contains("reinterpret_cast<uint64_t>(&hos_orig_80001000), reinterpret_cast<uint64_t>(&hos_port_80001000));\n    return ::guest::detail::FromBytes<uint64_t>(registers.result);\n}"), "{t}");
         let tc = cpp(&d, false, true);
         assert!(tc.contains("#include \"ounce/ounce_Twin.h\"") && tc.contains("extern \"C\" void hos_orig_80001000();"), "{tc}");
         assert!(!cpp(&d, false, false).contains("hos_orig_80001000") && !cpp(&d, false, false).contains("twin"));
@@ -1630,7 +1631,7 @@ mod tests {
         assert!(e.contains("// M: x0, x1, x2, x3, x4, x5, x6, x7, s0, s1, s2, s3, s4, s5, s6, s7, 48 bytes of stack at SP -> none"), "{e}");
         assert!(e.contains("::guest::Whole<std::type_identity_t<unsigned long>>(x7), ::guest::StackWhole<std::type_identity_t<unsigned long>>(sp, 0), ::guest::Fraction<std::type_identity_t<float>>(v0)"), "{e}");
         assert!(e.contains("::guest::StackBytes<std::type_identity_t<float>>(sp, 8), ::guest::StackBytes<std::type_identity_t<gsys::P>>(sp, 16), ::guest::StackWhole<const std::type_identity_t<std::remove_cvref_t<gsys::B>>&>(sp, 32))"), "{e}");
-        assert!(patch_entry(&m[0], true).contains("static ounce::TwinSite s_Site{\"M\", {0, 0}, 48};"));
+        assert!(patch_entry(&m[0], true).contains("static ounce::TwinSite s_Site{\"M\", {0, 0}};"));
         assert!(inventory(&m).contains("replace\tM\t0x00000000\tnone\tx0,x1,x2,x3,x4,x5,x6,x7,s0,s1,s2,s3,s4,s5,s6,s7\t48\t"), "{}", inventory(&m));
         assert!(err(&text.replace("result\tbool\tint\t1\t1\t0\t0", "result\tV\thfa\t12\t4\t4\t3")).contains("the result in s0_s2"));
     }

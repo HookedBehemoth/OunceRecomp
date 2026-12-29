@@ -61,7 +61,7 @@ extern "C" {
 volatile int32_t hos_issuer_armed;
 int hos_issuer_push(const char*) { return 0; }
 void hos_issuer_pop(int) {}
-uint64_t hos_call_begin(HosCall*, const char* pWho, uint64_t code, uint64_t, uint32_t stackSize) {
+uint64_t hos_call_begin(HosCall*, const char* pWho, uint64_t code, uint32_t stackSize) {
     g_pWho = pWho;
     g_Fn = code;
     g_StackSize = stackSize;

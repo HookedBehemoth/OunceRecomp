@@ -9,7 +9,6 @@
 #include "guest/guest_Memory.h"
 #include "guest/guest_Trace.h"
 #include "guest/hos_guest.h"
-#include "guest_CallStacks.h"
 #include "guest_Image.h"
 #include "guest_Lifted.h"
 #include "guest_ThreadPins.h"
@@ -254,7 +253,6 @@ void Thread::Main(void* pThread) {
     RunFromTop(self.m_Entry, self.m_Argument, self.GetStackTop());
     if (self.m_pOnEnd) self.m_pOnEnd(self);
     self.CallHook(hos_thread_exit_hook);
-    detail::FreeCallStacks();
     self.m_HostThreadId = 0;   // (the PC gives the number to another)
     if (IsTracing()) Log("thread exit");
 }

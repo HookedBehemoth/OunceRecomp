@@ -640,6 +640,22 @@ PATCH_AT(0x80001004, word(0x8b020020), after, x19, t_x19, x1) { return x1; }
     }
 
     #[test]
+    fn a_patchs_function_may_call_the_guest_below_its_frame() {
+        // (sub sp, sp, #0x20; add x0, x1, x2; add sp, sp, #0x20; ret: the SP inside the frame, not the entry's)
+        let code = vec![(F, vec![0xd100_83ff, 0x8b02_0020, 0x9100_83ff, 0xd65f_03c0])];
+        let decl = "PATCH_AT(0x80001004, word(0x8b020020), after, none, t_after, guest(computed)) {}\n";
+        let b = Base::synthetic(&code, &[("runtime/t.c".into(), decl.into())], &root()).unwrap();
+        let (_, text) = lift_one(&b);
+        let at = text.find("call void @hos_call_note(i64 ").unwrap_or_else(|| panic!("{text}"));
+        let sp = text[at..].split("i64 ").nth(1).unwrap().split(',').next().unwrap();
+        // (the frame's: the entry's SP, a block parameter, less 32)
+        let made = text.lines().find(|l| l.trim().starts_with(&format!("{sp} = "))).unwrap();
+        let entry = text.lines().find(|l| l.contains("phi i64 [ %a.sp, %entry ]")).unwrap().trim().split(' ').next().unwrap();
+        assert!([format!("{sp} = add i64 {entry}, -32"), format!("{sp} = sub i64 {entry}, 32")].iter().any(|m| m == made.trim()), "{made}");
+        assert!(text[at..].starts_with(&format!("call void @hos_call_note(i64 {sp}, i64 {})", 0x8000_1008u64)) && at < text.find("call void @t_after(").unwrap(), "{text}");
+    }
+
+    #[test]
     fn prototype_of_operands() {
         assert_eq!(prototype("PATCH_AT(0x1000, word(0x8b020020), after, w0, f, w1, s2, q3, ld(x4, 8))"), "uint32_t f(uint32_t w1, float s2, hos_q q3, uint64_t ld_x4_8)");
     }

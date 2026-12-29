@@ -659,6 +659,9 @@ fn value_lower(b: &mut Builder, p: &ValueRow) {
 
 /// probes.At.post: fn(args) at its place, its result in a register, io registers through a struct
 fn at_post(b: &mut Builder, row: &AtRow) {
+    // (what the function calls of the guest's runs below this SP: hos_guest.h, HosCallSite)
+    let (sp, lr) = (b.get(SP), b.c64(row.pc as i128 + 4));
+    b.call(Call { effects: true, ..Call::new(Callee::Rt("hos_call_note")) }, Ty::Void, &[sp, lr]);
     let mut vals = Vec::with_capacity(row.args.len() + row.io.len());
     for &a in &row.args {
         vals.push(match a {

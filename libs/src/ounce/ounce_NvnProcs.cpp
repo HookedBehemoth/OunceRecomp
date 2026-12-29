@@ -8,7 +8,7 @@
 #include <utility>
 
 #include "engine/engine_Calls.h"
-#include "guest/hos_guest.h"
+#include "guest/guest_Call.h"
 #include "host/host_Log.h"
 #include "nn/gfx/gfx_Device.h"
 #include "vk_Device.h"
@@ -797,6 +797,7 @@ void CallProc(int index, NvnProcCall& call) {
 /// A function of its own for each name: the game calls a proc by nothing but its pointer
 template <int kIndex>
 HOS_GUEST_CC uint64_t Proc(HOS_GUEST_PARAMS) {
+    guest::NoteCall(sp, lr);
     NvnProcCall call{{x0, x1, x2, x3, x4, x5, x6, x7, x8}, lr};
     CallProc(kIndex, call);
     return call.x[0];

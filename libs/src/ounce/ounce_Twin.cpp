@@ -364,11 +364,12 @@ bool MatchesIn(const Choice& c, const char* pLabel) {
 
 bool Matches(const char* pLabel) { return MatchesIn(Chosen(), pLabel); }
 
-/// Runs the code with the call's registers, SP `sp` and LR `lr`; its result as the call's (docs/twin.md)
-void RunAt(uint64_t code, twin::ResultSpec result, twin::Registers& registers, uint64_t sp, uint64_t lr) {
+/// One side of a call, as the game made it: the game's body or the port
+void RunSide(uint64_t code, twin::ResultSpec result, twin::Registers& registers) {
     const auto run = [&]<typename R>(std::type_identity<R>) {
         const auto& [x0, x1, x2, x3, x4, x5, x6, x7, x8] = registers.x;
         const auto& [v0, v1, v2, v3, v4, v5, v6, v7] = registers.v;
+        const uint64_t sp = registers.sp, lr = registers.lr;
         const R value = guest::Entry<R>(code)(HOS_GUEST_ARGS);
         static_assert(sizeof value == sizeof registers.result);
         std::memcpy(registers.result, &value, sizeof value);
@@ -376,18 +377,6 @@ void RunAt(uint64_t code, twin::ResultSpec result, twin::Registers& registers, u
     if (result.reg == 'v') run(std::type_identity<hos_v>{});
     else run(std::type_identity<guest::WordPair>{});
 }
-
-/// The game's body in place of the port, on a stack of its own (docs/twin.md, "One sample"), the call's stack arguments copied
-/// there
-void RunGameBody(const TwinSite& site, twin::Registers& registers, uint64_t game) {
-    const uint32_t stackSize = (site.stackSize + 15) & ~15u;
-    const guest::CallScope call(site.pLabel, game, stackSize);
-    if (stackSize != 0) std::memcpy(reinterpret_cast<void*>(call.GetSp()), reinterpret_cast<const void*>(registers.sp), stackSize);
-    RunAt(game, site.result, registers, call.GetSp(), 0);
-}
-
-/// One side of a call: the game's body or the port
-void RunSide(uint64_t code, twin::ResultSpec result, twin::Registers& registers) { RunAt(code, result, registers, registers.sp, registers.lr); }
 
 /// the calls sampled: 1, 2, 5, 10, 20, 50, ...
 bool SampledNumber(uint32_t n) {
@@ -437,7 +426,6 @@ void Sample(TwinSite& site, uint32_t number, const twin::Registers& registers, u
     call.game = game;
     call.port = port;
     call.result = site.result;
-    call.stackSize = site.stackSize;
     call.pRanges = s_Ranges;
     call.rangeCount = count;
     // (the pools whose memory is a Vulkan mapping, which a fork shares: whole pages, in order, those that touch joined)
@@ -458,14 +446,11 @@ void Sample(TwinSite& site, uint32_t number, const twin::Registers& registers, u
     }
     call.pShared = s_Shared;
     call.sharedCount = shared;
-    // (the stack below SP: the body's own frames; the thread's free call stacks: a guest call's, which the port makes)
-    static twin::Range s_Skips[1 + 64];
+    // (the stack below SP: the two sides' own frames, and those of the port's calls of the game)
+    static twin::Range s_Skips[1];
     s_Skips[0] = {registers.sp - (1u << 20), 1u << 20};
-    uint64_t stacks[64][2];
-    const int stackCount = hos_call_stacks(stacks, 64);
-    for (int i = 0; i < stackCount; i++) s_Skips[1 + i] = {stacks[i][0], stacks[i][1]};
     call.pSkips = s_Skips;
-    call.skipCount = 1 + stackCount;
+    call.skipCount = 1;
     static twin::HostField s_Hosts[8];
     int hosts = 0;
     for (const HostFieldOf& h : kHostFields) {
@@ -496,7 +481,7 @@ void Twin(TwinSite& site, twin::Registers& registers, uint64_t game, uint64_t po
             site.orig.store(orig, std::memory_order_relaxed);
         }
         if (orig) {
-            RunGameBody(site, registers, game);
+            RunSide(game, site.result, registers);
             return;
         }
     }

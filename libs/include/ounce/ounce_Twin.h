@@ -23,8 +23,6 @@ const TwinCases* FindTwinCases(const char* pLabel);
 struct TwinSite {
     const char* pLabel;
     twin::ResultSpec result;
-    /// the bytes of its arguments on the guest's stack at the call's SP (AAPCS64's stage C)
-    uint32_t stackSize = 0;
     std::atomic<uint32_t> calls{0};
     std::atomic<uint32_t> samples{0};
     /// a sampled call came while another thread's twin ran: the next call is sampled instead

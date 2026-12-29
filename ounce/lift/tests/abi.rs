@@ -639,7 +639,7 @@ fn check(s: &Sources, name: &str, b: &Build) {
     for i in [&abi, &dir, &s.root.join("libs/include"), &guest, &s.root.join("third_party/a64-kit/rt")] {
         c.arg("-I").arg(i);
     }
-    c.arg(abi.join("host.cpp")).arg(guest.join("guest_CodePointers.cpp")).args(&files).args(&generated).args(&s.native).arg("-o").arg(&exe);
+    c.arg(abi.join("host.cpp")).arg(guest.join("guest_CodePointers.cpp")).arg(guest.join("guest_Call.cpp")).args(&files).args(&generated).args(&s.native).arg("-o").arg(&exe);
     run(&mut c);
     let said = run(Command::new(&exe).arg(dir.join("image.bin")));
     assert!(said.contains(&format!("{} cases", s.cases.len() + s.boundary.host_cases.len())), "{name}: {said}");

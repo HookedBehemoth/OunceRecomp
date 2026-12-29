@@ -6,15 +6,17 @@
 #include "guest/hos_guest.h"
 
 /// The host's calls of the game's functions: calls of their pointers, as the lifter's convention has it (hos_guest.h). The
-/// boundary's generated code (guest_BoundaryCode.h) and runtime/patch.h's typed stubs make them; a call that is written by
-/// hand is a GUEST_CALL declaration (docs/boundary.md)
+/// boundary's generated code (guest_BoundaryCode.h) makes them; a call that is written by hand is a GUEST_CALL declaration
+/// (docs/boundary.md)
 namespace guest {
 
-/// A call that is being made (hos_guest.h, hos_call_begin): its stack, and the call site that logs read
+/// The guest's code has called the host (HosCallSite)
+[[gnu::always_inline]] inline void NoteCall(uint64_t sp, uint64_t lr) { hos_call_site.sp = sp, hos_call_site.lr = lr; }
+
+/// A call that is being made (hos_guest.h, hos_call_begin), on the guest's stack below its frames
 class CallScope {
 public:
-    /// `sp`: the stack of the caller's to run on; 0: one of the call's own
-    CallScope(const char* pLabel, uint64_t code, uint32_t stackSize = 0, uint64_t sp = 0) : m_Sp(hos_call_begin(&m_Call, pLabel, code, sp, stackSize)) {}
+    CallScope(const char* pLabel, uint64_t code, uint32_t stackSize = 0) : m_Sp(hos_call_begin(&m_Call, pLabel, code, stackSize)) {}
     ~CallScope() { hos_call_end(&m_Call); }
     CallScope(const CallScope&) = delete;
     CallScope& operator=(const CallScope&) = delete;
@@ -32,8 +34,8 @@ using EntryOf = R(HOS_GUEST_CC*)(HOS_GUEST_PARAMS);
 template <typename R>
 EntryOf<R> Entry(uint64_t code) { return reinterpret_cast<EntryOf<R>>(code); }
 
-/// Runs the function `code` with x0 the argument on the stack at `sp` (0: one of the call's own); its x0
-uint64_t Run(const char* pLabel, uint64_t code, uint64_t argument, uint64_t sp = 0);
+/// Runs the function `code` with x0 the argument; its x0
+uint64_t Run(const char* pLabel, uint64_t code, uint64_t argument);
 
 /// Runs the code a thread, a fiber or the boot starts, x0 the argument, from the top of its stack; its x0. Code that is no
 /// host function ends the process

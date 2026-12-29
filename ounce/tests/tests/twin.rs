@@ -32,7 +32,7 @@ fn a_wrong_port_is_caught() {
     for (k, v) in &r {
         assert!(!v.contains("the parent's memory changed"), "{k}: {v}");
     }
-    assert!(get("right").starts_with("same\nright call 1: same (2 pages by the game, 2 by the port)"), "{}", get("right"));
+    assert!(get("right").starts_with("same\nright call 1: same (3 pages by the game, 2 by the port)"), "{}", get("right"));
     let f = get("wrong_field");
     assert!(f.starts_with("differs\n") && f.contains("wrong_field call 1: differs: 1 runs, 1 bytes") && f.contains("  x0+0x8: 1 bytes: game 0000803f 00000040 03000000 00000000, port 0000803f 00000040 04000000 00000000 (from -8)"), "{f}");
     let w = get("wrong_result");
@@ -49,10 +49,7 @@ fn a_wrong_port_is_caught() {
     assert!(gp.starts_with("failed\n") && gp.contains("gpu_port call 1: failed: the port reaches the GPU or NVN (nvnDraw): ounce twin compares no function"), "{gp}");
     let gg = get("gpu_game");
     assert!(gg.starts_with("failed\n") && gg.contains("gpu_game call 1: failed: the game's body reaches the GPU or NVN (nvnDraw)"), "{gg}");
-    // (the game's body on a stack of its own: an argument below the context's SP is the caller's, not the body's frame)
-    let st = get("stale_sp");
-    assert!(st.starts_with("same\nstale_sp call 1: same"), "{st}");
-    // (arguments on the stack at the call's SP: copied to the top of the body's own stack, where it reads them)
+    // (arguments on the stack at the call's SP. The third page above: the body's own frame's, not compared)
     let sa = get("stack_args");
     assert!(sa.starts_with("same\nstack_args call 1: same"), "{sa}");
     let s = get("calls_the_os");
@@ -63,7 +60,7 @@ fn a_wrong_port_is_caught() {
     assert!(u.starts_with("same\nunmapped_range call 1: same"), "{u}");
     // (the two sides start from one state, the host's books too: the port frees what the game's body freed)
     let fr = get("frees");
-    assert!(fr.starts_with("same\nfrees call 1: same (3 pages by the game, 3 by the port)"), "{fr}");
+    assert!(fr.starts_with("same\nfrees call 1: same (4 pages by the game, 3 by the port)"), "{fr}");
     let fk = get("frees_not");
     assert!(fk.starts_with("differs\n") && fk.contains(": the page: unmapped by the game's body, mapped by the port"), "{fk}");
     // (memory shared with the GPU: the port reads what the game's body read, though the body cleared it; a write of the

@@ -76,9 +76,6 @@ struct GameSide {
     uint32_t writers[kMaxPages];   // (Page::writer, the game's body's)
 };
 GameSide* s_pSide;
-/// the game's body's stack (GameBody): a stack of its own, in the child's memory
-Range s_BodyStack;
-constexpr uint64_t kBodyStackSize = 8 << 20;
 unsigned char* s_pGameBytes;   // each page's bytes as the game's body left them, by its index in GameSide
 
 void Say(const char* pFormat, ...) __attribute__((format(printf, 1, 2)));
@@ -436,13 +433,7 @@ void Sort(uint32_t* pOrder, uint32_t n) {
 [[noreturn]] void GameBody(const Call& c, pid_t port) {
     prctl(PR_SET_PDEATHSIG, SIGKILL);   // (the parent kills the port's process when it is late: this one goes with it)
     if (getppid() != port) _exit(2);
-    // (a stack of its own, whose frames are not compared. The arguments the call put on the stack at its SP are copied to
-    // the top of the body's, where the body reads them)
     Registers registers = c.registers;
-    const uint64_t callSp = registers.sp;
-    const uint64_t sp = (s_BodyStack.base + s_BodyStack.size - kPage - c.stackSize) & ~uint64_t(15);
-    if (c.stackSize) std::memcpy(reinterpret_cast<void*>(sp), reinterpret_cast<const void*>(callSp), c.stackSize);
-    registers.sp = sp;
     Filter();
     s_Phase = 1;
     s_pShared->phase = 1;
@@ -509,10 +500,7 @@ void Sort(uint32_t* pOrder, uint32_t n) {
         s_pFilled = static_cast<uint8_t*>(pFilled);
     }
 
-    // (the game's body, in a process of its own, on a stack of its own)
-    void* pBodyStack = mmap(nullptr, kBodyStackSize, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0);
-    if (pBodyStack == MAP_FAILED) Fail("mmap", uint64_t(errno));
-    s_BodyStack = {reinterpret_cast<uint64_t>(pBodyStack), kBodyStackSize};
+    // (the game's body, in a process of its own)
     const uint32_t said = s_pShared->length;
     const pid_t self = getpid(), game = _Fork();
     if (game < 0) Fail("fork", uint64_t(errno));

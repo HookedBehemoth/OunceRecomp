@@ -31,8 +31,7 @@ are not twinned. The code is `libs/src/ounce/ounce_Twin.cpp` and `ounce_TwinCore
 
 - The child has one thread, and nothing it does reaches the game. A Vulkan mapping, which a fork shares, is made private
   first, and both sides read the same bytes of it.
-- A lifted call leaves SP as the caller's entry had it, so the body gets a stack of its own, with the arguments the call put
-  on the stack copied to its top.
+- The game's body and the port run at the call's own SP, each in its process.
 
 ### The GPU
 

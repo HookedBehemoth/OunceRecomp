@@ -31,8 +31,9 @@ typedef uint64_t hos_v __attribute__((vector_size(16)));
         HOS_UNUSED_ hos_v v5, HOS_UNUSED_ hos_v v6, HOS_UNUSED_ hos_v v7
 #define HOS_GUEST_ARGS x0, x1, x2, x3, x4, x5, x6, x7, x8, sp, lr, v0, v1, v2, v3, v4, v5, v6, v7
 
-/* Where the guest's code last called the host on this thread, for logs alone: SP and x30 there (the host's entries write
-   them, guest_BoundaryCode.h), the top of the stack that SP is on, and the call of the host's below which that stack runs */
+/* Where the guest's code last called the host on this thread: SP and x30 there (0: it has not), the top of the stack's part
+   that SP is on, and the call of the host's that this part runs below. The host's next call of the guest runs below SP, so every
+   way from lifted code into host code that may make one writes it: guest::NoteCall, hos_call_note */
 typedef struct HosCallSite { uint64_t sp, lr, top; const struct HosCallSite *outer; } HosCallSite;
 #ifdef __cplusplus
 extern constinit thread_local HosCallSite hos_call_site __attribute__((tls_model("initial-exec")));
@@ -43,15 +44,14 @@ extern _Thread_local HosCallSite hos_call_site __attribute__((tls_model("initial
 /* ---- calls of the game's functions: a call of a HOS_GUEST_CC pointer, whose type has the one result that the caller reads
    (as above), with hos_call_begin's SP and LR 0. The bodies of the GUEST_CALL declarations
    (guest_BoundaryCode.h, docs/boundary.md) make them */
-typedef struct HosCall { uint64_t top; int is_own; HosCallSite outer; } HosCall;
+typedef struct HosCall { HosCallSite outer; } HosCall;
 /* from anywhere on a guest thread, before the call of code (a host function pointer; anything else stops the game, who
-   naming the call): the SP for it, that of the caller's stack (sp) or, for 0, of one of the call's own, with stack_size
-   bytes (a multiple of 16) for its stack arguments there. hos_call_end after it */
-uint64_t hos_call_begin(HosCall *call, const char *who, uint64_t code, uint64_t sp, uint32_t stack_size);
+   naming the call): the SP for it, below the guest's frames, with stack_size bytes (a multiple of 16) for its stack arguments
+   there. hos_call_end after it */
+uint64_t hos_call_begin(HosCall *call, const char *who, uint64_t code, uint32_t stack_size);
 void hos_call_end(const HosCall *call);
-/* the call stacks the thread keeps for its next calls ({base, bytes below the first frame} each, up to cap): a twin run
-   leaves out what a guest call writes there */
-int hos_call_stacks(uint64_t (*out)[2], int cap);
+/* the lifted code before a PATCH_AT's function: its SP, and the address after the instruction */
+void hos_call_note(uint64_t sp, uint64_t lr);
 
 /* The issuers of a display-list capture (debug.dlist, docs/dlist.md): while one records (hos_issuer_armed), each patch's
    entry (GUEST_REPLACE, GUEST_HOOK, GUEST_WRAP: guest_BoundaryCode.h Issued) pushes its label on the thread's stack

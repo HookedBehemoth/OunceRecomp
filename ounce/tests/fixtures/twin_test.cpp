@@ -99,18 +99,7 @@ void Free(Registers*) {
     munmap(s_pGuest + kFreed, 0x1000);
     s_Freed = true;
 }
-// (an argument pointing below the call's SP)
-void GameReadsArg(Registers* p) {
-    Push(p);
-    ObjectOf(p).c = *reinterpret_cast<const unsigned*>(p->x[1]);
-    p->result[0] = 7;
-}
-void PortReadsArg(Registers* p) {
-    ObjectOf(p).c = *reinterpret_cast<const unsigned*>(p->x[1]);
-    p->result[0] = 7;
-}
-// (an argument on the stack at the call's SP, AAPCS64's stage C: the game's body reads it at its own SP, the port at
-// the call's)
+// (an argument on the stack at the call's SP, AAPCS64's stage C: both read it there)
 void GameReadsStack(Registers* p) {
     ObjectOf(p).c = *reinterpret_cast<const unsigned*>(p->sp + 8);
     Push(p);
@@ -164,7 +153,7 @@ int main() {
                  {"missed_global", MissedGlobal}, {"host_field", HostField}, {"host_field_wrong", WrongField},
                  {"gpu_port", ReachesTheGpu}, {"gpu_game", Right, GameReachesTheGpu}, {"calls_the_os", CallsTheOs}, {"faults", Faults},
                  {"unmapped_range", Right}, {"frees", PortFrees, GameFrees}, {"frees_not", PortKeeps, GameFrees},
-                 {"stale_sp", PortReadsArg, GameReadsArg}, {"stack_args", PortReadsStack, GameReadsStack}, {"shared_right", PortReadsBack, GameReadsBack},
+                 {"stack_args", PortReadsStack, GameReadsStack}, {"shared_right", PortReadsBack, GameReadsBack},
                  {"shared_wrong", PortReadsBackWrong, GameReadsBack}};
     s_pPool = static_cast<unsigned char*>(mmap(nullptr, 0x2000, PROT_READ | PROT_WRITE, MAP_SHARED | MAP_ANONYMOUS, -1, 0));
     const ounce::twin::Range pool = {reinterpret_cast<uint64_t>(s_pPool), 0x2000};
@@ -182,10 +171,6 @@ int main() {
         std::memset(s_pPool, 0, 0x2000);
         s_pPool[0x10] = 42;
         reinterpret_cast<Object*>(s_pGuest + kImage + 0x100)->pPool = s_pPool;
-        if (std::strcmp(k.pName, "stale_sp") == 0) {
-            registers.x[1] = registers.sp - 32;
-            *reinterpret_cast<unsigned*>(registers.x[1]) = 42;
-        }
         if (std::strcmp(k.pName, "stack_args") == 0) {
             reinterpret_cast<unsigned*>(registers.sp)[0] = 41;
             reinterpret_cast<unsigned*>(registers.sp)[2] = 42;
@@ -198,7 +183,6 @@ int main() {
         call.game = reinterpret_cast<uint64_t>(k.pGame);
         call.port = reinterpret_cast<uint64_t>(k.pPort);
         call.result = {'x', 4};
-        call.stackSize = std::strcmp(k.pName, "stack_args") == 0 ? 16 : 0;
         const bool hole = std::strcmp(k.pName, "unmapped_range") == 0;
         call.pRanges = hole ? holey : ranges;
         call.rangeCount = hole ? 2 : 1;

@@ -45,7 +45,6 @@ struct Call {
     uint64_t game;                         // the game's body (hos_orig_<address>)
     uint64_t port;                         // libs' port
     ResultSpec result;
-    uint32_t stackSize;                    // the bytes of the call's arguments on the stack at its SP, which the body's stack gets
     const Range* pRanges;
     int rangeCount;
     /// memory the process shares with the GPU, page-aligned (a Vulkan mapping the game uses as a pool's memory): a fork
@@ -53,7 +52,7 @@ struct Call {
     /// bytes the game's body was given; then compared as the guest's is
     const Range* pShared;
     int sharedCount;
-    const Range* pSkips;                   // not compared: the guest stack below the call's SP, the thread's call stacks
+    const Range* pSkips;                   // not compared: the guest stack below the call's SP
     int skipCount;
     const HostField* pHosts;
     int hostCount;

@@ -23,7 +23,7 @@ Undefined is LLVM's `undef`, not `poison`: code that writes a part of such a reg
 what it wrote.
 
 **From C++:** both sides are one LLVM's, whose versions may change `preserve_none`. The host calls a lifted function by its
-pointer, with SP from `hos_call_begin`, and its own guest functions are called the same way. The function type names the result
+pointer, with SP from `hos_call_begin` (the thread's guest stack, below the frame that called the host), and its own guest functions are called the same way. The function type names the result
 that is read:
 
 | Result | C++ type |

@@ -424,26 +424,44 @@ void TestThreads() {
 void TestCalls() {
     const HosCallSite before = hos_call_site;
     // (a call as the boundary's generated code makes one)
-    const auto echo = [](uint64_t sp, uint64_t stacked) {
+    const auto echo = [](uint64_t stacked) {
         const double value = 1.5;
         hos_v v{};
         std::memcpy(&v, &value, sizeof(value));
-        const CallScope call("echo", reinterpret_cast<uint64_t>(&Echo), sp != 0 ? 0 : 16, sp);
-        if (stacked != 0) std::memcpy(reinterpret_cast<void*>(call.GetSp()), &stacked, sizeof(stacked));
+        const CallScope call("echo", reinterpret_cast<uint64_t>(&Echo), 16);
+        std::memcpy(reinterpret_cast<void*>(call.GetSp()), &stacked, sizeof(stacked));
         return Entry<WordPair>(reinterpret_cast<uint64_t>(&Echo))(0, 5, 0, 0, 0, 0, 0, 0, 0, call.GetSp(), 0, v, {}, {}, {}, {}, {}, {}, {});
     };
-    WordPair results = echo(0, 0x55);
+    const WordPair results = echo(0x55);
     NN_TEST_CHECK(results.x0 == 10 && results.x1 == ~uint64_t{10} && g_EchoValue == 1.5 && g_EchoStack == 0x55 && g_EchoSp % 16 == 0);
     NN_TEST_CHECK(std::memcmp(&before, &hos_call_site, sizeof(before)) == 0);
 
-    // The next call takes the same stack, and a twin run is told which are kept
-    const uint64_t sp = g_EchoSp;
-    echo(0, 0x55);
-    uint64_t kept[4][2];
-    NN_TEST_CHECK(g_EchoSp == sp && hos_call_stacks(kept, 4) == 1 && sp > kept[0][0] && sp < kept[0][0] + kept[0][1]);
-    uint64_t own[8] = {0x66};
-    results = echo(ToWord(own), 0);
-    NN_TEST_CHECK(g_EchoSp == ToWord(own) && g_EchoStack == 0x66 && results.x0 == 10);
+    // A call runs on the thread's own stack: from its top before the guest's code has called the host, then below the SP that
+    // it called at, and one from inside a call below that one's; what the guest has there stays
+    const uint64_t top = before.top;
+    NN_TEST_CHECK(before.sp == 0 && top == Thread::Current()->GetStackTop() && g_EchoSp == top - 16);
+    alignas(16) uint64_t frame[2] = {0x1111, 0x2222};
+    const uint64_t sp = top - 0x400;
+    std::memcpy(reinterpret_cast<void*>(sp), frame, sizeof frame);
+    hos_call_note(sp, 0x80000010);
+    static uint64_t s_InnerSp, s_InnerTop;
+    static const HosCallSite* s_pOuter;
+    Run("outer", reinterpret_cast<uint64_t>(CodeOf<[](uint64_t, uint64_t innerSp) -> uint64_t {
+        s_InnerTop = innerSp;
+        hos_call_note(innerSp - 0x100, 0x80000020);
+        Run("inner", reinterpret_cast<uint64_t>(CodeOf<[](uint64_t, uint64_t s) -> uint64_t {
+            s_InnerSp = s;
+            s_pOuter = hos_call_site.outer;
+            NN_TEST_CHECK(s_pOuter->lr == 0x80000020 && s_pOuter->outer->lr == 0x80000010);
+            return 0;
+        }>()), 0);
+        NN_TEST_CHECK(hos_call_site.sp == innerSp - 0x100 && hos_call_site.lr == 0x80000020);
+        return 0;
+    }>()), 0);
+    NN_TEST_CHECK(s_InnerTop == sp && s_InnerSp == sp - 0x100 && hos_call_site.sp == sp && hos_call_site.lr == 0x80000010);
+    echo(0x66);
+    NN_TEST_CHECK(g_EchoSp == sp - 16 && g_EchoStack == 0x66 && std::memcmp(reinterpret_cast<void*>(sp), frame, sizeof frame) == 0);
+    hos_call_site = before;
 
     // A jump past a call of the guest's: what logs read of the thread is the owner's again
     const HosCallSite site = hos_call_site;

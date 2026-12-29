@@ -90,9 +90,6 @@ private:
     int m_Depth;
 };
 
-/// The guest's code has called the host: what logs read of it
-[[gnu::always_inline]] inline void NoteCall(uint64_t sp, uint64_t lr) { hos_call_site.sp = sp, hos_call_site.lr = lr; }
-
 // ---- a patch's entry: the game's call of a function that libs replaces (GUEST_REPLACE) or runs before (GUEST_HOOK). Its
 // parameters are the call's registers, where AAPCS64 puts the arguments
 
