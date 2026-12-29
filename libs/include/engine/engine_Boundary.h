@@ -1,6 +1,6 @@
 #pragma once
 // What libs asks of the game, and what it does in the game's place, declared as C++: an ordinary declaration with one
-// of these annotations, in a header. ounce tool boundary (ounce/builder/src/boundary.rs) reads them with clang and
+// of these annotations, in a header. ounce tool boundary (ounce/core/src/boundary.rs) reads them with clang and
 // writes their code into libs/boundary, its registers and stack words placed by AAPCS64 from the declared
 // types. The lift checks each against the game's function (docs/boundary.md)
 //
