@@ -42,3 +42,28 @@ fn utf8_paths() {
     }
     assert!(bad.is_empty(), "text converted with the ANSI code page (the game's char strings are UTF-8: CP_UTF8):\n{}", bad.join("\n"));
 }
+
+/// The build compiles the patches without the headers that it makes (settings/, `ounce tool settings`): a release has none.
+/// No header of libs that a patch includes may ask for one
+#[test]
+fn the_patches_include_no_made_header() {
+    let folders = ["games/oot/patches", "libs/include", "libs/include/host", "runtime"];
+    let mut open: Vec<(String, Vec<String>)> = std::fs::read_dir(path(folders[0])).unwrap().flatten()
+        .map(|e| format!("{}/{}", folders[0], e.file_name().to_string_lossy()))
+        .filter(|f| f.ends_with(".cpp"))
+        .map(|f| (f, vec![]))
+        .collect();
+    assert!(!open.is_empty());
+    let mut seen = std::collections::HashSet::new();
+    while let Some((file, from)) = open.pop() {
+        let text = read(&file);
+        let trail = [from, vec![file]].concat();
+        for name in text.lines().filter_map(|l| l.trim().strip_prefix("#include \"")?.split('"').next()) {
+            assert!(!name.starts_with("settings/"), "{name} is made by the build: {}", trail.join(" -> "));
+            let found = folders.iter().map(|d| format!("{d}/{name}")).find(|f| path(f).is_file());
+            if let Some(f) = found.filter(|f| seen.insert(f.clone())) {
+                open.push((f, trail.clone()));
+            }
+        }
+    }
+}

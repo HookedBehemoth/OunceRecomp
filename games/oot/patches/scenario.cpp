@@ -38,11 +38,10 @@
 #include <cstdio>
 #include <cstring>
 
-#include "game/game_ActorModelCalc.h"
 #include "game/game_PlayState.h"
 #include "game/game_Scenario.h"
 #include "gsys/gsys_VfxRuntime.h"
-#include "gsys/gsys_World.h"
+#include "gsys/gsys_WorldClock.h"
 #include "hos.h"
 #include "image_symbols.h"
 #include "nn/os/os_SyncApi.h"
