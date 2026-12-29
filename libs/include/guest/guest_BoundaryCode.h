@@ -4,7 +4,7 @@
 // (guest_calls_<shard>.cpp in the build folder; docs/boundary.md): a call is one of the lifted function's pointer, its
 // arguments in the registers and on the stack where AAPCS64 places them, its result read where AAPCS64 returns it; a patch's entry is a guest
 // function itself (hos_guest.h HOS_GUEST_PARAMS), which makes its arguments of its registers and returns its result's. The classification is the
-// generator's (ounce/builder/src/boundary.rs); this only moves bytes
+// generator's (ounce/core/src/boundary.rs); this only moves bytes
 
 #include <bit>
 #include <cstddef>
@@ -163,10 +163,10 @@ template <typename R, typename T>
     return part;
 }
 /// an argument on the stack at offset from a call's SP: a whole number or a pointer as its register would hold it, anything
-/// else its bytes
+/// else its bytes (an __int128 too, which some C++ libraries call integral)
 template <typename T>
 [[gnu::always_inline]] inline void PutOnStack(uint64_t sp, uint32_t offset, const T& value) {
-    if constexpr (std::is_integral_v<T> || std::is_enum_v<T> || std::is_pointer_v<T>) {
+    if constexpr (sizeof(T) <= sizeof(uint64_t) && (std::is_integral_v<T> || std::is_enum_v<T> || std::is_pointer_v<T>)) {
         const uint64_t word = detail::ToWord(value);
         std::memcpy(reinterpret_cast<void*>(sp + offset), &word, sizeof word);
     } else {

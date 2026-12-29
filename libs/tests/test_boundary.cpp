@@ -142,6 +142,7 @@ LIFTED(f_test_stack, f_80000030, u64)
 LIFTED(f_test_pair, f_80000040, guest::WordPair)
 LIFTED(f_test_spill, f_80000050, hos_v)
 LIFTED(f_test_even, f_80000060, void)
+LIFTED(f_test_even_number, f_800001c0, void)
 LIFTED(f_test_late, f_80000070, u64)
 LIFTED(f_test_method, f_80000080, u64)
 LIFTED(f_test_default, f_800000a0, void)
@@ -312,9 +313,13 @@ int main() {
     NN_TEST_CHECK(At<f32>(0) == 9 && At<f32>(4) == 10 && At<f32>(8) == 11 && At<f32>(16) == 12);
     NN_TEST_CHECK(spilled == -1.0);
 
-    // a 16-byte aligned composite from an even register (C.9): x2-x3, x1 left unset
+    // a class of 16 bytes that only its own alignas aligns: x1-x2
     Reset();
     Even(3, Wide{0xaa, 0xbb});
+    NN_TEST_CHECK(g_Args.xs == 0x7 && g_Args.x[1] == 0xaa && g_Args.x[2] == 0xbb);
+    // an __int128 from an even register (C.10): x2-x3, x1 left unset
+    Reset();
+    EvenNumber(3, static_cast<unsigned __int128>(0xbb) << 64 | 0xaa);
     NN_TEST_CHECK(g_Args.xs == (1u << 0 | 1u << 2 | 1u << 3) && g_Args.x[2] == 0xaa && g_Args.x[3] == 0xbb);
 
     // a composite that does not fit x7: on the stack, and no whole number after it in x7 (C.13)

@@ -72,6 +72,7 @@ pub enum Kind {
 pub struct Shape {
     pub kind: Kind,
     pub size: u32,
+    /// the natural alignment: the members', without an alignas of the class itself
     pub align: u32,
     pub elem: u32,
     pub count: u32,
@@ -161,7 +162,7 @@ pub fn place_arguments(shapes: &[Shape]) -> (Vec<Place>, u32) {
             Kind::Composite => {
                 let words = round_up(s.size, 8) / 8;
                 if s.align == 16 {
-                    ngrn = round_up(ngrn, 2); // (C.9: an even register for a quad-word aligned argument)
+                    ngrn = round_up(ngrn, 2); // (C.10: an even register for an argument of 16-byte natural alignment, an __int128)
                 }
                 if ngrn + words <= 8 {
                     ngrn += words;
@@ -1040,9 +1041,8 @@ fn call(d: &Decl, code: &str, label: &str, object: &str) -> String {
         if matches!(sh.kind, Kind::Composite | Kind::Hfa) {
             let _ = writeln!(
                 s,
-                "    static_assert(sizeof(a{i}) == {} && alignof({t}) == {} && ::guest::IsPlain<{t}>, \"{}: parameter {} is not what the boundary was made for\");",
+                "    static_assert(sizeof(a{i}) == {} && ::guest::IsPlain<{t}>, \"{}: parameter {} is not what the boundary was made for\");",
                 sh.size,
-                sh.align,
                 d.label,
                 i + 1
             );
@@ -1162,8 +1162,8 @@ pub fn patch_entry(d: &Decl, twin: bool) -> String {
         if matches!(sh.kind, Kind::Composite | Kind::Hfa) {
             let _ = writeln!(
                 s,
-                "    static_assert(sizeof({}) == {} && alignof({}) == {} && ::guest::IsPlain<std::remove_cvref_t<{t}>>, \"{}: parameter {} is not what the boundary was made for\");",
-                ti(t), sh.size, ti(t), sh.align, d.label, i + 1
+                "    static_assert(sizeof({}) == {} && ::guest::IsPlain<std::remove_cvref_t<{t}>>, \"{}: parameter {} is not what the boundary was made for\");",
+                ti(t), sh.size, d.label, i + 1
             );
         }
         args.push(match *p {
@@ -1445,9 +1445,10 @@ mod tests {
         assert_eq!(res, "none x8");
         assert_eq!(result_registers(Some(&Shape::composite(16, 8))).0, "x0_x1");
         assert_eq!(result_registers(Some(&Shape::composite(8, 4))).0, "x0");
-        // (a quad-word aligned one starts at an even register)
+        // (an __int128 starts at an even register; a class that its own alignas aligns has its members' alignment, the scan's)
         let (p, _) = place_arguments(&[Shape::int(8), Shape::composite(16, 16)]);
         assert_eq!(p, [Place::X(0), Place::Words(2, 2)]);
+        assert_eq!(place_arguments(&[Shape::int(8), Shape::composite(16, 8)]).0, [Place::X(0), Place::Words(1, 2)]);
     }
 
     #[test]

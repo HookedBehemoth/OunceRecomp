@@ -22,7 +22,7 @@ struct Pair {   // 16 bytes: two general registers
     u32 a;
     u64 b;
 };
-struct alignas(16) Wide {   // 16-byte aligned: from an even register
+struct alignas(16) Wide {   // aligned by itself, not by its members: passed as any 16 bytes
     u64 lo, hi;
 };
 
@@ -33,6 +33,7 @@ GUEST_CALL() u64 Many(u64 a0, u64 a1, u64 a2, u64 a3, u64 a4, u64 a5, u64 a6, u6
 GUEST_CALL() Pair Swap(Pair p, u8 n, s16 m);
 GUEST_CALL() f64 Spill(Quad a, Quad b, Vec3 c, f32 e);
 GUEST_CALL() void Even(u32 a, Wide w);
+GUEST_CALL() void EvenNumber(u32 a, unsigned __int128 w);
 GUEST_CALL() bool Late(u64 a0, u64 a1, u64 a2, u64 a3, u64 a4, u64 a5, u64 a6, Pair p, u32 after);
 
 struct Object {

@@ -79,11 +79,28 @@ bool homogeneous(ASTContext &ctx, QualType t, uint64_t &elem, uint64_t &count) {
     return true;
 }
 
-// kind size align elem count, or "refused <why>"
+// whether a value of the type holds a vector: AAPCS64 passes a class of vectors in v registers, which the boundary does not
+bool has_vector(ASTContext &ctx, QualType t) {
+    t = t.getCanonicalType();
+    if (t->isVectorType()) return true;
+    if (const auto *a = ctx.getAsArrayType(t)) return has_vector(ctx, a->getElementType());
+    const auto *r = t->getAs<RecordType>();
+    const RecordDecl *rd = r ? r->getDecl()->getDefinition() : nullptr;
+    if (!rd) return false;
+    if (const auto *cxx = dyn_cast<CXXRecordDecl>(rd))
+        for (const CXXBaseSpecifier &b : cxx->bases())
+            if (has_vector(ctx, b.getType())) return true;
+    for (const FieldDecl *f : rd->fields())
+        if (has_vector(ctx, f->getType())) return true;
+    return false;
+}
+
+// kind size align elem count, or "refused <why>". The alignment is AAPCS64's natural one, which places the argument: that of the
+// members, without an alignas of the class itself (Clang's AArch64 ABI asks for the same)
 std::string shape(ASTContext &ctx, QualType t) {
     QualType c = t.getCanonicalType();
     auto row = [&](const char *kind, uint64_t elem = 0, uint64_t count = 0) {
-        return std::string(kind) + "\t" + std::to_string(ctx.getTypeSize(c) / 8) + "\t" + std::to_string(ctx.getTypeAlign(c) / 8) +
+        return std::string(kind) + "\t" + std::to_string(ctx.getTypeSize(c) / 8) + "\t" + std::to_string(ctx.getTypeUnadjustedAlign(c) / 8) +
                "\t" + std::to_string(elem) + "\t" + std::to_string(count);
     };
     if (c->isReferenceType() || c->isPointerType() || c->isNullPtrType()) return row("int");
@@ -104,6 +121,7 @@ std::string shape(ASTContext &ctx, QualType t) {
         if (!rd) return "refused\tan incomplete type";
         // (a class the C++ ABI passes by a hidden reference and returns in memory at x8: not trivially copyable)
         if (const auto *cxx = dyn_cast<CXXRecordDecl>(rd); cxx && !cxx->canPassInRegisters()) return row("memory");
+        if (has_vector(ctx, c)) return "refused\ta " + c.getAsString() + " (it holds a vector: pass a pointer)";
         uint64_t elem = 0, count = 0;
         if (homogeneous(ctx, c, elem, count) && count >= 1 && count <= 4) return row("hfa", elem, count);
         return row("composite");
