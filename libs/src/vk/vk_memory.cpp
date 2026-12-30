@@ -174,6 +174,7 @@ std::condition_variable upload_cv;   // (with mu) a prepare's copies finished re
 Arena arena_vram, arena_host_cached, arena_bar;
 std::shared_mutex pools_mu;              // (taken with or without mu, never mu within it)
 std::map<uint64_t, MemoryPool*> pools;   // (pools_mu) those the GPU can use, by address: the game binds and stores addresses
+std::atomic<uint64_t> pools_end{0};      // (memory_pools_end)
 
 std::vector<MemoryPool*> pending;        // (mu) uploaded pools whose first copy is due
 struct CopySpan {
@@ -192,8 +193,11 @@ std::vector<VkCommandBuffer> upload_cbs_free;
 
 std::atomic<uint64_t> assign_gen{1};   // another number after each change of pools: the threads' caches are of one
 
-Arena& arena_of(PoolClass cls) {
-    return cls == PoolClass::HostCached ? arena_host_cached : cls == PoolClass::Mapped ? arena_bar : arena_vram;
+bool host_cached_in_video_memory = false;   // (memory_init)
+
+Arena& arena_of(PoolClass cls, nn::gfx::PoolRole role) {
+    if (cls == PoolClass::HostCached) return host_cached_in_video_memory && role != nn::gfx::PoolRole::HeapCpuStepped ? arena_bar : arena_host_cached;
+    return cls == PoolClass::Mapped ? arena_bar : arena_vram;
 }
 
 uint64_t end_of(const MemoryPool& pool) { return pool.GetGpuAddress() + ((pool.GetSize() + kPage - 1) & ~(kPage - 1)); }
@@ -214,7 +218,7 @@ bool alloc_memory(MemoryPool& pool) {
     if (!buf) return false;
     VkMemoryRequirements req{};
     vkGetBufferMemoryRequirements(dev.device, buf, &req);
-    Arena& ar = arena_of(m.poolClass);
+    Arena& ar = arena_of(m.poolClass, m.role);
     if (!ar.valid() || !(req.memoryTypeBits >> ar.mem_type & 1)) {
         vkDestroyBuffer(dev.device, buf, nullptr);
         return false;
@@ -239,6 +243,8 @@ bool alloc_memory(MemoryPool& pool) {
     VkBufferDeviceAddressInfo da{VK_STRUCTURE_TYPE_BUFFER_DEVICE_ADDRESS_INFO};
     da.buffer = buf;
     if (vkBindBufferMemory(dev.device, buf, memory, m.blockOffset) == VK_SUCCESS) m.address = vkGetBufferDeviceAddress(dev.device, &da);
+    // (not seen once the addresses below are held, memory_init: its programs would read zeros from it)
+    if (m.address && m.address < (1ull << 30)) logf("direct: memory: a pool's GPU address %#llx is below 1 GiB: an unbound buffer's to the programs", (unsigned long long)m.address);
     if (!m.address) {
         std::lock_guard lk(mu);
         ar.give(m.block, m.blockOffset, req.size);
@@ -250,6 +256,11 @@ bool alloc_memory(MemoryPool& pool) {
     {
         std::lock_guard plk(pools_mu);
         pools.emplace(m.address, &pool);
+    }
+    {   // (the pools' end, memory_pools_end)
+        const uint64_t end = (m.address + req.size + (1ull << 20) - 1) & ~((1ull << 20) - 1);
+        uint64_t before = pools_end.load(std::memory_order_relaxed);
+        while (before < end && !pools_end.compare_exchange_weak(before, end, std::memory_order_release, std::memory_order_relaxed)) {}
     }
     assign_gen.fetch_add(1, std::memory_order_acq_rel);
     return true;
@@ -403,6 +414,40 @@ bool memory_init() {
         fatal_mem("no Vulkan memory type for the pools (DEVICE_LOCAL %d, HOST_VISIBLE | HOST_COHERENT | HOST_CACHED %d)",
                   (int)arena_vram.mem_type, (int)arena_host_cached.mem_type);
 
+    // NVIDIA: a compute program's loads and atomics on system memory cost many times those on video memory (Kokiri Forest
+    // on an RTX 4070 laptop: 81 ms a frame, 54 of them one async compute dispatch; 16 ms with these pools in video
+    // memory). The pools the CPU reads back are in the CPU-visible video memory there too: still one coherent copy. Not
+    // those whose blocks the CPU steps cell by cell (PoolRole::HeapCpuStepped): a CPU read of video memory is not cached
+    // (inside the Deku Tree the interactive floors' steps took 7.7 ms a call there, 36 calls a frame).
+    host_cached_in_video_memory = dev.props.vendorID == 0x10DE;
+    const uint32_t system_type = arena_host_cached.mem_type;
+    // A storage buffer's address below 1 GiB is an unbound one's to every translated program, which reads zeros there
+    // (bda_emit.h kNullEnd). NVIDIA's Windows driver gives out GPU addresses from 158 MB up (1485 pools below 1 GiB in
+    // Link's house: no light, no 2D). The addresses below are taken here, by memory that is never touched and kept to
+    // the end: system memory, 64 MB at a time.
+    {
+        constexpr VkDeviceSize kStep = 64ull << 20;
+        uint32_t held = 0;
+        for (;; held++) {
+            if (held == 64) fatal_mem("the GPU's addresses below 1 GiB are not taken after %u blocks of 64 MB", held);
+            VkMemoryAllocateFlagsInfo fl{VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_FLAGS_INFO};
+            fl.flags = VK_MEMORY_ALLOCATE_DEVICE_ADDRESS_BIT;
+            VkMemoryAllocateInfo ai{VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO};
+            ai.pNext = &fl, ai.allocationSize = kStep, ai.memoryTypeIndex = system_type;
+            const VkBuffer b = make_pool_buffer(kStep);
+            VkDeviceMemory m = VK_NULL_HANDLE;
+            if (!b || vkAllocateMemory(dev.device, &ai, nullptr, &m) != VK_SUCCESS || vkBindBufferMemory(dev.device, b, m, 0) != VK_SUCCESS)
+                fatal_mem("no memory to take the GPU's addresses below 1 GiB (block %u)", held);
+            VkBufferDeviceAddressInfo da{VK_STRUCTURE_TYPE_BUFFER_DEVICE_ADDRESS_INFO};
+            da.buffer = b;
+            if (vkGetBufferDeviceAddress(dev.device, &da) >= (1ull << 30)) {
+                vkDestroyBuffer(dev.device, b, nullptr);
+                vkFreeMemory(dev.device, m, nullptr);
+                break;
+            }
+        }
+        if (held) logf("direct: memory: %u blocks of 64 MB hold the GPU's addresses below 1 GiB", held);
+    }
     logf("direct: memory: pools by class: DEVICE_LOCAL type %u, HOST_CACHED type %u, mapped (BAR) type %u (flags %#x, heap %llu MB)",
          arena_vram.mem_type, arena_host_cached.mem_type, arena_bar.mem_type, dev.memory.memoryTypes[arena_bar.mem_type].propertyFlags,
          (unsigned long long)(dev.memory.memoryHeaps[dev.memory.memoryTypes[arena_bar.mem_type].heapIndex].size >> 20));
@@ -467,8 +512,10 @@ void memory_pool_destroy(MemoryPool& pool) {
     }
     vkDestroyBuffer(dev.device, m.pBuffer, nullptr);
     std::lock_guard lk(mu);
-    arena_of(m.poolClass).give(m.block, m.blockOffset, m.blockSize);
+    arena_of(m.poolClass, m.role).give(m.block, m.blockOffset, m.blockSize);
 }
+
+uint64_t memory_pools_end() { return pools_end.load(std::memory_order_acquire); }
 
 const MemoryPool* memory_pool_at(uint64_t gpu) {
     std::shared_lock lk(pools_mu);

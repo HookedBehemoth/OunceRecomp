@@ -56,7 +56,7 @@
 #include "vk_pool.h"
 #include "vk_image.h"
 #include "vk_compute.h"
-#include "vk_Device.h"
+#include "vk/vk_Device.h"
 #include "vk_dlist.h"
 #include "vk_shader.h"
 #include "vk_state.h"
@@ -71,6 +71,7 @@
 
 namespace vk {
 static_assert(kMeshFirstPush == Shader::Backend::SPIRV::MESH_FIRST_PUSH_OFFSET, "the mesh draw's first: Eden's push offset");
+static_assert(kPoolsEndPush == Shader::Backend::SPIRV::POOLS_END_PUSH_OFFSET, "the pools' end: Eden's push offset");
 double seconds_since_device();   // (vk_draw.cpp)
 
 namespace {
@@ -1017,7 +1018,7 @@ bool finish(Variant& v) {
         }
     }
     d.table_slots = (uint8_t)slots;
-    d.push_bytes = kTablePush + 8 * std::max<uint32_t>(1, 32 - __builtin_clz(slots | 1));
+    d.push_bytes = kPoolsEndPush + 8;
     {   // (what the address table holds: uniform buffers a variant reads)
         const int64_t n = (int64_t)d.ubos.size();
         int64_t m = st_ubos_max.load(std::memory_order_relaxed);

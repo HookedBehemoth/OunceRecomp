@@ -98,6 +98,17 @@ inline Id Resolve(Sirit::Module& m, const Types& t, Id null_window, Id address, 
     return alignment == 1 ? at : m.OpBitwiseAnd(t.u64, at, m.Constant(t.u64, ~(alignment - 1)));
 }
 
+/// An address a stage computed from what it read (global memory): where the pools' addresses end (`pools_end`, a u64 in whole MB)
+/// or past it no pool lies, and it is read as address 0 is, in the null window. Without this a read there loses the device on
+/// NVIDIA (an MMU fault): the spider webs' vertex stage in the Deku Tree read 16 GiB past every pool in its light probe lookup
+/// (program 927f31eddda79218; the driver named the address, 0x8dc800000 with the pools ending at 0x4ea000000)
+inline Id GlobalAddress(Sirit::Module& m, const Types& t, Id address, Id pools_end) {
+    constexpr std::uint32_t kShift = 20;   // (MB, compared as 32 bits: as Resolve's)
+    const Id at_mb{m.OpUConvert(t.u32, m.OpShiftRightLogical(t.u64, address, m.Constant(t.u32, kShift)))};
+    const Id end_mb{m.OpUConvert(t.u32, m.OpShiftRightLogical(t.u64, pools_end, m.Constant(t.u32, kShift)))};
+    return m.OpSelect(t.u64, m.OpULessThan(t.u1, at_mb, end_mb), address, m.Constant(t.u64, std::uint64_t{0}));
+}
+
 /// One access: its pointer, and the alignment its loads and stores state (PhysicalStorageBuffer accesses must)
 struct Access {
     Id pointer{};

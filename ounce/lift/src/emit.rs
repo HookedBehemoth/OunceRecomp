@@ -1136,15 +1136,19 @@ fn emit_op(e: &mut Em, v: ValueId) {
             }
             let mut params = Params::of(f, c.ctx, &a[..n]);
             params.push(P::Ptr);
-            e.m.declare(Decl::Call { callee: c.callee, ret: x.ty, params, pure: false });
+            // (Windows: the host's function, C++ of clang's, returns its unsigned __int128 as a vector)
+            let ret = if cfg!(windows) && x.ty == Ty::I(128) { Ty::V128 } else { x.ty };
+            e.m.declare(Decl::Call { callee: c.callee, ret, params, pure: false });
             if c.ctx {
                 e.context(id);
             }
             e.l();
-            if x.ty != Ty::Void {
+            if ret != x.ty {
+                e.s("%sv").n(id).s(" = ");
+            } else if x.ty != Ty::Void {
                 e.v(v).s(" = ");
             }
-            e.s("call ").ll(x.ty).s(" @").callee(c.callee).s("(");
+            e.s("call ").ll(ret).s(" @").callee(c.callee).s("(");
             if c.ctx {
                 e.s("ptr %ctx").n(id).s(", ");
             }
@@ -1152,6 +1156,9 @@ fn emit_op(e: &mut Em, v: ValueId) {
                 e.t(q).s(", ");
             }
             e.s("ptr %io").n(id).s(")").call_nl();
+            if ret != x.ty {
+                e.l().v(v).s(" = bitcast <2 x i64> %sv").n(id).s(" to i128").nl();
+            }
         }
         Op::RowOut(k) => {
             let src = a[0].n() as u64;

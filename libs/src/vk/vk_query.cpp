@@ -7,6 +7,7 @@
 #include <mutex>
 
 #include "guest/guest_Clock.h"
+#include "host/host_Clock.h"
 #include "host/host_Log.h"
 #include "vk_check.h"
 #include "os.h"
@@ -192,13 +193,22 @@ void report(List* l, ListQuery& x, nn::gfx::CounterType type, uint64_t addr, boo
 namespace {
 void calibrate() {
     VkCalibratedTimestampInfoKHR ti[2] = {{VK_STRUCTURE_TYPE_CALIBRATED_TIMESTAMP_INFO_KHR}, {VK_STRUCTURE_TYPE_CALIBRATED_TIMESTAMP_INFO_KHR}};
-    ti[0].timeDomain = VK_TIME_DOMAIN_DEVICE_KHR, ti[1].timeDomain = VK_TIME_DOMAIN_CLOCK_MONOTONIC_KHR;
+    ti[0].timeDomain = VK_TIME_DOMAIN_DEVICE_KHR;
+#ifdef _WIN32
+    // (Windows' drivers have no CLOCK_MONOTONIC domain, and answer one with 0: the performance counter, in its ticks)
+    ti[1].timeDomain = VK_TIME_DOMAIN_QUERY_PERFORMANCE_COUNTER_KHR;
+#else
+    ti[1].timeDomain = VK_TIME_DOMAIN_CLOCK_MONOTONIC_KHR;
+#endif
     uint64_t t[2], dev_max = 0;
-    const int64_t a = os_now_ns();   // (CLOCK_MONOTONIC, the time domain asked for)
+    const int64_t a = os_now_ns();   // (the clock of the time domain asked for)
     const uint64_t h = guest::GetTick() * 32;   // (the guest's tick clock in ns, as nvnDeviceGetCurrentTimestampInNanoseconds)
     const int64_t z = os_now_ns();
     if (const VkResult r = pCalibrated(dev.device, 2, ti, t, &dev_max); r != VK_SUCCESS)
         host::Fatal("the GPU's clock cannot be read (VkResult %d)", (int)r);
+#ifdef _WIN32
+    t[1] = (uint64_t)host::CounterNs((int64_t)t[1]);
+#endif
     const double mono_at_h = ((double)a + (double)z) / 2;
     const double host_ns = (double)h + ((double)t[1] - mono_at_h);   // (the device timestamp's moment on the guest clock)
     cal_host.store(host_ns * 12 / 625, std::memory_order_relaxed);   // (counter ticks: 19.2 MHz)

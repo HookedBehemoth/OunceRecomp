@@ -37,23 +37,28 @@ static const char *fixture_setting(int id) {
         }
     return NULL;
 }
+#if defined(_WIN32) && defined(__cplusplus)
+#define FIXTURE_ONCE inline   /* (COFF: a weak function of two files is defined twice) */
+#else
+#define FIXTURE_ONCE __attribute__((weak))
+#endif
 /* a fixture's own answers, set while it runs (1: *v is the setting's value) */
 static int (*fixture_setting_hook)(setting_id id, int64_t *v);
-__attribute__((weak)) int64_t setting_int(setting_id id) {
+FIXTURE_ONCE int64_t setting_int(setting_id id) {
     int64_t h;
     if (fixture_setting_hook && fixture_setting_hook(id, &h)) return h;
     const char *v = fixture_setting(id);
     return v ? (int64_t)strtoll(v, NULL, 0) : (int64_t)fixture_setting_defs[id];
 }
-__attribute__((weak)) int setting_bool(setting_id id) { return setting_int(id) != 0; }
-__attribute__((weak)) double setting_float(setting_id id) {
+FIXTURE_ONCE int setting_bool(setting_id id) { return setting_int(id) != 0; }
+FIXTURE_ONCE double setting_float(setting_id id) {
     const char *v = fixture_setting(id);
     return v ? strtod(v, NULL) : fixture_setting_defs[id];
 }
-__attribute__((weak)) const char *setting_str(setting_id id) { const char *v = fixture_setting(id); return v ? v : ""; }
-__attribute__((weak)) int setting_given(setting_id id) { return fixture_setting(id) != NULL; }
-__attribute__((weak)) void setting_write_int(setting_id id, int64_t v) { (void)id, (void)v; }
-__attribute__((weak)) void setting_write_float(setting_id id, double v) { (void)id, (void)v; }
+FIXTURE_ONCE const char *setting_str(setting_id id) { const char *v = fixture_setting(id); return v ? v : ""; }
+FIXTURE_ONCE int setting_given(setting_id id) { return fixture_setting(id) != NULL; }
+FIXTURE_ONCE void setting_write_int(setting_id id, int64_t v) { (void)id, (void)v; }
+FIXTURE_ONCE void setting_write_float(setting_id id, double v) { (void)id, (void)v; }
 #ifdef __cplusplus
 }
 #endif

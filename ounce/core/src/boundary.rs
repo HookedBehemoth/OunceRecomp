@@ -482,8 +482,11 @@ impl Decl {
     }
 
     /// the parameters as labels.txt gives them after an overload's name: the signature's, without its result
+    /// the parameters as the label file names an overload: its types are the game's ABI's, where 64 bits are a long
+    /// (Windows: a long long)
     fn parameters(&self) -> String {
-        self.signature()[self.result.as_ref().map_or(4, |r| r.0.len())..].to_string()
+        let p = self.signature()[self.result.as_ref().map_or(4, |r| r.0.len())..].to_string();
+        if cfg!(windows) { p.replace("long long", "long") } else { p }
     }
 
     /// a member function's object as the game's function takes it (a pointer, const for a const member)
@@ -514,8 +517,9 @@ fn shape_of(cols: &[&str], what: &str) -> Result<Shape, String> {
 }
 
 pub fn shown(p: &Path, root: &Path) -> String {
-    let p = p.canonicalize().unwrap_or_else(|_| p.to_path_buf());
-    p.strip_prefix(root).map_or_else(|_| p.display().to_string(), |r| r.display().to_string())
+    let p = crate::sys::canonical(p).unwrap_or_else(|_| p.to_path_buf());
+    let s = p.strip_prefix(root).unwrap_or(&p).display().to_string();
+    if cfg!(windows) { s.replace('\\', "/") } else { s }
 }
 
 /// The scan's lines (boundary_shim.cpp) -> the declarations
@@ -1157,8 +1161,16 @@ pub fn patch_entry(d: &Decl, twin: bool) -> String {
     // (a guest function itself, hos_guest.h: its parameters the call's registers x0-x8, sp, lr and v0-v7, its result the
     // first register of its kind)
     let r = entry_result(d);
+    // (Windows returns two words in memory, whose address would take SP's register: the entry's body gives them as one
+    // vector, and the entry itself, in assembly, moves them to where the game's callers read x0 and x1)
+    let pair = cfg!(windows) && r == "::guest::WordPair";
+    if pair && twin {
+        panic!("{}: a twin build's entry with a result in x0 and x1 is not written for Windows", d.label);
+    }
     let _ = if twin {
         writeln!(s, "static HOS_GUEST_CC {r} hos_port_{:08x}(HOS_GUEST_PARAMS) {{", d.address)
+    } else if pair {
+        writeln!(s, "extern \"C\" HOS_GUEST_CC hos_v {}_words(HOS_GUEST_PARAMS) {{\n    const {r} words = [&]() -> {r} {{", d.entry())
     } else {
         writeln!(s, "extern \"C\" HOS_GUEST_CC {r} {}(HOS_GUEST_PARAMS) {{", d.entry())
     };
@@ -1253,6 +1265,14 @@ pub fn patch_entry(d: &Decl, twin: bool) -> String {
     }
     let call = format!("{callee}({})", args.join(", "));
     let _ = writeln!(s, "    {}\n}}", d.result.as_ref().map_or(format!("{call};"), |r| give(&call, r)));
+    if pair {
+        let e = d.entry();
+        let _ = writeln!(s, "    ();\n    return hos_v{{words.x0, words.x1}};\n}}");
+        let _ = writeln!(
+            s,
+            "extern \"C\" __attribute__((naked)) void {e}() {{\n    __asm__(\"subq $40, %rsp\\n callq {e}_words\\n movq %xmm0, %rax\\n pextrq $1, %xmm0, %rdx\\n addq $40, %rsp\\n retq\");\n}}"
+        );
+    }
     if twin {
         let _ = writeln!(s, "// {}: the twin's entry: the game's body against the port at a sampled call", d.label);
         let _ = writeln!(s, "extern \"C\" HOS_GUEST_CC {r} {}(HOS_GUEST_PARAMS) {{", d.entry());

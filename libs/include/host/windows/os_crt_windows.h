@@ -5,7 +5,9 @@
 #ifndef OUNCE_OS_CRT_WINDOWS_H
 #define OUNCE_OS_CRT_WINDOWS_H
 #ifdef _WIN32
+#ifndef _USE_MATH_DEFINES
 #define _USE_MATH_DEFINES   /* (M_PI and its kin from <math.h>) */
+#endif
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>

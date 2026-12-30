@@ -38,8 +38,9 @@ impl Paths {
     fn find() -> Paths {
         let dir = std::env::current_exe().ok().and_then(|e| e.parent().map(Path::to_path_buf)).unwrap_or_default();
         let root = ounce_core::games::root().unwrap_or_else(|_| PathBuf::from("."));
-        let beside = dir.join("ounce");
-        let builder = if beside.is_file() { beside } else { root.join("ounce/target/release/ounce") };
+        let name = format!("ounce{}", std::env::consts::EXE_SUFFIX);
+        let beside = dir.join(&name);
+        let builder = if beside.is_file() { beside } else { root.join("ounce/target/release").join(&name) };
         let s = |p: PathBuf| p.to_string_lossy().into_owned();
         Paths { builder: s(builder), root: s(root) }
     }
@@ -692,7 +693,7 @@ impl App {
                     Err(e) => self.note = format!("{}: {e}", self.paths.builder),
                 }
             }
-            if let Some(open) = on_path("xdg-open") {
+            if let Some(open) = on_path(if cfg!(windows) { "explorer.exe" } else { "xdg-open" }) {
                 if ui.button("Open folder").clicked() {
                     if let Err(e) = std::process::Command::new(&open).arg(&self.out).spawn() {
                         self.note = format!("{}: {e}", open.display());
@@ -719,7 +720,7 @@ fn older_version(stamp: &str, version: &str) -> Option<String> {
 
 /// The game folder offered for a game: ~/Games/<game>
 fn default_out(game: &str) -> String {
-    format!("{}/Games/{game}", std::env::var("HOME").unwrap_or_default())
+    std::env::home_dir().unwrap_or_default().join("Games").join(game).to_string_lossy().into_owned()
 }
 
 /// `ounce`'s arguments for Play: a window run of the game folder
@@ -741,8 +742,16 @@ fn is_command(args: &[String]) -> bool {
 fn main() -> eframe::Result {
     let args: Vec<String> = std::env::args().skip(1).collect();
     if is_command(&args) {
-        use std::os::unix::process::CommandExt;
-        let e = std::process::Command::new(&Paths::find().builder).args(&args).exec();
+        let mut ounce = std::process::Command::new(&Paths::find().builder);
+        ounce.args(&args);
+        #[cfg(unix)]
+        let e = std::os::unix::process::CommandExt::exec(&mut ounce);
+        // (Windows has no exec: run to its end, its exit code this one's)
+        #[cfg(windows)]
+        let e = match ounce.status() {
+            Ok(s) => std::process::exit(s.code().unwrap_or(1)),
+            Err(e) => e,
+        };
         eprintln!("ounce-gui: {e}");
         std::process::exit(127);
     }

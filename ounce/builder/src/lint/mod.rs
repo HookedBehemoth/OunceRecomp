@@ -457,7 +457,7 @@ pub fn command(args: &[String]) {
         }
     }
     let repo = repo.unwrap_or_else(|| ounce_core::games::root().unwrap_or_else(|e| fail(e)));
-    let repo = repo.canonicalize().unwrap_or_else(|e| fail(format!("{}: {e}", repo.display())));
+    let repo = ounce_core::sys::canonical(&repo).unwrap_or_else(|e| fail(format!("{}: {e}", repo.display())));
     let inventory = inventory(&repo);
     if census {
         census::print(&repo, &inventory, write_counts);

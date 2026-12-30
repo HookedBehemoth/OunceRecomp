@@ -38,14 +38,14 @@ constexpr bool IsOneCopy(PoolClass poolClass) { return poolClass == PoolClass::H
 
 /// Whether a one-copy pool starts with its storage's bytes, which go back at its end. A heap's pool does not: its storage is taken
 /// from the heap for it and given back after it, so it starts with what its memory last held, as any memory of a heap does
-constexpr bool KeepsStorageBytes(PoolClass poolClass, nn::gfx::PoolRole role) { return IsOneCopy(poolClass) && role != nn::gfx::PoolRole::Heap; }
+constexpr bool KeepsStorageBytes(PoolClass poolClass, nn::gfx::PoolRole role) { return IsOneCopy(poolClass) && role != nn::gfx::PoolRole::Heap && role != nn::gfx::PoolRole::HeapCpuStepped; }
 
 constexpr const char* GetPoolClassName(PoolClass poolClass) {
     constexpr const char* kNames[kPoolClassCount] = {"invalid", "host-only", "vram", "uploaded", "host-cached", "mapped"};
     return kNames[static_cast<u32>(poolClass)];
 }
 constexpr const char* GetPoolRoleName(nn::gfx::PoolRole role) {
-    constexpr const char* kNames[] = {"none", "heap", "host", "images", "gpu-input", "shared", "dynamic"};
+    constexpr const char* kNames[] = {"none", "heap", "host", "images", "gpu-input", "shared", "dynamic", "heap-cpu-stepped"};
     const u32 index = static_cast<u32>(role);
     return index < sizeof(kNames) / sizeof(kNames[0]) ? kNames[index] : "?";
 }
@@ -72,6 +72,7 @@ constexpr PoolClassification ClassifyPool(nn::gfx::NvnMemoryPoolFlags flags, nn:
     case PoolRole::Images:
         return {PoolClass::HostOnly};
     case PoolRole::Heap:
+    case PoolRole::HeapCpuStepped:
     case PoolRole::Dynamic:
         if (NN_UTIL_HAS_ANY(flags, Physical)) return {PoolClass::HostOnly};   // (render-target storage: agl's DynamicTextureAllocator)
         if (NN_UTIL_HAS_ANY(flags, ShaderCode)) return {PoolClass::Invalid, "shader code in a CPU-written heap"};

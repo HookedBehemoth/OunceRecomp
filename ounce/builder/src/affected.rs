@@ -199,7 +199,7 @@ fn main_checkout(root: &Path) -> PathBuf {
     match git(root, &["rev-parse", "--git-common-dir"]) {
         Some(common) => {
             let p = root.join(common.trim());
-            let p = p.canonicalize().unwrap_or(p);
+            let p = ounce_core::sys::canonical(&p).unwrap_or(p);
             p.parent().map_or_else(|| root.to_path_buf(), Path::to_path_buf)
         }
         None => root.to_path_buf(),

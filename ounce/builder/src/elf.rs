@@ -120,7 +120,8 @@ pub fn command(args: &[String]) {
     }
 }
 
-#[cfg(test)]
+// (elsewhere this program is no ELF file)
+#[cfg(all(test, target_os = "linux"))]
 mod tests {
     #[test]
     fn reads_its_own_needs() {

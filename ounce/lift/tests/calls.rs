@@ -93,6 +93,7 @@ fn lifted_code_runs() {
             .arg(dir.join("guest.ll"))
             .arg(guest.join("guest_Jump.cpp"))
             .arg(guest.join(format!("guest_Jump.{system}.S")))
+            .args(cfg!(windows).then(|| guest.join("guest_Call.windows.S")))
             .arg("-o")
             .arg(&exe)
             .output()

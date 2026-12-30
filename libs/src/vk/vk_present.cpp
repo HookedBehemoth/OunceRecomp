@@ -336,7 +336,7 @@ void shot_write(Frame& f) {   // (its fence has passed)
         for (size_t i = 3; i < j->px->size(); i += 4) (*j->px)[i] = 255;   // (opaque, as shown)
         // (under another name, then renamed: a run stopped while it writes leaves no half-written shot)
         const std::string tmp = j->p + ".part";
-        if (!dump_write_png(tmp.c_str(), j->px->data(), j->w, j->h) || std::rename(tmp.c_str(), j->p.c_str()))
+        if (!dump_write_png(tmp.c_str(), j->px->data(), j->w, j->h) || os_rename(tmp.c_str(), j->p.c_str(), true))
             logf("direct: shots: %s not written", j->p.c_str());
     }, job, 0, "direct shot");
     if (t) os_thread_release(t);

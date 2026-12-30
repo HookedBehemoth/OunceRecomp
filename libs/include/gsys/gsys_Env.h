@@ -912,6 +912,7 @@ struct EnvExposure {
 static_assert(NN_OFFSETOF(EnvExposure, pViews) == 0x08);
 static_assert(NN_OFFSETOF(EnvExposure, scale) == 0x10);
 
+NN_TAIL_OPEN_BEGIN
 struct EnvCa8 {
     u8 reserved00[0x1c0] = {};
     u32 recordCount = 0;             // +0x1c0
@@ -922,6 +923,7 @@ struct EnvCa8 {
 
     void Update(u32 viewIndex);      // f_80493950
 };
+NN_TAIL_OPEN_END
 static_assert(NN_OFFSETOF(EnvCa8, pRecords) == 0x1c8);
 static_assert(NN_OFFSETOF(EnvCa8, flags) == 0x1e8);
 
@@ -1054,11 +1056,13 @@ static_assert(NN_OFFSETOF(EnvPlayer, renderingMode) == 0x2e5);
 static_assert(NN_OFFSETOF(EnvPlayer, takesOtherLodOffset) == 0x2e9);
 
 /// A name string object: its buffer and the buffer's size (the name is cut at its end).
+NN_TAIL_OPEN_BEGIN
 struct EnvNameString {
     u8 reserved00[8] = {};
     char* pBuffer = nullptr;         // +0x8
     s32 bufferSize = 0;              // +0x10
 };
+NN_TAIL_OPEN_END
 static_assert(NN_OFFSETOF(EnvNameString, bufferSize) == 0x10);
 
 struct DemoSequence;

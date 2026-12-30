@@ -133,6 +133,8 @@ fn windows() {
     let libdir = std::path::PathBuf::from(llvm_config(&["--libdir"]));
     let mut b = cc::Build::new();
     b.cpp(true).file("src/llvm_shim.cpp").file("src/lld_shim.cpp").warnings(false).static_crt(true);
+    // (the release's clang libraries are static: without it clang's headers declare every CLANG_ABI name dllimport)
+    b.define("CLANG_BUILD_STATIC", None);
     if clang {
         b.file("src/clang_shim.cpp").file("src/boundary_shim.cpp");
         let res = libdir.join("clang").join(major.to_string());

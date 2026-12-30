@@ -668,6 +668,7 @@ EmitContext::EmitContext(const Profile& profile_, const RuntimeInfo& runtime_inf
         bda_render_area = program.info.uses_render_area;
         ssbo_bda = true;
         program.info.ssbo_bda = true;
+        has_pools_end = profile.pool_handles && program.info.uses_global_memory && profile.support_int64;
         bda_descs.assign(program.info.storage_buffers_descriptors.begin(), program.info.storage_buffers_descriptors.end());
         if (!Sirit::ValidId(U64)) {
             AddCapability(spv::Capability::Int64);
@@ -1485,6 +1486,11 @@ void EmitContext::DefineGlobalMemoryFunctions(const Info& info) {
                           : ssbo_member == &StorageDefinitions::U32x2 ? U32[2]
                                                                       : U32[1]};
             const Bda::Types t{U1, U32[1], U64, void_id};
+            if (has_pools_end) {
+                const Id end{OpLoad(U64, OpAccessChain(TypePointer(spv::StorageClass::PushConstant, U64), rescaling_push_constants,
+                                                       Const(pools_end_member_index)))};
+                addr = Bda::GlobalAddress(*this, t, addr, end);
+            }
             const Id at{Bda::Resolve(*this, t, BdaNullWindow(), addr, 1)};
             callback(Bda::PointerAt(*this, t, bda_ptrs.Get(*this, type), at));
             AddLabel();
@@ -2018,6 +2024,10 @@ void EmitContext::DefineRescalingInputPushConstant() {
         members.push_back(U64);
         uniform_table_member_index = member_index++;
     }
+    if (has_pools_end) {   // (after the table: offsets ascend)
+        members.push_back(U64);
+        pools_end_member_index = member_index++;
+    }
     const Id push_constant_struct{TypeStruct(std::span(members.data(), members.size()))};
     Decorate(push_constant_struct, spv::Decoration::Block);
     Name(push_constant_struct, "ResolutionInfo");
@@ -2078,6 +2088,10 @@ void EmitContext::DefineRescalingInputPushConstant() {
         MemberDecorate(push_constant_struct, uniform_table_member_index, spv::Decoration::Offset,
                        UNIFORM_TABLE_PUSH_OFFSET + 8 * UniformTableSlot(stage));
         MemberName(push_constant_struct, uniform_table_member_index, "uniform_table");
+    }
+    if (has_pools_end) {
+        MemberDecorate(push_constant_struct, pools_end_member_index, spv::Decoration::Offset, POOLS_END_PUSH_OFFSET);
+        MemberName(push_constant_struct, pools_end_member_index, "pools_end");
     }
     const Id pointer_type{TypePointer(spv::StorageClass::PushConstant, push_constant_struct)};
     rescaling_push_constants = AddGlobalVariable(pointer_type, spv::StorageClass::PushConstant);

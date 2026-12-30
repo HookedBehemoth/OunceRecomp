@@ -5,6 +5,8 @@
 #include <cstring>
 #include <initializer_list>
 
+#include "guest/guest_BoundaryCode.h"
+#include "guest/guest_Call.h"
 #include "guest/hos_guest.h"
 #include "guest_names.h"
 #include "host/host_Log.h"
@@ -53,9 +55,14 @@ struct WholeAndFraction {
     uint64_t x0;
     double d0;
 };
-struct Words {
-    uint64_t x0, x1;
-};
+/// x0 and d0 of a call. (Windows: of two calls, as no type of a result has both there: a struct comes back in memory)
+WholeAndFraction CallBoth(uint64_t fn, const Arguments& a, uint64_t word = 0) {
+#ifdef _WIN32
+    return {Call<uint64_t>(fn, a, word), Call<double>(fn, a, word)};
+#else
+    return Call<WholeAndFraction>(fn, a, word);
+#endif
+}
 Arguments With(uint64_t x0, uint64_t x1 = 0, double d0 = 0) {
     Arguments a{};
     a.x[0] = x0, a.x[1] = x1;
@@ -87,18 +94,18 @@ int main() {
         std::memcpy(&a.v[i], &d, sizeof d);
         fractions += d;
     }
-    WholeAndFraction r = Call<WholeAndFraction>(g_all_args, a, 1000);
+    WholeAndFraction r = CallBoth(g_all_args, a, 1000);
     Check(r.x0 == sum && r.d0 == fractions, "the arguments");
 
-    r = Call<WholeAndFraction>(g_keeps, With(10, g_clobbers, 3));
+    r = CallBoth(g_keeps, With(10, g_clobbers, 3));
     Check(r.x0 == 22 && r.d0 == 9, "the callee-saved registers over calls");
-    r = Call<WholeAndFraction>(g_keeps, With(10, reinterpret_cast<uint64_t>(&Twice), 3));
+    r = CallBoth(g_keeps, With(10, reinterpret_cast<uint64_t>(&Twice), 3));
     Check(r.x0 == 31 && r.d0 == 9, "a call of the host's function");
     Check(s_HostLr > kBase && s_HostLr < kBase + 0x1000, "x30 at the host's function");
 
     // (s1 to s3 come back to lifted callers alone: tests/abi.rs)
     for (const uint64_t fn : {g_results, g_tail}) {
-        const Words words = Call<Words>(fn, With(g_results));
+        const auto words = guest::Enter<guest::WordPair>(fn, reinterpret_cast<uint64_t>(s_Stack + sizeof s_Stack - 64), g_results);
         Check(words.x0 == 11 && words.x1 == 22 && Call<float>(fn, With(g_results)) == 1, "x0, x1 and s0");
     }
     Check(Call(g_return_address, With(0)) == 0x80007770, "x30 as data");
@@ -112,7 +119,7 @@ int main() {
 
     Check(Call(g_loop, With(6)) == 10, "a loop of calls");
 
-    r = Call<WholeAndFraction>(g_state, With(0, 0, 2));
+    r = CallBoth(g_state, With(0, 0, 2));
     Check(r.x0 == 0x1234 && r.d0 == 0.4990234375, "the thread pointer and FRECPE");
     Check(Call(g_code_address, With(0)) == g_clobbers, "a code address");
     return s_Failed;

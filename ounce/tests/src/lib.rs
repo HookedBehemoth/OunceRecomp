@@ -12,8 +12,8 @@ pub use ounce_lift::patch::{Func, Guest, PatchSet, Replaced, Row};
 
 /// the repository's top folder
 pub fn root() -> &'static Path {
-    static ROOT: OnceLock<PathBuf> = OnceLock::new();
-    ROOT.get_or_init(|| Path::new(env!("CARGO_MANIFEST_DIR")).join("../..").canonicalize().unwrap())
+    // (not canonicalize: on Windows its \\?\ paths take no / in an include's name)
+    Path::new(env!("CARGO_MANIFEST_DIR")).ancestors().nth(2).unwrap()
 }
 
 /// a file of the repository, by its path from the top
@@ -121,7 +121,7 @@ pub fn which(name: &str) -> Option<PathBuf> {
     if p.is_absolute() {
         return p.is_file().then(|| p.to_path_buf());
     }
-    std::env::split_paths(&std::env::var_os("PATH")?).map(|d| d.join(name)).find(|p| p.is_file())
+    std::env::split_paths(&std::env::var_os("PATH")?).map(|d| d.join(format!("{name}{}", std::env::consts::EXE_SUFFIX))).find(|p| p.is_file())
 }
 
 /// the C compiler: $CC, else clang
@@ -190,7 +190,13 @@ pub fn text(b: &[u8]) -> String {
 /// compiles with compiler and args (sources, flags) into exe, panicking with the compiler's messages; exe. Every fixture
 /// gets the settings' accessors (fixtures/settings_fixture.h: the defaults, or FIXTURE_SET's values)
 pub fn compile<S: AsRef<std::ffi::OsStr>>(compiler: &str, args: &[S], exe: &Path) -> PathBuf {
-    let settings = [inc("libs/include/vk"), inc("libs/include"), "-include".into(), fixture_path("settings_fixture.h").display().to_string()];
+    let mut settings = vec![inc("libs/include/vk"), inc("libs/include"), "-include".into(), fixture_path("settings_fixture.h").display().to_string()];
+    if cfg!(windows) {
+        // (the C names the UCRT calls deprecated, as in meson.build, and the Vulkan SDK's headers, which Linux has in its own folder)
+        settings.push("-D_CRT_SECURE_NO_WARNINGS".into());
+        let sdk = std::env::var_os("VULKAN_SDK").expect("VULKAN_SDK names no Vulkan SDK: the fixtures need its headers");
+        settings.extend(["-isystem".into(), Path::new(&sdk).join("Include").display().to_string()]);
+    }
     run(Command::new(compiler).args(settings).args(args).arg("-o").arg(exe));
     exe.to_path_buf()
 }
@@ -240,9 +246,9 @@ pub fn python(rel: &str, args: &[&str]) -> Output {
     run(Command::new(python3()).arg("-I").arg("-B").arg(path(rel)).args(args).current_dir(root()))
 }
 
-/// python3 on the PATH
+/// python3 on the PATH (python on Windows, where a venv has no python3)
 pub fn python3() -> PathBuf {
-    tool("python3")
+    tool(if cfg!(windows) { "python" } else { "python3" })
 }
 
 /// the one `#define <name> ...` line of each name, joined (each must be defined once at a line's start)

@@ -40,7 +40,7 @@ impl Child {
             let (tx, wake) = (tx.clone(), wake.clone());
             std::thread::spawn(move || {
                 for l in BufReader::new(pipe).split(b'\n').map_while(Result::ok) {
-                    let s = String::from_utf8_lossy(&l).into_owned();
+                    let s = String::from_utf8_lossy(l.strip_suffix(b"\r").unwrap_or(&l)).into_owned();   // (Windows' \r\n)
                     if tx.send(Msg::Line(if is_err { Line::Err(s) } else { Line::Out(s) })).is_err() {
                         return;
                     }
@@ -103,8 +103,8 @@ mod tests {
 
     #[test]
     fn reads_both_pipes_and_the_exit() {
-        let args = ["-c".to_string(), "echo @@stage a; echo oops >&2; exit 3".to_string()];
-        let mut c = Child::spawn(Path::new("/bin/sh"), &args, || {}).unwrap();
+        let (shell, args) = if cfg!(windows) { ("cmd.exe", ["/c", "echo @@stage a&echo oops>&2&exit 3"]) } else { ("/bin/sh", ["-c", "echo @@stage a; echo oops >&2; exit 3"]) };
+        let mut c = Child::spawn(Path::new(shell), &args.map(String::from), || {}).unwrap();
         let (mut out, mut err) = (Vec::new(), Vec::new());
         let t = std::time::Instant::now();
         while c.exit.is_none() && t.elapsed().as_secs() < 10 {

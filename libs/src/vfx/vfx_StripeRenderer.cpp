@@ -12,6 +12,7 @@
 #include "nn/util/util_Math.h"
 #include "nn/util/util_Matrix.h"
 #include "nn/util/util_MinMax.h"
+#include "nn/util/util_Sort.h"
 #include "nn/util/util_Trigonometric.h"
 #include "nn/util/util_Vector.h"
 #include "nn/vfx/vfx_Emission.h"
@@ -173,8 +174,12 @@ void StripeARenderer::AddSegments(Vertex* pVertices, s32 last, s32 divisionCount
 void StripeARenderer::OnCopy(s32 copy) {
     auto* pVertices = reinterpret_cast<Vertex*>(vertices.Map(copy));
     std::copy_n(pSourcePoints, sourcePointCount, pPoints);
-    std::sort(pPoints, pPoints + usedPointCount,
-              [](const StripePoint& a, const StripePoint& b) { return a.sortKey > b.sortKey; });
+    const auto isBefore = [](const StripePoint& a, const StripePoint& b) { return a.sortKey > b.sortKey; };
+#ifdef _WIN32   // (MSVC's std::sort leaves equal keys in another order than libc++'s, the engine's)
+    nn::util::Sort(pPoints, pPoints + usedPointCount, isBefore);
+#else
+    std::sort(pPoints, pPoints + usedPointCount, isBefore);
+#endif
 
     vertexCount = 0;
     const s32 divisionCount = *pDivisionCount;

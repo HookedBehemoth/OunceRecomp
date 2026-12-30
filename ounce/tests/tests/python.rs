@@ -25,7 +25,7 @@ fn labels() {
 /// tools/re/emu.py (re emu) on code of its own; with work/venv's Python, which has unicorn, where there is one.
 #[test]
 fn re_emu() {
-    let venv = path("work/venv/bin/python");
+    let venv = path(if cfg!(windows) { "work/venv/Scripts/python.exe" } else { "work/venv/bin/python" });
     let py = if venv.is_file() { venv } else { python3() };
     let out = run(Command::new(py).args(["-I", "-B"]).arg(path("ounce/tests/py/re_emu.py")).current_dir(root()));
     let stdout = text(&out.stdout);

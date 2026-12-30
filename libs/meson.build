@@ -11,6 +11,9 @@ nn_cpp_args = cxx_include_args + target_args + ['-std=c++20', '-O2', '-g', '-DND
     '-Wno-unused-but-set-global',
     '-Wno-unused-but-set-variable',
 ])
+# (Windows: the POSIX names the sources call, as the UCRT spells them: as the builder's host compiles have them, host.rs)
+posix_args = windows ? ['-I' + root / 'libs/include/host/windows/win', '-include', root / 'libs/include/host/windows/os_crt_windows.h'] : []
+nn_cpp_args += posix_args
 
 # (the game's settings classes: "settings/WaterFogParam.h" is made from settings/WaterFogParam.settings, in this folder's
 # build folder; README.md, "The game's settings")
@@ -601,7 +604,7 @@ nn_cov_lib = static_library('nn_cov', nn_sources,
   build_by_default: false)
 
 ounce_inc = include_directories('include', '../libs/include/vk', '../runtime', '../libs/include/host', '../third_party/a64-kit/rt')
-ounce_cpp_args = cxx_include_args + target_args + ['-std=c++20', '-O2', '-g', '-DNDEBUG',
+ounce_cpp_args = cxx_include_args + target_args + posix_args + ['-std=c++20', '-O2', '-g', '-DNDEBUG',
   '-ffunction-sections', '-fdata-sections', '-fno-exceptions', '-fno-rtti',
   '-Wall', '-Wextra', '-Wno-invalid-offsetof', '-Wno-unused-parameter']
 
@@ -687,7 +690,7 @@ foreach t : ['util', 'gfx', 'g3d', 'vfx', 'sead', 'agl', 'gsys', 'tera', 'water'
     executable('libs_test_' + t, ['tests/test_' + t + '.cpp', 'tests/engine_stubs.cpp', 'tests/gpu_recorder.cpp', 'src/vk/vk_Buffer.cpp', 'src/vk/vk_Device.cpp', 'src/vk/vk_Texture.cpp', 'src/vk/vk_TextureView.cpp',
        'src/vk/vk_TextureLayout.cpp', libs_boundary_stubs],
       cpp_args: nn_cpp_args,
-      link_args: cxx_link_args + ['-Wl,--gc-sections'],
+      link_args: cxx_link_args + gc_link_args,
       include_directories: renderer_api_inc,
       dependencies: nn_dep,
       implicit_include_directories: false,
@@ -701,7 +704,7 @@ endforeach
 foreach name, modes : {'host': [[], ['one-core']], 'media': [[], ['headless']], 'motion': [[]], 'settings': [[]]}
   host_test = executable('libs_test_' + name, 'tests/test_' + name + '.cpp',
     cpp_args: host_cpp_args,
-    link_args: cxx_link_args + ['-Wl,--gc-sections'],
+    link_args: cxx_link_args + gc_link_args,
     dependencies: host_dep,
     include_directories: [include_directories('tests'), sdl_inc],
     implicit_include_directories: false,
@@ -726,14 +729,18 @@ if get_option('ffmpeg_headers') != ''
     include_directories: opus_includes,
     implicit_include_directories: false,
     build_by_default: false)
+  # (Windows: the import libraries, with dav1d inside avcodec's DLL)
   ffmpeg_libs = []
-  foreach lib : ['avcodec', 'dav1d', 'swscale', 'avutil']
-    ffmpeg_libs += get_option('ffmpeg_headers') / 'lib' / 'lib' + lib + '.a'
+  foreach lib : windows ? ['avcodec.lib', 'swscale.lib', 'avutil.lib'] : ['libavcodec.a', 'libdav1d.a', 'libswscale.a', 'libavutil.a']
+    ffmpeg_libs += get_option('ffmpeg_headers') / 'lib' / lib
   endforeach
+  if not windows
+    ffmpeg_libs += '-lm'
+  endif
   test('test_codec',
     executable('libs_test_codec', ['tests/test_codec.cpp', 'tests/engine_stubs.cpp', 'tests/gpu_recorder.cpp', libs_boundary_stubs],
       cpp_args: nn_cpp_args,
-      link_args: cxx_link_args + ['-Wl,--gc-sections'] + ffmpeg_libs + ['-lm'],
+      link_args: cxx_link_args + gc_link_args + ffmpeg_libs,
       link_with: opus_lib,
       include_directories: [renderer_api_inc] + codec_inc,
       dependencies: nn_dep,
@@ -745,7 +752,7 @@ endif
 # (a crash report whose locks are taken: the loader's by a library whose constructor does not return)
 crash_test = executable('libs_test_crash', 'tests/test_crash.cpp',
   cpp_args: host_cpp_args,
-  link_args: cxx_link_args + ['-Wl,--gc-sections'],
+  link_args: cxx_link_args + gc_link_args,
   dependencies: host_dep,
   include_directories: include_directories('tests'),
   implicit_include_directories: false,
@@ -756,7 +763,7 @@ test('test_crash', crash_test, args: [blocking_library], timeout: 60, suite: 'li
 test('test_address_map',
   executable('libs_test_address_map', ['tests/test_address_map.cpp', 'src/vk/vk_address_map.cpp'],
     cpp_args: host_cpp_args,
-    link_args: cxx_link_args + ['-Wl,--gc-sections'],
+    link_args: cxx_link_args + gc_link_args,
     dependencies: host_dep,
     include_directories: [include_directories('tests', 'include'), renderer_api_inc],
     implicit_include_directories: false,
@@ -765,7 +772,7 @@ test('test_address_map',
 test('test_memory_pool',
   executable('libs_test_memory_pool', ['tests/test_memory_pool.cpp', 'src/vk/vk_Buffer.cpp', 'src/vk/vk_MemoryPool.cpp', 'src/vk/vk_UploadGuard.cpp', 'src/vk/vk_address_map.cpp'],
     cpp_args: host_cpp_args,
-    link_args: cxx_link_args + ['-Wl,--gc-sections'],
+    link_args: cxx_link_args + gc_link_args,
     dependencies: host_dep,
     include_directories: [include_directories('tests', 'include', 'src/vk'), renderer_api_inc],
     implicit_include_directories: false,
@@ -775,7 +782,7 @@ test('test_memory_pool',
 # (a test run's hold of the loads, with the test's threads as the game's)
 load_hold_test = executable('libs_test_load_hold', ['tests/test_load_hold.cpp', 'src/ounce/ounce_LoadHold.cpp'],
   cpp_args: ounce_cpp_args,
-  link_args: cxx_link_args + ['-Wl,--gc-sections'],
+  link_args: cxx_link_args + gc_link_args,
   dependencies: host_dep,
   link_with: [nn_lib, guest_lib, host_lib],
   include_directories: [ounce_inc, include_directories('tests', '.')],
@@ -792,7 +799,7 @@ foreach name, opt : {'guest': '-O2', 'guest_o0': '-O0'}
     executable('libs_test_' + name, ['tests/test_guest.cpp', '../third_party/a64-kit/rt/a64_rt.c'],
       cpp_args: guest_cpp_args + [opt],
       c_args: target_args + ['-w'],
-      link_args: cxx_link_args + ['-Wl,--gc-sections', '-latomic'],
+      link_args: cxx_link_args + gc_link_args + (windows ? [] : ['-latomic']),
       dependencies: guest_dep,
       link_with: nn_lib,   # (nn::os: a game thread's end)
       include_directories: [include_directories('tests', '.', 'src/guest'), guest_inc],

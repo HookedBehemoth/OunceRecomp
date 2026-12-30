@@ -155,7 +155,7 @@ fn settings_one_reader() {
         walk(&path(d), &mut files);
     }
     for f in &files {
-        let rel = f.strip_prefix(root()).unwrap().display().to_string();
+        let rel = f.strip_prefix(root()).unwrap().to_string_lossy().replace('\\', "/");
         let text = std::fs::read_to_string(f).unwrap();
         for m in getenv.captures_iter(&text) {
             let name = &m[2];
@@ -628,6 +628,9 @@ fn spirv_headers() -> PathBuf {
 }
 
 const SIRIT_FLAGS: &[&str] = &["-std=c++20", "-O1"];
+/// What a caller of the translator links beside it: the threads, or on Windows, whose C++ library has them, the half floats'
+/// conversions (libgcc's on Linux)
+const SYSTEM_LIBS: &[&str] = if cfg!(windows) { &["-rtlib=compiler-rt"] } else { &["-lpthread"] };
 
 fn sirit_includes() -> Vec<String> {
     vec![inc("third_party/sirit/include"), inc("third_party/sirit/src"), format!("-I{}", spirv_headers().display())]
@@ -800,7 +803,7 @@ fn subgroup_ir_ops() {
         .arg(fixture_path("subgroup_ir_ops.cpp"))
         .args(eden_objects())
         .args(sirit_objects())
-        .arg("-lpthread")
+        .args(SYSTEM_LIBS)
         .arg("-o")
         .arg(&exe));
     run(Command::new(&exe).arg(t.path()));
@@ -840,7 +843,7 @@ fn irexec_micro() {
         .arg(path("tools/shaders/irexec/irexec.cpp"))
         .args(eden_objects())
         .args(sirit_objects())
-        .arg("-lpthread")
+        .args(SYSTEM_LIBS)
         .arg("-o")
         .arg(&exe));
     let out = output(&mut Command::new(&exe));
@@ -863,7 +866,7 @@ fn difftest_micro() {
         .arg(path("tools/shaders/irexec/irexec.cpp"))
         .args(eden_objects())
         .args(sirit_objects())
-        .arg("-lpthread")
+        .args(SYSTEM_LIBS)
         .arg("-o")
         .arg(&exe));
     let insts = [

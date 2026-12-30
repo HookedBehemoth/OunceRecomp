@@ -9,7 +9,7 @@
 
 #include <cstdint>
 
-#include "vk_Assets.h"
+#include "vk/vk_Assets.h"
 #include "vk_internal.h"
 
 namespace vk {

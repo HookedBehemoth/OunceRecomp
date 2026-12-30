@@ -22,7 +22,7 @@ struct GUEST_CLASS(vt_delegate_dummy_c) DummyFunctionC {
 
 /// A function object of the game's (a sead delegate): calls an object's function. The dummy classes have no object
 struct GUEST_CLASS(vt_delegate_dummy_a, vt_delegate_dummy_b, vt_delegate_dummy_c, vt_delegate_a, vt_delegate_b, vt_delegate_c,
-                   vt_delegate_d) FunctionObject : DummyFunctionA, DummyFunctionB, DummyFunctionC {
+                   vt_delegate_d) NN_EMPTY_BASES FunctionObject : DummyFunctionA, DummyFunctionB, DummyFunctionC {
     const void* pVirtuals = nullptr;
     const void* pObject = nullptr;     // +0x08
     const void* pFunction = nullptr;   // +0x10

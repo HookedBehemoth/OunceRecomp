@@ -21,7 +21,7 @@
 #include "vk_TransientPool.h"
 #include "vk_Texture.h"
 #include "vk_TextureLayout.h"
-#include "vk_Assets.h"
+#include "vk/vk_Assets.h"
 
 namespace vk {
 namespace {

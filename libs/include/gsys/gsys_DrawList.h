@@ -204,7 +204,9 @@ struct ShapeOcclusionQuery;
 
 /// An engine shape item as the cull reads it (its virtual functions: ShapeItemOfGame's)
 struct ShapeListItem : ShapeItemOfGame {
-    virtual ~ShapeListItem() = default;
+    // (a member, not a virtual function of its own: MSVC's ABI puts a class's own table pointer before an empty base,
+    // which would then start at +0x08)
+    const void* pVirtuals = nullptr;            // +0x00
     const ModelUnit* pModel = nullptr;          // +0x08
     u32 unk10 = 0;                              // +0x10
     u8 reserved14[4] = {};                      // +0x14

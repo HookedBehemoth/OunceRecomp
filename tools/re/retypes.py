@@ -16,7 +16,6 @@ vtable pointer. re dec (recmd.py cmd_dec, ghidra/ReDec.java) applies them.
 
   python -I tools/re/retypes.py --game games/oot      build the archive of the current tree (re dec does it itself)
 """
-import fcntl
 import glob
 import hashlib
 import os
@@ -313,13 +312,14 @@ def compile_units(tmp, game, u64):
 def archive(game, u64, log=print):
     """the archive of the current tree: built when its key has none (under a lock, ~40 s). Returns (path, its notes,
     {Sig_<address>_<n>: what it is for})"""
+    import kit   # (on the path of re, which calls this)
     work = os.environ.get("OUNCE_WORK") or os.path.join(main_root(), "work")
     d = os.path.join(work, "re", os.path.basename(os.path.normpath(game)), "types")
     os.makedirs(d, exist_ok=True)
     k = key(game)
     gdt = os.path.join(d, k + ".gdt")
     with open(os.path.join(d, "build.lock"), "w") as lk:
-        fcntl.flock(lk, fcntl.LOCK_EX)
+        kit.hold(lk)
         if not os.path.exists(gdt):
             log("// re dec: libs' types changed: building their archive (%s, ~40 s)" % os.path.relpath(gdt, work))
             build(game, u64, gdt)

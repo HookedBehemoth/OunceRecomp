@@ -35,7 +35,6 @@ NEED_EXTENSION(VK_KHR_shader_maximal_reconvergence)
 NEED_EXTENSION(VK_KHR_maintenance7)
 NEED_EXTENSION(VK_KHR_calibrated_timestamps)
 NEED_EXTENSION(VK_EXT_memory_budget)
-NEED_EXTENSION(VK_EXT_shader_stencil_export)
 
 NEED_GROUP(core, VkPhysicalDeviceFeatures2, VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2, 1000059000, 55)
 NEED_GROUP(v11, VkPhysicalDeviceVulkan11Features, VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_1_FEATURES, 49, 12)

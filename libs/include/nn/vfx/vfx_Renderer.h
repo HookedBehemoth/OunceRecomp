@@ -298,6 +298,7 @@ enum EmitEvent : u8 {
     EmitEvent_Shape = 1u << 3,
 };
 
+NN_TAIL_OPEN_BEGIN
 class Module {
 public:
     virtual void OnCalc(f32 step, ModuleCalcInfo&) {}
@@ -420,7 +421,8 @@ protected:
 
     friend struct ModuleLayoutAssert;
 };
-static_assert(sizeof(Module) == 0x30);
+NN_TAIL_OPEN_END
+static_assert(NN_TAIL_OPEN_SIZEOF(Module) == 0x30);
 
 struct ModuleLayoutAssert {
     static_assert(NN_OFFSETOF(Module, m_ParticleEvents) == 0x09);

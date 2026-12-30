@@ -188,3 +188,14 @@ pub fn alive(pid: u32) -> bool {
         }
     }
 }
+
+/// The path made absolute and without links, as other programs take it: Windows' own answer is \\?\C:\..., which clang,
+/// Ninja and a path with / in it do not
+pub fn canonical(p: &std::path::Path) -> std::io::Result<std::path::PathBuf> {
+    let c = p.canonicalize()?;
+    #[cfg(windows)]
+    if let Some(plain) = c.to_str().and_then(|s| s.strip_prefix(r"\\?\")).filter(|s| s.as_bytes().get(1) == Some(&b':')) {
+        return Ok(plain.into());
+    }
+    Ok(c)
+}

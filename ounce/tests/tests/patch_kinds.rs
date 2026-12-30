@@ -27,7 +27,7 @@ fn check(name: &str, compiler: &str, flags: &[&str]) {
     assert!(line.starts_with("patch declarations: 4, "), "{line}");
     let exe = t.join("fixture");
     run(Command::new(compiler).arg(&object).arg("-o").arg(&exe));
-    assert_eq!(text_of(&exe), "ok\n");
+    assert_eq!(text_of(&exe).trim_end(), "ok");   // (Windows: \r\n)
 }
 
 fn text_of(exe: &std::path::Path) -> String {

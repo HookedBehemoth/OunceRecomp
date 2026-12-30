@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "fs_Paths.h"
+#include "host/host_File.h"
 #include "host/host_Log.h"
 #include "host/host_Mutex.h"
 #include "host/host_Notice.h"
@@ -320,6 +321,9 @@ u32 QueryMountRomCacheSize(u64* pOutSize) {
 }
 u32 MountRom(const char* pName) {
     if (!s_HostFiles.pRomFolder) host::Fatal("fs: MountRom but no RomFS folder given (--romfs)");
+    // (a developer's build has none beside it: `ounce run` gives the dump's; without one the game's first file is null)
+    if (!host::GetPathKind(s_HostFiles.pRomFolder))
+        host::Fatal("fs: the game's files are not at %s: start a developer's build with `ounce run`, or give --romfs <the dump's romfs folder>", s_HostFiles.pRomFolder);
     return Mount(pName, s_HostFiles.pRomFolder, nullptr);
 }
 u32 MountRom(const char* pName, void*, u64) { return MountRom(pName); }

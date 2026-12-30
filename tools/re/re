@@ -1,9 +1,11 @@
 #!/bin/sh
 # re: the reverse engineering command (tools/re/recmd.py; re help)
 root=$(cd "$(dirname "$0")/../.." && pwd)
+# (Windows: Git Bash's /c/... is C:/... to the programs)
+command -v cygpath >/dev/null && root=$(cygpath -m "$root")
 py=$root/work/venv/bin/python
 # (a worktree has no venv of its own: the main checkout's)
 [ -x "$py" ] || py=$(dirname "$(git -C "$root" rev-parse --path-format=absolute --git-common-dir)")/work/venv/bin/python
 # (Windows: a venv's python is Scripts/python.exe; OUNCE_VENV names one outside the checkout)
 [ -x "$py" ] || py=${OUNCE_VENV:-$root/work/venv}/Scripts/python.exe
-exec "$py" -I "$root/tools/re/recmd.py" "$@"
+exec "$py" -I -X utf8 "$root/tools/re/recmd.py" "$@"

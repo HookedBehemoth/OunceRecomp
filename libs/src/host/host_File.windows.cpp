@@ -1,5 +1,6 @@
 #include "host/host_File.h"
 
+#include <cstdio>
 #include <cstring>
 #include <cwchar>
 #include <new>
@@ -204,6 +205,7 @@ struct Folder::State {
     HANDLE search;
     WIN32_FIND_DATAW found;
     bool isFirst;   ///< `found` holds an entry that Next has not given yet
+    char path[kPathMax];
 };
 
 Result<Folder> Folder::Open(const char* pPath) {
@@ -224,6 +226,7 @@ Result<Folder> Folder::Open(const char* pPath) {
         return error == ERROR_DIRECTORY ? Error::Access : ToError(error);
     }
     pState->isFirst = true;
+    std::memcpy(pState->path, pPath, length);   // (zeroed: it ends there)
     return Folder(pState);
 }
 
@@ -231,6 +234,19 @@ Folder::~Folder() {
     if (!m_pState) return;
     FindClose(m_pState->search);
     delete m_pState;
+}
+
+/// The type and size of what a link names, as stat's on Linux: the entry's own size is 0. One to nothing stays as it is
+static void FollowLink(const char* pFolder, FolderEntry* pEntry) {
+    char text[kPathMax + sizeof(pEntry->name)];
+    std::snprintf(text, sizeof(text), "%s/%s", pFolder, pEntry->name);
+    const WidePath path(text);
+    if (!path.isValid) return;
+    const ScopedHandle target(CreateFileW(path.text, 0, kShareAll, nullptr, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, nullptr));
+    BY_HANDLE_FILE_INFORMATION info;
+    if (!target || !GetFileInformationByHandle(target.Get(), &info)) return;
+    pEntry->kind.type = ToType(info.dwFileAttributes);
+    pEntry->size = pEntry->kind.type == PathKind::Type::File ? static_cast<uint64_t>(info.nFileSizeHigh) << 32 | info.nFileSizeLow : 0;
 }
 
 bool Folder::Next(FolderEntry* pOut) {
@@ -242,6 +258,7 @@ bool Folder::Next(FolderEntry* pOut) {
         pOut->kind.type = ToType(found.dwFileAttributes);
         if (pOut->kind.type == PathKind::Type::File) pOut->size = static_cast<uint64_t>(found.nFileSizeHigh) << 32 | found.nFileSizeLow;
         pOut->kind.isLink = (found.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) != 0 && IsLinkTag(found.dwReserved0);
+        if (pOut->kind.isLink) FollowLink(m_pState->path, pOut);
         return true;
     }
     const DWORD error = GetLastError();

@@ -368,8 +368,9 @@ fn others_pending_mb() -> u64 {
         .filter_map(|k| {
             let f = File::open(slot_path(k)).ok()?;
             let (pid, lines) = read_holder(&slot_holder_path(k))?;
-            // (a holder file left by a run that ended, or this one's, does not count)
-            if pid == mine || (cfg!(target_os = "linux") && !lock_holders(&f).contains(&pid)) {
+            // (a holder file left by a run that ended, or this one's, does not count; where the locks' holders cannot be
+            // read, Windows, a holder whose process is gone)
+            if pid == mine || (cfg!(target_os = "linux") && !lock_holders(&f).contains(&pid)) || (cfg!(not(target_os = "linux")) && !ounce_core::sys::alive(pid)) {
                 return None;
             }
             if lines.iter().any(|l| l == "waiting") && my_slot.is_some_and(|m| k > m) {

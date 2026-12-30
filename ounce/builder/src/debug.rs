@@ -61,7 +61,7 @@ pub fn command(layout: &Layout, game: &Game, rest: &[String]) {
             "--name" => name = Some(val()),
             "--break" => breaks.push(val()),
             "--ex" => commands.push(val()),
-            "--script" => own = Some(std::fs::canonicalize(val()).unwrap_or_else(|e| fail(format!("debug: --script: {e}")))),
+            "--script" => own = Some(ounce_core::sys::canonical(val().as_ref()).unwrap_or_else(|e| fail(format!("debug: --script: {e}")))),
             "--seconds" => seconds = Some(val().parse().unwrap_or_else(|_| fail("--seconds N"))),
             "--set" => set.push(crate::commands::switch(&val())),
             _ => fail(format!("debug: what is {a}? (ounce help)")),

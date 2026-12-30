@@ -85,7 +85,7 @@ pub struct Game {
 /// A table of the game whose description is in `folder` (games/<game>), in its work folder: the checkout is the
 /// folder's grandparent
 fn table(folder: &Path, name: &str) -> PathBuf {
-    let folder = folder.canonicalize().unwrap_or_else(|_| folder.to_path_buf());
+    let folder = ounce_core::sys::canonical(folder).unwrap_or_else(|_| folder.to_path_buf());
     let game = folder.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
     let root = folder.parent().and_then(Path::parent).unwrap_or(Path::new("")).to_path_buf();
     ounce_core::layout::Layout::new(root, &game).table(name)
@@ -207,7 +207,7 @@ mod tests {
         assert_eq!(g.labels().unwrap().get(&0x8002a580).map(String::as_str), Some("ubo_alignment_get"));
         assert!(g.icon.as_ref().unwrap().ends_with("games/oot/icon.bmp") && g.icon.as_ref().unwrap().is_file());
         assert!(g.title.contains("Ocarina of Time"));
-        assert_eq!(g.exe, "Ocarina of Time");
+        assert_eq!(g.exe, format!("Ocarina of Time{}", std::env::consts::EXE_SUFFIX));
         assert_eq!(g.local_continuations, vec![(0x8011060C, 0x10FFFCA7), (0x80110694, 0x10000047)]);
         let s = g.sources(&repo()).unwrap();
         assert!(s.iter().all(|p| p.is_file()), "{s:?}");

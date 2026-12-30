@@ -31,6 +31,11 @@ constexpr u64 kLargeUnit = 0x400;
 /// A heap block's pool is sized and aligned in whole pages
 constexpr u64 kPoolPage = 0x1000;
 
+/// What a heap's pool is for, by what its block asked
+nn::gfx::PoolRole HeapRoleOf(const MemoryPoolRequest& request) {
+    return (request.nvnFlags & nn::util::ToUnderlying(MemoryPool::Flag::CpuStepped)) != 0 ? nn::gfx::PoolRole::HeapCpuStepped : nn::gfx::PoolRole::Heap;
+}
+
 }  // namespace
 
 u32 MemoryPoolFlagsOf(u32 attributes) {
@@ -99,6 +104,8 @@ bool MemoryPoolHeapMgr::AllocBlock(GPUMemBlockBase& block, sead::Heap* pHeap, u6
     const Flag ownerFlags = flags;
     MemoryPoolRequest request;
     request.nvnFlags = MemoryPoolFlagsOf(attributes);
+    // (ours: such blocks get pools of their own, since the word is compared whole when a block looks for a pool with room)
+    if ((attributes & nn::util::ToUnderlying(MemoryAttribute::CpuStepped)) != 0) request.nvnFlags |= nn::util::ToUnderlying(MemoryPool::Flag::CpuStepped);
     request.unit = (attributes & kLargeUnitAttributes) != 0 ? kLargeUnit : kSmallUnit;
     request.shares = NN_UTIL_HAS_ANY(ownerFlags, Flag::Shares);
     if (!NN_UTIL_HAS_ANY(ownerFlags, Flag::OwnPools)) {
@@ -116,7 +123,7 @@ bool MemoryPoolHeapMgr::AllocBlock(GPUMemBlockBase& block, sead::Heap* pHeap, u6
     if (pMemory == nullptr) return false;
     auto* pPool = reinterpret_cast<MemoryPool*>(static_cast<u8*>(pMemory) + poolSize);
     pPool->Reset();
-    pPool->Initialize(pMemory, poolSize, request, {nn::gfx::PoolRole::Heap, "agl::detail::MemoryPoolHeapMgr::AllocBlock block"});
+    pPool->Initialize(pMemory, poolSize, request, {HeapRoleOf(request), "agl::detail::MemoryPoolHeapMgr::AllocBlock block"});
     block.SetUp(pMemory, size, pPool);
     return true;
 }
@@ -138,7 +145,7 @@ void MemoryPoolHeap::Make(MemoryPoolHeapGroup* pGroup, void* pStorage, u64 size,
     m_Size = size;
     m_Flags = blockSize == 0 ? kSizedFlags | Flag::NoBlockSize : kSizedFlags;
     // (the game's empty name, which the caller's replaces before anything reads it, is not stored)
-    m_MemoryPool.Initialize(pStorage, size, request, {nn::gfx::PoolRole::Heap, "agl::detail::MemoryPoolHeapGroup::CreateBlock"});
+    m_MemoryPool.Initialize(pStorage, size, request, {HeapRoleOf(request), "agl::detail::MemoryPoolHeapGroup::CreateBlock"});
     // (Flag::SkipStorageCalls is set: gpu_pool_storage_attach, an empty function, is not called)
 }
 

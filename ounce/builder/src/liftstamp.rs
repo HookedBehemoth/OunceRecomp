@@ -427,6 +427,8 @@ mod tests {
         ounce_lift::input::record();
         let _ = ounce_lift::input::read(&p);
         let read = ounce_lift::input::take();
+        // (a file's time is the clock's last tick, up to 16 ms ago on Windows, whose Ident has nothing else)
+        std::thread::sleep(std::time::Duration::from_millis(20));
         rewrite(&p, b"two");
         std::fs::write(d.join("lift_0.o"), b"o").unwrap();
         let m = [Module { name: "lift_0".into(), ir: 1, key: "k".into() }];
@@ -438,6 +440,7 @@ mod tests {
     /// A file the last stamp recorded whose Ident is the same keeps that stamp's hash unread; one whose Ident moved
     /// is read again (its hash in the stamp is the contents'), and a stamp of other Idents gives nothing
     #[test]
+    #[cfg(unix)]   // (elsewhere no Ident is telling: every file is read again)
     fn the_last_stamps_hashes_of_unmoved_files_are_kept() {
         let _serial = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
         let d = dir("known");

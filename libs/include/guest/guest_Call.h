@@ -35,11 +35,23 @@ using EntryOf = R(HOS_GUEST_CC*)(HOS_GUEST_PARAMS);
 template <typename R>
 EntryOf<R> Entry(uint64_t code) { return reinterpret_cast<EntryOf<R>>(code); }
 
+#ifdef _WIN32
+/// guest_Call.windows.S: calls the code given in x30's place, with x30 0, and hands back its x0 and x1 as one vector. (Win64
+/// returns a struct of two words in memory, whose address would take SP's register: no C++ type of a result is x0 and x1)
+extern "C" HOS_GUEST_CC void guest_EnterPair();
+#endif
+
 /// The code called at `sp` with its arguments: x0 on, then v0 on, each to the last that the callee has. A register after those is
 /// undefined for it, as AAPCS64 leaves it. x30 is 0, which ends the guest's frames
 template <typename R, typename... Args>
 [[gnu::always_inline]] inline R Enter(uint64_t code, uint64_t sp, Args... args) {
     static_assert(((std::is_same_v<Args, uint64_t> || std::is_same_v<Args, hos_v>) && ...), "whole registers only");
+#ifdef _WIN32
+    if constexpr (std::is_class_v<R>) {
+        const hos_v words = reinterpret_cast<hos_v(HOS_GUEST_CC*)(uint64_t, uint64_t, Args...)>(&guest_EnterPair)(sp, code, args...);
+        return R{words[0], words[1]};
+    } else
+#endif
     return reinterpret_cast<R(HOS_GUEST_CC*)(uint64_t, uint64_t, Args...)>(code)(sp, 0, args...);
 }
 

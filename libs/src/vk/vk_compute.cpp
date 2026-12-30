@@ -1041,13 +1041,15 @@ void dispatch_impl(List* l, bool indirect, int gx, int gy, int gz, uint64_t args
         if (args & 3) refuse(l, "its indirect arguments are not aligned to 4 bytes");
         memory_span(MU_INDIRECT, args, 12, abuf, aoff);
     }
-    uint8_t push[kTablePush + 8]{};
+    uint8_t push[kPoolsEndPush + 8]{};
     {
         const float one = 1.0f;
         const VkDeviceAddress null_window = draw_null_window();
         std::memcpy(push + 24, &one, 4);
         std::memcpy(push + 88, &null_window, 8);
         std::memcpy(push + kTablePush, &table_addr, 8);
+        const uint64_t pools_end = memory_pools_end();
+        std::memcpy(push + kPoolsEndPush, &pools_end, 8);
     }
     // (recorded)
     if (c.cb != cb) c.cb = cb, c.bound = VK_NULL_HANDLE, pool_bind(cb, VK_PIPELINE_BIND_POINT_COMPUTE);

@@ -211,12 +211,11 @@ struct Archives {
 /// renderer_setup sets its folder up (a change of its options reconfigures and rebuilds it). On Windows: the
 /// Vulkan SDK's headers (VULKAN_SDK). Returns the static libraries the executable links: the renderer's, libs' with
 /// host, and
-/// the boundary's when `spine` asks for it (the same build: its options and its C++ library; not on Windows); a twin build's
+/// the boundary's when `spine` asks for it (the same build: its options and its C++ library); a twin build's
 /// is libboundary_twin.a, a coverage build's libboundary_cov.a and libnn_cov.a with clang's profile runtime.
 fn renderer(layout: &Layout, log: &Path, sysroot: Option<&Path>, jobs: usize, spine: bool) -> Archives {
-    let spine = spine && !cfg!(windows);
     if layout.kind != Kind::Normal && !spine {
-        fail("build: a twin or coverage build is of libs: the game has no spine (game.toml), or this is Windows");
+        fail("build: a twin or coverage build is of libs: the game has no spine (game.toml)");
     }
     // (a release ships them built: no Meson, Ninja or C++ compiler on a player's PC)
     let prebuilt = layout.root.join(PREBUILT_LINK);
@@ -291,6 +290,8 @@ fn linked(dir: &Path, archives: &[&str], cxx: Option<&Path>) -> Vec<String> {
     let mut libs: Vec<PathBuf> = archives.iter().map(|a| dir.join(a)).collect();
     match cxx {
         Some(cxx) => libs.extend(LIBCXX_ARCHIVES.iter().map(|a| cxx.join(a))),
+        // (Windows: MSVC's static C++ library, which the link names itself)
+        None if cfg!(windows) => {}
         None => libs.push("-lstdc++".into()),
     }
     libs.iter().map(|l| l.to_string_lossy().into_owned()).collect()
@@ -299,6 +300,7 @@ fn linked(dir: &Path, archives: &[&str], cxx: Option<&Path>) -> Vec<String> {
 /// A release's PREBUILT_LINK folder `to`, from the build folder `dir` and the libc++ it was built with: what linked()
 /// names there, and what a build reads beside it (the inventory, libc++'s headers for the host's C++). Meson's archives are
 /// thin, an index of the object files' paths: each is written whole
+#[cfg(unix)]
 pub fn ship_link(dir: &Path, libcxx: &Path, to: &Path) -> Result<(), String> {
     let folder_of = |p: &Path| p.parent().map_or(Ok(()), |d| std::fs::create_dir_all(d).map_err(|e| format!("{}: {e}", d.display())));
     for archive in link_archives(Kind::Normal, true) {
@@ -826,6 +828,7 @@ pub fn config_cmd(args: &[String]) {
 
 #[cfg(test)]
 mod tests {
+    #[cfg(target_os = "linux")]
     use super::*;
 
     /// A release ships every archive that a game's link names, whole: a build folder of thin archives, shipped, holds
