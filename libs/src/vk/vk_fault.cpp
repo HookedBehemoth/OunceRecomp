@@ -162,10 +162,7 @@ void fault_device_made() {
     if (have_fault && f_fault.deviceFault) pFaultInfo = (PFN_vkGetDeviceFaultInfoEXT)vkGetDeviceProcAddr(dev.device, "vkGetDeviceFaultInfoEXT");
     logf("direct: fault: binding reports %s, fault info %s", have_binding && f_binding.reportAddressBinding ? "on" : "off",
          pFaultInfo ? "on" : "off");
-    struct sigaction sa{};
-    sa.sa_handler = on_abort;
-    sigemptyset(&sa.sa_mask);
-    sigaction(SIGABRT, &sa, nullptr);
+    std::signal(SIGABRT, on_abort);
 }
 
 void fault_report(const char* why) {

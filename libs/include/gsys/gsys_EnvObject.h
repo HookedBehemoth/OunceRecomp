@@ -65,6 +65,7 @@ enum class EnvObjectFlagFc : u8 {
 NN_UTIL_ENUM_FLAGS(EnvObjectFlagFc)
 
 /// An environment object (an engine class; its classes' tables not named)
+NN_TAIL_OPEN_BEGIN
 struct GUEST_CLASS() EnvObject {
     /// The object as a class, and the classes' type indices in an object set (the game's globals). The light with a
     /// local depth shadow is not ported.
@@ -103,6 +104,7 @@ struct GUEST_CLASS() EnvObject {
     EnvObjectFlagFc flagsFc = EnvObjectFlagFc::None;       // +0xfc
 
 };
+NN_TAIL_OPEN_END
 static_assert(NN_OFFSETOF(EnvObject, flagsFc) == 0xfc);
 static_assert(NN_OFFSETOF(EnvObject, pSet) == 0x40);
 static_assert(NN_OFFSETOF(EnvObject, isEnabled) == 0x60);

@@ -234,7 +234,7 @@ fn one(j: &CJob, cache: Option<&Cache>, tc: &Toolchain, gate: &crate::gate::Gate
 /// The words of a make rule as clang's -MD writes it: whitespace apart, a backslash before a line end continues the line,
 /// and one before a space is part of the word (a path with spaces: Windows' `C:\Program Files\...`, whose other
 /// backslashes are its separators)
-fn make_words(text: &str) -> Vec<String> {
+pub fn make_words(text: &str) -> Vec<String> {
     let (mut words, mut w) = (Vec::new(), String::new());
     let mut it = text.chars().peekable();
     while let Some(c) = it.next() {
@@ -279,7 +279,7 @@ mod tests {
         let o = crate::clang::compile(&args);
         std::fs::remove_dir_all(&d).unwrap();
         let o = o.unwrap();
-        for symbol in ["a_sum", "_ZN1a3SumESt4spanIKi"] {
+        for symbol in ["a_sum", if cfg!(windows) { "?Sum@a@@YAHV?$span@" } else { "_ZN1a3SumESt4spanIKi" }] {
             assert!(o.windows(symbol.len()).any(|w| w == symbol.as_bytes()), "{symbol}");
         }
     }
@@ -291,7 +291,7 @@ mod tests {
         let jobs = super::host_jobs(&root, p, &["runtime/a.c".into(), "runtime/b.cpp".into()], "v", p, p, Some(std::path::Path::new("/cxx"))).unwrap();
         let has = |k: usize, f: &str| jobs[k].flags.iter().any(|x| x == f);
         assert_eq!((jobs[0].obj.as_str(), jobs[1].obj.as_str()), ("host_a.o", "host_b.o"));
-        assert!(!has(0, "-std=c++20") && has(1, "-std=c++20") && has(1, "-isystem/cxx/include/c++/v1") && has(1, "-fno-rtti"));
+        assert!(!has(0, "-std=c++20") && has(1, "-std=c++20") && has(1, &format!("-isystem{}", std::path::Path::new("/cxx").join("include/c++/v1").display())) && has(1, "-fno-rtti"));
     }
 
     #[test]

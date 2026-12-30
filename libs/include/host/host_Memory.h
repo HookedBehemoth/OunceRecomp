@@ -20,7 +20,8 @@ constexpr bool Allows(Protection protection, Protection bit) {
 size_t GetPageSize();
 /// The pages that hold [pAddress, pAddress + size). Windows: also commits reserved ones
 Error ProtectMemory(void* pAddress, size_t size, Protection protection);
-/// Which pages of the page-aligned range are in memory: bit 0 of a byte a page
+/// Which pages of the page-aligned range are in memory: bit 0 of a byte a page (Windows: also those that may have been paged
+/// out, which is every committed page with access)
 Error GetResidentPages(const void* pAddress, size_t size, uint8_t* pOut);
 /// How many bytes of the page-aligned range are in memory; 0 when nothing is mapped there
 uint64_t GetResidentSize(const void* pAddress, size_t size);

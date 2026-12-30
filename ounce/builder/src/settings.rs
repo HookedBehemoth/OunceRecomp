@@ -260,6 +260,8 @@ fn render(class: &Class, bases: &[Class]) -> String {
     for c in &class.comment {
         let _ = writeln!(o, "/// {c}");
     }
+    // (a class that extends this one starts in its tail padding: nn/types.h)
+    o.push_str("NN_TAIL_OPEN_BEGIN\n");
     let _ = writeln!(o, "struct {name} : {} {{", class.base.as_deref().unwrap_or("agl::utl::ParameterObjHeader"));
     if !class.values.is_empty() {
         o.push_str("    // Each value: this object's if it sets the value, else its parent's\n");
@@ -280,7 +282,7 @@ fn render(class: &Class, bases: &[Class]) -> String {
     let table = if class.base.is_some() { "s_pTypeVtable" } else { "engine::pParamTypeVtable" };
     let _ = write!(
         o,
-        "\n    /// The object that has what this one does not set: null for none\n    const {name}* GetParent() const {{ return agl::utl::GetParentObject(this, GetType()); }}\n\n    /// The game's type object of the class, which its casts compare\n    static agl::utl::ParameterTypeId GetType() {{ return {{&s_pType, {table}}}; }}\n    __attribute__((weak)) static const void* s_pType;\n"
+        "\n    /// The object that has what this one does not set: null for none\n    const {name}* GetParent() const {{ return agl::utl::GetParentObject(this, GetType()); }}\n\n    /// The game's type object of the class, which its casts compare\n    static agl::utl::ParameterTypeId GetType() {{ return {{&s_pType, {table}}}; }}\n    NN_MAY_BE_UNDEFINED static const void* s_pType;\n"
     );
     if class.base.is_some() {
         o.push_str("    static const void* const s_pTypeVtable[];\n");
@@ -297,10 +299,15 @@ fn render(class: &Class, bases: &[Class]) -> String {
         members.push((places.own + i as u32, "u8".into(), format!("m_Own{}", v.name), ""));
     }
     members.sort();
+    // (the bytes up to the first value's alignment, which a packed class does not leave by itself: NN_TAIL_OPEN_BEGIN)
+    let start = bases.split_first().map_or(VALUES, |(base, rest)| place(base, rest).end);
+    if let Some(gap) = members.first().map(|m| m.0 - start).filter(|&gap| gap != 0) {
+        let _ = writeln!(o, "    u8 m_Reserved{start:03x}[{gap:#x}]{{}};");
+    }
     for (_, cpp, member, default) in &members {
         let _ = writeln!(o, "    {cpp} {member}{{{default}}};");
     }
-    let _ = write!(o, "\n    struct Layout;\n}};\nstatic_assert(sizeof({name}) == {:#x});\nstruct {name}::Layout {{\n", places.size());
+    let _ = write!(o, "\n    struct Layout;\n}};\nNN_TAIL_OPEN_END\nstatic_assert(NN_TAIL_OPEN_SIZEOF({name}) == {:#x});\nstruct {name}::Layout {{\n", places.size());
     for (offset, _, member, _) in &members {
         let _ = writeln!(o, "    static_assert(NN_OFFSETOF({name}, {member}) == {offset:#x});");
     }
@@ -487,7 +494,7 @@ mod tests {
         // (0x38: a table of 0x30 bytes, a list of 0x28, a map of 0x38, a table of 0x30, 12 bytes, 5 own bytes)
         assert!(r.unwrap().contains("\ta::Mist\ta::Fog\t0x110\n"));
         let h = h.unwrap();
-        for s in ["#include \"settings/Fog.h\"\n", "struct Mist : a::Fog {", "return {&s_pType, s_pTypeVtable};", "NN_OFFSETOF(Mist, m_On) == 0x109", "sizeof(Mist) == 0x110"] {
+        for s in ["#include \"settings/Fog.h\"\n", "struct Mist : a::Fog {", "return {&s_pType, s_pTypeVtable};", "NN_OFFSETOF(Mist, m_On) == 0x109", "NN_TAIL_OPEN_SIZEOF(Mist) == 0x110"] {
             assert!(h.contains(s), "{s}\nis not in\n{h}");
         }
     }
@@ -496,11 +503,11 @@ mod tests {
     fn a_header_has_the_accessors_and_the_layout() {
         let h = header(Path::new("x/Fog.settings"), &read("", FOG).unwrap()).unwrap();
         for s in [
-            "/// A fog\nstruct Fog : agl::utl::ParameterObjHeader {",
+            "/// A fog\nNN_TAIL_OPEN_BEGIN\nstruct Fog : agl::utl::ParameterObjHeader {",
             "    /// which\n    const s32& Kind() const {\n        const Fog* pParent = m_OwnKind & 1 ? nullptr : GetParent();\n        return pParent ? pParent->Kind() : m_Kind;\n",
             "const a::Fog* Next() const {",
             "    u8 m_Reserved028[0x10]{};\n    const a::Fog* m_Next{};\n    agl::utl::ParamObjGroup<b::Part> m_Parts{};\n    s32 m_Kind{};\n    f32 m_Sound{};\n",
-            "static_assert(sizeof(Fog) == 0x80);",
+            "static_assert(NN_TAIL_OPEN_SIZEOF(Fog) == 0x80);",
             "    f32 m_SSDist{2.5f};\n",
             "static_assert(NN_OFFSETOF(Fog, m_OwnParts) == 0x7c);",
         ] {

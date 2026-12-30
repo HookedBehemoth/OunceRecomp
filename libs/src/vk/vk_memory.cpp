@@ -239,6 +239,8 @@ bool alloc_memory(MemoryPool& pool) {
     VkBufferDeviceAddressInfo da{VK_STRUCTURE_TYPE_BUFFER_DEVICE_ADDRESS_INFO};
     da.buffer = buf;
     if (vkBindBufferMemory(dev.device, buf, memory, m.blockOffset) == VK_SUCCESS) m.address = vkGetBufferDeviceAddress(dev.device, &da);
+    // (not seen once the addresses below are held, memory_init: its programs would read zeros from it)
+    if (m.address && m.address < (1ull << 30)) logf("direct: memory: a pool's GPU address %#llx is below 1 GiB: an unbound buffer's to the programs", (unsigned long long)m.address);
     if (!m.address) {
         std::lock_guard lk(mu);
         ar.give(m.block, m.blockOffset, req.size);
@@ -403,6 +405,38 @@ bool memory_init() {
         fatal_mem("no Vulkan memory type for the pools (DEVICE_LOCAL %d, HOST_VISIBLE | HOST_COHERENT | HOST_CACHED %d)",
                   (int)arena_vram.mem_type, (int)arena_host_cached.mem_type);
 
+    // NVIDIA: a compute program's loads and atomics on system memory cost many times those on video memory (Kokiri Forest
+    // on an RTX 4070 laptop: 81 ms a frame, 54 of them one async compute dispatch; 16 ms with these pools in video
+    // memory). The pools the CPU reads back are in the CPU-visible video memory there too: still one coherent copy.
+    const uint32_t system_type = arena_host_cached.mem_type;
+    if (dev.props.vendorID == 0x10DE) arena_host_cached.mem_type = arena_bar.mem_type;
+    // A storage buffer's address below 1 GiB is an unbound one's to every translated program, which reads zeros there
+    // (bda_emit.h kNullEnd). NVIDIA's Windows driver gives out GPU addresses from 158 MB up (1485 pools below 1 GiB in
+    // Link's house: no light, no 2D). The addresses below are taken here, by memory that is never touched and kept to
+    // the end: system memory, 64 MB at a time.
+    {
+        constexpr VkDeviceSize kStep = 64ull << 20;
+        uint32_t held = 0;
+        for (;; held++) {
+            if (held == 64) fatal_mem("the GPU's addresses below 1 GiB are not taken after %u blocks of 64 MB", held);
+            VkMemoryAllocateFlagsInfo fl{VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_FLAGS_INFO};
+            fl.flags = VK_MEMORY_ALLOCATE_DEVICE_ADDRESS_BIT;
+            VkMemoryAllocateInfo ai{VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO};
+            ai.pNext = &fl, ai.allocationSize = kStep, ai.memoryTypeIndex = system_type;
+            const VkBuffer b = make_pool_buffer(kStep);
+            VkDeviceMemory m = VK_NULL_HANDLE;
+            if (!b || vkAllocateMemory(dev.device, &ai, nullptr, &m) != VK_SUCCESS || vkBindBufferMemory(dev.device, b, m, 0) != VK_SUCCESS)
+                fatal_mem("no memory to take the GPU's addresses below 1 GiB (block %u)", held);
+            VkBufferDeviceAddressInfo da{VK_STRUCTURE_TYPE_BUFFER_DEVICE_ADDRESS_INFO};
+            da.buffer = b;
+            if (vkGetBufferDeviceAddress(dev.device, &da) >= (1ull << 30)) {
+                vkDestroyBuffer(dev.device, b, nullptr);
+                vkFreeMemory(dev.device, m, nullptr);
+                break;
+            }
+        }
+        if (held) logf("direct: memory: %u blocks of 64 MB hold the GPU's addresses below 1 GiB", held);
+    }
     logf("direct: memory: pools by class: DEVICE_LOCAL type %u, HOST_CACHED type %u, mapped (BAR) type %u (flags %#x, heap %llu MB)",
          arena_vram.mem_type, arena_host_cached.mem_type, arena_bar.mem_type, dev.memory.memoryTypes[arena_bar.mem_type].propertyFlags,
          (unsigned long long)(dev.memory.memoryHeaps[dev.memory.memoryTypes[arena_bar.mem_type].heapIndex].size >> 20));

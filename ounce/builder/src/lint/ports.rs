@@ -409,7 +409,7 @@ fn main_checkout(repo: &Path) -> PathBuf {
         Ok(o) if o.status.success() => {
             let common = String::from_utf8_lossy(&o.stdout).trim().to_string();
             let p = repo.join(common);
-            let p = p.canonicalize().unwrap_or(p);
+            let p = ounce_core::sys::canonical(&p).unwrap_or(p);
             p.parent().map_or_else(|| repo.to_path_buf(), Path::to_path_buf)
         }
         _ => repo.to_path_buf(),

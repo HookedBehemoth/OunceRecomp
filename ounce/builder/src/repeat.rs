@@ -105,7 +105,7 @@ fn against(layout: &Layout, game: &Game, what: &str, exclusive: bool) -> PathBuf
     let p = Path::new(what);
     for d in [p.to_path_buf(), p.join("work").join(&game.name).join("game")] {
         if has_game(&d) {
-            return d.canonicalize().unwrap_or(d);
+            return ounce_core::sys::canonical(&d).unwrap_or(d);
         }
     }
     if p.is_dir() {

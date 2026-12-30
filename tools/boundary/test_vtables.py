@@ -136,6 +136,7 @@ class Sizes(unittest.TestCase):
             image = vtables.Image(export)
             g = FakeGame(funcs, export / "image.bin", image.base)
             got = vtables.prove_sizes(g, image, [("vt_a", A), ("vt_b", B), ("vt_c", C)])
+            image.mem.close()   # (Windows removes no mapped file)
         self.assertEqual(got, {"vt_a": ([0x48], ["f_80001200"]), "vt_b": ([0x30], ["f_80001300"]),
                                "vt_c": ([0x60], ["f_80001400"])})
 

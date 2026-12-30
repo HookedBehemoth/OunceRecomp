@@ -58,6 +58,10 @@ class Case(unittest.TestCase):
                                            "APPDATA": str(self.appdata), "LOCALAPPDATA": str(self.localappdata)})
         env.start()
         self.addCleanup(env.stop)
+        # (the folders are laid out as on Linux, whatever this runs on; a test of Windows' says so)
+        linux = mock.patch.object(oot, "WINDOWS", False)
+        linux.start()
+        self.addCleanup(linux.stop)
         idle = mock.patch.object(oot, "running_games", return_value=[])
         self.running = idle.start()
         self.addCleanup(idle.stop)
@@ -245,6 +249,12 @@ class Copy(Case):
     def test_links_in_a_save_refused(self):
         secret = self.tmp / "secret.txt"
         secret.write_bytes(b"not a save")
+        try:
+            (self.tmp / "probe").symlink_to(secret)
+        except OSError as e:
+            if getattr(e, "winerror", None) != 1314:
+                raise
+            self.skipTest("Windows makes symbolic links in developer mode or as administrator only")
         before = tree(self.hs)
         for make in (lambda o: (o / "slot_00" / "progress.sav").unlink() or (o / "slot_00" / "progress.sav").symlink_to(secret),
                      lambda o: (o / "account.sav").unlink() or (o / "account.sav").symlink_to(secret),

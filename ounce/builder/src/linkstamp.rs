@@ -69,7 +69,8 @@ pub fn write(stamp: &Path, key: &str, made: &[PathBuf]) -> Result<(), String> {
     std::fs::write(&tmp, s).and_then(|_| std::fs::rename(&tmp, stamp)).map_err(|e| format!("{}: {e}", stamp.display()))
 }
 
-#[cfg(test)]
+// (elsewhere no Ident is telling: every build links)
+#[cfg(all(test, unix))]
 mod tests {
     use super::*;
 

@@ -7,4 +7,5 @@ mod patch_kinds;
 mod python;
 mod renderer;
 mod source;
+#[cfg(target_os = "linux")]   // (the harness is of fork, seccomp and /proc)
 mod twin;

@@ -50,6 +50,8 @@ elif windows
 else
   cxx_link_args = ['-static-libstdc++', '-static-libgcc']
 endif
+# (a test's unreached functions, dropped by the linker)
+gc_link_args = windows ? ['-Wl,/OPT:REF'] : ['-Wl,--gc-sections']
 
 # (the header packages, each a package root with include/<probe>; options relative to the source root)
 header_dirs = []
@@ -75,12 +77,10 @@ subdir('libs/src/host')
 subdir('libs/src/guest')
 subdir('libs/src/vk')
 # (the engine libraries, archives that the game's executable links)
-if not windows
-  # (ounce tool boundary: the bodies of the GUEST_CALL declarations, in this process's clang; docs/boundary.md)
-  ounce_prog = find_program(get_option('ounce') != '' ? get_option('ounce') : root / 'ounce/target/release/ounce', required: false)
-  if not ounce_prog.found()
-    error('no ounce program: cargo build --release -p ounce (--manifest-path ounce/Cargo.toml), or -Dounce=<path>: it writes the GUEST_CALL bodies')
-  endif
-  subdir('libs')
-  subdir('libs/boundary')
+# (ounce tool boundary: the bodies of the GUEST_CALL declarations, in this process's clang; docs/boundary.md)
+ounce_prog = find_program(get_option('ounce') != '' ? get_option('ounce') : root / 'ounce/target/release/ounce', required: false)
+if not ounce_prog.found()
+  error('no ounce program: cargo build --release -p ounce (--manifest-path ounce/Cargo.toml), or -Dounce=<path>: it writes the GUEST_CALL bodies')
 endif
+subdir('libs')
+subdir('libs/boundary')

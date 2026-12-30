@@ -28,13 +28,17 @@ constinit thread_local HANDLE t_Timer = nullptr;
 
 }  // namespace
 
-int64_t NowNs() {
+int64_t CounterNs(int64_t counter) {
     const int64_t frequency = GetFrequency();
+    // (split, so that the multiplication does not overflow: the counter runs at 10 MHz on current systems)
+    const int64_t seconds = counter / frequency, rest = counter % frequency;
+    return seconds * 1000000000LL + rest * 1000000000LL / frequency;
+}
+
+int64_t NowNs() {
     LARGE_INTEGER counter;
     QueryPerformanceCounter(&counter);
-    // (split, so that the multiplication does not overflow: the counter runs at 10 MHz on current systems)
-    const int64_t seconds = counter.QuadPart / frequency, rest = counter.QuadPart % frequency;
-    return seconds * 1000000000LL + rest * 1000000000LL / frequency;
+    return CounterNs(counter.QuadPart);
 }
 
 // (a high-resolution waitable timer of the thread's own, so that a 100 us sleep is not a 1 ms one)

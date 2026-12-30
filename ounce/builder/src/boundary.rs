@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 
 use ounce_core::boundary::{cpp, inventory, parse_scan, resolve, shown, Decl};
 use ounce_core::labels;
+use ounce_core::sys::canonical;
 
 extern "C" {
     fn hk_boundary_scan(argv: *const *const c_char, argc: c_int, err: *mut *mut c_char) -> *mut c_char;
@@ -16,7 +17,46 @@ extern "C" {
 
 // ---- the scan
 
+/// a command line's words as Windows splits it (Ninja's compile_commands.json there): a backslash is itself but before a
+/// quote, where two are one and an odd one makes the quote a character
+#[cfg_attr(not(windows), allow(dead_code))]
+fn windows_words(s: &str) -> Vec<String> {
+    let (mut out, mut cur, mut any, mut quoted) = (Vec::new(), String::new(), false, false);
+    let mut it = s.chars().peekable();
+    while let Some(c) = it.next() {
+        match c {
+            '\\' => {
+                let mut n = 1;
+                while it.next_if_eq(&'\\').is_some() {
+                    n += 1;
+                }
+                let before_quote = it.peek() == Some(&'"');
+                cur.extend(std::iter::repeat_n('\\', if before_quote { n / 2 } else { n }));
+                if before_quote && n % 2 == 1 {
+                    cur.extend(it.next());
+                }
+            }
+            '"' => {
+                any = true;
+                quoted = !quoted;
+            }
+            c if c.is_whitespace() && !quoted => {
+                if any || !cur.is_empty() {
+                    out.push(std::mem::take(&mut cur));
+                }
+                any = false;
+            }
+            c => cur.push(c),
+        }
+    }
+    if any || !cur.is_empty() {
+        out.push(cur);
+    }
+    out
+}
+
 /// a shell command line's words (meson's compile_commands.json "command": quoting as POSIX sh)
+#[cfg_attr(windows, allow(dead_code))]
 fn shell_words(s: &str) -> Vec<String> {
     let (mut out, mut cur, mut any) = (Vec::new(), String::new(), false);
     let mut it = s.chars();
@@ -65,9 +105,9 @@ fn shell_words(s: &str) -> Vec<String> {
 pub fn compile_args(compdb: &Path, source: &Path) -> Result<Vec<String>, String> {
     let text = std::fs::read_to_string(compdb).map_err(|e| format!("{}: {e}", compdb.display()))?;
     let v: serde_json::Value = serde_json::from_str(&text).map_err(|e| format!("{}: {e}", compdb.display()))?;
-    let want = source.canonicalize().map_err(|e| format!("{}: {e}", source.display()))?;
+    let want = canonical(source).map_err(|e| format!("{}: {e}", source.display()))?;
     for e in v.as_array().into_iter().flatten() {
-        if entry_file(e).canonicalize().ok().as_deref() == Some(want.as_path()) {
+        if canonical(&entry_file(e)).ok().as_deref() == Some(want.as_path()) {
             return Ok(entry_args(e, &want));
         }
     }
@@ -84,7 +124,10 @@ fn entry_args(e: &serde_json::Value, want: &Path) -> Vec<String> {
     let dir = PathBuf::from(e["directory"].as_str().unwrap_or("."));
     let args: Vec<String> = match e["arguments"].as_array() {
         Some(a) => a.iter().filter_map(|x| x.as_str().map(String::from)).collect(),
-        None => shell_words(e["command"].as_str().unwrap_or("")),
+        None => {
+            let command = e["command"].as_str().unwrap_or("");
+            if cfg!(windows) { windows_words(command) } else { shell_words(command) }
+        }
     };
     let abs = |p: &str| dir.join(p).to_string_lossy().into_owned();
     let mut out = Vec::new();
@@ -107,7 +150,7 @@ fn entry_args(e: &serde_json::Value, want: &Path) -> Vec<String> {
             a if a.starts_with("-fdiagnostics-color") => {}
             a if a.starts_with("-I") => out.push(format!("-I{}", abs(&a[2..]))),
             a if a.starts_with("-isystem") => out.push(format!("-isystem{}", abs(&a["-isystem".len()..]))),
-            a if dir.join(a).canonicalize().ok().as_deref() == Some(want) => {}
+            a if canonical(&dir.join(a)).ok().as_deref() == Some(want) => {}
             a => out.push(a.to_string()),
         }
     }
@@ -123,11 +166,11 @@ const NEED_PARSE_MB: u64 = 400;
 pub fn virtual_calls(compdb: &Path, root: &Path, folders: &[&str], resource_dir: &Path) -> Result<Vec<String>, String> {
     let text = std::fs::read_to_string(compdb).map_err(|e| format!("{}: {e}", compdb.display()))?;
     let v: serde_json::Value = serde_json::from_str(&text).map_err(|e| format!("{}: {e}", compdb.display()))?;
-    let root = root.canonicalize().map_err(|e| format!("{}: {e}", root.display()))?;
+    let root = canonical(&root).map_err(|e| format!("{}: {e}", root.display()))?;
     let dirs: Vec<PathBuf> = folders.iter().map(|f| root.join(f)).collect();
     let mut units: Vec<(PathBuf, Vec<String>)> = Vec::new();
     for e in v.as_array().into_iter().flatten() {
-        let Ok(f) = entry_file(e).canonicalize() else { continue };
+        let Ok(f) = canonical(&entry_file(e)) else { continue };
         if f.extension().is_none_or(|x| x != "cpp") || !dirs.iter().any(|d| f.starts_with(d)) || units.iter().any(|u| u.0 == f) {
             continue;
         }
@@ -139,7 +182,8 @@ pub fn virtual_calls(compdb: &Path, root: &Path, folders: &[&str], resource_dir:
         let patches = dirs.iter().flat_map(|d| crate::lint::walk(d, &["cpp"])).filter(|p| !p.starts_with(root.join("libs"))).map(|p| (p, flags.clone()));
         units.extend(patches.collect::<Vec<_>>());
     }
-    let prefix = format!("{}/", root.display());
+    // (as the shim writes a file's path: / between its folders)
+    let prefix = format!("{}/", if cfg!(windows) { root.display().to_string().replace('\\', "/") } else { root.display().to_string() });
     let next = std::sync::atomic::AtomicUsize::new(0);
     let threads = std::thread::available_parallelism().map_or(4, |n| n.get());
     let gate = crate::gate::Gate::new();
@@ -277,20 +321,20 @@ pub fn command(args: &[String], resource_dir: &Path) -> Result<(), String> {
     let (Some(compdb), Some(flags_of), Some(out_dir)) = (compdb, flags_of, out_dir) else { return Err(USAGE.into()) };
     // (a twin build's files beside the normal build's: docs/twin.md)
     let prefix = if twin { "guest_calls_twin_" } else { "guest_calls_" };
-    let root = root.canonicalize().map_err(|e| format!("{}: {e}", root.display()))?;
+    let root = canonical(&root).map_err(|e| format!("{}: {e}", root.display()))?;
     let flags = compile_args(&compdb, &flags_of)?;
     let headers = annotated_headers(&scans);
     if let Some((s, h)) = headers.iter().find(|(s, _)| !shards.contains(s)) {
         return Err(format!("boundary: {} declares a GUEST_CALL or a patch in {s}, which is no shard of the build's (--shards {}): add it to the build's list", shown(h, &root), shards.join(",")));
     }
     let mut decls: Vec<Decl> = Vec::new();
-    let mut deps_text = String::new();
+    let mut deps_read: Vec<String> = Vec::new();
     for shard in &shards {
         let unit = out_dir.join(format!("{prefix}{shard}.scan.cpp"));
         let deps = out_dir.join(format!("{prefix}{shard}.scan.d"));
         let mut text = String::new();
         for (_, h) in headers.iter().filter(|(s, _)| s == shard) {
-            let _ = writeln!(text, "#include \"{}\"", h.canonicalize().unwrap_or(h.clone()).display());
+            let _ = writeln!(text, "#include \"{}\"", canonical(h).unwrap_or(h.clone()).display());
         }
         write_if_changed(&unit, &text)?;
         let mut a: Vec<String> = vec!["-fsyntax-only".into(), "-xc++".into(), "-Wno-everything".into(), "-resource-dir".into(), resource_dir.display().to_string()];
@@ -300,10 +344,10 @@ pub fn command(args: &[String], resource_dir: &Path) -> Result<(), String> {
         let lines = scan(&a).map_err(|e| format!("boundary: the shard {shard}: {e}"))?;
         let mut ds = parse_scan(&lines, &root).map_err(|e| format!("boundary:\n  {e}"))?;
         // (a shard's own headers' declarations: a header of another folder it includes is that folder's)
-        let own: Vec<PathBuf> = headers.iter().filter(|(s, _)| s == shard).map(|(_, h)| h.canonicalize().unwrap_or(h.clone())).collect();
+        let own: Vec<PathBuf> = headers.iter().filter(|(s, _)| s == shard).map(|(_, h)| canonical(h).unwrap_or(h.clone())).collect();
         ds.retain(|d| {
             let f = if d.file.is_absolute() { d.file.clone() } else { root.join(&d.file) };
-            own.contains(&f.canonicalize().unwrap_or(f))
+            own.contains(&canonical(&f).unwrap_or(f))
         });
         // (each shard's bodies in its own file: one function's body once)
         if let Some(d) = ds.iter().find(|d| decls.iter().any(|o| o.symbol == d.symbol && o.signature() == d.signature())) {
@@ -311,8 +355,7 @@ pub fn command(args: &[String], resource_dir: &Path) -> Result<(), String> {
         }
         decls.extend(ds.into_iter().map(|d| Decl { shard: shard.clone(), ..d }));
         let t = std::fs::read_to_string(&deps).unwrap_or_default();
-        deps_text.push_str(t.split_once(':').map_or("", |x| x.1).replace("\\\n", " ").trim());
-        deps_text.push(' ');
+        deps_read.extend(crate::host::make_words(&t).into_iter().skip(1));
     }
     let table = labels.as_deref().map(labels::read).transpose()?;
     let vtable_table = vtables.as_deref().map(labels::read).transpose()?;
@@ -341,7 +384,7 @@ pub fn command(args: &[String], resource_dir: &Path) -> Result<(), String> {
                 }
             }
         }
-        let mut files: Vec<String> = deps_text.split_whitespace().filter(|f| !f.ends_with(".scan.cpp")).map(String::from).collect();
+        let mut files: Vec<String> = deps_read.iter().filter(|f| !f.ends_with(".scan.cpp")).map(|f| f.replace(' ', "\\ ")).collect();
         let mut extra: Vec<PathBuf> = Vec::new();
         for s in &scans {
             dirs(s, &mut extra);
@@ -365,5 +408,6 @@ mod tests {
     #[test]
     fn a_command_lines_words() {
         assert_eq!(shell_words("clang++ -I'a b' \"-DX=\\\"y\\\"\" -c f.cpp"), ["clang++", "-Ia b", "-DX=\"y\"", "-c", "f.cpp"]);
+        assert_eq!(windows_words(r#"clang++ "-I..\a b" "-DX=\"y\"" "C:\d\\" -c ..\f.cpp"#), ["clang++", r"-I..\a b", "-DX=\"y\"", r"C:\d\", "-c", r"..\f.cpp"]);
     }
 }

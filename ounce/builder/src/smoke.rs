@@ -1134,7 +1134,8 @@ mod tests {
         assert!(l5[1].ends_with("0 bad, presents counted from 3600 (the scenario's anchor)"), "{l5:?}");
         // (without the window, the same present only: the moved scene is bad)
         let (l3, ok3) = verdict(&tmp.join("r1"), &gd, Span { window: 0, ..span }, false, false).unwrap();
-        assert!(!ok3 && l3[1].contains("3 bad"), "{l3:?}");
+        // (their colours: a flat picture's hash is the rounding of the C library's cos)
+        assert!(!ok3 && l3.iter().filter(|l| l.ends_with(" cells off") && l.starts_with("  present ")).count() == 3, "{l3:?}");
         let _ = std::fs::remove_dir_all(&tmp);
     }
 

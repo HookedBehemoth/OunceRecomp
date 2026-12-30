@@ -10,6 +10,7 @@
 #include "nn/util/util_Math.h"
 #include "nn/util/util_Memory.h"
 #include "nn/util/util_MinMax.h"
+#include "nn/util/util_Sort.h"
 #include "nn/vfx/vfx_EmitterCalc.h"
 #include "nn/vfx/vfx_EmitterInit.h"
 #include "nn/vfx/vfx_EngineHeap.h"
@@ -842,8 +843,14 @@ void System::Swap() {
             const auto isInitPending = [](const EmitterSet* pSet) {
                 return pSet != nullptr && pSet->IsAlive() && pSet->IsInitPending();
             };
-            std::sort(group.ppEmitterSets + newFirst, group.ppEmitterSets + newEnd,
-                      [&](const EmitterSet* pA, const EmitterSet* pB) { return isInitPending(pA) && !isInitPending(pB); });
+            const auto isBefore = [&](const EmitterSet* pA, const EmitterSet* pB) {
+                return isInitPending(pA) && !isInitPending(pB);
+            };
+#ifdef _WIN32   // (MSVC's std::sort leaves equal sets in another order than libc++'s, the engine's)
+            nn::util::Sort(group.ppEmitterSets + newFirst, group.ppEmitterSets + newEnd, isBefore);
+#else
+            std::sort(group.ppEmitterSets + newFirst, group.ppEmitterSets + newEnd, isBefore);
+#endif
         }
     }
 

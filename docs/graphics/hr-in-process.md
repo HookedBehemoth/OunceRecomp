@@ -8,5 +8,4 @@
 - **No weak symbols** in libs (`ounce lint`): a function or a global that nothing defines is a link error where the
   linked code uses it. Name a global with the image header's `IMAGE_ALIAS`; a test defines its own.
 
-Open: Windows. The builder turns `spine` off there. What is missing: the Meson build of libs with clang for MSVC
-(static libraries the executable links).
+Windows links the same archives, built with clang for MSVC ([what differs there](../windows.md#what-differs-from-linux)).

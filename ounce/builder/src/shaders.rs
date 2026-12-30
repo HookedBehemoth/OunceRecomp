@@ -82,7 +82,7 @@ pub fn pack(romfs: &Path, g: &ounce_lift::game::Game, scope: ounce_shaders::Scop
 /// `@@shaders <done> <of>` lines are passed on with --progress; the rest of its output goes to the log.
 pub fn precompile(folder: &Path, exe: &str) -> Result<(), String> {
     let t = Instant::now();
-    let folder = &folder.canonicalize().map_err(|e| format!("{}: {e}", folder.display()))?;
+    let folder = &ounce_core::sys::canonical(folder).map_err(|e| format!("{}: {e}", folder.display()))?;
     let path = folder.join(exe);
     let mut c = Command::new(&path);
     // (no window and nothing of the game: the renderer alone; its log beside the game)

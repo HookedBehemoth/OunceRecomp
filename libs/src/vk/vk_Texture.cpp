@@ -5,7 +5,7 @@
 
 #include "host/host_Log.h"
 #include "nn/gfx/gfx_Enum.h"
-#include "vk_Assets.h"
+#include "vk/vk_Assets.h"
 #include "vk_MemoryPool.h"
 
 namespace vk {

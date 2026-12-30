@@ -23,6 +23,10 @@ guest_sources = files(
   'guest_ThreadPins.cpp',
   'guest_Trace.cpp',
 )
+if windows
+  # (guest::Enter's call of a function whose x0 and x1 are read: guest_Call.h)
+  guest_sources += files('guest_Call.windows.S')
+endif
 # (a thread-local is read on every call into the guest: the executable's own, not looked up as a library's)
 guest_cpp_args = host_cpp_args + ['-ftls-model=initial-exec']
 guest_inc = include_directories('../../../third_party/a64-kit/rt')

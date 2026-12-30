@@ -36,6 +36,16 @@ char *dup_str(const std::string &s) {
     return p;
 }
 
+// a file's path as the rows have it: / between its folders on every system
+std::string file_of(const PresumedLoc &at) {
+    std::string s = at.getFilename();
+#ifdef _WIN32
+    for (char &c : s)
+        if (c == '\\') c = '/';
+#endif
+    return s;
+}
+
 // whether the type is made only of floats or only of doubles: their size (elem) and how many (count)
 bool homogeneous(ASTContext &ctx, QualType t, uint64_t &elem, uint64_t &count) {
     t = t.getCanonicalType();
@@ -120,7 +130,11 @@ std::string shape(ASTContext &ctx, QualType t) {
         const RecordDecl *rd = r->getDecl()->getDefinition();
         if (!rd) return "refused\tan incomplete type";
         // (a class the C++ ABI passes by a hidden reference and returns in memory at x8: not trivially copyable)
-        if (const auto *cxx = dyn_cast<CXXRecordDecl>(rd); cxx && !cxx->canPassInRegisters()) return row("memory");
+        // (its destructor and move constructor asked too: Windows' rule, which clang answers with there, passes a class of 8
+        // bytes with one in a register)
+        if (const auto *cxx = dyn_cast<CXXRecordDecl>(rd);
+            cxx && (!cxx->canPassInRegisters() || cxx->hasNonTrivialDestructor() || cxx->hasNonTrivialMoveConstructor()))
+            return row("memory");
         if (has_vector(ctx, c)) return "refused\ta " + c.getAsString() + " (it holds a vector: pass a pointer)";
         uint64_t elem = 0, count = 0;
         if (homogeneous(ctx, c, elem, count) && count >= 1 && count <= 4) return row("hfa", elem, count);
@@ -185,7 +199,7 @@ struct Visitor : RecursiveASTVisitor<Visitor> {
                 if (isa<CXXDestructorDecl>(md)) method = "destructor";
             }
             const auto *proto = first->getType()->getAs<FunctionProtoType>();
-            out += "decl\t" + s.str() + "\t" + first->getQualifiedNameAsString() + "\t" + (at.isValid() ? at.getFilename() : "?") +
+            out += "decl\t" + s.str() + "\t" + first->getQualifiedNameAsString() + "\t" + (at.isValid() ? file_of(at) : "?") +
                    "\t" + std::to_string(at.isValid() ? at.getLine() : 0) + "\t" + method + "\t" +
                    (first->isVariadic() ? "1" : "0") + "\t" + (proto && proto->isNothrow() ? "1" : "0") + "\t" +
                    (first->isTemplated() ? "1" : "0") + "\n";
@@ -280,7 +294,7 @@ struct VirtualCalls : RecursiveASTVisitor<VirtualCalls> {
     bool under(SourceLocation loc, const char *sub = "") {
         SourceManager &sm = ctx.getSourceManager();
         PresumedLoc at = sm.getPresumedLoc(sm.getFileLoc(loc));
-        return at.isValid() && std::string(at.getFilename()).rfind(root + sub, 0) == 0;
+        return at.isValid() && file_of(at).rfind(root + sub, 0) == 0;
     }
 
     std::string caller() const { return within.empty() ? std::string() : within.back(); }
@@ -347,7 +361,7 @@ struct VirtualCalls : RecursiveASTVisitor<VirtualCalls> {
             // (NN_UTIL_ENUM_FLAGS writes all its operators)
             if ((!md || !md->getParent()->isLambda()) && !d->getLocation().isMacroID()) {
                 PresumedLoc at = ctx.getSourceManager().getPresumedLoc(d->getLocation());
-                emit("def\t" + std::string(at.getFilename()).substr(root.size()) + "\t" + name(d) + "\t" + key(d) + "\n");
+                emit("def\t" + file_of(at).substr(root.size()) + "\t" + name(d) + "\t" + key(d) + "\n");
             }
         }
         for (const AnnotateAttr *a : d->specific_attrs<AnnotateAttr>()) {
@@ -382,7 +396,7 @@ struct VirtualCalls : RecursiveASTVisitor<VirtualCalls> {
         SourceManager &sm = ctx.getSourceManager();
         PresumedLoc at = sm.getPresumedLoc(sm.getFileLoc(loc));
         if (!at.isValid()) return;
-        std::string file = at.getFilename();
+        std::string file = file_of(at);
         if (file.rfind(root, 0) != 0) return;
         emit("call\t" + file.substr(root.size()) + "\t" + std::to_string(at.getLine()) + "\t" + name(cls) + "\t" + fn +
              "\t" + caller() + "\n");
@@ -392,8 +406,8 @@ struct VirtualCalls : RecursiveASTVisitor<VirtualCalls> {
     // (lint/host_memory.rs)
     void hostMemory(SourceLocation loc, const std::string &what) {
         PresumedLoc at = ctx.getSourceManager().getPresumedLoc(ctx.getSourceManager().getFileLoc(loc));
-        if (!at.isValid() || std::string(at.getFilename()).rfind(root, 0) != 0) return;
-        emit("hostmem\t" + std::string(at.getFilename()).substr(root.size()) + "\t" + std::to_string(at.getLine()) + "\t" +
+        if (!at.isValid() || file_of(at).rfind(root, 0) != 0) return;
+        emit("hostmem\t" + file_of(at).substr(root.size()) + "\t" + std::to_string(at.getLine()) + "\t" +
              what + "\t" + caller() + "\n");
     }
     static bool isHostsNew(const FunctionDecl *f) {

@@ -106,7 +106,8 @@ pub fn apply(exe: &Path, labels: &[Label]) -> Result<(usize, Vec<u64>), String> 
     Ok((named, missing))
 }
 
-#[cfg(test)]
+// (elsewhere the executable is no ELF file)
+#[cfg(all(test, target_os = "linux"))]
 mod tests {
     use super::*;
 

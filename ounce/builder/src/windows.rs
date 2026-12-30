@@ -20,10 +20,11 @@ use std::process::Command;
 /// The target every host compile and the lifted code are built for on Windows
 pub const TRIPLE: &str = "x86_64-pc-windows-msvc";
 
+/// (a month's last build: BtbN deletes the other days' after two weeks)
 const FFMPEG: Pinned = Pinned {
-    file: "ffmpeg-n9.0.2-57-gd838f9f9ae-win64-lgpl-shared-9.0.zip",
-    url: "https://github.com/BtbN/FFmpeg-Builds/releases/download/autobuild-2026-11-17-12-40/ffmpeg-n9.0.2-57-gd838f9f9ae-win64-lgpl-shared-9.0.zip",
-    sha256: "8388f846a8b56a9316ad8f24d9eedf186097a59555816b7b222de392611b0279",
+    file: "ffmpeg-n9.0.2-39-g7adfbe40dc-win64-lgpl-shared-9.0.zip",
+    url: "https://github.com/BtbN/FFmpeg-Builds/releases/download/autobuild-2026-10-31-12-59/ffmpeg-n9.0.2-39-g7adfbe40dc-win64-lgpl-shared-9.0.zip",
+    sha256: "e907b01fa4783913151237e37df2a10fa97d99a1598a021bf59d4ae62ffed4c0",
 };
 /// the import libraries the game links, and the DLLs it then loads (avcodec's dav1d is inside avcodec-63.dll)
 pub const FFMPEG_LIBS: [&str; 3] = ["avcodec.lib", "swscale.lib", "avutil.lib"];

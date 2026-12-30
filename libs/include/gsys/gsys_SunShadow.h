@@ -67,20 +67,39 @@ static_assert(sizeof(ShadowCascadeFitState) == 0x74);
 static_assert(NN_OFFSETOF(ShadowCascadeFitState, lightProj) == 0x30);
 static_assert(NN_OFFSETOF(ShadowCascadeFitState, fitType) == 0x70);
 
+#ifdef _WIN32
+// (MSVC's ABI sizes a pointer to a member of a class it has not seen whole for any class: the record has no base)
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wlanguage-extension-token"
+struct __single_inheritance ShadowCascadeRecord;
+#pragma clang diagnostic pop
+#else
 struct ShadowCascadeRecord;
+#endif
 
 /// The record's class functions (pointers to member, 0x10 bytes as the engine stores them): a box or a sphere (centre,
 /// radius) in the camera's space to its light-space box (min, max).
 using ShadowBoxFunction = void (ShadowCascadeRecord::*)(ShadowBox* pOut, const ShadowBox& box) const;
 using ShadowSphereFunction = void (ShadowCascadeRecord::*)(ShadowBox* pOut, const sead::Sphere3f& sphere) const;
+#ifdef _WIN32
+// (MSVC's ABI: a pointer to a member of a class without bases is 8 bytes; the game's other 8, the adjustment, are 0)
+static_assert(sizeof(ShadowBoxFunction) == 8);
+#else
 static_assert(sizeof(ShadowBoxFunction) == 0x10);
+#endif
 
 /// One shadow cascade (0x628 bytes, SunShadow::pRecords[k]): the fitted light matrices, the light-space boxes, the
 /// frustum slice body and the cull planes.
 struct ShadowCascadeRecord {
     u8 reserved00[0x38] = {};                       // +0x00
     ShadowSphereFunction sphereFunction = nullptr;  // +0x38: (centre, r) to the box (centre - r, centre + r), then boxFunction
+#ifdef _WIN32
+    u64 sphereFunctionAdjustment = 0;
+#endif
     ShadowBoxFunction boxFunction = nullptr;        // +0x48: (min, max) in light space; the lit fit's or the plain one
+#ifdef _WIN32
+    u64 boxFunctionAdjustment = 0;
+#endif
     u8 reserved58[0x18] = {};                       // +0x58
     ShadowMatrixCalcType matrixCalcType = ShadowMatrixCalcType::Type0;   // +0x70
     u8 reserved74[4] = {};                          // +0x74

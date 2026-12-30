@@ -47,6 +47,7 @@ sys.path.insert(0, HERE)
 
 import args as cargs  # noqa: E402
 import disasm  # noqa: E402
+import kit  # noqa: E402
 import labels as names  # noqa: E402
 
 LIMIT_CHARS = 9000
@@ -1118,10 +1119,9 @@ def sdk_project(g):
     image, done = os.path.join(g.cache, "export", "image.bin"), os.path.join(proj, "done")
     if os.path.exists(done) and os.path.getmtime(done) >= os.path.getmtime(image):
         return proj
-    import fcntl
     os.makedirs(proj, exist_ok=True)
     with open(os.path.join(proj, "decomp.lock"), "w") as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX)
+        kit.hold(lock)
         if os.path.exists(done) and os.path.getmtime(done) >= os.path.getmtime(image):
             return proj   # (another re made it meanwhile)
         with open(image, "rb") as f:

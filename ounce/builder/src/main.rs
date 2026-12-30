@@ -609,12 +609,11 @@ fn link_cmd(args: &[String]) {
         .collect();
     let dir = out.parent().filter(|d| !d.as_os_str().is_empty()).unwrap_or(std::path::Path::new("."));
     let order = order.map(|b| link::order_file(&b, dir).unwrap_or_else(|e| fail(e)));
-    let root = ounce_core::games::root().unwrap_or_else(|e| fail(e));
     let x = link::Exe { out, map: map.as_deref(), objects: &objects, order: order.as_deref(), libs: &libs };
     #[cfg(windows)]
     let a = link::exe_args_windows(&x, &windows::msvc().lib);
     #[cfg(not(windows))]
-    let a = link::exe_args(&x, &link::Sysroot { root: sysroot::find(&root, &config().cache_dir()) });
+    let a = link::exe_args(&x, &link::Sysroot { root: sysroot::find(&ounce_core::games::root().unwrap_or_else(|e| fail(e)), &config().cache_dir()) });
     if print {
         println!("{}", a.join(" "));
     }
@@ -965,8 +964,10 @@ fn build(args: &[String]) {
     if relink {
         let _ = std::fs::remove_file(&link_stamp);
         let linked = if cfg!(windows) { link::lld_coff(&link_args) } else { link::lld(&link_args) };
-        if let Err(m) = linked {
-            fail(format!("the link failed:\n{m}"));
+        match linked {
+            // (the linker's warnings: on Windows the names nothing defines, link.rs /force:unresolved)
+            Ok(m) => print!("{m}"),
+            Err(m) => fail(format!("the link failed:\n{m}")),
         }
         // (the labels rename ELF symbols; on Windows the link map names the functions)
         let n = if cfg!(windows) {

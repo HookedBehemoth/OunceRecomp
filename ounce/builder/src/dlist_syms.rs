@@ -370,6 +370,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(unix)]   // (cxa_demangle is the C++ library's: MSVC's has none)
     fn names_demangle_as_nm_prints_them() {
         assert_eq!(demangle("main"), "main");
         assert_eq!(demangle("_ZN3hsd3EnvC2Ev"), "hsd::Env::Env()");

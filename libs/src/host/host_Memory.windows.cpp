@@ -27,7 +27,7 @@ Error GetAllocationError() {
     return error == ERROR_NOT_ENOUGH_MEMORY || error == ERROR_COMMITMENT_LIMIT ? Error::NoMemory : Error::Failed;
 }
 
-void* Reserve(void* pAddress, size_t size) { return VirtualAlloc(pAddress, size, MEM_RESERVE, PAGE_READWRITE); }
+void* ReserveAddresses(void* pAddress, size_t size) { return VirtualAlloc(pAddress, size, MEM_RESERVE, PAGE_READWRITE); }
 
 /// Calls visit(state, begin, end) for each run of pages of one state in [begin, end), until one returns an error
 template <typename F>
@@ -60,6 +60,13 @@ Error ProtectMemory(void* pAddress, size_t size, Protection protection) {
     });
 }
 
+/// Whether a page outside the working set may hold bytes: Windows trims pages that were written, and does not tell them from
+/// those never touched. One without access holds none that can be read
+static bool MayHoldBytes(const void* pPage) {
+    MEMORY_BASIC_INFORMATION info;
+    return VirtualQuery(pPage, &info, sizeof(info)) && info.State == MEM_COMMIT && (info.Protect & PAGE_NOACCESS) == 0;
+}
+
 Error GetResidentPages(const void* pAddress, size_t size, uint8_t* pOut) {
     constexpr size_t kBatch = 1024;
     PSAPI_WORKING_SET_EX_INFORMATION info[kBatch];
@@ -69,7 +76,7 @@ Error GetResidentPages(const void* pAddress, size_t size, uint8_t* pOut) {
         const size_t count = pages - i < kBatch ? pages - i : kBatch;
         for (size_t k = 0; k < count; ++k) info[k].VirtualAddress = const_cast<char*>(pBytes + (i + k) * kMemoryPageSize);
         if (!QueryWorkingSetEx(GetCurrentProcess(), info, static_cast<DWORD>(count * sizeof(info[0])))) return GetLastSystemError();
-        for (size_t k = 0; k < count; ++k) pOut[i + k] = info[k].VirtualAttributes.Valid ? 1 : 0;
+        for (size_t k = 0; k < count; ++k) pOut[i + k] = info[k].VirtualAttributes.Valid || MayHoldBytes(info[k].VirtualAddress) ? 1 : 0;
     }
     return Error::None;
 }
@@ -94,7 +101,7 @@ Result<Mapping> Mapping::Reserve(size_t size, size_t alignment) {
     if (alignment < kReservationUnit) alignment = kReservationUnit;
     const size_t rounded = RoundUp(size, kMemoryPageSize);
     const size_t allocationSize = rounded + alignment - kReservationUnit;
-    void* pAllocation = Reserve(nullptr, allocationSize);
+    void* pAllocation = ReserveAddresses(nullptr, allocationSize);
     if (!pAllocation) return GetAllocationError();
     void* pData = reinterpret_cast<void*>(RoundUp(reinterpret_cast<uintptr_t>(pAllocation), alignment));
     return Mapping({pData, rounded, pAllocation, allocationSize});
@@ -103,7 +110,7 @@ Result<Mapping> Mapping::Reserve(size_t size, size_t alignment) {
 Result<Mapping> Mapping::ReserveAt(uint64_t address, size_t size) {
     if (size == 0 || (address & (kReservationUnit - 1)) != 0) return Error::Invalid;
     const size_t rounded = RoundUp(size, kMemoryPageSize);
-    void* pAllocation = Reserve(reinterpret_cast<void*>(address), rounded);
+    void* pAllocation = ReserveAddresses(reinterpret_cast<void*>(address), rounded);
     if (!pAllocation) return Error::Failed;
     return Mapping({pAllocation, rounded, pAllocation, rounded});
 }

@@ -373,7 +373,7 @@ private:
 struct EmissionModuleLayoutAssert {
     static_assert(NN_OFFSETOF(FadeOutModule, m_AlphaFadeOutType) == 0x2c);
     static_assert(NN_OFFSETOF(FadeOutModule, m_IsStoppingEmission) == 0x38);
-    static_assert(sizeof(FadeOutModule) == 0x40);
+    static_assert(NN_TAIL_OPEN_SIZEOF(FadeOutModule) == 0x40);
     static_assert(NN_OFFSETOF(StartingVelocityModule, m_pDirection) == 0x30);
     static_assert(NN_OFFSETOF(StartingVelocityModule, m_IsWorldDirection) == 0x60);
     static_assert(NN_OFFSETOF(StartingVelocityModule, m_VelocityAttribute) == 0x70);

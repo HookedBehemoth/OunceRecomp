@@ -56,7 +56,7 @@
 #include "vk_pool.h"
 #include "vk_image.h"
 #include "vk_compute.h"
-#include "vk_Device.h"
+#include "vk/vk_Device.h"
 #include "vk_dlist.h"
 #include "vk_shader.h"
 #include "vk_state.h"
