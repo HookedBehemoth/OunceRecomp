@@ -56,6 +56,9 @@ enum class MemoryAttribute : u32 {
     GpuTimestamps = 1u << 4,   // the GPU time stamps' reports (agl::perf::GPUTimeStampArray)
     Physical = 1u << 8,
     SyncEvents = 1u << 11,     // agl::driver::QueueArray(SyncEvent)'s words
+    /// The storage blocks of the class whose memory kind is 0x20400 (vtable 0x84c52418, f_83887380): the interactive floors'
+    /// cell grids, which the game's CPU code steps cell by cell every frame (f_806ac3a0) and the GPU reads
+    CpuStepped = 1u << 17,
 };
 NN_UTIL_ENUM_FLAGS(MemoryAttribute)
 /// The NVN flags of a pool for a block's attributes, as agl::GPUMemBlockBase::CreateOwnPool and
@@ -68,6 +71,7 @@ public:
     /// The flags word's own bits above the NVN flags (which are its low 28 bits)
     enum class Flag : u32 {
         Initialized = 0x80000000u,
+        CpuStepped = 0x40000000u,   // ours: the pool of a MemoryAttribute::CpuStepped block (nn::gfx::PoolRole::HeapCpuStepped)
     };
 
     vk::MemoryPool* GetNativePool() { return &m_NativePool; }

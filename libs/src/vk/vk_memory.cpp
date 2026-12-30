@@ -192,8 +192,11 @@ std::vector<VkCommandBuffer> upload_cbs_free;
 
 std::atomic<uint64_t> assign_gen{1};   // another number after each change of pools: the threads' caches are of one
 
-Arena& arena_of(PoolClass cls) {
-    return cls == PoolClass::HostCached ? arena_host_cached : cls == PoolClass::Mapped ? arena_bar : arena_vram;
+bool host_cached_in_video_memory = false;   // (memory_init)
+
+Arena& arena_of(PoolClass cls, nn::gfx::PoolRole role) {
+    if (cls == PoolClass::HostCached) return host_cached_in_video_memory && role != nn::gfx::PoolRole::HeapCpuStepped ? arena_bar : arena_host_cached;
+    return cls == PoolClass::Mapped ? arena_bar : arena_vram;
 }
 
 uint64_t end_of(const MemoryPool& pool) { return pool.GetGpuAddress() + ((pool.GetSize() + kPage - 1) & ~(kPage - 1)); }
@@ -214,7 +217,7 @@ bool alloc_memory(MemoryPool& pool) {
     if (!buf) return false;
     VkMemoryRequirements req{};
     vkGetBufferMemoryRequirements(dev.device, buf, &req);
-    Arena& ar = arena_of(m.poolClass);
+    Arena& ar = arena_of(m.poolClass, m.role);
     if (!ar.valid() || !(req.memoryTypeBits >> ar.mem_type & 1)) {
         vkDestroyBuffer(dev.device, buf, nullptr);
         return false;
@@ -407,9 +410,11 @@ bool memory_init() {
 
     // NVIDIA: a compute program's loads and atomics on system memory cost many times those on video memory (Kokiri Forest
     // on an RTX 4070 laptop: 81 ms a frame, 54 of them one async compute dispatch; 16 ms with these pools in video
-    // memory). The pools the CPU reads back are in the CPU-visible video memory there too: still one coherent copy.
+    // memory). The pools the CPU reads back are in the CPU-visible video memory there too: still one coherent copy. Not
+    // those whose blocks the CPU steps cell by cell (PoolRole::HeapCpuStepped): a CPU read of video memory is not cached
+    // (inside the Deku Tree the interactive floors' steps took 7.7 ms a call there, 36 calls a frame).
+    host_cached_in_video_memory = dev.props.vendorID == 0x10DE;
     const uint32_t system_type = arena_host_cached.mem_type;
-    if (dev.props.vendorID == 0x10DE) arena_host_cached.mem_type = arena_bar.mem_type;
     // A storage buffer's address below 1 GiB is an unbound one's to every translated program, which reads zeros there
     // (bda_emit.h kNullEnd). NVIDIA's Windows driver gives out GPU addresses from 158 MB up (1485 pools below 1 GiB in
     // Link's house: no light, no 2D). The addresses below are taken here, by memory that is never touched and kept to
@@ -501,7 +506,7 @@ void memory_pool_destroy(MemoryPool& pool) {
     }
     vkDestroyBuffer(dev.device, m.pBuffer, nullptr);
     std::lock_guard lk(mu);
-    arena_of(m.poolClass).give(m.block, m.blockOffset, m.blockSize);
+    arena_of(m.poolClass, m.role).give(m.block, m.blockOffset, m.blockSize);
 }
 
 const MemoryPool* memory_pool_at(uint64_t gpu) {
