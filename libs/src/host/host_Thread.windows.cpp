@@ -8,7 +8,11 @@
 #include "host_SignalStack.h"
 #include "host_Windows.h"
 
-#include <tlhelp32.h>
+#pragma comment(lib, "ntdll.lib")
+
+/// (ntdll) the thread of `process` after `thread`, opened with `access`; the first one after a null handle
+extern "C" __declspec(dllimport) long __stdcall NtGetNextThread(HANDLE process, HANDLE thread, ACCESS_MASK access, ULONG attributes,
+                                                                ULONG flags, HANDLE* pNext);
 
 namespace host {
 
@@ -150,23 +154,21 @@ uint64_t Thread::SetAffinity(uint64_t mask) {
 }
 
 int VisitThreads(void (*visit)(void* pContext, const ThreadUse& use), void* pContext) {
-    const ScopedHandle snapshot(CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0));
-    if (!snapshot) return 0;
-    const DWORD process = GetCurrentProcessId();
-    THREADENTRY32 entry{};
-    entry.dwSize = sizeof(entry);
+    // (this process's threads alone: a Toolhelp snapshot holds every thread of the system, 4600 of them on a desktop, and
+    // took 40 ms of the Presentation Thread at each report of the frames' CPU time, a frame over 40 ms every 600 presents)
     int count = 0;
-    for (BOOL more = Thread32First(snapshot.Get(), &entry); more; more = Thread32Next(snapshot.Get(), &entry)) {
-        if (entry.th32OwnerProcessID != process) continue;
-        const ScopedHandle thread(OpenThread(THREAD_QUERY_LIMITED_INFORMATION, FALSE, entry.th32ThreadID));
-        if (!thread) continue;   // (it has ended)
+    HANDLE thread = nullptr, next = nullptr;
+    while (NtGetNextThread(GetCurrentProcess(), thread, THREAD_QUERY_LIMITED_INFORMATION, 0, 0, &next) >= 0) {
+        if (thread) CloseHandle(thread);
+        thread = next;
         char name[64] = "";
-        CopySystemName(thread.Get(), name, sizeof(name));
-        const int64_t used = GetCpuNs(thread.Get());
+        CopySystemName(thread, name, sizeof(name));
+        const int64_t used = GetCpuNs(thread);
         if (used < 0) continue;
-        visit(pContext, {static_cast<uint32_t>(entry.th32ThreadID), name, used, -1});
+        visit(pContext, {static_cast<uint32_t>(GetThreadId(thread)), name, used, -1});
         ++count;
     }
+    if (thread) CloseHandle(thread);
     return count;
 }
 
