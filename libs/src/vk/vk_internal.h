@@ -54,6 +54,8 @@ using List = nn::gfx::NativeCommandList;
 bool memory_init();
 /// The pool the GPU can use that holds an address (null: none): the game binds addresses, and keeps them in memory
 const MemoryPool* memory_pool_at(uint64_t gpu);
+/// Where the pools' device addresses end: the highest a pool has reached since the start, up to the next MB. Any thread
+uint64_t memory_pools_end();
 /// [gpu, gpu + size) is in one pool the GPU can use: for candidates a program picks among at
 /// run time (descriptor tables, report addresses), which may name memory no GPU work uses. No error when not
 bool memory_holds(uint64_t gpu, uint64_t size);

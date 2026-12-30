@@ -77,6 +77,10 @@ constexpr u32 PUSH_CONSTANTS_END = NULL_WINDOW_PUSH_OFFSET + 8;
 // compute step is pushed the same data as its mesh draw; a program has a geometry or a task stage, not both)
 constexpr u32 UNIFORM_TABLE_PUSH_OFFSET = PUSH_CONSTANTS_END;
 constexpr u32 UNIFORM_TABLE_SLOTS = 3;
+// (fork, RX_VK_DESC_HEAP_BDA) where the pools' device addresses end, a u64, for the stages that read global memory through
+// device addresses: an address the stage computed that lies at or past it is in no pool, and is read as address 0 is
+// (bda_emit.h GlobalAddress). After the tables
+constexpr u32 POOLS_END_PUSH_OFFSET = UNIFORM_TABLE_PUSH_OFFSET + 8 * UNIFORM_TABLE_SLOTS;
 constexpr u32 UniformTableSlot(Stage stage) {
     return stage == Stage::Fragment ? 1U : stage == Stage::Geometry || stage == Stage::Task ? 2U : 0U;
 }

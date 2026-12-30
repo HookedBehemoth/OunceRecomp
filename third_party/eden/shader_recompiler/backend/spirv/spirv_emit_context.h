@@ -356,6 +356,8 @@ public:
     bool ssbo_bda{};
     bool bda_render_area{};           // (RX_VK_DESC_HEAP_BDA=2: a render-area stage, its area in ResolutionInfo at offset 0)
     u32 null_window_member_index{};  // (NULL_WINDOW_PUSH_OFFSET's member)
+    u32 pools_end_member_index{};    // (POOLS_END_PUSH_OFFSET's member: a stage that reads global memory)
+    bool has_pools_end{};
     std::vector<Id> bda_base;         // (each storage buffer's device address, in the entry block)
     Bda::PtrCache bda_ptrs;
     std::vector<StorageBufferDescriptor> bda_descs;

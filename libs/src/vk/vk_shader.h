@@ -96,6 +96,7 @@ struct DrawProg {
 };
 
 constexpr uint32_t kTablePush = 96;   // (Eden's UNIFORM_TABLE_PUSH_OFFSET: after its block)
+constexpr uint32_t kPoolsEndPush = 120;   // (Eden's POOLS_END_PUSH_OFFSET: memory_pools_end(), after the tables)
 constexpr uint32_t kMeshFirstPush = 56;   // (a mesh draw's first workgroup, a u32: Eden's MESH_FIRST_PUSH_OFFSET)
 
 /// (the thread that makes the program) its stages read and its kept variants made, on a worker

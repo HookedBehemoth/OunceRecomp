@@ -1168,6 +1168,8 @@ void draw_emit(List* l, const DrawCmd& dc, bool recording) {
         const float one = 1.0f;
         std::memcpy(push + 24, &one, 4);
         std::memcpy(push + 88, &null_window, 8);
+        const uint64_t pools_end = memory_pools_end();
+        std::memcpy(push + kPoolsEndPush, &pools_end, 8);
         if (prog->uses_render_area) {
             const float ra[4] = {(float)p.w, (float)p.h, 0.0f, 0.0f};
             std::memcpy(push, ra, sizeof ra);

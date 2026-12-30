@@ -174,6 +174,7 @@ std::condition_variable upload_cv;   // (with mu) a prepare's copies finished re
 Arena arena_vram, arena_host_cached, arena_bar;
 std::shared_mutex pools_mu;              // (taken with or without mu, never mu within it)
 std::map<uint64_t, MemoryPool*> pools;   // (pools_mu) those the GPU can use, by address: the game binds and stores addresses
+std::atomic<uint64_t> pools_end{0};      // (memory_pools_end)
 
 std::vector<MemoryPool*> pending;        // (mu) uploaded pools whose first copy is due
 struct CopySpan {
@@ -255,6 +256,11 @@ bool alloc_memory(MemoryPool& pool) {
     {
         std::lock_guard plk(pools_mu);
         pools.emplace(m.address, &pool);
+    }
+    {   // (the pools' end, memory_pools_end)
+        const uint64_t end = (m.address + req.size + (1ull << 20) - 1) & ~((1ull << 20) - 1);
+        uint64_t before = pools_end.load(std::memory_order_relaxed);
+        while (before < end && !pools_end.compare_exchange_weak(before, end, std::memory_order_release, std::memory_order_relaxed)) {}
     }
     assign_gen.fetch_add(1, std::memory_order_acq_rel);
     return true;
@@ -508,6 +514,8 @@ void memory_pool_destroy(MemoryPool& pool) {
     std::lock_guard lk(mu);
     arena_of(m.poolClass, m.role).give(m.block, m.blockOffset, m.blockSize);
 }
+
+uint64_t memory_pools_end() { return pools_end.load(std::memory_order_acquire); }
 
 const MemoryPool* memory_pool_at(uint64_t gpu) {
     std::shared_lock lk(pools_mu);
